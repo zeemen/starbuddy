@@ -1,6 +1,6 @@
 # 判断按证据等级把关（C 级不生成结论、只有 B 级到不了“成立”）· 规格草稿
 
-- 状态：**草稿，待人确认**（第五节）。
+- 状态：**已确认（2026-11-29，用户“按建议，默认值都同意，开始实现”）**：第五节五条都按默认。实现记录见 lessons.md。
 - 来源：
   - Gate 0 证据包 `docs/gates/gate-0-evidence.md` 硬 5“C 级识别内容不生成结论”：结论**不满足**，原因是“洞察服务侧缺约束与测试”；
   - `docs/gates/w13-debt-and-decisions.md` B18：`skill_observation` 无等级标记、`insight.claim.evidence_ids` 不按等级过滤；处理建议“由 SIE 任务包补洞察服务侧测试”；

@@ -59,6 +59,11 @@ def mrow(basis: int = 1, node: str = NODE_A, level: str = "apply", gate: str = "
                       algorithm_version="kge-mastery@0.1.0.syn", computed_at=at, next_retest_at=retest)
 
 
+def all_a(rows) -> dict[str, str]:
+    """全部证据记 A 级（specs/sie-evidence-level-claims 之前的测试口径：只测生命周期，不测等级）"""
+    return {e: "A" for r in rows for e in r.evidence_ids}
+
+
 _ID_COUNTER = [0]
 
 

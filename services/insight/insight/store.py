@@ -21,7 +21,7 @@ from typing import Any, Mapping, Sequence
 
 import asyncpg
 
-from .claims import ClaimRow, MasteryRow, Op, TemplateInfo, _expiry, _fields_from, plan_node_claims, unit_of
+from .claims import ClaimRow, MasteryRow, Op, TemplateInfo, _expiry, _fields_from, grade_rows, plan_node_claims, unit_of
 from .db_timeouts import request_pool_kwargs
 from .dispute import i_know_outcome
 from .metrics import (ActivityFact, AttemptFact, ErrorFact, MetricInputs, MetricResult, PlanFact, ProbeFact, compute_metrics,
@@ -264,6 +264,15 @@ class InsightStore:
                                     WHERE student_id = $1::uuid AND id = ANY ($2::uuid[]) AND is_current""", student, list(ids))
         return {str(r["id"]) for r in rows}
 
+    @staticmethod
+    async def evidence_levels(conn: asyncpg.Connection, student: str, ids: Sequence[str]) -> dict[str, str | None]:
+        """证据等级（specs/sie-evidence-level-claims）：只读 0028 授予的列；查不到的不写进结果（调用方按等级未知处理）"""
+        if not ids:
+            return {}
+        rows = await conn.fetch("""SELECT evidence_id, evidence_level FROM platform.evidence_event
+                                    WHERE student_id = $1::uuid AND evidence_id = ANY ($2::uuid[])""", student, list(dict.fromkeys(ids)))
+        return {str(r["evidence_id"]): r["evidence_level"] for r in rows}
+
     async def sync_mastery_claims(self, student: str, rows: Sequence[MasteryRow], policy: Policy) -> SyncResult:
         """按当前掌握行生成与流转节点判断（一个事务）。rows 应是该学生的全部当前掌握行：不在其中的单元视为依据已撤下。
         掌握行的 basis_id 必须是库里该学生的当前 mastery_estimate 行，否则按“没有依据”处理（不写、并会撤回引用它的判断）"""
@@ -284,10 +293,12 @@ class InsightStore:
         templates, missing = await cls._templates(conn, policy, ("node_mastery", "node_transfer"))
         current = await cls.current_basis(conn, student, [r.basis_id for r in rows])
         usable = [r for r in rows if r.basis_id in current]
-        settled = await cls._settle_i_know(conn, student, usable, policy, now, templates)
+        # 证据等级在同一事务里读：C 级不进判断，“成立”至少要一条 A 级（specs/sie-evidence-level-claims）
+        levels = await cls.evidence_levels(conn, student, [e for r in usable for e in r.evidence_ids])
+        settled = await cls._settle_i_know(conn, student, grade_rows(usable, levels), policy, now, templates)
         keys = [policy.templates[c].key for c in ("node_mastery", "node_transfer")]
         existing = await cls._live(conn, student, keys)
-        ops = plan_node_claims(existing, usable, policy, now, templates)
+        ops = plan_node_claims(existing, usable, policy, now, templates, levels)
         await cls._apply(conn, ops)
         return SyncResult(tuple(ops), len(rows) - len(usable), tuple(missing), tuple(settled))
 
@@ -297,7 +308,9 @@ class InsightStore:
         """验证中的“我其实会”异议：按同一单元（学科、节点、认知层次）的新掌握行结案（0032 的流转表 + 0010 的状态机，同一事务）。
         - supported：原判断推翻（verification_refuted），异议 resolved_supported；随后的判断生成按新行重算出新判断（上调）；
         - not_supported：原判断回到成立（verification_supported，数值与证据按新行，需策略已签字），异议 resolved_unsupported；
-        - conflict / pending / pending_signoff：不写（冲突的处理待人确认，见 lessons）"""
+        - conflict / pending / pending_signoff：不写（冲突的处理待人确认，见 lessons）；
+        - pending_evidence：原判断仍被支持，但新掌握行里没有 A 级证据，回不到成立（specs/sie-evidence-level-claims），不写。
+        rows 是按证据等级处理过的掌握行（grade_rows）"""
         ds = await conn.fetch("""SELECT id, claim_id, created_at FROM insight.dispute
                                   WHERE student_id = $1::uuid AND kind = 'i_know' AND status = 'verifying'
                                   ORDER BY created_at, id FOR UPDATE""", student)
@@ -327,6 +340,8 @@ class InsightStore:
                 tpl = templates.get(cat)
                 if not policy.signed or tpl is None or cat not in NODE_CATEGORIES:
                     outcome = "pending_signoff"
+                elif row is None or row.a_evidence == 0:
+                    outcome = "pending_evidence"
                 else:
                     assert row is not None
                     fields = _fields_from(row)

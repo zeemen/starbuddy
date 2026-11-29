@@ -18,6 +18,10 @@ KGE-04 第二步（节点键写库）落地前由合成掌握行驱动；这里�
 - 其余变化（新依据行、门槛上升、置信度、证据增加）→ revised，不延长到期时间（不能靠续期绕开待验证）；只有验证支持时续期。
 - 可见范围：只有策略 visible_subjects（首发只数学）里的学科对 student / guardian 可见，其余只给 agent；不超过模板上限；
   可见范围变化单独一次修改（visibility_changed）。
+- 证据等级（specs/sie-evidence-level-claims，ADR 15）：调用方必须给出本批证据的等级（levels：证据 ID → A / B / C，查不到的不写）。
+  C 级证据不进判断（从掌握行里去掉；去掉后没有证据的单元按“没有依据”：不新建、已有的撤回）；
+  “成立”（新建、假设升成立、待验证回成立）至少要一条 A 级证据，只有 B 级的最多是假设；等级未知按 B（能引用，不能单凭它成立）。
+  已成立的判断，新掌握行里不再有 A 级证据时撤回（fact_corrected；0010 没有“成立 → 假设”这一步）。
 同样的输入永远得到同样的操作序列（排序确定，不读系统时钟）。
 """
 from __future__ import annotations
@@ -74,6 +78,8 @@ class MasteryRow:
     algorithm_version: str           # platform.versioned_name，如 kge-mastery@0.1.0.syn
     computed_at: datetime
     next_retest_at: datetime | None = None
+    # A 级证据条数：只由 grade_rows 按证据等级填写；缺省 0（没分级的行不能让判断“成立”，fail closed）
+    a_evidence: int = 0
 
     def check(self) -> None:
         ok = (UUID.fullmatch(self.basis_id) and UUID.fullmatch(self.student_id) and NODE_ID.fullmatch(self.node_id)
@@ -136,6 +142,24 @@ class TemplateInfo:
     max_ttl: timedelta
 
 
+EVIDENCE_LEVELS = ("A", "B", "C")
+
+
+def grade_rows(rows: Sequence[MasteryRow], levels: Mapping[str, str | None]) -> list[MasteryRow]:
+    """按证据等级处理掌握行：去掉 C 级证据，数出 A 级条数；去掉后没有证据的行不再作为依据（返回里没有它）。
+    levels 里查不到、或值为空的证据按等级未知处理（同 B：保留、不算 A）；值不是 A / B / C 的一律报错"""
+    bad = {v for v in levels.values() if v is not None and v not in EVIDENCE_LEVELS}
+    if bad:
+        raise InputError("evidence level must be A, B or C")
+    out: list[MasteryRow] = []
+    for r in rows:
+        kept = tuple(e for e in r.evidence_ids if levels.get(e) != "C")
+        if not kept:
+            continue
+        out.append(replace(r, evidence_ids=kept, a_evidence=len({e for e in kept if levels.get(e) == "A"})))
+    return out
+
+
 def check_ops(ops: Iterable[Op]) -> None:
     """每一步都必须在白名单里（与 0010 同一张表）；不合即报错，不交给数据库兜底"""
     for op in ops:
@@ -161,7 +185,7 @@ def _expiry(now: datetime, days: int, tpl: TemplateInfo, retest: datetime | None
 
 
 def _meets_threshold(policy: Policy, row: MasteryRow) -> bool:
-    return (policy.signed and GATE_RANK[row.gate] >= GATE_RANK[policy.establish_min_gate]
+    return (policy.signed and row.a_evidence >= 1 and GATE_RANK[row.gate] >= GATE_RANK[policy.establish_min_gate]
             and row.confidence >= policy.establish_confidence_min and len(set(row.evidence_ids)) >= policy.establish_evidence_min)
 
 
@@ -194,8 +218,9 @@ def unit_of(claim: ClaimRow, policy: Policy) -> tuple[str, ...] | None:
 
 
 def plan_node_claims(existing: Sequence[ClaimRow], rows: Sequence[MasteryRow], policy: Policy, now: datetime,
-                     templates: Mapping[str, TemplateInfo]) -> list[Op]:
-    """templates：已审核模板（按策略类别）；某一类的模板没有登记或未审核时该类不生成（新建与修改都不做，已有判断只会到期）"""
+                     templates: Mapping[str, TemplateInfo], levels: Mapping[str, str | None]) -> list[Op]:
+    """templates：已审核模板（按策略类别）；某一类的模板没有登记或未审核时该类不生成（新建与修改都不做，已有判断只会到期）。
+    levels：本批证据的等级（证据 ID → A / B / C），按 grade_rows 处理后再生成"""
     if now.tzinfo is None:
         raise InputError("now must be timezone-aware")
     students = {r.student_id for r in rows} | {c.student_id for c in existing}
@@ -203,6 +228,7 @@ def plan_node_claims(existing: Sequence[ClaimRow], rows: Sequence[MasteryRow], p
         raise InputError("one student per plan")
     for r in rows:
         r.check()
+    rows = grade_rows(rows, levels)
     by_unit_row: dict[tuple[str, ...], MasteryRow] = {}
     for r in sorted(rows, key=lambda x: (x.subject, x.node_id, x.cognitive_level, x.basis_id)):
         for cat in NODE_CATEGORIES:
@@ -246,7 +272,8 @@ def _plan_unit(u: tuple[str, ...], cat: str, c: ClaimRow | None, row: MasteryRow
         new_evidence = row is not None and bool(set(row.evidence_ids) - set(c.evidence_ids))
         verified_window = (status == "to_verify" and row is not None and since is not None and row.computed_at > since
                            and new_evidence)
-        corrected = row is None or bool(set(c.evidence_ids) - set(row.evidence_ids))
+        corrected = (row is None or bool(set(c.evidence_ids) - set(row.evidence_ids))
+                     or (status == "established" and row.a_evidence == 0))  # 成立的判断失去全部 A 级证据（规格第二节第 3 条）
         if corrected:
             ops.append(Op(c.id, u, status, "withdrawn", "fact_corrected"))
             c, status = None, None

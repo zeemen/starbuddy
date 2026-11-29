@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from insight.claims import ALLOWED, InputError, Op, apply_ops, check_ops, plan_node_claims
-from support import NODE_A, NODE_B, STUDENT, T0, bid, eid, ids, make_policy, mrow, templates
+from support import NODE_A, NODE_B, STUDENT, T0, all_a, bid, eid, ids, make_policy, mrow, templates
 
 UNSIGNED = make_policy()
 SIGNED = make_policy(signed=True)
@@ -17,8 +17,8 @@ TPL = templates(UNSIGNED)
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def run(existing, rows, policy=UNSIGNED, now=T0, tpl=None):
-    ops = plan_node_claims(existing, rows, policy, now, tpl or templates(policy))
+def run(existing, rows, policy=UNSIGNED, now=T0, tpl=None, levels=None):
+    ops = plan_node_claims(existing, rows, policy, now, tpl or templates(policy), all_a(rows) if levels is None else levels)
     return ops, apply_ops(existing, ops, now, ids())
 
 
@@ -158,13 +158,13 @@ def test_ttl_capped_by_template_max_ttl():
 
 def test_input_validation():
     with pytest.raises(InputError):
-        plan_node_claims([], [mrow(node="bad node")], UNSIGNED, T0, TPL)
+        plan_node_claims([], [mrow(node="bad node")], UNSIGNED, T0, TPL, {})
     with pytest.raises(InputError):
-        plan_node_claims([], [mrow(), mrow(basis=2)], UNSIGNED, T0, TPL)  # 一个单元两条当前行
+        plan_node_claims([], [mrow(), mrow(basis=2)], UNSIGNED, T0, TPL, {})  # 一个单元两条当前行
     with pytest.raises(InputError):
-        plan_node_claims([], [mrow(), mrow(basis=2, node=NODE_B, student="c2000000-0000-4000-8000-0000000000c2")], UNSIGNED, T0, TPL)
+        plan_node_claims([], [mrow(), mrow(basis=2, node=NODE_B, student="c2000000-0000-4000-8000-0000000000c2")], UNSIGNED, T0, TPL, {})
     with pytest.raises(InputError):
-        plan_node_claims([], [mrow()], UNSIGNED, T0.replace(tzinfo=None), TPL)
+        plan_node_claims([], [mrow()], UNSIGNED, T0.replace(tzinfo=None), TPL, {})
     with pytest.raises(InputError):
         check_ops([Op("x", ("u",), "hypothesis", "refuted", "verification_refuted")])  # 假设不能直接推翻
 
