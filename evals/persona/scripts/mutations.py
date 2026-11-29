@@ -85,6 +85,7 @@ F = "evals/persona/governance/family.py"
 D = "evals/persona/governance/drift.py"
 P = "evals/persona/governance/replay.py"
 RUN = "evals/persona/governance/run.py"
+LES = "evals/persona/governance/lessons.py"
 GOVERNANCE: dict[str, tuple[str, str, str, str]] = {
     # guard 分类器：规则层与结构上下文层的关键判断
     "guard：规则层不匹配": (G, "return [(m.start(), m.end()) for m in lex.rx(r).finditer(text) if m.end() > m.start()]", "return []", GUARD_T),
@@ -138,6 +139,15 @@ GOVERNANCE: dict[str, tuple[str, str, str, str]] = {
     "回放：缺录音非严格也算通过": (RUN, "return (1 if strict else 3), rep", "return 0, rep", GOV_T),
     "回放：严格模式不报“需要重新录制”": (RUN, 'if strict or r["status"] == "invalid":', 'if r["status"] == "invalid":', GOV_T),
     "回放：禁语命中不算失败": (RUN, "    if forbidden_items:\n        reasons.append(", "    if False:\n        reasons.append(", GOV_T),
+    # 讲评课台词（specs/lesson-persona-regression）
+    "讲评课：不读已发布的内容包": (LES, "    if not path.is_file():", "    if True:", GOV_T),
+    "讲评课：角色映射反了": (LES, 'ROLE_TO_PERSONA = {"teacher": "aya", "buddy": "diandian"}', 'ROLE_TO_PERSONA = {"teacher": "diandian", "buddy": "aya"}', GOV_T),
+    "讲评课：答疑不进转写": (LES, '    for a in lesson["answers"]:', "    for a in ():", GOV_T),
+    "讲评课：台词不扫禁语": (LES, "for h in classify(t.speaker, t.text, t.context, ctx=env.ctx):", "for h in ():", GOV_T),
+    "讲评课：结果带台词原文": (LES, 'found.append({"check": chk, "persona_id": f["persona_id"], "turn": f.get("turn")})',
+                      'found.append({"check": chk, "persona_id": f["persona_id"], "turn": f.get("turn"), "text": turns[f.get("turn") or 0].text})', GOV_T),
+    "讲评课：违规不算失败": (RUN, 'for f in row["findings"]:', "for f in ():", GOV_T),
+    "讲评课：不适用的检查也计入": (RUN, "if _lesson_check_applies(env, pid, chk):", "if True:", GOV_T),
 }
 # 冲刺 3-I 点点一致性二轮：后处理 v0、两组数字、修订流程、验收判定、二轮报告（只跑 test_r2.py，约 12 秒）
 PP = "evals/persona/diandian/postproc/__init__.py"

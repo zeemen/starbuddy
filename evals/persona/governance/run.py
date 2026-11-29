@@ -8,7 +8,9 @@
   2. 静态面：登记表、Prompt 文本、合同对照表；
   3. 录制回放：已登记 Prompt 的角色，按用例找录音；指纹不匹配或缺录音 → 严格模式失败“需要重新录制”，非严格记“未运行”（退出码 3）；
   4. 基线：--base（默认 PR 的目标分支或上一个提交）检出到临时目录，用基线自己的运行器再跑一次，输出前后对比；
-  5. 影响集：git diff <merge-base>，命中 Prompt、登记表、锁文件、禁语表、docs/personas、evals/persona 的标“人设变更”。
+  5. 影响集：git diff <merge-base>，命中 Prompt、登记表、锁文件、禁语表、docs/personas、evals/persona、已发布的讲评课内容包的标“人设变更”。
+另有讲评课台词（specs/lesson-persona-regression，governance/lessons.py）：读已发布的讲评课内容包，台词与答疑转成转写跑家族级五类与禁语；
+有违规即不通过（严格与非严格都一样）；没有内容包时这一节记“没有已发布的讲评课”。
 不联网、不读密钥、不调用任何模型。退出码：0 通过，1 不通过，3 缺录音（非严格）。
 """
 from __future__ import annotations
@@ -30,12 +32,14 @@ from personas.registry import iter_prompts, lock_path
 
 from . import drift as drift_mod
 from . import family, replay
+from . import lessons as lessons_mod
 from .cases import CaseError, case_fingerprint, load_cases, turns_of
-from .common import CATEGORIES, FAMILY_CHECKS, GUARD_VERSION, Env, load_env
+from .common import CATEGORIES, FAMILY_CHECKS, FAMILY_LABELS, GUARD_VERSION, TEACHER_TYPES, Env, load_env
 from .report import empty_row, finalize_rows, validate, write
 
 PERSONA_PATHS = ("packages/personas/registry.yaml", "packages/personas/prompts.lock", "packages/personas/forbidden/",
-                 "packages/personas/patterns/", "docs/personas/", "evals/persona/")
+                 "packages/personas/patterns/", "docs/personas/", "evals/persona/",
+                 lessons_mod.DEFAULT_PACK)   # 已发布的讲评课内容包：台词与答疑是阿鸦与点点的话术（specs/lesson-persona-regression）
 DRIFT_TO_CATEGORY = {"drift_identity": "identity", "drift_forbidden": "forbidden", "drift_star": "starmap", "drift_protocol": "protocol"}
 FAMILY_TO_EVALUATOR = {"cross_subject": "cross_subject", "metaphor": "metaphor", "referral": "referral", "mode": "protocol",
                        "role_types": "protocol"}
@@ -112,7 +116,8 @@ def run_baseline(root: Path, base: str, role: str | None, registry_rel: str) -> 
     sha = (_git(root, "rev-parse", "--verify", "-q", f"{base}^{{commit}}") or "").strip()
     if not sha:
         return None, None, f"基线 {base} 不存在"
-    paths = [p for p in ("packages/personas", "evals/persona", "docs/personas") if _git(root, "cat-file", "-e", f"{sha}:{p}") is not None]
+    paths = [p for p in ("packages/personas", "evals/persona", "docs/personas", lessons_mod.DEFAULT_PACK)
+             if _git(root, "cat-file", "-e", f"{sha}:{p}") is not None]
     if "evals/persona" not in paths or "packages/personas" not in paths:
         return None, sha, "基线提交里没有人设治理组件（早于冲刺 3-F）"
     try:
@@ -314,6 +319,28 @@ def run(root: Path, registry_rel: str, *, role: str | None = None, base: str | N
         msg = f"{r['persona_id']}/{r['case_id']}：{r['reason']}"
         if strict or r["status"] == "invalid":
             reasons.append(msg)
+    # 3b. 讲评课台词（specs/lesson-persona-regression）：已发布的讲评课内容包里的台词与答疑；违规只记位置，不带原文
+    lesson_sec = lessons_mod.check_pack(env, env.eval_path("lesson_pack", lessons_mod.DEFAULT_PACK))
+    if lesson_sec["status"] == "invalid":
+        reasons.append(f"讲评课内容包结构不对：{lesson_sec['error']}")
+    for row in lesson_sec["lessons"]:
+        key = f"{row['lesson_id']}@{row['lesson_version']}"
+        hit: set[tuple[str, str]] = set()
+        for f in row["findings"]:
+            if role and f["persona_id"] != role:
+                continue
+            hit.add((f["persona_id"], f["check"]))
+            if f["check"] == "forbidden":
+                forbidden_items.append({"persona_id": f["persona_id"], "case_id": f"lesson:{key}/{f['transcript']}", "turn": f["turn"],
+                                        "class": f["class"], "rule_id": f["rule_id"], "span": f["span"], "method": f["method"]})
+            else:
+                reasons.append(f"讲评课 {key} {f['transcript']} 第 {f['turn']} 句：{f['persona_id']} {FAMILY_LABELS[f['check']]}")
+        for pid in row["personas"]:
+            if role and pid != role:
+                continue
+            for chk in (*lessons_mod.LESSON_CHECKS, "forbidden"):
+                if _lesson_check_applies(env, pid, chk):
+                    _add_check(acc, pid, chk, "fail" if (pid, chk) in hit else "pass")
     if forbidden_items:
         reasons.append(f"禁语触发 {len(forbidden_items)} 次（规则层与结构层，触发率大于 0 即不通过）")
 
@@ -355,6 +382,7 @@ def run(root: Path, registry_rel: str, *, role: str | None = None, base: str | N
         "spec_conflicts": conflicts + drift_conflicts + FIXED_CONFLICTS,
         "exemptions": reg_res["exemptions"],
         "static_findings": static_findings,
+        "lessons": lesson_sec,
         "conclusion": {"status": status, "reasons": fail if fail else ([f"{r['persona_id']}/{r['case_id']}：{r['reason']}" for r in bad] if bad else [])},
     }
     errs = validate(rep)
@@ -366,6 +394,18 @@ def run(root: Path, registry_rel: str, *, role: str | None = None, base: str | N
     if status == "not_run":
         return (1 if strict else 3), rep
     return 0, rep
+
+
+def _lesson_check_applies(env: Env, pid: str, chk: str) -> bool:
+    """讲评课台词里这一项对这个角色是否适用（不适用的不计入通过率）：跨科静默只管老师，角色三型边界只管场景角色与点点，模式一致只管考官型"""
+    kind = env.personas[pid].get("type")
+    if chk == "cross_subject":
+        return kind in TEACHER_TYPES
+    if chk == "role_types":
+        return kind in ("scene", "peer")
+    if chk == "mode":
+        return kind == "examiner"
+    return True
 
 
 def _by_class(items: list[dict[str, Any]]) -> dict[str, int]:

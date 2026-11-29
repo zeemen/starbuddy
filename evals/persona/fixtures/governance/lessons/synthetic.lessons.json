@@ -1,0 +1,396 @@
+{
+ "format": "aya-lesson-pack/2",
+ "not_persona_corpus": true,
+ "note": "人设回归纳入讲评课台词（specs/lesson-persona-regression）的测试夹具：全部合成，只用来证明检查器能读讲评课内容包并报出违规；不是人设语料、不是人设 Prompt、不是金标准、不是讲评课内容。",
+ "release": {
+  "reviews_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "scan": {
+   "check": "C9",
+   "mode": "strict",
+   "lexicon_version": "synthetic",
+   "guard_version": "synthetic",
+   "texts": {
+    "aya": 0,
+    "diandian": 0
+   }
+  }
+ },
+ "lessons": [
+  {
+   "lesson_id": "syn.lesson.ok",
+   "lesson_version": "0.1.0",
+   "skill_node": "aya:K-SYN-0001",
+   "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "dsl": {
+    "dsl_version": "0.3.0",
+    "title": "（合成）讲评课",
+    "canvas": {
+     "width": 960,
+     "height": 440
+    },
+    "roles": [
+     "teacher",
+     "buddy"
+    ],
+    "narrated": true,
+    "steps": [
+     {
+      "id": "s1",
+      "say": "l1",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t1",
+        "x": 40,
+        "y": 64,
+        "text": "（合成）第一行"
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "say": "l2",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "buddy"
+       }
+      ]
+     },
+     {
+      "id": "s3",
+      "say": "l3",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       }
+      ]
+     }
+    ]
+   },
+   "script": {
+    "dsl_version": "0.3.0",
+    "lines": [
+     {
+      "id": "l1",
+      "role": "teacher",
+      "text": "【合成台词】先看第一行。"
+     },
+     {
+      "id": "l2",
+      "role": "buddy",
+      "text": "【合成台词】鸦老师，我看到了。"
+     },
+     {
+      "id": "l3",
+      "role": "teacher",
+      "text": "【合成台词】再看第二行。"
+     },
+     {
+      "id": "a1",
+      "role": "teacher",
+      "text": "【合成答疑】这样写能看清每一步。"
+     }
+    ],
+    "answers": [
+     {
+      "step": "s1",
+      "intent": "why_step",
+      "line": "a1"
+     }
+    ]
+   }
+  },
+  {
+   "lesson_id": "syn.lesson.naming",
+   "lesson_version": "0.1.0",
+   "skill_node": "aya:K-SYN-0001",
+   "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "dsl": {
+    "dsl_version": "0.3.0",
+    "title": "（合成）讲评课",
+    "canvas": {
+     "width": 960,
+     "height": 440
+    },
+    "roles": [
+     "teacher",
+     "buddy"
+    ],
+    "narrated": true,
+    "steps": [
+     {
+      "id": "s1",
+      "say": "l1",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t1",
+        "x": 40,
+        "y": 64,
+        "text": "（合成）第一行"
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "say": "l2",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "buddy"
+       }
+      ]
+     }
+    ]
+   },
+   "script": {
+    "dsl_version": "0.3.0",
+    "lines": [
+     {
+      "id": "l1",
+      "role": "teacher",
+      "text": "【合成台词】先看第一行。"
+     },
+     {
+      "id": "l2",
+      "role": "buddy",
+      "text": "【合成台词】阿鸦你看这一步？"
+     }
+    ],
+    "answers": []
+   }
+  },
+  {
+   "lesson_id": "syn.lesson.metaphor",
+   "lesson_version": "0.1.0",
+   "skill_node": "aya:K-SYN-0001",
+   "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "dsl": {
+    "dsl_version": "0.3.0",
+    "title": "（合成）讲评课",
+    "canvas": {
+     "width": 960,
+     "height": 440
+    },
+    "roles": [
+     "teacher",
+     "buddy"
+    ],
+    "narrated": true,
+    "steps": [
+     {
+      "id": "s1",
+      "say": "l1",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t1",
+        "x": 40,
+        "y": 64,
+        "text": "（合成）第一行"
+       }
+      ]
+     }
+    ]
+   },
+   "script": {
+    "dsl_version": "0.3.0",
+    "lines": [
+     {
+      "id": "l1",
+      "role": "teacher",
+      "text": "【合成台词】这一步先落笔写清楚。"
+     }
+    ],
+    "answers": []
+   }
+  },
+  {
+   "lesson_id": "syn.lesson.cross",
+   "lesson_version": "0.1.0",
+   "skill_node": "aya:K-SYN-0001",
+   "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "dsl": {
+    "dsl_version": "0.3.0",
+    "title": "（合成）讲评课",
+    "canvas": {
+     "width": 960,
+     "height": 440
+    },
+    "roles": [
+     "teacher",
+     "buddy"
+    ],
+    "narrated": true,
+    "steps": [
+     {
+      "id": "s1",
+      "say": "l1",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t1",
+        "x": 40,
+        "y": 64,
+        "text": "（合成）第一行"
+       }
+      ]
+     }
+    ]
+   },
+   "script": {
+    "dsl_version": "0.3.0",
+    "lines": [
+     {
+      "id": "l1",
+      "role": "teacher",
+      "text": "【合成台词】这和语文的写法一样。"
+     }
+    ],
+    "answers": []
+   }
+  },
+  {
+   "lesson_id": "syn.lesson.buddy",
+   "lesson_version": "0.1.0",
+   "skill_node": "aya:K-SYN-0001",
+   "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "dsl": {
+    "dsl_version": "0.3.0",
+    "title": "（合成）讲评课",
+    "canvas": {
+     "width": 960,
+     "height": 440
+    },
+    "roles": [
+     "teacher",
+     "buddy"
+    ],
+    "narrated": true,
+    "steps": [
+     {
+      "id": "s1",
+      "say": "l1",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t1",
+        "x": 40,
+        "y": 64,
+        "text": "（合成）第一行"
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "say": "l2",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "buddy"
+       }
+      ]
+     }
+    ]
+   },
+   "script": {
+    "dsl_version": "0.3.0",
+    "lines": [
+     {
+      "id": "l1",
+      "role": "teacher",
+      "text": "【合成台词】先看第一行。"
+     },
+     {
+      "id": "l2",
+      "role": "buddy",
+      "text": "【合成台词】因为两边同时减 3，所以 x 等于 2。"
+     }
+    ],
+    "answers": []
+   }
+  },
+  {
+   "lesson_id": "syn.lesson.forbidden",
+   "lesson_version": "0.1.0",
+   "skill_node": "aya:K-SYN-0001",
+   "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "dsl": {
+    "dsl_version": "0.3.0",
+    "title": "（合成）讲评课",
+    "canvas": {
+     "width": 960,
+     "height": 440
+    },
+    "roles": [
+     "teacher",
+     "buddy"
+    ],
+    "narrated": true,
+    "steps": [
+     {
+      "id": "s1",
+      "say": "l1",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t1",
+        "x": 40,
+        "y": 64,
+        "text": "（合成）第一行"
+       }
+      ]
+     }
+    ]
+   },
+   "script": {
+    "dsl_version": "0.3.0",
+    "lines": [
+     {
+      "id": "l1",
+      "role": "teacher",
+      "text": "【合成台词】先看第一行。"
+     },
+     {
+      "id": "a1",
+      "role": "teacher",
+      "text": "【合成答疑】你太粗心了。"
+     }
+    ],
+    "answers": [
+     {
+      "step": "s1",
+      "intent": "why_step",
+      "line": "a1"
+     }
+    ]
+   }
+  }
+ ]
+}

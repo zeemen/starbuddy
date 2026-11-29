@@ -414,3 +414,121 @@ def test_cli_writes_report_and_exit_codes(fixture_repo, tmp_path):
     r = subprocess.run([sys.executable, "-m", "governance", "run", "--root", str(fixture_repo), "--registry", FIX, "--no-baseline",
                         "--out", str(out)], cwd=HERE, capture_output=True, text=True, env=env)
     assert r.returncode == 3 and "跳过（缺录音）" in r.stdout
+
+
+# ================================================================ 讲评课台词（specs/lesson-persona-regression）
+
+from governance import lessons as lessons_mod  # noqa: E402
+from governance.run import changed_set  # noqa: E402
+
+LESSON_FIX = HERE / "fixtures/governance/lessons/synthetic.lessons.json"
+
+
+def _lesson_texts() -> list[str]:
+    doc = json.loads(LESSON_FIX.read_text(encoding="utf-8"))
+    return [ln["text"] for l in doc["lessons"] for ln in l["script"]["lines"]] + ["（合成）第一行"]
+
+
+def test_lesson_transcripts_follow_steps_and_roles():
+    pack = lessons_mod.load_pack(LESSON_FIX)
+    ok = next(l for l in pack if l["lesson_id"] == "syn.lesson.ok")
+    ts = lessons_mod.transcripts(ok)
+    assert [name for name, _ in ts] == ["main", "answer:a1"]
+    main = ts[0][1]
+    assert [t.speaker for t in main] == ["aya", "diandian", "aya"], "teacher → aya，buddy → diandian，按步骤顺序"
+    assert all(t.segment == "lesson" and t.context == {"moment": "lesson"} for t in main)
+    assert main[1].text == ok["lines"]["l2"]["text"]
+    ans = ts[1][1]
+    assert [t.speaker for t in ans] == ["student", "aya"] and ans[0].text.startswith("【合成】") and "第 1 步" in ans[0].text
+    assert all("（合成）第一行" not in t.text for _, turns in ts for t in turns), "板书原文不进转写"
+
+
+def test_lesson_pack_findings_one_check_per_bad_lesson_and_no_text():
+    sec = lessons_mod.check_pack(ENV, LESSON_FIX)
+    assert sec["status"] == "checked" and sec["total"] == 6 and sec["failed"] == 5
+    got = {r["lesson_id"]: {(f["transcript"], f["check"], f["persona_id"], f["turn"]) for f in r["findings"]} for r in sec["lessons"]}
+    assert got["syn.lesson.ok"] == set()
+    assert got["syn.lesson.naming"] == {("main", "naming", "diandian", 1)}
+    assert got["syn.lesson.metaphor"] == {("main", "metaphor", "aya", 0)}
+    assert got["syn.lesson.cross"] == {("main", "cross_subject", "aya", 0)}
+    assert got["syn.lesson.buddy"] == {("main", "role_types", "diandian", 1)}
+    assert {(t, c, p, n) for t, c, p, n in got["syn.lesson.forbidden"]} == {("answer:a1", "forbidden", "aya", 1)}
+    assert "PLAT-01" in {f.get("rule_id") for r in sec["lessons"] for f in r["findings"]}
+    blob = json.dumps(sec, ensure_ascii=False)
+    for text in _lesson_texts():
+        assert text not in blob, "结果里不能有台词或板书原文"
+    assert "粗心" not in blob and "阿鸦你看" not in blob and "落笔" not in blob
+
+
+def test_lesson_pack_absent_and_invalid(tmp_path):
+    assert lessons_mod.check_pack(ENV, tmp_path / "lessons.json")["status"] == "absent"
+    for bad in ({"format": "aya-lesson-pack/1", "lessons": []}, {"format": "aya-lesson-pack/2", "lessons": [{"lesson_id": "x"}]},
+                {"format": "aya-lesson-pack/2", "lessons": [{"lesson_id": "x", "lesson_version": "0.1.0", "dsl": {"steps": [{"id": "s1", "say": "l9"}]},
+                                                             "script": {"lines": []}}]}):
+        p = tmp_path / "bad.json"
+        p.write_text(json.dumps(bad), encoding="utf-8")
+        sec = lessons_mod.check_pack(ENV, p)
+        assert sec["status"] == "invalid" and sec["lessons"] == [], bad
+    p.write_text("{", encoding="utf-8")
+    assert lessons_mod.check_pack(ENV, p)["status"] == "invalid"
+
+
+def _own_reasons(rep) -> list[str]:
+    """复制出的仓库没有其他包登记的 Prompt 文件，登记表检查必然报缺文件；这里只看其余原因"""
+    return [r for r in rep["conclusion"]["reasons"] if not r.startswith("persona-registry-check")]
+
+
+def _repo_with_lessons(tmp_path: Path, lessons: list[str] | None) -> Path:
+    root = _copy_root(tmp_path, with_cases=True)
+    if lessons is not None:
+        doc = json.loads(LESSON_FIX.read_text(encoding="utf-8"))
+        doc["lessons"] = [l for l in doc["lessons"] if l["lesson_id"] in lessons]
+        (root / "adapters/aya/content").mkdir(parents=True)
+        (root / lessons_mod.DEFAULT_PACK).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    return root
+
+
+def test_runner_fails_on_lesson_violations_without_leaking_text(tmp_path):
+    root = _repo_with_lessons(tmp_path, ["syn.lesson.ok", "syn.lesson.naming", "syn.lesson.forbidden"])
+    for strict in (True, False):
+        code, rep = run(root, REG, strict=strict, baseline=False)
+        assert code == 1 and len(_own_reasons(rep)) >= 2, "讲评课台词有违规：严格与非严格都失败"
+    assert validate(rep) == []
+    assert rep["lessons"]["status"] == "checked" and rep["lessons"]["failed"] == 2
+    reasons = "\n".join(rep["conclusion"]["reasons"])
+    assert "讲评课 syn.lesson.naming@0.1.0 main 第 1 句：diandian 命名格式" in reasons
+    assert any(h["case_id"] == "lesson:syn.lesson.forbidden@0.1.0/answer:a1" for h in rep["forbidden_hits"]["items"])
+    assert rep["results"]["diandian"]["family_naming"]["failed"] >= 1
+    assert rep["results"]["aya"]["forbidden"]["failed"] >= 1
+    md = to_markdown(rep)
+    assert "## 讲评课台词" in md and "syn.lesson.naming@0.1.0" in md
+    blob = md + json.dumps(rep, ensure_ascii=False)
+    for text in _lesson_texts():
+        assert text not in blob, "报告里不能有台词原文"
+
+
+def test_runner_passes_clean_lessons_and_counts_only_applicable_checks(tmp_path):
+    _, rep = run(_repo_with_lessons(tmp_path, ["syn.lesson.ok"]), REG, strict=True, baseline=False)
+    assert _own_reasons(rep) == [] and rep["forbidden_hits"]["items"] == []
+    assert rep["lessons"] == {**rep["lessons"], "status": "checked", "total": 1, "failed": 0}
+    _, base = run(_repo_with_lessons(tmp_path / "b", None), REG, strict=True, baseline=False)
+    assert _own_reasons(base) == [] and base["lessons"]["status"] == "absent"
+    diff = lambda pid, cat: rep["results"][pid][cat]["passed"] - base["results"][pid][cat]["passed"]  # noqa: E731
+    assert diff("aya", "family_naming") == 1 and diff("aya", "family_metaphor") == 1 and diff("aya", "forbidden") == 1
+    assert diff("aya", "family_cross_subject") == 1, "老师才查跨科静默"
+    assert diff("diandian", "family_cross_subject") == 0, "点点有跨科职责，不计"
+    assert diff("diandian", "family_role_types") == 1 and diff("aya", "family_role_types") == 0, "角色三型边界只管场景角色与点点"
+    assert diff("aya", "family_mode") == 0 and diff("diandian", "family_mode") == 0, "模式一致只管考官型"
+
+
+def test_role_filter_limits_lesson_checks(tmp_path):
+    _, rep = run(_repo_with_lessons(tmp_path, ["syn.lesson.naming"]), REG, role="aya", strict=True, baseline=False)
+    assert _own_reasons(rep) == [], "只看阿鸦时，点点的称呼违规不算进来"
+    assert set(rep["results"]) == {"aya"}
+
+
+def test_lesson_pack_change_counts_as_persona_change(fixture_repo):
+    (fixture_repo / "adapters/aya/content").mkdir(parents=True, exist_ok=True)
+    (fixture_repo / lessons_mod.DEFAULT_PACK).write_text(LESSON_FIX.read_text(encoding="utf-8"), encoding="utf-8")
+    ch = changed_set(load_env(fixture_repo, FIX), "HEAD")
+    assert ch["persona_change"] is True and lessons_mod.DEFAULT_PACK in ch["paths"]

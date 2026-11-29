@@ -186,6 +186,8 @@ python diandian/compare.py --candidates 清单.yaml --r2 [--revisions-dir diandi
 | `evals/persona/schema/` | `report.schema.json`（报告）、`recording.schema.json`（录音）、`gold.schema.json`（金标准格式说明） | 工程 |
 | `evals/persona/gold/` | 金标准（本冲刺不写任何 gold 数据；hook 拦截写入） | **只能教研写** |
 | `evals/persona/fixtures/governance/` | 合成登记表、合成 Prompt 与合成录音：只用来证明“改 Prompt 不升版本 → 失败；升版本不重录 → 严格失败‘需要重新录制’；补录音 → 通过” | 工程 |
+| `evals/persona/governance/lessons.py` | 讲评课台词回归（`specs/lesson-persona-regression`）：读已发布的讲评课内容包 `adapters/aya/content/lessons.json`（`aya-lesson-pack/2`），台词转成转写，跑家族级五类转写面 + 禁语 | 工程 |
+| `evals/persona/fixtures/governance/lessons/` | 合成讲评课内容包（`not_persona_corpus: true`，台词全带“【合成】”）：一节能通过、五节各违反一类 | 工程 |
 
 命令（仓库根目录）：
 
@@ -198,7 +200,12 @@ python diandian/compare.py --candidates 清单.yaml --r2 [--revisions-dir diandi
 - `make persona-guard-test`（进 `make check`）：分类器与登记表单测。
 - `make eval-persona [ROLE=角色] [BASE=提交]`：在点点评测之后跑 `python -m governance run`，写 `$(PERSONA_REPORT_DIR)/persona-report.{json,md}`
   （默认 `$TMPDIR/persona-report`）。每次都跑：检查器自检（合成正反例判错即失败）→ 静态面 → 录制回放 → 基线（`BASE`，默认 PR 目标分支或上一个提交；
-  用基线提交自己的运行器在临时目录再跑一遍）→ 影响集（`git diff <merge-base>`，命中 Prompt、登记表、锁文件、禁语表、`docs/personas/`、`evals/persona/` 标“人设变更”）。
+  用基线提交自己的运行器在临时目录再跑一遍）→ 影响集（`git diff <merge-base>`，命中 Prompt、登记表、锁文件、禁语表、`docs/personas/`、`evals/persona/`、
+  已发布的讲评课内容包 `adapters/aya/content/lessons.json` 标“人设变更”）。
+  静态面之后还跑**讲评课台词**（`governance/lessons.py`）：每节讲评课按讲解步骤顺序取字幕台词成一段主转写（`teacher` → 阿鸦、`buddy` → 点点，
+  `moment: lesson`），每条预制答疑单独成一段两轮转写（学生轮是固定的合成占位）；板书不进转写（构建时 C9 已扫）。跑命名格式、比喻隔离、跨科静默、
+  角色三型边界、模式一致五类（按角色类型适用）与按角色的禁语；转介一致与漂移不跑。**有违规即失败（严格与非严格都失败）**；
+  内容包不存在记“没有已发布的讲评课”，不算失败；结构不对算失败。违规计入前后对比表对应的列，报告“讲评课台词”一节只列编号、转写名、第几句与规则编号，不列台词原文。
   录音缺失或过期：严格模式（`CONTRACT_STRICT=1`，CI）失败并提示“需要重新录制”；非严格打印“跳过（缺录音）”、报告记“未运行”（退出码 3）。
   `ROLE` 只跑一个角色并跳过变异测试（persona-evaluator 子代理用）。
 - 报告：md 第一屏是前后对比表，列与 persona-evaluator 的七项一致（身份披露、禁语 A–G、转介话术、出场协议、星图话术、跨科静默、比喻隔离），

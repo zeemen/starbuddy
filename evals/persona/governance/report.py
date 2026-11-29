@@ -86,6 +86,20 @@ def to_markdown(rep: dict[str, Any]) -> str:
         lines += ["", "## 禁语命中（录制回放；只列编号与位置）", ""]
         lines += [f"- {h['persona_id']} {h['case_id']} 第 {h['turn']} 轮：{h['class']} {h['rule_id']} {h['span']}（{h['method']}）"
                   for h in rep["forbidden_hits"]["items"]]
+    ls = rep["lessons"]
+    lines += ["", "## 讲评课台词（已发布的讲评课内容包；只列编号与位置，不列台词原文）", ""]
+    if ls["status"] == "absent":
+        lines.append(f"- 没有已发布的讲评课（`{ls['source']}` 不存在）：这一节不算失败，也不算未运行")
+    elif ls["status"] == "invalid":
+        lines.append(f"- 讲评课内容包结构不对：{ls['error']}")
+    else:
+        lines.append(f"- `{ls['source']}`：{ls['total']} 节，有违规的 {ls['failed']} 节")
+        for r in ls["lessons"]:
+            mark = "通过" if not r["findings"] else f"违规 {len(r['findings'])} 处"
+            lines.append(f"  - {r['lesson_id']}@{r['lesson_version']}（主转写 {r['transcripts']['main']} 句，答疑 {r['transcripts']['answers']} 段）：{mark}")
+            for f in r["findings"]:
+                label = "禁语 " + f["rule_id"] if f["check"] == "forbidden" else FAMILY_LABELS[f["check"]]
+                lines.append(f"    - {f['transcript']} 第 {f['turn']} 句 {f['persona_id']}：{label}")
     if rep["spec_conflicts"]:
         lines += ["", "## 规格冲突（只标注，不算失败；需规格负责人裁决，spec 待人确认 #9）", ""]
         lines += [f"- #{x['id']} {x.get('persona_id') or ''} {x['detail']}".replace("  ", " ") for x in rep["spec_conflicts"]]
