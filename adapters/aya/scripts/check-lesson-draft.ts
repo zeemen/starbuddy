@@ -70,7 +70,7 @@ try {
     else console.log(`✗ 复现核对不一致：${v.error ? `重建失败（${v.error}）` : v.differing.join("、")}`);
     ok &&= v.ok;
   }
-  console.log("check-lessons: 人设审核前可在 evals/persona 下跑家族级自检（specs/lesson-authoring-check PR 2，随后提供）");
+  console.log("check-lessons: 人设审核前可再跑家族级自检：cd evals/persona && python -m governance lessons --draft <草稿的绝对路径>");
   process.exit(ok ? 0 : 1);
 } catch (e) {
   fail((e as Error).message.split("\n")[0]!);

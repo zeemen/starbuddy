@@ -23,10 +23,27 @@
 5. **审核状态多一种“结论待填”**（`pending`）：审核表允许留空，自检读审核表时按宽松口径；`build:lessons` 的读法不变，仍只认 `approved` / `rejected`。
 6. **审核记录里有草稿外的课算不通过**：`build:lessons` 会因此失败，自检提前报出来；审核表里不再写这些行。
 7. **复现核对加了 `--published`**：缺省比对 `content/lessons.json`，测试与演练可以指定别的文件，不用碰仓库里的发布包。不一致时按讲评课逐节比，再比发布记录；内容一样只是排版不同的，报“不是 build:lessons 写出的”。
-8. **人设自检的提示**：命令末尾提示 PR 2 会提供的人设自检，PR 2 合并时把提示改成具体命令。
+8. **人设自检的提示**：命令末尾提示人设自检；PR 2 里已改成具体命令。
 
 ### 待人确认
 - 无新增。
 
 ## PR 2：人设自检读草稿
-（待做）
+
+### 改了什么
+| 位置 | 改动 |
+|---|---|
+| `evals/persona/governance/lessons.py` | `load_pack` / `check_pack` 加 `draft` 参数：只有显式 `draft=True` 才收格式 1（`aya-lesson-pack/1`），此时也不再收格式 2；新增命令行入口 `main_lessons` |
+| `evals/persona/governance/__main__.py` | 子命令 `lessons --draft <草稿> [--root] [--registry]` |
+| `evals/persona/tests/test_governance.py` | 草稿与发布包报出同样的违规；运行器与缺省读法不收草稿（`make eval-persona` 遇到格式 1 记结构不对）；命令行输出位置、不带原文、退出码 |
+| `evals/persona/scripts/mutations.py` | 3 条变异：运行器也收草稿、自检有违规也退出 0、自检不读草稿格式 |
+| `evals/persona/README.md`、`adapters/aya/content/LESSONS.md`、`adapters/aya/scripts/check-lesson-draft.ts` | 说明与提示改成具体命令 |
+
+### 实现时定下的细节
+1. **草稿与发布包互不代替**：`draft=True` 只收格式 1，缺省只收格式 2。发布包当草稿传进来也报结构不对，免得审核人以为自己查的是草稿。
+2. **一节结构不对，整份草稿报结构不对**：与运行器读发布包同一口径，不逐节报。逐节的结构问题由 `check:lessons` 报，所以手册写明先过 `check:lessons` 再跑人设自检。
+3. **输出**：每节一行；有违规时逐条列出转写名、第几句、角色与检查名（禁语写规则编号），不列台词原文；末尾一行汇总。
+4. **路径**：命令在 `evals/persona` 下运行，草稿路径按当前目录解析；手册里写“草稿的绝对路径”，免得相对路径对不上。
+
+### 待人确认
+- 无新增。
