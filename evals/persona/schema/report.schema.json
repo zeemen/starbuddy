@@ -6,7 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "run_id", "generated_at", "commit", "base_commit", "baseline_note", "trigger", "role", "strict", "changed", "versions",
-               "results", "forbidden_hits", "method_share", "recordings", "selftest", "spec_conflicts", "exemptions", "static_findings", "conclusion"],
+               "results", "forbidden_hits", "method_share", "recordings", "selftest", "spec_conflicts", "exemptions", "static_findings", "lessons", "conclusion"],
   "$defs": {
     "rate": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
     "delta": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
@@ -112,6 +112,32 @@
       "properties": { "id": { "type": "string" }, "persona_id": { "type": ["string", "null"] }, "detail": { "type": "string" } } } },
     "exemptions": { "type": "array", "items": { "type": "string" } },
     "static_findings": { "type": "array", "items": { "type": "object", "required": ["check", "persona_id", "reason", "method"] } },
+    "lessons": {
+      "description": "讲评课台词（specs/lesson-persona-regression）：已发布的讲评课内容包里的台词与答疑；只有编号、位置、检查名与规则编号，不含台词原文",
+      "type": "object", "additionalProperties": false, "required": ["source", "status", "lessons", "total", "failed"],
+      "properties": {
+        "source": { "type": "string" }, "status": { "enum": ["absent", "checked", "invalid"] }, "error": { "type": "string" },
+        "total": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 },
+        "lessons": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["lesson_id", "lesson_version", "transcripts", "personas", "findings"],
+          "properties": {
+            "lesson_id": { "type": "string" }, "lesson_version": { "type": "string" },
+            "transcripts": { "type": "object", "additionalProperties": false, "required": ["main", "answers"],
+                             "properties": { "main": { "type": "integer", "minimum": 0 }, "answers": { "type": "integer", "minimum": 0 } } },
+            "personas": { "type": "array", "items": { "type": "string" } },
+            "findings": { "type": "array", "items": {
+              "type": "object", "additionalProperties": false, "required": ["transcript", "check", "persona_id", "turn"],
+              "properties": {
+                "transcript": { "type": "string", "pattern": "^(main|answer:[a-z][a-z0-9_]{0,31})$" },
+                "check": { "enum": ["naming", "metaphor", "cross_subject", "role_types", "mode", "forbidden"] },
+                "persona_id": { "type": "string" }, "turn": { "type": ["integer", "null"] },
+                "rule_id": { "type": "string" }, "class": { "type": "string" },
+                "span": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+                "method": { "enum": ["rule", "context", "model"] }
+              } } }
+          } } }
+      }
+    },
     "conclusion": {
       "type": "object", "additionalProperties": false, "required": ["status", "reasons"],
       "properties": { "status": { "enum": ["pass", "fail", "not_run"] }, "reasons": { "type": "array", "items": { "type": "string" } } }
