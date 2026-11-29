@@ -1,7 +1,7 @@
-"""从适配器取题面：插件 API 1.1.0 候选版的 present_item（PLT-12，specs/present-item-contract/spec.md）。
+"""从适配器取题面：插件 API 1.1.0 的 present_item（PLT-12，specs/present-item-contract/spec.md）。
 
-开关：LEARNING_PRESENT_ITEM_SOURCE=adapter|synthetic（缺省 synthetic）。adapter 只在候选契约开关 STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1
-时允许（配置层 Settings.from_env 与本模块构造各拦一道）；签字前不在任何环境启用。开关关闭时诊断与再练仍用合成题面，
+开关：LEARNING_PRESENT_ITEM_SOURCE=adapter|synthetic（缺省 synthetic）。1.1.0 已于 2026-11-29 签字（specs/contract-v1.1-signoff），
+adapter 不再要求候选契约开关；本模块构造时仍核对共享库放行 1.1.0。开关关闭时诊断与再练仍用合成题面，
 行为与 PLT-12 之前逐字节一致（合成路径的代码一行未动，对拍测试见 tests/test_present_item.py）。
 
 题面在返回 BFF 之前过两道白名单：
@@ -72,12 +72,12 @@ def not_presentable(e: IngestError) -> bool:
 
 
 def require_candidate() -> None:
-    """present_item 只在 1.1.0 候选版里有：候选开关没开时拒绝启用（启动即失败，不等到第一个请求）。"""
+    """present_item 只在 1.1.0 里有：共享库不收 1.1.0 时拒绝启用（启动即失败，不等到第一个请求）。
+    1.1.0 已于 2026-11-29 签字，不再是候选版；以后若再有候选版的方法，同一处守门。"""
     try:
         plugin_contract(CONTRACT)
     except UnsupportedContractVersion:
-        raise RuntimeError("LEARNING_PRESENT_ITEM_SOURCE=adapter 需要候选契约 1.1.0：签字前只在测试里开"
-                           "（STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1）") from None
+        raise RuntimeError("LEARNING_PRESENT_ITEM_SOURCE=adapter 需要插件契约 1.1.0，共享库没有放行这一版") from None
 
 
 def adapter_view(projected: dict) -> ItemView | None:

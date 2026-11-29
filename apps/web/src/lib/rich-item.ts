@@ -1,5 +1,5 @@
 // 受限富文本题面（PLT-12，specs/present-item-contract）：学习服务在 LEARNING_PRESENT_ITEM_SOURCE=adapter 时题面多带 rich
-// （插件契约 1.1.0 候选版 present_item：段落里只有文字、行内公式 LaTeX、图片引用三种片段），BFF 已按白名单重建。
+// （插件契约 1.1.0 present_item：段落里只有文字、行内公式 LaTeX、图片引用三种片段），BFF 已按白名单重建。
 // 前端再取一次白名单（pickRich），渲染只走 React 文本节点（src/shell/RichItem.tsx，不用 dangerouslySetInnerHTML），没有 HTML 注入的路径。
 // 公式：仓库里没有 KaTeX（引入要另走依赖许可审批），这里用等价的纯文本排版 latexToText：常见命令换成 Unicode 符号，上下标换成上下标字符，
 // \frac 写成 (a)/(b)，\sqrt 写成 √(x)。认不出的命令（不在 LATEX_COMMANDS 里）不猜：latexToText 返回 null，pickRich 把整道题的

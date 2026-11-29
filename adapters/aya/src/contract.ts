@@ -9,13 +9,14 @@ import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import { parse } from "yaml";
 
-// 1.1.0 候选版（PLT-12，specs/present-item-contract）：以 1.0.0 为底，只多一个只读方法 present_item
+// 1.1.0（2026-11-29 签字，specs/contract-v1.1-signoff）：以 1.0.0 为底只做增量（present_item、讲评课提问与打开、list_lessons）
 export const SUPPORTED_CONTRACT_VERSIONS = ["0.9.0", "1.0.0", "1.1.0"] as const;
 export type ContractVersion = (typeof SUPPORTED_CONTRACT_VERSIONS)[number];
 /** 能力声明默认报的版本：v1.0 已于 2026-10-09 签字，改报 1.0.0（specs/contract-v1.0-signoff）；0.9.0 迁移期仍可显式指定 */
 export const DEFAULT_CONTRACT_VERSION: ContractVersion = "1.0.0";
-/** 候选版：签字前只在测试与演练环境使用（能力声明默认版本要改成它时需显式打开开关）。1.0.0 已签字，不再是候选版 */
-export const CANDIDATE_CONTRACT_VERSIONS: readonly ContractVersion[] = ["1.1.0"];
+/** 候选版：签字前只在测试与演练环境使用（能力声明默认版本要改成它时需显式打开开关）。1.0.0、1.1.0 都已签字，现在没有候选版；
+ *  判断逻辑保留，以后的候选版仍走这套（specs/contract-v1.1-signoff） */
+export const CANDIDATE_CONTRACT_VERSIONS: readonly ContractVersion[] = [];
 /** 兼容旧引用：等于默认版本 */
 export const CONTRACT_VERSION = DEFAULT_CONTRACT_VERSION;
 

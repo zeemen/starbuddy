@@ -460,7 +460,7 @@ cases:
     conflict_body:
       audience: teacher
 
-  # ---------------- present_item（契约 1.1.0 候选版，PLT-12；since 使它只在 1.1.0 下跑） ----------------
+  # ---------------- present_item（契约 1.1.0，PLT-12；since 使它只在 1.1.0 下跑） ----------------
   # 真实内容包不收录题干（版权未核），所以三种题型都是 withheld：只有题型、选项键与作答格式。
   # secrets 是这道题的标准答案，题面任何位置都不许出现。注意：本段由实现 present_item 的同一会话起草，待独立会话复核。
   - id: present-single-withheld

@@ -314,7 +314,7 @@ components:
                     rich:
                       type: object
                       description: |
-                        PLT-12：受限富文本题面（插件契约 1.1.0 候选版 present_item；学习服务 LEARNING_PRESENT_ITEM_SOURCE=adapter 时才有，签字前只在测试里）。
+                        PLT-12：受限富文本题面（插件契约 1.1.0 present_item；学习服务 LEARNING_PRESENT_ITEM_SOURCE=adapter 时才有，签字前只在测试里）。
                         段落里只有文字、行内公式（LaTeX 源码）、图片引用（对象存储引用）三种片段；BFF 按 src/item-rich.ts 白名单重建后才转，
                         重建不过（多余字段、HTML 标签、不可见或双向控制字符、危险公式命令、非对象存储图片、总字数超过 8000）就不转 rich，
                         题目照常以纯文字题面出（前端只显示纯文字 stem；与再练同一口径）。形状同学习服务 diagnosis-internal.v0.yaml 的 RichItem。

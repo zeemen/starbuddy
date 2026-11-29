@@ -10,7 +10,7 @@
 // - M3 一律低置信并复核（决定 A2）；不输出掌握度（规则 2）；diagnose 只输出观测，不写关于学生的陈述（规则 11）。
 // - plan、report 不产分、不调模型：plan 只输出任务 ID、编码、数字；report 只输出逐维 / 逐类计数与证据 ID，没有结论句与评价（规则 11）。
 // - 响应、日志、错误详情里不出现题面、Rubric、模型原文；学生原文只出现在作答证据的 payload 里。
-//   例外只有契约 1.1.0 候选版的 present_item（PLT-12）：按白名单返回材料与设问（src/present.ts），仍不返回 Rubric 与采分点。
+//   例外只有契约 1.1.0 的 present_item（PLT-12）：按白名单返回材料与设问（src/present.ts），仍不返回 Rubric 与采分点。
 import { CANDIDATE_CONTRACT_VERSIONS, type ContractValidator, type ContractVersion, type SchemaName } from "./contract.ts";
 import {
   ATTRIBUTION_CODES,
@@ -169,6 +169,8 @@ export interface AdapterDeps {
   idempotencyCacheSize?: number;
   /** 候选版（CANDIDATE_CONTRACT_VERSIONS）签字前只在测试与演练里接受 */
   allowCandidate?: boolean;
+  /** 候选版本表（缺省 CANDIDATE_CONTRACT_VERSIONS，现在为空：1.1.0 已签字）；只给测试注入，验证以后的候选版仍走同一道闸 */
+  candidateVersions?: readonly ContractVersion[];
   /** plan 的领域权重（合成值，待教研校准）；缺省读 content/plan-weights.json 并与内容包核对 */
   planWeights?: PlanWeights;
 }
@@ -249,7 +251,7 @@ export function createAdapter(deps: AdapterDeps) {
     if (!contract.supports(v)) {
       throw new ProblemError(400, "CONTRACT_VERSION_UNSUPPORTED", "contract_version is not supported by this adapter", `supported: ${contract.versions.join(", ")}`);
     }
-    if (CANDIDATE_CONTRACT_VERSIONS.includes(v) && !deps.allowCandidate) {
+    if ((deps.candidateVersions ?? CANDIDATE_CONTRACT_VERSIONS).includes(v) && !deps.allowCandidate) {
       throw new ProblemError(400, "CONTRACT_VERSION_UNSUPPORTED", "candidate contract version is not enabled on this adapter");
     }
     return v;
@@ -818,7 +820,7 @@ export function createAdapter(deps: AdapterDeps) {
     }, version);
   };
 
-  // ---------- present_item（契约 1.1.0 候选版，PLT-12；只读、不调模型） ----------
+  // ---------- present_item（契约 1.1.0，PLT-12；只读、不调模型） ----------
   /**
    * 题面：只按 1.1.0 应答（更低版本 501）。不带 usage_id（schema 已拒）；顶层 content_version 必须是本包，
    * context.content_version 同时出现时必须与它相同。历史题与 grade 同一口径（契约 v1 只接道法）。同 key 不同请求体 → 409。

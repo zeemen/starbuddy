@@ -1,5 +1,5 @@
 // 服务端只读内容包（spec 设计要点 2）。内容包是合成题（待人确认 #4），采分点只进本进程与模型路由，任何接口都不返回；
-// 题面（材料与设问）只经契约 1.1.0 候选版的 present_item 按白名单返回（PLT-12，src/present.ts），其他接口仍不返回。采分点字段对齐 KGE kge.scoring_point（迁移 0011）：point_id、score、subject_dimension、
+// 题面（材料与设问）只经契约 1.1.0 的 present_item 按白名单返回（PLT-12，src/present.ts），其他接口仍不返回。采分点字段对齐 KGE kge.scoring_point（迁移 0011）：point_id、score、subject_dimension、
 // node_ids（kge.node_id，MORAL 命名空间，1–8 个）、keyword_family（三档）、required_logic、material_linkage、
 // partial_credit_rule（结构化：mode + allowed_scores + description）、common_errors。
 // skill_node 是合成的能力视图节点（五个判分维度各一个，待人确认 #3），正式坐标待教研定。

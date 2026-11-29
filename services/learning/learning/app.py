@@ -106,7 +106,7 @@ def _diagnosis(settings: Settings, pool, client: httpx.AsyncClient, ingest: Inge
 
     presenter = SyntheticPresenter(settings.env)
     if settings.present_item_source == "adapter":
-        # PLT-12：题面改经适配器 present_item（插件契约 1.1.0 候选版）。内容版本与诊断判分请求用的同一组六段（CONTENT_VERSION）
+        # PLT-12：题面改经适配器 present_item（插件契约 1.1.0）。内容版本与诊断判分请求用的同一组六段（CONTENT_VERSION）
         from .present_item import AdapterItemSource
 
         async def diagnosis_content_version(subject: str, item_id: str) -> dict | None:
@@ -181,7 +181,7 @@ def _practice(settings: Settings, cfg, pool, client: httpx.AsyncClient, ingest: 
     assert settings.practice_ticket_secret is not None
     presenter = SyntheticPracticePresenter(settings.env) if settings.practice_presenter == "synthetic" else None
     if presenter is not None and settings.present_item_source == "adapter":
-        # PLT-12：题面改经适配器 present_item（插件契约 1.1.0 候选版）；内容版本取题目登记的六段（与再练判分请求同一来源）
+        # PLT-12：题面改经适配器 present_item（插件契约 1.1.0）；内容版本取题目登记的六段（与再练判分请求同一来源）
         from .present_item import AdapterItemSource
 
         async def practice_content_version(subject: str, item_id: str) -> dict | None:

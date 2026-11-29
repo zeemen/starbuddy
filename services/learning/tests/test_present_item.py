@@ -1,7 +1,7 @@
 """PLT-12（specs/present-item-contract/spec.md）学习服务侧：题面来源开关、经适配器 present_item 取题面、两道白名单。不连库。
 
-- 开关：LEARNING_PRESENT_ITEM_SOURCE 缺省 synthetic；adapter 只在候选契约开关 STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1 时允许（配置层、
-  create_app、AdapterItemSource 构造各拦一道）。
+- 开关：LEARNING_PRESENT_ITEM_SOURCE 缺省 synthetic；adapter 经插件契约 1.1.0 的 present_item。1.1.0 已于 2026-11-29 签字
+  （specs/contract-v1.1-signoff），不再要求候选契约开关；AdapterItemSource 构造时仍核对共享库放行 1.1.0。
 - 适配器是按契约 1.1.0 形状应答的假服务（httpx.MockTransport）；请求按契约 PresentItemRequest 自检（只读：不带 usage_id）。
 - 第一道白名单：契约校验 + 共享库 project_presented_item；第二道：clean_adapter_view（键与富文本再核一次）。契约被放宽时第二道仍拦得住。
 诊断与再练的端到端（开关打开走适配器题面、开关关闭逐字节对拍）在 test_diagnosis_session.py 与 test_practice_service.py。
@@ -98,20 +98,26 @@ def env(**over) -> dict:
     return base
 
 
-def test_switch_defaults_to_synthetic_and_adapter_needs_candidate_contract():
+def test_switch_defaults_to_synthetic_and_adapter_needs_no_candidate_switch():
     assert Settings.from_env(env()).present_item_source == "synthetic"
     assert Settings.from_env(env(LEARNING_PRESENT_ITEM_SOURCE="synthetic")).present_item_source == "synthetic"
-    with pytest.raises(RuntimeError, match="STARBUDDY_ALLOW_CANDIDATE_CONTRACT"):
-        Settings.from_env(env(LEARNING_PRESENT_ITEM_SOURCE="adapter"))
-    with pytest.raises(RuntimeError, match="STARBUDDY_ALLOW_CANDIDATE_CONTRACT"):
-        Settings.from_env(env(LEARNING_PRESENT_ITEM_SOURCE="adapter", STARBUDDY_ALLOW_CANDIDATE_CONTRACT="true"))
-    ok = Settings.from_env(env(LEARNING_PRESENT_ITEM_SOURCE="adapter", STARBUDDY_ALLOW_CANDIDATE_CONTRACT="1"))
-    assert ok.present_item_source == "adapter"
+    # 1.1.0 已签字（specs/contract-v1.1-signoff）：adapter 不再要求候选契约开关
+    assert Settings.from_env(env(LEARNING_PRESENT_ITEM_SOURCE="adapter")).present_item_source == "adapter"
     with pytest.raises(RuntimeError, match="synthetic 或 adapter"):
         Settings.from_env(env(LEARNING_PRESENT_ITEM_SOURCE="knowledge"))
 
 
-def test_adapter_source_refuses_without_candidate_contract(monkeypatch):
+def test_adapter_source_works_without_candidate_switch(monkeypatch):
+    """1.1.0 已签字（specs/contract-v1.1-signoff）：不开候选契约开关也能启用题面来源"""
+    monkeypatch.delenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT")
+    P.require_candidate()
+    P.AdapterItemSource(httpx.AsyncClient(), {"aya": ADAPTER}, cv_of)
+
+
+def test_adapter_source_refuses_when_shared_lib_gates_1_1_0(monkeypatch):
+    """守门逻辑保留：共享库若把 1.1.0 列为候选版（以后的候选版同理），不开开关就拒绝启用"""
+    import starbuddy_contract.contract as c
+    monkeypatch.setattr(c, "CANDIDATE_VERSIONS", {"1.1.0"})
     monkeypatch.delenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT")
     with pytest.raises(RuntimeError, match="1.1.0"):
         P.require_candidate()

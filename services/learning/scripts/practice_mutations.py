@@ -139,7 +139,7 @@ DB: dict[str, list[tuple[str, str, str]]] = {
 PI, CF = "learning/present_item.py", "learning/config.py"
 PRESENT_TESTS = ["tests/test_present_item.py"]
 PRESENT: dict[str, list[tuple[str, str, str]]] = {
-    "配置层不要求候选开关": [(CF, 'if present_source == "adapter" and e.get("STARBUDDY_ALLOW_CANDIDATE_CONTRACT") != "1":', "if False:")],
+    # “配置层不要求候选开关”已删：1.1.0 签字后配置层不再要求候选开关（specs/contract-v1.1-signoff）；构造与 create_app 两道仍按共享库核对
     "开关值不校验": [(CF, "if present_source not in PRESENT_ITEM_SOURCES:", "if False:")],
     "构造时不要求候选契约": [(PI, "        plugin_contract(CONTRACT)\n    except UnsupportedContractVersion:",
                          "        pass\n    except UnsupportedContractVersion:")],

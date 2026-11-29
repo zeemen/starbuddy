@@ -88,8 +88,9 @@ test("能力声明缺省报 1.0.0（v1.0 已签字，不需候选版开关）并
   assert.deepEqual(contract.validate("Capabilities", r0.body, "0.9.0"), { ok: true });
 });
 
-test("候选版集合只剩 1.1.0：1.0.0 不在其中，未知版本不受支持", () => {
-  assert.deepEqual([...CANDIDATE_CONTRACT_VERSIONS], ["1.1.0"]);
+test("候选版集合为空（1.0.0、1.1.0 都已签字，specs/contract-v1.1-signoff）；三版都支持，未知版本不受支持", () => {
+  assert.deepEqual([...CANDIDATE_CONTRACT_VERSIONS], []);
+  assert.equal(isSupportedVersion("1.1.0"), true);
   assert.equal(isSupportedVersion("1.0.0"), true);
   assert.equal(isSupportedVersion("0.9.0"), true);
   assert.equal(isSupportedVersion("2.0.0"), false);
@@ -249,7 +250,7 @@ test("v0.9 行为不变：响应报 0.9.0、不带 attempt_id（即使请求带�
   for (const e of b.evidence) assert.ok(!("attempt_id" in e));
 });
 
-test("候选版开关没开：1.0.0（已签字）与 0.9.0 照常；声明 1.1.0（仍是候选版）的请求返回 CONTRACT_VERSION_UNSUPPORTED；未知版本拒绝", () => {
+test("候选版开关没开：0.9.0、1.0.0、1.1.0（都已签字）照常；未知版本拒绝；注入的候选版本照旧被拒（以后的候选版走同一道闸）", () => {
   const closed = makeAdapter(realPack, undefined, false);
   const v1 = closed.handle("POST", "grade", gradeBodyV1(fillItem.id, { text: fillItem.answer[0]! }));
   assert.equal(v1.status, 200, JSON.stringify(v1.body).slice(0, 300));
@@ -260,8 +261,14 @@ test("候选版开关没开：1.0.0（已签字）与 0.9.0 照常；声明 1.1.
   const v11 = gradeBodyV1(fillItem.id, { text: fillItem.answer[0]! });
   v11.context.contract_version = "1.1.0";
   const r = closed.handle("POST", "grade", v11);
-  assert.equal(r.status, 400);
-  assert.equal((r.body as Json).code, "CONTRACT_VERSION_UNSUPPORTED");
+  assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 300));
+  assert.equal((r.body as Json).contract_version, "1.1.0");
+  const gated = createAdapter({ content: realPack, taxonomy, contract, allowCandidate: false, candidateVersions: ["1.1.0"] });
+  const g = gated.handle("POST", "grade", v11);
+  assert.equal(g.status, 400);
+  assert.equal((g.body as Json).code, "CONTRACT_VERSION_UNSUPPORTED");
+  const gatedOpen = createAdapter({ content: realPack, taxonomy, contract, allowCandidate: true, candidateVersions: ["1.1.0"] });
+  assert.equal(gatedOpen.handle("POST", "grade", v11).status, 200, "开了开关就放行");
   const unknown = gradeBodyV1(fillItem.id, { text: fillItem.answer[0]! });
   unknown.context.contract_version = "2.0.0";
   const u = closed.handle("POST", "grade", unknown);

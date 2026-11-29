@@ -344,6 +344,9 @@ V1_MUTATIONS = {
 # ---------- v1.1 候选版（PLT-12 present_item，specs/present-item-contract/spec.md 验收第 1 条） ----------
 PI = f"{S}.PresentedItem"
 V11_MUTATIONS = {
+    # 签字记录（specs/contract-v1.1-signoff PR 2）
+    "v1.1 删掉签字记录": delete("info.x-signoff"),
+    "v1.1 签字记录写成待签": assign("info.x-signoff.status", "draft"),
     # 讲评课目录 list_lessons（v1.1 草稿内追加（再续），specs/lesson-catalog）
     "目录条目放开多余字段（可夹带讲解内容）": delete(f"{S}.LessonCatalogEntry.additionalProperties"),
     "目录条目加 dsl 字段（受约束的对象，自由文本扫描看不出来）": assign(f"{S}.LessonCatalogEntry.properties.dsl", {"type": "object", "additionalProperties": False}),

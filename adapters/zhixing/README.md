@@ -107,7 +107,7 @@ Authorization: Bearer {ZHIXING_ROUTE_TOKEN}
 | `ZHIXING_ROUTE_TOKEN` | 调用该接口的服务间令牌（≥ 32 字符；必须与 `ZHIXING_ADAPTER_SERVICE_TOKEN` 不同，否则拒绝启动） |
 | `NODE_USE_ENV_PROXY` | 不得设置（设置了就拒绝启动；`--use-env-proxy` 同） |
 | `ZHIXING_CONTRACT_VERSION` | 能力声明报的默认契约版本（缺省 1.0.0；迁移期可设 0.9.0） |
-| `STARBUDDY_ALLOW_CANDIDATE_CONTRACT` | 设为 1 时接受候选版 1.1.0（1.0.0 已签字，不需要） |
+| `STARBUDDY_ALLOW_CANDIDATE_CONTRACT` | 设为 1 时接受候选版（目前没有：1.0.0、1.1.0 都已签字，不需要）；合成内容包另借用这个开关（只给测试与演练） |
 
 ## 内容
 `content/pack.json` 是 4 道**合成**道法主观题（`zhixing:synthetic-m3-01`–`04`，标注“合成、非真题”，材料与人物都是虚构），
