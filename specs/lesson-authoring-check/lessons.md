@@ -1,0 +1,32 @@
+# 讲评课草稿自检与审核表 · 实现记录
+
+- 规格：`spec.md`（2026-11-29 用户确认，第五节五条都按默认）。
+
+## PR 1：阿鸦的自检命令与编写手册
+
+### 改了什么
+| 位置 | 改动 |
+|---|---|
+| `adapters/aya/src/pack/lesson-check.ts`（新） | 逐节自检 `checkLessonDraft`、宽松读审核表 `parseReviewSheet`、审核表 `reviewSheet` / `serializeReviewSheet`、复现核对 `verifyPublished` |
+| `adapters/aya/src/pack/lesson-release.ts` | 只把 `scanLessonTexts` 改为导出，发布逻辑不变 |
+| `adapters/aya/scripts/check-lesson-draft.ts`（新）与 `npm run check:lessons` | 命令行：`--draft`、`--reviews`、`--sheet`、`--verify-published`、`--published` |
+| `adapters/aya/content/LESSONS.md`（新） | 编写与审核手册：流程、草稿格式、讲解 DSL 与台词稿要点、每一关查什么、改已发布的课、合成样例 |
+| `adapters/aya/README.md` | 命令表与“讲评课内容包”一节 |
+| `adapters/aya/tests/lesson-check.test.ts`（新） | 8 条：逐节自检、编号不合格、只扫通过的课、审核状态、审核表、宽松读、复现核对、命令行全流程（接真实词表） |
+| `adapters/aya/scripts/mutations.ts` | 新测试进变异的测试集；10 条变异 |
+
+### 实现时定下的细节
+1. **逐节读入用的是发布时同一个函数**：每节单独包成一份只有一节的草稿交给 `indexLessons`，错误信息里的 `lessons[0]` 换回这一节在草稿里的序号。所以自检与发布的规则不会分叉；代价是“重复的编号与版本”要另查（`indexLessons` 只在一份里查重），已补上。
+2. **重复的课**：第一次出现照常自检，之后出现的标不合格。`build:lessons` 遇到重复整包失败，所以整体结论仍是不通过。
+3. **台词条数只数字幕台词**，答疑单列条数；板书不算台词。
+4. **C9 只扫自检通过的课**：不合格的课结构都不对，文字位置没法可靠地定，等改好再扫。
+5. **审核状态多一种“结论待填”**（`pending`）：审核表允许留空，自检读审核表时按宽松口径；`build:lessons` 的读法不变，仍只认 `approved` / `rejected`。
+6. **审核记录里有草稿外的课算不通过**：`build:lessons` 会因此失败，自检提前报出来；审核表里不再写这些行。
+7. **复现核对加了 `--published`**：缺省比对 `content/lessons.json`，测试与演练可以指定别的文件，不用碰仓库里的发布包。不一致时按讲评课逐节比，再比发布记录；内容一样只是排版不同的，报“不是 build:lessons 写出的”。
+8. **人设自检的提示**：命令末尾提示 PR 2 会提供的人设自检，PR 2 合并时把提示改成具体命令。
+
+### 待人确认
+- 无新增。
+
+## PR 2：人设自检读草稿
+（待做）
