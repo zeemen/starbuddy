@@ -7,6 +7,8 @@
 //   - 等待用过程状态组件（ProcessStatus）；结果未知时用同一个键重试（打开不重扣、提问不重计）；
 //   - 票据只在组件内存里（不进 DOM、不进地址栏、不写浏览器存储）；提问与回答不落库（规格第二节第 5 条）。
 // 文案全部在 src/shell/copy.ts（STAGE_ASK、LESSON、LESSON_ERROR、PROCESS_STATUS，都是 {{TODO_COPY:…}} 占位）。
+// 讲评课来源（specs/lesson-preview-dev）：打开与提问两个函数。正式页面不传，缺省就是上面的 server action；
+//   只有开发页 /dev/lesson-preview（src/lesson/LessonPreview.tsx）传本机草稿的来源（src/lesson/preview.ts），不连 BFF、不计量。
 import { createElement, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
   captionAt, DSL_VERSION, initialPlayer, migrateStageDsl, migrateStageScript, originsAt, QUESTION_INTENTS, replayCursor, step, validateStageQuestion,
@@ -15,7 +17,7 @@ import {
 import { createWhiteboard } from '../../../../packages/stage/src/Whiteboard.tsx';
 import { LESSON as L, LESSON_ERROR as E, STAGE_ASK as C } from '../shell/copy.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';
-import { askLessonAction, openLessonAction, type AskInput } from './actions.ts';
+import { askLessonAction, openLessonAction, type AskInput, type AskOutcome, type OpenOutcome } from './actions.ts';
 import type { AskView, LessonRef, UiError } from './view.ts';
 
 const Whiteboard = createWhiteboard(createElement);
@@ -41,7 +43,23 @@ function useLayout(): LayoutName {
   return layout;
 }
 
-export function LessonPlayer({ csrf, student, subject, lesson }: { csrf: string; student: string; subject: string; lesson: LessonRef }) {
+/** 讲评课来源：打开（带幂等键）与课内提问（带票据、结构化提问与幂等键） */
+export interface LessonSource {
+  open(key: string): Promise<OpenOutcome>;
+  ask(ticket: string, input: AskInput, key: string): Promise<AskOutcome>;
+}
+type ServerProps = { csrf: string; student: string; subject: string; lesson: LessonRef };
+
+export function LessonPlayer(props: ServerProps | { source: LessonSource }) {
+  const csrf = 'source' in props ? '' : props.csrf;
+  const student = 'source' in props ? '' : props.student;
+  const subject = 'source' in props ? '' : props.subject;
+  const lesson = 'source' in props ? null : props.lesson;
+  const injected = 'source' in props ? props.source : null;
+  const source: LessonSource = injected ?? {
+    open: (key) => openLessonAction(csrf, student, subject, lesson!, key),
+    ask: (ticket, input, key) => askLessonAction(csrf, student, subject, ticket, input, key),
+  };
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState<UiError | 'content' | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -54,7 +72,7 @@ export function LessonPlayer({ csrf, student, subject, lesson }: { csrf: string;
     if (!retry || !openKey.current) openKey.current = crypto.randomUUID();
     setPhase('opening');
     setError(null);
-    const r = await openLessonAction(csrf, student, subject, lesson, openKey.current);
+    const r = await source.open(openKey.current);
     if (r.kind === 'error') { setError(r.error); setPhase('error'); return; }
     const d = migrateStageDsl(r.view.dsl);
     const sc = d.ok ? migrateStageScript(d.dsl, r.view.script) : null;
@@ -62,10 +80,10 @@ export function LessonPlayer({ csrf, student, subject, lesson }: { csrf: string;
     setLoaded({ dsl: d.dsl, script: sc.script, ticket: r.view.ticket });
     setLeft(r.view.questionsLeft);
     setPhase('play');
-  }, [csrf, student, subject, lesson]);
+  }, [csrf, student, subject, lesson, injected]);
 
   if (phase === 'play' && loaded) {
-    return <Player csrf={csrf} student={student} subject={subject} loaded={loaded} left={left} setLeft={setLeft} layout={layout}
+    return <Player ask={source.ask} loaded={loaded} left={left} setLeft={setLeft} layout={layout}
       onClosed={(e) => { setLoaded(null); setError(e); setPhase('error'); }} />;
   }
   return (
@@ -97,8 +115,8 @@ function anchorStep(dsl: ValidatedStageDsl, q: StageQuestion): number {
   return q.cursor;
 }
 
-function Player({ csrf, student, subject, loaded, left, setLeft, layout, onClosed }: {
-  csrf: string; student: string; subject: string; loaded: Loaded; left: number; setLeft: (n: number) => void; layout: LayoutName;
+function Player({ ask, loaded, left, setLeft, layout, onClosed }: {
+  ask: LessonSource['ask']; loaded: Loaded; left: number; setLeft: (n: number) => void; layout: LayoutName;
   onClosed: (e: UiError) => void;
 }) {
   const { dsl, script, ticket } = loaded;
@@ -154,7 +172,7 @@ function Player({ csrf, student, subject, loaded, left, setLeft, layout, onClose
     setAsked({ ...a, view: null, error: null });
     const q = a.question;
     const input: AskInput = { cursor: q.cursor, anchor: { kind: q.anchor.kind, id: q.anchor.id }, intent: q.intent as AskInput['intent'] };
-    const r = await askLessonAction(csrf, student, subject, ticket, input, a.key);
+    const r = await ask(ticket, input, a.key);
     setBusy(false);
     if (r.kind === 'error') {
       if (r.error === 'expired' || r.error === 'closed' || r.error === 'curfew' || r.error === 'not_found') { onClosed(r.error); return; }

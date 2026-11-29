@@ -146,7 +146,7 @@ test('静态：只在 src/lib/lesson-api.ts 的 call 一处 fetch；不直连学
   assert.match(api, /`catalog\/\$\{subject\}`/, '目录走同一个 call');
   assert.ok(api.includes('/bff/v0/students/${student}/lessons/${tail}'));
   for (const f of ['src/lesson/LessonPlayer.tsx', 'src/lesson/LessonPage.tsx', 'src/lesson/LessonList.tsx', 'src/lesson/actions.ts', 'src/lesson/view.ts',
-                   'src/lesson/features.ts']) {
+                   'src/lesson/features.ts', 'src/lesson/LessonPreview.tsx', 'src/lesson/preview.ts']) {
     const t = code(read(f));
     assert.ok(!/\bfetch\(|\/internal\/v1|localStorage|sessionStorage|indexedDB|document\.cookie/.test(t), f);
     assert.ok(!/data-[a-z-]*=\{[^}]*ticket/i.test(t), `${f}：票据不进 DOM 属性`);

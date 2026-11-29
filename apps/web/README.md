@@ -9,7 +9,8 @@
 - 开发专用页面（文件名 `page.dev.tsx`）：`/dev/star-glyphs` 符号样张、`/dev/probe/[studentId]` 探针演示（2-L）、`/dev/diagnosis/[studentId]`
   数学诊断演示（SIE-02a）。只有构建时 `STARBUDDY_DEV_PAGES=1` 且 `STARBUDDY_ENV` 为 dev / test 才是页面（构建期常量，`next.config.ts`
   的 `pageExtensions`），staging、pilot、生产构建里没有这些路由（`tests/build-output.test.ts`）；运行时再核对环境与本机 Host。
-  演示页与正式页面一样只认真实会话。
+  演示页与正式页面一样只认真实会话。`/dev/stage` 舞台样张与 `/dev/lesson-preview` 讲评课草稿预览（specs/lesson-preview-dev）不读会话、
+  不连 BFF、不计量：预览页选本机草稿文件（只在页面内存里），用正式讲评课页面的播放组件逐步播放、试预制答疑。
 - `/review`：审核台 v0（staff 专用，specs/release-gate-sprint4 冲刺 1 · PR 3）。地图版本列表、差异审核、节点边界编辑、签字、发布、撤下、版本记录。
   服务端组件与 server action 经审核台后端（`STARBUDDY_REVIEW_URL`，只允许 loopback；`services/learning/review_console`）读写；
   staff 用 `/review/login` 登录（登录名 + 口令 + 验证器 App 的 6 位码，PR 4）；会话令牌放在 httpOnly、SameSite=Strict 的 cookie 里

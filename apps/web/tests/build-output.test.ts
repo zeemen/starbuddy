@@ -55,6 +55,7 @@ test('生产构建里没有开发专用页面（探针演示页、数学诊断�
   assert.ok(!existsSync(join(NEXT, 'server', 'app', 'dev', 'star-glyphs')));  // 符号样张页（4-H H2 起只在开发构建里）
   assert.ok(!existsSync(join(NEXT, 'server', 'app', 'dev', 'first-report')));  // 首份报告演示页（SIE-02b 第二步 PR 2）
   assert.ok(!existsSync(join(NEXT, 'server', 'app', 'dev', 'stage')));  // 舞台样张页（specs/stage-whiteboard-step1）
+  assert.ok(!existsSync(join(NEXT, 'server', 'app', 'dev', 'lesson-preview')));  // 讲评课草稿预览页（specs/lesson-preview-dev）
   const markers = ['探针演示', '\\u63a2\\u9488\\u6f14\\u793a', 'probe-demo', 'page.dev', 'first-report-page', 'data-report-verify',
     // 数学诊断演示页：页面标题、说明与 testid。诊断组件本身（含结束页文案“老师会看你的过程”）自 specs/diagnosis-student-entry 起
     // 随学生端正式做题页进入生产构建（运行时由前端开关 STARBUDDY_DIAGNOSIS_UI 决定是否可达），不再作为演示页的标记
@@ -62,7 +63,9 @@ test('生产构建里没有开发专用页面（探针演示页、数学诊断�
     '星形符号样张',
     // 舞台样张页：页面标记与合成样例标题（原文与 \u 转义两种写法）。白板本身（packages/stage，属性名 data-stage-part 等）自
     // specs/stage-production-build 起随讲评课页面进入生产构建（运行时由前端开关 STARBUDDY_LESSON 决定是否可达），不再作为标记
-    'data-stage-page', 'data-stage-demo', ...['舞台样张', '（合成样例）一元一次方程'].flatMap((s) => [s, escapeUnicode(s)])];
+    'data-stage-page', 'data-stage-demo', ...['舞台样张', '（合成样例）一元一次方程'].flatMap((s) => [s, escapeUnicode(s)]),
+    // 讲评课草稿预览页（specs/lesson-preview-dev）：页面与预览组件的标记、标题与水印。播放组件本身随讲评课页面进入生产构建，不作为标记
+    'data-lesson-preview', 'aya-lesson-pack/1', ...['讲评课草稿预览', '本机草稿'].flatMap((s) => [s, escapeUnicode(s)])];
   const hits = files(NEXT).filter((p) => /\.(css|html|js|json|rsc|txt)$/.test(p))  // 不查 .map：源码映射里带注释原文
     .filter((p) => { const t = readFileSync(p, 'utf8'); return markers.some((m) => t.includes(m)); })
     .map((p) => relative(NEXT, p));
