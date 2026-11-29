@@ -159,14 +159,13 @@ test("题面字段的正则与契约 v1.1 原文一致（契约改了这里要�
 });
 
 // ---------- 请求：版本、计量、内容版本、题目、幂等 ----------
-test("只按 1.1.0 应答：0.9.0 / 1.0.0 请求 501；候选版没开时 400 CONTRACT_VERSION_UNSUPPORTED", () => {
+test("只按 1.1.0 应答：0.9.0 / 1.0.0 请求 501；1.1.0 已签字，候选版开关没开也照常应答", () => {
   const item = realPack.pack.items[0]!.id;
   const v10 = call(adapter, body(item, contextV1()));
   assert.equal(v10.status, 501);
   assert.equal((v10.body as Json).code, "METHOD_NOT_IMPLEMENTED");
   const off = call(makeAdapter(realPack, undefined, false), body(item));
-  assert.equal(off.status, 400);
-  assert.equal((off.body as Json).code, "CONTRACT_VERSION_UNSUPPORTED");
+  assert.equal(off.status, 200, JSON.stringify(off.body).slice(0, 200));
 });
 
 test("坏请求：带 usage_id、带学生 ID、L0、缺 content_version、内容版本不是本包、两处内容版本不一致、别科题目、题目不存在", () => {

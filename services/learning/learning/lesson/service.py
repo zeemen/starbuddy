@@ -6,7 +6,7 @@
 - BFF 已按学生身份预留一次 lesson_whiteboard（teach，数量 1），把 usage_id 与预留幂等键交给这里；
 - 建会话：库里的守卫（0064）核对这笔预留（usage_id、幂等键、学生、teach、lesson_whiteboard、未过期），对不上 → 409
   IDEMPOTENCY_KEY_SEALED（不调适配器）；同一个预留键再来按幂等重放处理（同一个会话）；
-- 调适配器 teach(mode: lesson, lesson_ref)（插件契约 1.1.0 候选版），取回讲解 DSL 与台词稿；
+- 调适配器 teach(mode: lesson, lesson_ref)（插件契约 1.1.0），取回讲解 DSL 与台词稿；
 - 校验（不合格不下发）：响应按契约 TeachResponse 校验；讲解 DSL 与台词稿按 packages/stage 冻结的 0.3.0 schema 校验，再做配对核对
   （每个 say 有台词、每句台词都被 say 引用、角色与讲话人一致、不带预制答疑）；前端播放前另用 packages/stage 的 migrateStageDsl /
   migrateStageScript 再读一次（③b-5）。学习服务是 Python，读不了 TS 的入口，所以这里是同一份 schema 加同一组配对规则，见 lessons；

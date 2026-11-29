@@ -299,7 +299,7 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
   作答走 learning-internal v1 写入路径，插件契约 1.0.0 与 learning-internal v1 都已签字，不需开关；作答按会话的 diagnosis_full 预留核对计量）；不配时诊断接口 501。
   选题信息来自合成夹具（缺省）或知识服务（`LEARNING_DIAGNOSIS_SOURCE=knowledge`，见 `config.py`）。
   PLT-12（`specs/present-item-contract`）：`LEARNING_PRESENT_ITEM_SOURCE=adapter` 时诊断与再练的题面改经适配器 `present_item`（插件契约
-  1.1.0 候选版，`learning/present_item.py`；只在 `STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1` 时允许，否则拒绝启动），题面过两道白名单后多带
+  1.1.0，`learning/present_item.py`；只在 `STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1` 时允许，否则拒绝启动），题面过两道白名单后多带
   `rich`（受限富文本）；缺省 `synthetic`，与之前逐字节一致。判分版本与判分方式仍取合成登记（真实来源随契约另定）。
   请求用契约的 `PresentItemContext`：不带学生 ID、幂等键与计量 ID，数据级别 L1。只展示版权状态 `original`、`licensed`、`public`
   的题面；`unverified`、`restricted`、withheld、简答，以及停在 1.0 的学科（`CONTRACT_VERSION_UNSUPPORTED`、404 `INVALID_REQUEST`、

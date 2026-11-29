@@ -3,7 +3,7 @@
 // 规格：specs/adapter-aya-sprint1/spec.md“映射规则”；specs/adapter-aya-methods-sprint4/spec.md（四个新方法只按 v1.0 实现，
 // 0.9.0 请求返回 501；它们都是确定性的：不调模型、不写话术与关于学生的陈述、不产生证据、不读系统时钟）。
 // 契约：packages/contracts/openapi/plugin-api.v0.9.yaml 与 v1.0（2026-10-09 签字）plugin-api.v1.0.yaml：迁移期按请求的 context.contract_version 选版本校验与应答，
-// 能力声明报默认版本 1.0.0（specs/plugin-api-v1.0-step2/spec.md 第 3 条、specs/contract-v1.0-signoff）。v1.1 候选版 plugin-api.v1.1.yaml（PLT-12）：v1.0 的六个方法照旧，
+// 能力声明报默认版本 1.0.0（specs/plugin-api-v1.0-step2/spec.md 第 3 条、specs/contract-v1.0-signoff）。v1.1 plugin-api.v1.1.yaml（PLT-12）：v1.0 的六个方法照旧，
 // 另加只读的 present_item（题面；只按 1.1.0 应答，见 src/methods/present.ts）。
 //
 // 适配器不读写任何平台表（CLAUDE.md 规则 1）：证据与推断放在响应里，由学习服务落库。
@@ -128,6 +128,8 @@ export interface AdapterDeps {
   teach?: Partial<TeachConfig>;
   /** 候选版（CANDIDATE_CONTRACT_VERSIONS）签字前只在测试与演练里接受：未开时声明候选版的请求返回 CONTRACT_VERSION_UNSUPPORTED */
   allowCandidate?: boolean;
+  /** 候选版本表（缺省 CANDIDATE_CONTRACT_VERSIONS，现在为空：1.1.0 已签字）；只给测试注入，验证以后的候选版仍走同一道闸 */
+  candidateVersions?: readonly ContractVersion[];
   /** 讲评课内容包（v1.1 草稿内追加的结构化提问，src/lessons.ts）。缺省没有讲评课：带 question 的请求一律 404 */
   lessons?: LoadedLessons;
 }
@@ -168,7 +170,7 @@ export function createAdapter(deps: AdapterDeps) {
       throw new ProblemError(400, "CONTRACT_VERSION_UNSUPPORTED", "contract_version is not supported by this adapter", `supported: ${contract.versions.join(", ")}`);
     }
     // 适配器自己的第二道闸（安全审查建议 4）：学习服务之外，候选版未开放时也不应答
-    if (CANDIDATE_CONTRACT_VERSIONS.includes(v) && !deps.allowCandidate) {
+    if ((deps.candidateVersions ?? CANDIDATE_CONTRACT_VERSIONS).includes(v) && !deps.allowCandidate) {
       throw new ProblemError(400, "CONTRACT_VERSION_UNSUPPORTED", "candidate contract version is not enabled on this adapter");
     }
     return v;
@@ -572,7 +574,7 @@ export function createAdapter(deps: AdapterDeps) {
       }, version);
     });
 
-  // ---------- PLT-12：present_item（只按 1.1.0 候选版） ----------
+  // ---------- PLT-12：present_item（只按 1.1.0） ----------
   /**
    * 题面：只读、非消耗类、与学生无关（契约 PresentItemContext：不带 student_ref、usage_id，schema 已拒）。请求顶层的
    * content_version 必须是本适配器服务的那一版；context.content_version 同时出现时必须与它相同（schema 表达不了，这里核对）。

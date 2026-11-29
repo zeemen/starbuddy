@@ -145,8 +145,7 @@ test("进程级：不设 ZHIXING_CONTRACT_VERSION 与候选版开关 → 能力�
   assert.equal(await capabilitiesVersion({ ...baseEnv, ZHIXING_CONTRACT_VERSION: "0.9.0" }), "0.9.0");
 });
 
-test("进程级：默认版本设为 1.1.0（候选版）不开开关 → 拒绝启动；开开关 → 报 1.1.0；未知版本 → 拒绝启动", async () => {
-  assertRefused(await runMain({ ...baseEnv, ZHIXING_CONTRACT_VERSION: "1.1.0" }), /候选版/);
-  assert.equal(await capabilitiesVersion({ ...baseEnv, ZHIXING_CONTRACT_VERSION: "1.1.0", STARBUDDY_ALLOW_CANDIDATE_CONTRACT: "1" }), "1.1.0");
+test("进程级：默认版本设为 1.1.0（已签字）不开开关也启动、报 1.1.0；未知版本 → 拒绝启动", async () => {
+  assert.equal(await capabilitiesVersion({ ...baseEnv, ZHIXING_CONTRACT_VERSION: "1.1.0" }), "1.1.0");
   assertRefused(await runMain({ ...baseEnv, ZHIXING_CONTRACT_VERSION: "2.0.0" }), /不支持的契约版本/);
 });

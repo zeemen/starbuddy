@@ -461,15 +461,15 @@ def test_ticket_roundtrip_and_tamper():
         lesson_ticket.verify(SECRET, "pt1." + tok[4:], now=_now())
 
 
-def test_config_requires_candidate_switch():
+def test_config_no_longer_requires_candidate_switch(monkeypatch):
+    """插件契约 1.1.0 已于 2026-11-29 签字（specs/contract-v1.1-signoff）：设讲评课票据密钥不再要求候选契约开关；密钥长度照旧核对"""
     from learning.config import Settings
+    monkeypatch.delenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", raising=False)
     base = {"LEARNING_ENV": "test", "LEARNING_DATABASE_URL": "postgresql://u@127.0.0.1/starbuddy_test",
             "LEARNING_SERVICE_TOKEN": "synthetic-learning-service-token-000000001", "LEARNING_LESSON_TICKET_SECRET": SECRET}
-    with pytest.raises(RuntimeError, match="STARBUDDY_ALLOW_CANDIDATE_CONTRACT"):
-        Settings.from_env(base)
+    assert Settings.from_env(base).lesson_ticket_secret == SECRET
     with pytest.raises(RuntimeError, match="32"):
-        Settings.from_env({**base, "LEARNING_LESSON_TICKET_SECRET": "short", "STARBUDDY_ALLOW_CANDIDATE_CONTRACT": "1"})
-    assert Settings.from_env({**base, "STARBUDDY_ALLOW_CANDIDATE_CONTRACT": "1"}).lesson_ticket_secret == SECRET
+        Settings.from_env({**base, "LEARNING_LESSON_TICKET_SECRET": "short"})
 
 
 def test_internal_openapi_matches_api_keys():

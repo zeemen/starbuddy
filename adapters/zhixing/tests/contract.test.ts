@@ -74,8 +74,8 @@ test("错误响应都是契约 Problem，且不含学生原文", async () => {
   }
 });
 
-test("契约版本：不支持的版本 → CONTRACT_VERSION_UNSUPPORTED；候选版开关关着时 1.0.0（已签字）照常、1.1.0（候选版）被拒；v1.0 幂等键必须是 UUIDv4", async () => {
-  assert.deepEqual([...CANDIDATE_CONTRACT_VERSIONS], ["1.1.0"]);
+test("契约版本：不支持的版本 → CONTRACT_VERSION_UNSUPPORTED；候选版开关关着时 0.9.0、1.0.0、1.1.0（都已签字）照常；v1.0 幂等键必须是 UUIDv4", async () => {
+  assert.deepEqual([...CANDIDATE_CONTRACT_VERSIONS], [], "没有候选版（specs/contract-v1.1-signoff）");
   const h = await harness({ allowCandidate: false });
   try {
     const bad = gradeBody("synthetic-m3-01", ANSWERS.partial01) as Json;
@@ -89,7 +89,9 @@ test("契约版本：不支持的版本 → CONTRACT_VERSION_UNSUPPORTED；候�
     assert.equal((await h.adapter.handle("POST", "grade", v09)).status, 200);
     const v11 = gradeBodyV1("synthetic-m3-01", ANSWERS.partial01);
     v11.context.contract_version = "1.1.0";
-    assert.equal(((await h.adapter.handle("POST", "grade", v11)).body as Json).code, "CONTRACT_VERSION_UNSUPPORTED");
+    const r11 = await h.adapter.handle("POST", "grade", v11);
+    assert.equal(r11.status, 200, JSON.stringify(r11.body).slice(0, 300));
+    assert.equal((r11.body as Json).contract_version, "1.1.0");
   } finally {
     await h.close();
   }

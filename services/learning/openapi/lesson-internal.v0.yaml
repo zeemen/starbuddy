@@ -9,7 +9,7 @@ info:
     打开（open）：BFF 先以学生身份预留一次 lesson_whiteboard（teach，数量 1），再把 usage_id 与预留幂等键交给这里。建会话时库里的守卫
     核对这笔预留（usage_id、幂等键、学生、teach、lesson_whiteboard、未过期），对不上 409 IDEMPOTENCY_KEY_SEALED、不调适配器；
     同一个预留键再来按幂等重放（同一个会话，响应头 idempotent-replayed: true）。然后调适配器 teach(mode: lesson, lesson_ref)
-    （插件契约 1.1.0 候选版），按契约 TeachResponse、packages/stage 冻结的 0.3.0 schema 与台词配对规则校验讲解 DSL 与台词稿：
+    （插件契约 1.1.0），按契约 TeachResponse、packages/stage 冻结的 0.3.0 schema 与台词配对规则校验讲解 DSL 与台词稿：
     合格 → 会话 open、签发讲评课票据（lt1，HMAC，不落库，到会话过期时间失效）；适配器确定拒绝 → 422 LESSON_NOT_AVAILABLE、
     结果不合格 → 502 ADAPTER_RESULT_REJECTED（两者会话都标 failed，BFF 释放预留）；暂时失败 → 503（会话留在 opening，BFF 用同一个键重试）。
     提问（ask）：BFF 核过自己的票据封装后转来学习服务票据与第一阶段的提问对象（cursor、anchor、intent；讲评课引用与 DSL 版本取自票据）。
@@ -18,7 +18,7 @@ info:
     都回 200 outcome = no_answer；每问都不扣次。answer_submitted 由学习服务按作答记录判定，不信前端自报。
     提问与回答不进证据、掌握与判断，不落库、不进日志（规格第二节第 5 条）。返回给 BFF 的讲解与回答是公共层内容，不含关于学生的陈述。
     鉴权：Bearer 服务间令牌，只认 BFF 的会话令牌（LEARNING_SESSION_TOKEN）。请求体上限 64 KB，拒绝未知键、NaN、重复键。
-    没配讲评课票据密钥（LEARNING_LESSON_TICKET_SECRET；签字前还要 STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1）时一律 501 LESSON_UNAVAILABLE。
+    没配讲评课票据密钥（LEARNING_LESSON_TICKET_SECRET；插件契约 1.1.0 已签字，不再要候选契约开关）时一律 501 LESSON_UNAVAILABLE。
 servers:
   - url: http://127.0.0.1:8788
 security:

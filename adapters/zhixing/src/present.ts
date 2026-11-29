@@ -1,4 +1,4 @@
-// present_item（契约 1.1.0 候选版，PLT-12：specs/present-item-contract/spec.md）：道法主观题的题面。
+// present_item（契约 1.1.0，PLT-12：specs/present-item-contract/spec.md）：道法主观题的题面。
 // 只读、确定性：不调模型、不判分、不产生证据、不读时钟。题面按白名单投影：只取材料（material_text，按换行分段）与设问
 // （prompt_question），都作纯文字片段；采分点、关键词族、给分规则、常见失分、Rubric 版本、满分与标题一律不碰。
 // 作答格式：文字，长度上限与 grade 收的作答上限一致（MAX_ANSWER_CHARS）。

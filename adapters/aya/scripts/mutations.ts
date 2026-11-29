@@ -125,7 +125,7 @@ const MUTATIONS: Record<string, Edit[]> = {
   "C9 不核对结果条数": [[HS, "if (!Array.isArray(out.results) || out.results.length !== entries.length) throw", "if (!Array.isArray(out.results)) throw"]],
   "C9 不核对结果顺序": [[HS, "if (r.source !== `stdin[${i}]`) throw", "if (r.source === \"\") throw"]],
   "C9 记录严格模式带标记也能加载": [[C, 'if (scan.mode === "strict" && scan.flagged_items.length > 0) problems.push(', 'if (scan.mode === "strict" && scan.flagged_items.length < 0) problems.push(']],
-  // ---------- present_item（契约 1.1.0 候选版，PLT-12） ----------
+  // ---------- present_item（契约 1.1.0，PLT-12） ----------
   "题面不按白名单投影：选项原样带出（含陷阱码）": [[PR, "return runs ? { key: o.key, content: projectRuns(runs) } : { key: o.key };", "return runs ? { ...o, content: projectRuns(runs) } : { ...o };"]],
   "版权受限仍给题面": [[PR, 'const complete = item.stem !== undefined && license !== "restricted";', "const complete = item.stem !== undefined;"]],
   "多选上限取正确选项数（从答案推出）": [[PR, 'max_choices: item.format === "single" ? 1 : (item.options ?? []).length', 'max_choices: item.format === "single" ? 1 : item.answer.length']],

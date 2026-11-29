@@ -3,8 +3,18 @@ info:
   title: StarBuddy 学科插件 API
   version: 1.1.0
   summary: 四科适配器（及后续三科）实现的唯一硬接口。
+  x-signoff:
+    signed_by: 用户（对话确认）
+    date: '2026-11-29'
+    status: signed
+    version: 1.1.0
+    record: specs/contract-v1.1-signoff/review.md（评审清单与表决表：全部按默认结论签字）
   description: |
-    状态：**v1.1 候选版（PLT-12，`specs/present-item-contract/spec.md`），待评审签字**。以 v1.0 候选版
+    状态：**已签字，1.1.0 正式版**（2026-11-29，用户对话确认全部按默认结论；`specs/contract-v1.1-signoff/review.md`，见 `info.x-signoff`）。
+    之后任何改动走契约变更（必停）。缺省版本仍是 1.0.0，1.1.0 显式指定时使用，不再需要候选版开关。
+    以下各节保留起草时的说明原文（其中“候选版”“待评审签字”“签字前只在测试里使用”等字样指签字之前的状态）。
+
+    起草时的状态：v1.1 候选版（PLT-12，`specs/present-item-contract/spec.md`）。以 v1.0 候选版
     （`plugin-api.v1.0.yaml`，61 项正在表决）为底，**只做增量**：新增只读方法 `present_item`（题面）。
     v1.0 的全部 schema、路径与示例逐字保留，只把三处契约版本常量（`RequestContext`、信封、能力声明）与示例里的
     `contract_version` 改成 1.1.0；`Method` 枚举与能力声明多一个 `present_item`。逐项对照由契约检查

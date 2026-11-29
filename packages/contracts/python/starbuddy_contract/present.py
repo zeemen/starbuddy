@@ -1,4 +1,4 @@
-"""present_item 题面的平台侧白名单（契约 1.1.0 候选版，PLT-12：specs/present-item-contract/spec.md）。
+"""present_item 题面的平台侧白名单（契约 1.1.0，PLT-12：specs/present-item-contract/spec.md）。
 
 题面只有题干（受限富文本）、题型、选项、作答格式、版权状态与内容版本，**不含**答案、解析、采分点、Rubric、提示与错因陷阱。
 契约 schema 已经在每一层用 additionalProperties: false 禁止多余字段；这里是消费方（学习服务）收到后的第二道：

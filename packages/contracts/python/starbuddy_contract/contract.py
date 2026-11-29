@@ -1,7 +1,7 @@
 """按契约 YAML 校验（和阿鸦适配器加载同一份文件，不手抄结构）。
 
 - 学科插件 API：packages/contracts/openapi/plugin-api.v1.0.yaml（默认，2026-10-09 签字）、v0.9（迁移期旧版）
-  或 v1.1 候选版（请求与适配器响应）
+  或 v1.1（请求与适配器响应）
 - 学习服务内部 API：packages/contracts/openapi/learning-internal.v0.yaml（返回给 BFF 的摘要与错误）
 迁移期插件契约版本并存（specs/plugin-api-v1.0/spec.md）：环境变量 STARBUDDY_CONTRACT_VERSION 选版本，
 缺省 1.0.0（签字后切换，specs/contract-v1.0-signoff）；0.9.0 仍可显式指定，迁移期终点另定。
@@ -20,7 +20,7 @@ from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
 OPENAPI = Path(__file__).resolve().parents[2] / "openapi"
-# 1.1.0 候选版（PLT-12，specs/present-item-contract）：以 1.0.0 为底，只多一个只读方法 present_item
+# 1.1.0（2026-11-29 签字，specs/contract-v1.1-signoff）：以 1.0.0 为底只做增量（present_item、讲评课提问与打开、list_lessons）
 PLUGIN_CONTRACTS = {"0.9.0": OPENAPI / "plugin-api.v0.9.yaml", "1.0.0": OPENAPI / "plugin-api.v1.0.yaml",
                     "1.1.0": OPENAPI / "plugin-api.v1.1.yaml"}
 DEFAULT_CONTRACT_VERSION = "1.0.0"
@@ -28,8 +28,9 @@ CONTRACT_VERSION = os.environ.get("STARBUDDY_CONTRACT_VERSION", DEFAULT_CONTRACT
 if CONTRACT_VERSION not in PLUGIN_CONTRACTS:
     raise RuntimeError(f"不支持的契约版本 {CONTRACT_VERSION}（可选：{sorted(PLUGIN_CONTRACTS)}）")
 # 候选版签字前只能在测试里用（安全审查建议 3）：还要显式设 STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1，
-# 防止服务进程因为全局环境变量误用候选版。1.0.0 已于 2026-10-09 签字，不再是候选版；1.1.0（PLT-12）仍待签字
-CANDIDATE_VERSIONS = {"1.1.0"}
+# 防止服务进程因为全局环境变量误用候选版。1.0.0 于 2026-10-09、1.1.0 于 2026-11-29 签字，现在没有候选版；
+# 判断逻辑保留，以后的候选版仍走这套（specs/contract-v1.1-signoff）
+CANDIDATE_VERSIONS: set[str] = set()
 
 
 def candidate_allowed() -> bool:

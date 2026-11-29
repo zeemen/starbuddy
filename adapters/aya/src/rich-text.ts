@@ -1,4 +1,4 @@
-// 受限富文本（契约 1.1.0 候选版 RichText / RichInline，PLT-12 present_item）：段落里只有文字、行内公式（LaTeX）、图片引用三种片段。
+// 受限富文本（契约 1.1.0 RichText / RichInline，PLT-12 present_item）：段落里只有文字、行内公式（LaTeX）、图片引用三种片段。
 // 内容包加载时用 richTextProblems 检查（不合格拒绝启动），出门前用 projectRuns / projectParagraphs 按白名单重建（多余字段一律丢掉）。
 // 字符约束与契约同一写法：文字不含尖括号与控制字符；公式只许可打印 ASCII，且不许链接、图片、宏定义、文件读写与 HTML 类命令；
 // 图片只给对象存储引用。契约改了这里要一起改（tests/present.test.ts 用契约原文核对这几条正则）。

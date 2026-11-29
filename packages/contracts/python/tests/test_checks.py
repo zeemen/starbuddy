@@ -159,21 +159,27 @@ def v1(req, resp):
 
 
 def test_plugin_contract_version_gate(monkeypatch):
-    """v1.0 签字后（specs/contract-v1.0-signoff）：1.0.0 不需开关、1.1.0 仍需开关、未知版本拒绝、0.9.0 显式可用。"""
+    """v1.1 签字后（specs/contract-v1.1-signoff）：没有候选版，0.9.0、1.0.0、1.1.0 都不需开关，未知版本拒绝，缺省仍是 1.0.0。"""
     assert DEFAULT_CONTRACT_VERSION == "1.0.0"
-    assert CANDIDATE_VERSIONS == {"1.1.0"}
+    assert CANDIDATE_VERSIONS == set()
     assert plugin_contract(None).version == CONTRACT_VERSION, "不指定版本时用环境默认版本"
     monkeypatch.delenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", raising=False)
-    assert plugin_contract("0.9.0").version == "0.9.0"
-    assert plugin_contract("1.0.0").version == "1.0.0"
-    with pytest.raises(UnsupportedContractVersion):
-        plugin_contract("1.1.0")
+    for v in ("0.9.0", "1.0.0", "1.1.0"):
+        assert plugin_contract(v).version == v
     with pytest.raises(UnsupportedContractVersion):
         plugin_contract("2.0.0")
+
+
+def test_candidate_gate_still_works_for_future_candidates(monkeypatch):
+    """判断逻辑保留给以后的候选版：把某一版放进候选版本表时，不开开关就拒绝，开了才放行。"""
+    import starbuddy_contract.contract as c
+    monkeypatch.setattr(c, "CANDIDATE_VERSIONS", {"1.1.0"})
+    monkeypatch.delenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", raising=False)
+    with pytest.raises(UnsupportedContractVersion):
+        c.plugin_contract("1.1.0")
+    assert c.plugin_contract("1.0.0").version == "1.0.0"
     monkeypatch.setenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", "1")
-    assert plugin_contract("1.1.0").version == "1.1.0"
-    with pytest.raises(UnsupportedContractVersion):
-        plugin_contract("2.0.0")
+    assert c.plugin_contract("1.1.0").version == "1.1.0"
 
 
 def _import_contract_version(env_overrides: dict[str, str]) -> subprocess.CompletedProcess:
@@ -192,9 +198,7 @@ def test_module_default_version_without_candidate_switch():
     assert p.returncode == 0, p.stderr[-500:]
     assert p.stdout.split() == ["0.9.0", "plugin-api.v0.9.yaml"], "迁移期 0.9.0 显式指定仍可用"
     p = _import_contract_version({"STARBUDDY_CONTRACT_VERSION": "1.1.0"})
-    assert p.returncode != 0 and "候选版" in p.stderr, "1.1.0 仍是候选版：不开开关拒绝"
-    p = _import_contract_version({"STARBUDDY_CONTRACT_VERSION": "1.1.0", "STARBUDDY_ALLOW_CANDIDATE_CONTRACT": "1"})
-    assert p.returncode == 0 and p.stdout.split()[0] == "1.1.0", p.stderr[-500:]
+    assert p.returncode == 0 and p.stdout.split() == ["1.1.0", "plugin-api.v1.1.yaml"], "1.1.0 已签字：不开开关也可用"
     p = _import_contract_version({"STARBUDDY_CONTRACT_VERSION": "2.0.0", "STARBUDDY_ALLOW_CANDIDATE_CONTRACT": "1"})
     assert p.returncode != 0 and "不支持的契约版本" in p.stderr
 

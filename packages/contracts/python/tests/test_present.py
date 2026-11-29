@@ -13,7 +13,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from starbuddy_contract.checks import ContractViolation  # noqa: E402
-from starbuddy_contract.contract import PLUGIN_CONTRACTS, UnsupportedContractVersion, plugin_contract  # noqa: E402
+from starbuddy_contract.contract import PLUGIN_CONTRACTS, plugin_contract  # noqa: E402
 from starbuddy_contract.present import ANSWER_FIELD_NAMES, answer_field_paths, plain_text, project_presented_item  # noqa: E402
 
 EXAMPLES = yaml.safe_load(PLUGIN_CONTRACTS["1.1.0"].read_text(encoding="utf-8"))["components"]["examples"]
@@ -111,9 +111,7 @@ def test_answer_field_paths_and_plain_text():
     assert plain_text(runs) == "（合成示例）把2x-2写成积的形式，下面哪一项正确？[图]"
 
 
-def test_candidate_gate_for_1_1_0(monkeypatch):
+def test_1_1_0_needs_no_candidate_switch(monkeypatch):
+    """1.1.0 已于 2026-11-29 签字（specs/contract-v1.1-signoff）：不开候选版开关也能取到契约"""
     monkeypatch.delenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", raising=False)
-    with pytest.raises(UnsupportedContractVersion):
-        plugin_contract("1.1.0")
-    monkeypatch.setenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", "1")
     assert plugin_contract("1.1.0").version == "1.1.0"

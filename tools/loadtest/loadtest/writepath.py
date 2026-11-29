@@ -5,7 +5,7 @@
 - 合成题：学习服务的合成题面夹具（services/learning/learning/practice/fixtures/synthetic-items.json，题号 SYNP-*，再练题面提供者也读它）
   里的客观题，写进阿鸦内容包的一份合成副本（真实内容包原样 + 这些题：答案、来源已核、学科审核 Q2、admitted），
   副本经阿鸦自己的 indexPack 校验；阿鸦适配器以 AYA_CONTENT_PACK 起一个进程（只在候选版开关打开的测试栈里允许；副作用：
-  这个进程同时接受 1.1.0 候选版请求，只限该进程，学习服务对它仍发 1.0.0），generate_variation 与 grade 都走它的合成题路径
+  这个进程同时接受 1.1.0请求，只限该进程，学习服务对它仍发 1.0.0），generate_variation 与 grade 都走它的合成题路径
   （验证器 aya-symbolic-ts，确定性判分）。副本的准入决定记录（admission_decisions）是合成占位摘要（全零 sha256、合成导出编号），
   不是真实准入依据，条数与副本里带审核依据的题数一致；
 - 登记与准入：阿鸦的内容登记脚本（registrationSql，经 node/aya-register.mts）把 SYNP-* 登记进一次性库（pending_review），

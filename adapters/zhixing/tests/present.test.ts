@@ -121,14 +121,17 @@ test("非合成内容包的题：版权状态 unverified（PLT-12 不做版权�
   assert.deepEqual(contract.validate("PresentItemResponse", r, "1.1.0"), { ok: true });
 });
 
-test("只按 1.1.0 应答：1.0.0 请求 501；候选版没开时 400", async () => {
+test("只按 1.1.0 应答：1.0.0 请求 501；1.1.0 已签字，候选版开关没开也照常；注入的候选版本照旧被拒（以后的候选版走同一道闸）", async () => {
   const id = realPack.pack.items[0]!.id;
   const v10 = await call(adapter, body(id, contextV1()));
   assert.equal(v10.status, 501);
   assert.equal((v10.body as Json).code, "METHOD_NOT_IMPLEMENTED");
   const off = await call(make(realPack, false), body(id));
-  assert.equal(off.status, 400);
-  assert.equal((off.body as Json).code, "CONTRACT_VERSION_UNSUPPORTED");
+  assert.equal(off.status, 200, JSON.stringify(off.body).slice(0, 200));
+  const gated = createAdapter({ content: realPack, taxonomy, contract, route: null, allowCandidate: false, candidateVersions: ["1.1.0"] });
+  const g = await call(gated, body(id));
+  assert.equal(g.status, 400);
+  assert.equal((g.body as Json).code, "CONTRACT_VERSION_UNSUPPORTED");
 });
 
 test("坏请求：带 usage_id、内容版本不是本包、两处内容版本不一致、别科题目、题目不存在、历史题", async () => {
