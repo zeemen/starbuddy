@@ -31,7 +31,7 @@
 - 经验：Edit 工具会把 `\uXXXX` 转成真实字符，写正则时用十六进制码位或变通写法，并扫描确认文件里没有不可见字符。
 
 ## 待人确认
-1. 契约评审重点：`content_state`；受限富文本的字符与 LaTeX 命令黑名单；`present_item` 请求按契约仍须带 `student_ref` 与 `idempotency_key`（非消耗、与学生无关）。
+1. 契约评审重点：`content_state`；受限富文本的字符与 LaTeX 命令黑名单；`present_item` 请求按契约仍须带 `student_ref` 与 `idempotency_key`（非消耗、与学生无关）。（2026-11-29 注：后半句已过时。现契约的 `PresentItemContext` 不带 `student_ref`，`idempotency_key` 可选；评审清单 `specs/contract-v1.1-signoff/review.md` P2 按现契约写。）
 2. 阿鸦内容包格式 3 新增可选 `stem`、`option_content` 与 `AYA_CONTENT_PACK` 开关；真实题干何时、以什么来源进内容包（合规、教研）。
 3. 版权状态 unverified 的题面能否给学生看，由谁决定。
 4. 开关打开时再练的判分版本与判分方式仍取合成登记（practice-loop-stage1 待人确认 2、3）。
