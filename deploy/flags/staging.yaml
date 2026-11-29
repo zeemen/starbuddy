@@ -20,6 +20,8 @@
 #     kms_instance     待买 KMS 实例并切回自建密钥（LT-03 决定记录第 15 条）：不买期间 RDS / 云盘用服务密钥、ACK Secret 落盘不做信封加密，
 #                      staging 只放合成数据；内部成员测试（真实家庭进入）必须等这一项解除（deploy/tests 核对：ack.tf 有 disable_encryption = true 时不能解除）
 #     migration_0059   待人执行 0059（LT-06 内部成员测试运营：问题反馈表、退出记录表与库函数，草稿，待人在副本演练后执行）
+#     migration_0064   待人执行 0064（讲评课会话表 platform.lesson_session 与提问计数函数，草稿，待人在副本演练后执行；
+#                      specs/stage-lesson-session ③b-4）。设了 LEARNING_LESSON_TICKET_SECRET 而 0064 不在时学习服务拒绝启动
 #     migration_0060   待人执行 0060（模型调用记录落库 platform.model_call_log、聚合与留存删除函数，草稿，待人在副本演练后执行；
 #                      specs/plt-model-call-log）。开关打开而 0060 不在或学习服务角色没有 INSERT 权限时学习服务拒绝启动
 # switches 每项：service（bff / web / learning / insight / knowledge / review_console / scheduler）、var（环境变量名）、
@@ -139,14 +141,22 @@ features:
       - {service: web, var: STARBUDDY_MONTHLY_PLAN, value: null, source: apps/web/src/monthly-plan/features.ts}
       - {service: insight, var: INSIGHT_MONTHLY_PLAN, value: null, source: services/insight/insight/service/config.py}
   - id: stage_whiteboard
-    title: 讲评白板（舞台）
+    title: 讲评白板样张（舞台开发页）
     state: "off"
-    notes: 只有开发专用页面 /dev/stage（page.dev.tsx），staging 构建不含开发页面；讲评课会话（BFF 路由与学习服务接口，③b-4）只在 dev / test，staging 设了就拒绝启动；讲评课页面（③b-5）也是开发页，staging 设了按关
+    notes: 只剩开发专用页面 /dev/stage（page.dev.tsx），staging 构建不含开发页面。讲评课页面自 L10（specs/stage-production-build）起是普通页面，讲评课会话、目录与页面另见 lesson 一项
     switches:
       - {service: web, var: STARBUDDY_DEV_PAGES, value: null, source: apps/web/src/lib/dev-pages.ts}
-      - {service: bff, var: STARBUDDY_LESSON, value: null, source: services/bff/src/lesson/features.ts}
-      - {service: web, var: STARBUDDY_LESSON, value: null, source: apps/web/src/lesson/features.ts}
-      - {service: learning, var: LEARNING_LESSON_TICKET_SECRET, value: null, source: services/learning/learning/config.py}
+  - id: lesson
+    title: 讲评课（讲评课会话、目录与入口）
+    state: "on"
+    pending: [migration_0058, migration_0064, signed_content, human]
+    notes: 插件契约 1.1.0 已于 2026-11-29 签字（specs/contract-v1.1-signoff）；specs/stage-lesson-staging PR 2 起 staging 开。
+      signed_content：签字的讲评课到位之前阿鸦的已发布讲评课内容包为空，目录为空、按地址打开一律“这节课打不开”（不计次）；
+      migration_0058 / migration_0064：学习服务在两个迁移都执行之前拒绝启动（讲评课票据密钥已设）；human：讲评课页面与入口文案仍是占位（L9），pilot 之前须人写人审。
+      学习服务的讲评课票据密钥 LEARNING_LESSON_TICKET_SECRET 由密钥管理注入（密钥不进矩阵，见 deploy/config/env-inventory.yaml）；BFF 的讲评课票据密钥由主密钥派生
+    switches:
+      - {service: bff, var: STARBUDDY_LESSON, value: lesson, source: services/bff/src/lesson/features.ts}
+      - {service: web, var: STARBUDDY_LESSON, value: lesson, source: apps/web/src/lesson/features.ts}
   - id: knowledge_read_cache
     title: 知识读缓存
     state: "off"

@@ -15,12 +15,15 @@ const S = randomUUID();
 const OPEN = { subject: 'aya', lesson_ref: { lesson_id: 'syn.lesson.a', lesson_version: '0.1.0' }, idempotency_key: randomUUID() };
 const Q = { cursor: 2, anchor: { kind: 'element', id: 't1' }, intent: 'what_is' };
 
-test('开关：只认 lesson，只在 dev / test；staging、pilot、生产设了都拒绝；没设是关', () => {
+test('开关：只认 lesson，dev / test / staging 可开（specs/stage-lesson-staging PR 2）；pilot、生产设了都拒绝；没设是关', () => {
   assert.equal(parseLessonFeature('test', undefined), false);
   assert.equal(parseLessonFeature('dev', ' '), false);
   assert.equal(parseLessonFeature('test', 'lesson'), true);
+  assert.equal(parseLessonFeature('staging', 'lesson'), true);
+  assert.equal(parseLessonFeature('staging', undefined), false);
   assert.throws(() => parseLessonFeature('test', 'lessons'), /STARBUDDY_LESSON/);
-  for (const env of ['staging', 'pilot', 'production'] as const) assert.throws(() => parseLessonFeature(env, 'lesson'), /STARBUDDY_LESSON/);
+  assert.throws(() => parseLessonFeature('staging', 'lessons'), /STARBUDDY_LESSON/);
+  for (const env of ['pilot', 'production'] as const) assert.throws(() => parseLessonFeature(env, 'lesson'), /STARBUDDY_LESSON/);
 });
 
 test('票据：往返一致；换学生、换密钥、篡改、再练票据、超长一律解不开', () => {

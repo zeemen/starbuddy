@@ -45,8 +45,8 @@
 //   STARBUDDY_RETEST_UI    dev / test：复测与验证题的开关（只认 retest；src/retest/features.ts，KGE-05）；缺省关、三条路由不注册；
 //                          其余环境设了就拒绝启动。经 BFF_LEARNING_URL 调学习服务 retest 内部接口（同一个服务间令牌），
 //                          不配学习服务时打开开关也一律 503。作答默认沿用题库自练计次（platform.meter_practice，待人确认）
-//   STARBUDDY_LESSON       dev / test：讲评课会话的开关（只认 lesson；src/lesson/features.ts，③b-4b）；缺省关、两条路由不注册；
-//                          其余环境（含 staging）设了就拒绝启动。经 BFF_LEARNING_URL 调学习服务 lesson 内部接口（会话令牌），
+//   STARBUDDY_LESSON       dev / test / staging：讲评课会话与目录的开关（只认 lesson；src/lesson/features.ts，③b-4b、specs/lesson-catalog）；
+//                          缺省关、三条路由不注册；pilot、生产设了就拒绝启动（specs/stage-lesson-staging PR 2）。经 BFF_LEARNING_URL 调学习服务 lesson 内部接口（会话令牌），
 //                          不配学习服务时打开开关也一律 503。打开讲评课按节预留并结算一次 lesson_whiteboard，课内提问不扣次
 //   STARBUDDY_TODAY_ORCH   dev / test：今日计划跨科编排的开关（只认 today_orch；src/shell/today-orch.ts，PLT-11）；缺省关、today 响应不变；
 //                          其余环境设了就拒绝启动。打开时学生本人的 today 另带 ordered，经 BFF_LEARNING_URL 调学习服务 /internal/v1/today
@@ -115,7 +115,7 @@ try {
   const starMapFeatures = parseStarMapFeatures(env, process.env['STARBUDDY_STARMAP']);  // 非 dev / test 设了就拒绝启动
   const practiceOn = parsePracticeFeature(env, process.env['STARBUDDY_PRACTICE']);     // 同上
   const retestOn = parseRetestFeature(env, process.env['STARBUDDY_RETEST_UI']);        // 同上
-  const lessonOn = parseLessonFeature(env, process.env['STARBUDDY_LESSON']);           // 只 dev / test，其余环境设了就拒绝启动
+  const lessonOn = parseLessonFeature(env, process.env['STARBUDDY_LESSON']);           // dev / test / staging；pilot、生产设了就拒绝启动
   const orchOn = parseTodayOrchFeature(env, process.env['STARBUDDY_TODAY_ORCH']);      // 同上
   const familyGoalsOn = parseFamilyGoalsFeature(env, process.env['STARBUDDY_FAMILY_GOALS']);  // 同上
   const monthlyPlanOn = parseMonthlyPlanFeature(env, process.env['STARBUDDY_MONTHLY_PLAN']);  // 同上

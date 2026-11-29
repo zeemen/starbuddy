@@ -56,6 +56,8 @@ services:
       LEARNING_MASTERY_CONFIG_AYA: /run/config/mastery-aya.signed.json
       LEARNING_PRACTICE_CONFIG: /run/config/practice.signed.json
       LEARNING_PRACTICE_TICKET_SECRET: ${LEARNING_PRACTICE_TICKET_SECRET:?由运行环境注入}
+      # 讲评课票据密钥（specs/stage-lesson-staging PR 2）：设了即开讲评课接口，启动时核对迁移 0064（待人执行，执行前学习服务拒绝启动）
+      LEARNING_LESSON_TICKET_SECRET: ${LEARNING_LESSON_TICKET_SECRET:?由运行环境注入}
       LEARNING_RETEST_CONFIG: /run/config/retest.signed.json
       LEARNING_TODAY_CONFIG: /run/config/today.signed.json
       LEARNING_TODAY_SNAPSHOT: "0"
@@ -209,6 +211,7 @@ services:
       STARBUDDY_PRACTICE: practice
       STARBUDDY_RETEST_UI: retest
       STARBUDDY_TODAY_ORCH: today_orch
+      STARBUDDY_LESSON: lesson
     healthcheck:
       test: ["CMD", "node", "-e", "require('node:http').get({host:'172.28.0.30',port:8787,path:'/readyz',timeout:2000},(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1)).on('timeout',()=>process.exit(1))"]
       interval: 15s
@@ -243,6 +246,7 @@ services:
       STARBUDDY_RETEST_UI: retest
       STARBUDDY_DIAGNOSIS_UI: diagnosis
       STARBUDDY_TODAY_ORCH: today_orch
+      STARBUDDY_LESSON: lesson
     healthcheck:
       test: ["CMD", "node", "-e", "require('node:http').get({host:'172.28.0.40',port:3000,path:'/readyz',timeout:2000},(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1)).on('timeout',()=>process.exit(1))"]
       interval: 15s
