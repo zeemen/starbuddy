@@ -76,3 +76,36 @@
 - **S2**：加载时只能核对摘要与条数。如果有人改了文字、同时重算了摘要、条数又不变，加载时发现不了。防线在于发布包的改动要经 PR 评审，并且构建可以逐字节复现：拿同一份草稿与审核记录重跑 `build:lessons`，与提交的文件比对。是否要在 CI 里加这一步（需要把草稿与审核记录也放进仓库），请定。
 - **S3**：点点的台词不受平台级条目（例如 `PLAT-01`“粗心”）约束。这是词表本身的设计：平台级条目只对老师生效，点点由 E 类兜底（`packages/personas/forbidden/platform.yaml`）。若讲评课里点点的台词也要禁“粗心”，要改词表，属于必停项。
 - **S4**：人设回归纳入讲评课台词（规格第五节第 7 条）还没做，动 `evals/` 前单独请人确认。
+
+## PR 2：开关放到 staging
+前置条件“插件契约 v1.1 签字”已满足：2026-11-29 签字，切换在 #69 合并。
+
+### 做了什么
+- **学习服务**：`LEARNING_LESSON_TICKET_SECRET` 不再要求候选契约开关，这一条已由契约签字 PR（#69）改完，本 PR 只核对。开关矩阵测试新增两项：staging 设这把密钥能启动，密钥太短拒绝启动。
+- **BFF** `parseLessonFeature`：允许 staging，pilot、生产仍拒绝启动；`main.ts` 说明同步。
+- **前端** `lessonEnabled`：允许 staging，pilot、生产仍按关。
+- **开关矩阵** `deploy/flags/staging.yaml`：
+  - 从 `stage_whiteboard` 拆出 `lesson` 一项：`state: "on"`，`pending: [migration_0058, migration_0064, signed_content, human]`；
+  - BFF 与前端的 `STARBUDDY_LESSON` 都设为 `lesson`；
+  - 新增 `pending` 键 `migration_0064`；
+  - `stage_whiteboard` 只剩开发页 `/dev/stage`，说明改为“讲评课页面自 L10 起是普通页面，另见 lesson 一项”。
+- **讲评课票据密钥**：学习服务的密钥不进矩阵（密钥不写进矩阵），改由编排注入：
+  - compose 用 `${LEARNING_LESSON_TICKET_SECRET:?由运行环境注入}`；
+  - k8s 用 `starbuddy-learning` 的 `lesson-ticket-secret`；
+  - 首次部署手册的 Secret 表加这一个键，`deploy-check.sh` 的合成变量表也加上；
+  - BFF 的讲评课票据密钥照旧由主密钥派生，不需要新密钥。
+- **`env-inventory`**：三个变量改为 `envs: all`，用途说明改为 staging 口径。
+- **staging 编排**：compose 与 k8s 的 BFF、前端设 `STARBUDDY_LESSON: lesson`，学习服务设讲评课票据密钥。
+- **首次部署手册第 5 节**：
+  - `migration_0058`、`signed_content`、`human` 三行加上 `lesson`；
+  - 新增 `migration_0064` 一行：解除前提，以及解除前的预期——学习服务拒绝启动；0064 执行后、签字讲评课到位前，目录为空，按地址打开回“这节课打不开”。
+- **测试**：
+  - BFF：讲评课开关单测（staging 可开，pilot、生产拒绝，staging 取值写错拒绝）；staging 启动反例改为“取值写错”，原来的“staging 设了就拒绝”删掉；
+  - 前端：讲评课开关单测；
+  - 部署：矩阵结构（`lesson` 开、pending 四项、开关取值；`stage_whiteboard` 只剩开发页开关）、`pending` 键白名单、手册表格与 pending 一一对应。
+- **变异**：BFF 讲评课组加两条：pilot、生产也能开；staging 又不能开。
+
+### 决定与差异
+1. **学习服务的密钥一设上，0064 就成了启动前提**：学习服务启动时核对 0064，staging 里在 0058 之外又多一个“执行前学习服务起不来”的迁移。这与 0058 同一口径（pending 里写明），由人在副本演练后一起执行。若希望讲评课不拖累学习服务启动，可以先不注入这把密钥（讲评课接口回 501），等 0064 执行后再加。
+2. **讲评课目录（`specs/lesson-catalog`）随同一个开关上 staging**：科目页列表、再练与复测判分后的入口都挂在 `STARBUDDY_LESSON` 上。签字讲评课到位之前目录为空，科目页显示“这一科还没有讲评课”，判分后的入口不出现。
+3. **`deploy/compose/local-test.yaml`（本机合成冒烟）不开讲评课**：冒烟只走登录、今日计划与星图，与讲评课无关。

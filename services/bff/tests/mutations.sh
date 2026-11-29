@@ -671,6 +671,9 @@ SM=(
   $'讲评课：打开请求体放过未知键\tsrc/lesson/service.ts\t  if (!exactKeys(b, [\'subject\', \'lesson_ref\', \'idempotency_key\'])) return null;\t  if (![\'subject\', \'lesson_ref\', \'idempotency_key\'].every((k) => k in b)) return null;'
   $'讲评课：提问收“再讲一遍”\tsrc/lesson/service.ts\tconst INTENTS = [\'why_step\', \'what_is\', \'where_from\'] as const;\tconst INTENTS = [\'why_step\', \'what_is\', \'where_from\', \'again\'] as const;'
   $'讲评课：会话失效映射成不答\tsrc/lesson/service.ts\t    if (r.status === 409) return LESSON_CLOSED;\t    if (r.status === 409) return { status: 200, body: { outcome: \'no_answer\', reason: \'not_available\', questions_left: 0 } };'
+  # staging 打开讲评课（specs/stage-lesson-staging PR 2）：开关在 dev / test / staging 可开，pilot、生产拒绝启动
+  $'讲评课：pilot、生产也能开\tsrc/lesson/features.ts\t  if (!launchFeatureEnv(env)) throw\t  if (false) throw'
+  $'讲评课：staging 又不能开\tsrc/lesson/features.ts\t  if (!launchFeatureEnv(env)) throw\t  if (env !== \'dev\' && env !== \'test\') throw'
   # 讲评课目录（specs/lesson-catalog PR C）：打开只收讲评课引用、目录只认本人与有讲评课的学科、白名单与整份拒绝、条目上的 lesson_ref 只在开关开着时转
   $'讲评课：打开又收节点与题\tsrc/lesson/service.ts\texactKeys(b, [\'subject\', \'lesson_ref\', \'idempotency_key\'])\texactKeys(b, [\'subject\', \'lesson_ref\', \'idempotency_key\'], [\'skill_node\', \'item_ref\'])'
   $'讲评课：目录不核对学生本人\tsrc/lesson/service.ts\t  if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;\\n  const r = await withRetry(deps, () => deps.learning.catalog(\t  const r = await withRetry(deps, () => deps.learning.catalog('

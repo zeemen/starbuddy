@@ -78,7 +78,8 @@ test('staging 反例：开发开关、范围外开关、坏的监听地址、合
     [{ STARBUDDY_STARMAP: 'starmap_v1,starmap_dashed' }, /STARBUDDY_STARMAP/],
     [{ STARBUDDY_MONTHLY_PLAN: 'monthly_plan' }, /STARBUDDY_MONTHLY_PLAN/],
     [{ STARBUDDY_FAMILY_GOALS: 'family_goals' }, /STARBUDDY_FAMILY_GOALS/],
-    [{ STARBUDDY_LESSON: 'lesson' }, /STARBUDDY_LESSON/],  // 讲评课（③b-4b）：插件契约 1.1.0 签字前 staging 也不开
+    // 讲评课（STARBUDDY_LESSON）自 specs/stage-lesson-staging PR 2 起 staging 可开，不再是反例（pilot、生产照旧拒绝，见下一条）
+    [{ STARBUDDY_LESSON: 'lessons' }, /STARBUDDY_LESSON/],
     [{ BFF_AUTH_CONFIG: '/nonexistent/auth.json' }, /BFF_AUTH_CONFIG/],
     [{ BFF_SMS_CAPTURE_FILE: join(tmp, 'sms') }, /BFF_SMS_CAPTURE_FILE/],
     [{ BFF_HOST: '0.0.0.0' }, /BFF_HOST/],

@@ -22,7 +22,8 @@ from names import name_exists, read_sources
 FLAG_VARS = {"STARBUDDY_TRUST_UI", "STARBUDDY_STARMAP", "STARBUDDY_PRACTICE", "STARBUDDY_RETEST_UI", "STARBUDDY_TODAY_ORCH",
              "STARBUDDY_MONTHLY_PLAN", "STARBUDDY_FAMILY_GOALS", "STARBUDDY_SUBJECT_GATE", "STARBUDDY_INTERNAL_TEST", "STARBUDDY_DIAGNOSIS_UI",
              "STARBUDDY_LESSON"}
-REQUIRED_ON = {"math", "daofa", "chinese_grading", "today_plan", "diagnosis", "practice", "retest", "star_map", "trust_ui", "review_console"}
+REQUIRED_ON = {"math", "daofa", "chinese_grading", "today_plan", "diagnosis", "practice", "retest", "star_map", "trust_ui", "review_console",
+               "lesson"}
 REQUIRED_OFF = {"english", "mock_exam", "monthly_plan", "stage_whiteboard", "knowledge_read_cache", "internal_test_ops", "model_call_log",
                 "knowledge_weknora_backend"}
 COVERS = {"weekly_report", "reconcile_card"}
@@ -46,7 +47,8 @@ def test_structure(flags):
     for e in entries(flags):
         pend = e.get("pending", [])
         assert e["state"] in ("on", "off") and isinstance(pend, list), e["id"]
-        assert set(pend) <= {"signed_content", "migration_0058", "migration_0059", "migration_0060", "model_provider", "human", "kms_instance"}, e["id"]
+        assert set(pend) <= {"signed_content", "migration_0058", "migration_0059", "migration_0060", "migration_0064", "model_provider", "human",
+                             "kms_instance"}, e["id"]
         assert "internal_v1" not in pend, e["id"]
     # LT-06：内部成员测试运营依赖迁移 0059（草稿），执行之前保持关
     assert by_id["internal_test_ops"]["pending"] == ["migration_0059", "kms_instance"]
@@ -61,6 +63,12 @@ def test_structure(flags):
     for i in ("math", "daofa", "chinese_grading"):
         assert "migration_0058" in by_id[i]["pending"], i
     assert "LEARNING_INTERNAL_V1" not in {s["var"] for s in flags["dev_only"]}, "开关已删除，不再列为开发开关"
+    # 讲评课（specs/stage-lesson-staging PR 2）：staging 开；待人执行 0058、0064，待签字讲评课，文案待人写人审；
+    # 讲评白板样张只剩开发页，不再挂讲评课的开关
+    assert by_id["lesson"]["pending"] == ["migration_0058", "migration_0064", "signed_content", "human"]
+    assert [(s["service"], s["var"], s["value"]) for s in by_id["lesson"]["switches"]] == [("bff", "STARBUDDY_LESSON", "lesson"),
+                                                                                         ("web", "STARBUDDY_LESSON", "lesson")]
+    assert [s["var"] for s in by_id["stage_whiteboard"]["switches"]] == ["STARBUDDY_DEV_PAGES"]
 
 
 def test_switch_names_exist_in_source(flags):
@@ -129,6 +137,12 @@ def test_learning_settings_accept_matrix(flags):
     r = _run_py("learning", code, env)
     assert r.returncode == 0, r.stderr
     assert r.stdout.split()[0] == "staging" and "echo" not in r.stdout and r.stdout.split()[-1] == "False"
+    # 讲评课（specs/stage-lesson-staging PR 2）：staging 设讲评课票据密钥能启动（不再要候选契约开关），密钥太短拒绝启动；
+    # 迁移 0064 的核对在建连接池时（app 启动），不在配置层
+    lesson = ("import sys; sys.path.insert(0, '.'); from learning.config import Settings; s = Settings.from_env(); "
+              "print(s.lesson_ticket_secret is not None)")
+    assert _run_py("learning", lesson, {**env, "LEARNING_LESSON_TICKET_SECRET": "h" * 40}).stdout.strip() == "True"
+    assert _run_py("learning", lesson, {**env, "LEARNING_LESSON_TICKET_SECRET": "short"}).returncode != 0
     # 0060 执行之后 staging 能开（矩阵里现在不设）；取值写错拒绝启动
     assert _run_py("learning", code, {**env, "LEARNING_MODEL_CALL_LOG": "1"}).stdout.split()[-1] == "True"
     assert _run_py("learning", code, {**env, "LEARNING_MODEL_CALL_LOG": "on"}).returncode != 0

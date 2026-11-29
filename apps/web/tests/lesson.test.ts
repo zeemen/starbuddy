@@ -21,13 +21,15 @@ const read = (p: string) => readFileSync(join(WEB, p), 'utf8');
 const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const TICKET = `sbl1.${'A'.repeat(40)}`;
 
-test('开关：默认关；只在 dev / test 可开；staging、pilot、生产一律关；讲评课学科只有数学（阿鸦）', () => {
+test('开关：默认关；dev / test / staging 可开（specs/stage-lesson-staging PR 2）；pilot、生产一律关；讲评课学科只有数学（阿鸦）', () => {
   assert.equal(lessonEnabled({}), false);
   assert.equal(lessonEnabled({ STARBUDDY_ENV: 'test' }), false);
   assert.equal(lessonEnabled({ STARBUDDY_ENV: 'test', STARBUDDY_LESSON: 'lesson' }), true);
   assert.equal(lessonEnabled({ STARBUDDY_ENV: 'dev', STARBUDDY_LESSON: ' lesson ' }), true);
   assert.equal(lessonEnabled({ STARBUDDY_ENV: 'test', STARBUDDY_LESSON: 'lessons' }), false);
-  for (const env of ['staging', 'pilot', 'production', '']) assert.equal(lessonEnabled({ STARBUDDY_ENV: env, STARBUDDY_LESSON: 'lesson' }), false, env);
+  assert.equal(lessonEnabled({ STARBUDDY_ENV: 'staging', STARBUDDY_LESSON: 'lesson' }), true);
+  assert.equal(lessonEnabled({ STARBUDDY_ENV: 'staging' }), false);
+  for (const env of ['pilot', 'production', '']) assert.equal(lessonEnabled({ STARBUDDY_ENV: env, STARBUDDY_LESSON: 'lesson' }), false, env);
   assert.deepEqual(LESSON_SUBJECTS, { math: 'aya' });
   for (const s of ['politics', 'chinese', 'aya', '']) assert.equal(isLessonSubject(s), false, s);
   assert.equal(isLessonSubject('math'), true);

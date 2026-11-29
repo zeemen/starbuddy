@@ -43,7 +43,7 @@ services:
       - {name: LEARNING_PROFILE_PAGE_CONFIG, purpose: 学情档案页配置（staging 只收签字配置）, secret: false, default: null, envs: all}
       - {name: LEARNING_PRACTICE_CONFIG, purpose: 再练配置（synthetic 只在 dev/test；staging 只收签字配置文件）, secret: false, default: null, envs: all}
       - {name: LEARNING_PRACTICE_TICKET_SECRET, purpose: 再练票据 HMAC 密钥, secret: true, default: null, envs: all}
-      - {name: LEARNING_LESSON_TICKET_SECRET, purpose: 讲评课票据 HMAC 密钥（设了即开讲评课接口；需候选契约开关，只 dev/test）, secret: true, default: null, envs: local}
+      - {name: LEARNING_LESSON_TICKET_SECRET, purpose: 讲评课票据 HMAC 密钥（≥ 32 字符，与其他令牌都不同；设了即开讲评课接口，启动时核对迁移 0064；specs/stage-lesson-staging PR 2 起 staging 可设）, secret: true, default: null, envs: all}
       - {name: LEARNING_RETEST_CONFIG, purpose: 复测配置（同上）, secret: false, default: null, envs: all}
       - {name: LEARNING_TODAY_CONFIG, purpose: 今日编排配置（同上）, secret: false, default: null, envs: all}
       - {name: LEARNING_TODAY_SNAPSHOT, purpose: 今日计划快照 0/1, secret: false, default: "0", envs: all}
@@ -159,7 +159,7 @@ services:
       - {name: STARBUDDY_STARMAP, purpose: 星图 v1 开关（矩阵）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_PRACTICE, purpose: 再练开关（矩阵）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_RETEST_UI, purpose: 复测开关（矩阵）, secret: false, default: null, envs: all}
-      - {name: STARBUDDY_LESSON, purpose: 讲评课会话开关（只认 lesson；只 dev/test，③b-4b）, secret: false, default: null, envs: local}
+      - {name: STARBUDDY_LESSON, purpose: 讲评课会话与目录开关（矩阵；只认 lesson；pilot、生产拒绝启动）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_TODAY_ORCH, purpose: 今日编排开关（矩阵）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_FAMILY_GOALS, purpose: 家长诉求开关（只 dev/test）, secret: false, default: null, envs: local}
       - {name: STARBUDDY_MONTHLY_PLAN, purpose: 月度计划开关（只 dev/test）, secret: false, default: null, envs: local}
@@ -187,7 +187,7 @@ services:
       - {name: STARBUDDY_TODAY_ORCH, purpose: 今日编排开关（矩阵）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_MONTHLY_PLAN, purpose: 月度计划开关（只 dev/test）, secret: false, default: null, envs: local}
       - {name: STARBUDDY_FAMILY_GOALS, purpose: 家长诉求开关（只 dev/test）, secret: false, default: null, envs: local}
-      - {name: STARBUDDY_LESSON, purpose: 讲评课页面开关（只认 lesson；只 dev/test，③b-5）, secret: false, default: null, envs: local}
+      - {name: STARBUDDY_LESSON, purpose: 讲评课页面与入口开关（矩阵；只认 lesson；pilot、生产按关）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_REVIEW_FEATURES, purpose: 审核台修订开关（开发开关）, secret: false, default: null, envs: local}
       - {name: STARBUDDY_INTERNAL_TEST, purpose: 内部成员测试运营开关（LT-06：反馈与退出入口、审核台反馈与退出状态页；只认 internal_test；依赖迁移 0059，矩阵 pending）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_ENV, purpose: 运行环境（构建期与运行期一致）, secret: false, default: null, envs: all, required_in_staging: true}
