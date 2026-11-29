@@ -75,6 +75,7 @@ AYA_ADAPTER_SERVICE_TOKEN=... npm start  # 启动（令牌 ≥ 32 字符，由�
 AYA_LEGACY_ROOT=/path/to/ayaheshui npm run build:pack   # 从 legacy 重新生成内容包（参数同下）
 npm run rebuild:pack -- --decisions <准入决定文件>        # 按平台导出的准入决定重建（--c9 strict|flag、--report、--out）
 npm run build:lessons -- --draft <讲评课草稿> --reviews <审核记录>   # 生成已发布的讲评课内容包 content/lessons.json（--out、--report）
+npm run check:lessons -- --draft <讲评课草稿> [--reviews <审核记录>] [--sheet <审核表>] [--verify-published]   # 讲评课草稿逐节自检、出审核表、复现核对（不写 content/lessons.json）
 npm run register:sql > aya-register.sql  # 生成登记 SQL；目标库由执行人决定（pilot 与生产由人执行）
 ```
 
@@ -142,7 +143,12 @@ npm run register:sql > aya-register.sql  # 生成登记 SQL；目标库由执行
   - 已发布的讲评课的台词稿每一行与板书原文过 C9 词表检查：老师台词、答疑与板书用阿鸦的词表，点点台词用点点的；只有严格模式，有命中就失败、不写文件；
   - 报告（`--report`）只有编号、结论、文字位置与规则编号，不含讲解文字；同一输入两次生成逐字节相同。
 - 加载时（运行镜像里没有 Python，不再跑词表）核对发布记录与内容对得上：逐节摘要、按角色的文字条数、严格模式与词表版本；对不上整包拒绝，阿鸦拒绝启动。
-- 人设回归（`evals/persona`）纳入讲评课台词另起（规格第五节第 7 条）。
+- 人设回归（`evals/persona`）读已发布的讲评课内容包，跑家族级检查与禁语（`specs/lesson-persona-regression`）。
+- 写课与审课：手册见 `content/LESSONS.md`。自检（`npm run check:lessons`，`src/pack/lesson-check.ts`，`specs/lesson-authoring-check`）：
+  - 逐节按发布时同一套规则读入，再一起过 C9 词表；一节不合格不影响别的节；每节打印编号、内容摘要、条数与结论（只有错误码与位置，不含讲解文字）；
+  - `--reviews`：标出每节的审核状态（已通过、结论待填、审核后内容改过、没审、退回）；审核记录里有草稿外的课算不通过；
+  - `--sheet`：写审核表骨架（`aya-lesson-reviews/1`），只收自检通过的课；摘要没变的保留原结论，变了或没审过的结论留空（发布时不收，必须填完）；
+  - `--verify-published`：按 `build:lessons` 同一流程在内存里重建，与 `content/lessons.json`（或 `--published` 指定的文件）逐字节比对，不一致时指出是哪几节或发布记录。
 
 ## 依赖与许可证（规则 10）
 | 包 | 版本 | 许可证 | 用途 |

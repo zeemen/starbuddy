@@ -28,6 +28,7 @@ const TESTS = [
   "tests/lesson-answer.test.ts",
   "tests/lesson-open.test.ts",
   "tests/lesson-release.test.ts",
+  "tests/lesson-check.test.ts",
   "tests/list-lessons.test.ts",
 ];
 const P = "src/methods/plan.ts";
@@ -44,6 +45,7 @@ const RT = "src/rich-text.ts";
 const L = "src/lessons.ts";
 const LR = "src/pack/lesson-release.ts";
 const LL = "src/methods/list-lessons.ts";
+const LC = "src/pack/lesson-check.ts";
 
 type Edit = [file: string, from: string, to: string];
 // 名字 → 改动（原文必须恰好出现，替换第一处）
@@ -192,6 +194,17 @@ const MUTATIONS: Record<string, Edit[]> = {
   "已发布的讲评课包不核对文字条数": [[L, "(Object.keys(want) as LessonPersona[]).some((p) => got[p] !== want[p])", "false"]],
   "已发布的讲评课包接受非严格模式": [[L, 'scan.check !== "C9" || scan.mode !== "strict" ||', 'scan.check !== "C9" ||']],
   "已发布的讲评课包不读（一律为空）": [[L, "    if (!existsSync(published)) return NO_LESSONS;", "    return NO_LESSONS;"]],
+  // ---------- 讲评课草稿自检与审核表（specs/lesson-authoring-check PR 1） ----------
+  "草稿自检一节坏课拦住整份草稿": [[LC, '      rows.push({ lesson: key, status: "invalid", error: relocate((e as Error).message, i) });', "      throw e;"]],
+  "草稿自检不查重复的讲评课": [[LC, "      if (named && seen.has(key)) throw", "      if (false) throw"]],
+  "草稿自检 C9 有命中也算通过": [[LC, '    if (mine.length) Object.assign(v.row, { status: "c9_hit", hits: mine });', ""]],
+  "草稿自检审核状态不核对摘要": [[LC, '  if (r.digest !== digest) return "digest_mismatch";\n', ""]],
+  "草稿自检把没填完的审核当通过": [[LC, '  if (r.content_review === "" || r.persona_review === "") return "pending";\n', ""]],
+  "草稿自检不报审核记录里草稿外的课": [[LC, "ok: rows.every((r) => r.status === \"ok\") && unknown.length === 0,", "ok: rows.every((r) => r.status === \"ok\"),"]],
+  "审核表摘要变了也保留原结论": [[LC, "    const keep = prev && prev.digest === row.digest;", "    const keep = prev;"]],
+  "审核表收进没通过自检的课": [[LC, '  const reviews = report.lessons.filter((r) => r.status === "ok").map((r) => r.lesson)', "  const reviews = report.lessons.filter((r) => r.digest).map((r) => r.lesson)"]],
+  "复现核对不比对，重建成功就算一致": [[LC, "  if (rebuilt === publishedText) return { ok: true, differing: [] };", "  if (rebuilt) return { ok: true, differing: [] };"]],
+  "复现核对不看发布记录": [[LC, "  if (JSON.stringify(fresh.release) !== JSON.stringify(committed.release)) differing.push", "  if (false) differing.push"]],
   // ---------- 打开讲评课（specs/stage-lesson-session ③b-2） ----------
   "打开讲评课把预制答疑一起下发": [[T, "const lines = lesson.script.lines.filter((l) => said.has(l.id)).map((l) => ({ id: l.id, role: l.role, text: l.text }));",
     "const lines = lesson.script.lines.map((l) => ({ id: l.id, role: l.role, text: l.text }));"]],

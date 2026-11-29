@@ -114,7 +114,7 @@ function outcomeOf(review: LessonReview | undefined, digest: string): LessonOutc
 }
 
 /** 逐套词表扫描；结果条数、顺序、角色、词表版本对不上一律抛错（fail closed） */
-function scanLessonTexts(texts: LessonText[], runnerFor: GuardRunnerFor): { hits: LessonScanHit[]; lexicon: string; guard: string } {
+export function scanLessonTexts(texts: LessonText[], runnerFor: GuardRunnerFor): { hits: LessonScanHit[]; lexicon: string; guard: string } {
   const hits: LessonScanHit[] = [];
   const versions = new Set<string>();
   let lexicon = "", guard = "";
