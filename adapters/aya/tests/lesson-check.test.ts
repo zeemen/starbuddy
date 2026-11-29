@@ -116,9 +116,10 @@ test("审核状态：通过、待填、内容改过、没审、教研退回、�
 
 test("审核表：只收自检通过的课，摘要填好；摘要没变的保留原结论，变了或没审过的留空；留空的审核表 build:lessons 不收", () => {
   const a = lesson("syn.lesson.a"), b = lesson("syn.lesson.b"), c = lesson("syn.lesson.c"), bad = lesson("syn.lesson.bad", { say2: "l9" });
+  const hit = lesson("syn.lesson.hit", { answer: `（合成答疑）${BAD}` });  // 结构合格、有摘要，但 C9 命中：也不进审核表
   const oldC = lesson("syn.lesson.c", { line1: "（合成台词）审核时的旧台词。" });
   const prev = reviewsOf(review(a, "approved", "rejected"), review(c, "approved", "approved", lessonDigest(oldC)));
-  const r = checkLessonDraft(draftOf(c, bad, b, a), realPack, prev, fakeRunner());
+  const r = checkLessonDraft(draftOf(c, bad, hit, b, a), realPack, prev, fakeRunner());
   const sheet = reviewSheet(r, prev);
   assert.deepEqual(sheet, {
     format: LESSON_REVIEWS_FORMAT,
