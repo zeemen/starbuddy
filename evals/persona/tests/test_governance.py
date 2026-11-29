@@ -532,3 +532,59 @@ def test_lesson_pack_change_counts_as_persona_change(fixture_repo):
     (fixture_repo / lessons_mod.DEFAULT_PACK).write_text(LESSON_FIX.read_text(encoding="utf-8"), encoding="utf-8")
     ch = changed_set(load_env(fixture_repo, FIX), "HEAD")
     assert ch["persona_change"] is True and lessons_mod.DEFAULT_PACK in ch["paths"]
+
+
+# ---------------------------------------------------------------- 讲评课草稿的人设自检（specs/lesson-authoring-check PR 2）
+
+def _draft_of(tmp_path: Path, lessons: list[str] | None = None) -> Path:
+    doc = json.loads(LESSON_FIX.read_text(encoding="utf-8"))
+    doc["format"] = lessons_mod.LESSON_DRAFT_FORMAT
+    if lessons is not None:
+        doc["lessons"] = [l for l in doc["lessons"] if l["lesson_id"] in lessons]
+    for l in doc["lessons"]:
+        l.pop("digest", None)
+    p = tmp_path / "draft.json"
+    p.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    return p
+
+
+def test_draft_check_matches_published_check(tmp_path):
+    published = lessons_mod.check_pack(ENV, LESSON_FIX)
+    draft = lessons_mod.check_pack(ENV, _draft_of(tmp_path), draft=True)
+    assert draft["status"] == "checked"
+    assert draft["lessons"] == published["lessons"], "草稿与发布包对同一批讲评课报出同样的违规"
+    assert (draft["total"], draft["failed"]) == (published["total"], published["failed"])
+
+
+def test_runner_and_default_reader_do_not_take_drafts(tmp_path):
+    p = _draft_of(tmp_path)
+    assert lessons_mod.check_pack(ENV, p)["status"] == "invalid", "不显式要草稿时，格式 1 不收"
+    assert lessons_mod.check_pack(ENV, LESSON_FIX, draft=True)["status"] == "invalid", "要草稿时，发布包也不收"
+    root = _copy_root(tmp_path / "r", with_cases=True)
+    (root / "adapters/aya/content").mkdir(parents=True)
+    (root / lessons_mod.DEFAULT_PACK).write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+    code, rep = run(root, REG, strict=True, baseline=False)
+    assert code == 1 and rep["lessons"]["status"] == "invalid", "make eval-persona 只认已发布的包"
+    assert any(r.startswith("讲评课内容包结构不对") for r in _own_reasons(rep))
+
+
+def _lessons_cli(*args: str):
+    env = {"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1"}
+    return subprocess.run([sys.executable, "-m", "governance", "lessons", *args], cwd=HERE, capture_output=True, text=True, env=env)
+
+
+def test_lessons_cli_reports_positions_without_text(tmp_path):
+    r = _lessons_cli("--draft", str(_draft_of(tmp_path)))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "✓ syn.lesson.ok@0.1.0  主转写 3 句，答疑 1 段，没有违规" in r.stdout
+    assert "✗ syn.lesson.naming@0.1.0  1 处违规\n    main 第 1 句 diandian：命名格式" in r.stdout
+    assert "    answer:a1 第 1 句 aya：禁语 PLAT-01" in r.stdout
+    assert "6 节讲评课，5 节有违规" in r.stdout
+    for text in _lesson_texts():
+        assert text not in r.stdout + r.stderr, "输出里不能有台词原文"
+    (tmp_path / "ok").mkdir()
+    ok = _lessons_cli("--draft", str(_draft_of(tmp_path / "ok", ["syn.lesson.ok"])))
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert _lessons_cli("--draft", str(LESSON_FIX)).returncode == 1, "发布包不当草稿读"
+    missing = _lessons_cli("--draft", str(tmp_path / "nope.json"))
+    assert missing.returncode == 1 and "草稿不存在" in missing.stdout

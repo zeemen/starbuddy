@@ -206,6 +206,8 @@ python diandian/compare.py --candidates 清单.yaml --r2 [--revisions-dir diandi
   `moment: lesson`），每条预制答疑单独成一段两轮转写（学生轮是固定的合成占位）；板书不进转写（构建时 C9 已扫）。跑命名格式、比喻隔离、跨科静默、
   角色三型边界、模式一致五类（按角色类型适用）与按角色的禁语；转介一致与漂移不跑。**有违规即失败（严格与非严格都失败）**；
   内容包不存在记“没有已发布的讲评课”，不算失败；结构不对算失败。违规计入前后对比表对应的列，报告“讲评课台词”一节只列编号、转写名、第几句与规则编号，不列台词原文。
+- `python -m governance lessons --draft <草稿>`（在 `evals/persona` 下，`specs/lesson-authoring-check` PR 2）：讲评课草稿（`aya-lesson-pack/1`）的人设自检，
+  给人设审核人在批准之前跑；同一套转写与检查，输出同一口径（只列位置），有违规或结构不对退出码 1。`make eval-persona` 不读草稿，草稿不进报告与基线。
   录音缺失或过期：严格模式（`CONTRACT_STRICT=1`，CI）失败并提示“需要重新录制”；非严格打印“跳过（缺录音）”、报告记“未运行”（退出码 3）。
   `ROLE` 只跑一个角色并跳过变异测试（persona-evaluator 子代理用）。
 - 报告：md 第一屏是前后对比表，列与 persona-evaluator 的七项一致（身份披露、禁语 A–G、转介话术、出场协议、星图话术、跨科静默、比喻隔离），

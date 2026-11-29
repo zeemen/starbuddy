@@ -148,6 +148,11 @@ GOVERNANCE: dict[str, tuple[str, str, str, str]] = {
                       'found.append({"check": chk, "persona_id": f["persona_id"], "turn": f.get("turn"), "text": turns[f.get("turn") or 0].text})', GOV_T),
     "讲评课：违规不算失败": (RUN, 'for f in row["findings"]:', "for f in ():", GOV_T),
     "讲评课：不适用的检查也计入": (RUN, "if _lesson_check_applies(env, pid, chk):", "if True:", GOV_T),
+    # 讲评课草稿的人设自检（specs/lesson-authoring-check PR 2）
+    "讲评课草稿：运行器也收草稿": (LES, "    want = LESSON_DRAFT_FORMAT if draft else LESSON_PACK_FORMAT",
+                       '    want = doc.get("format") if isinstance(doc, dict) and doc.get("format") in (LESSON_DRAFT_FORMAT, LESSON_PACK_FORMAT) else LESSON_PACK_FORMAT', GOV_T),
+    "讲评课草稿：自检有违规也退出 0": (LES, '    return 1 if sec["failed"] else 0', "    return 0", GOV_T),
+    "讲评课草稿：自检不读草稿格式": (LES, "        pack = load_pack(path, draft=draft)", "        pack = load_pack(path)", GOV_T),
 }
 # 冲刺 3-I 点点一致性二轮：后处理 v0、两组数字、修订流程、验收判定、二轮报告（只跑 test_r2.py，约 12 秒）
 PP = "evals/persona/diandian/postproc/__init__.py"

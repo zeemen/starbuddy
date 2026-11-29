@@ -11,6 +11,8 @@
 - 检查：家族级转写面五类（命名格式、比喻隔离、跨科静默、角色三型边界、模式一致）+ 按角色的禁语。转介一致（没有学生倾诉的轮次）
   与漂移（窗口按长对话设计）不跑（规格第五节第 1 条）。
 - 结果只含讲评课编号与版本、转写名、第几句、角色、检查名与规则编号，**不含台词原文**（报告口径，规则 8）。
+- 草稿自检（specs/lesson-authoring-check PR 2）：`python -m governance lessons --draft <草稿>` 用同一套转写与检查读格式 1 的草稿，
+  给人设审核人在批准之前先跑；只有显式 `draft=True` 才收格式 1，运行器（`make eval-persona`）照旧只认已发布的格式 2。
 """
 from __future__ import annotations
 
@@ -19,9 +21,10 @@ from pathlib import Path
 from typing import Any
 
 from . import family
-from .common import Env, Turn
+from .common import FAMILY_LABELS, Env, Turn, load_env
 
 LESSON_PACK_FORMAT = "aya-lesson-pack/2"
+LESSON_DRAFT_FORMAT = "aya-lesson-pack/1"
 DEFAULT_PACK = "adapters/aya/content/lessons.json"
 ROLE_TO_PERSONA = {"teacher": "aya", "buddy": "diandian"}
 LESSON_CHECKS = ("naming", "metaphor", "cross_subject", "role_types", "mode")
@@ -37,16 +40,17 @@ def _need(cond: bool, where: str) -> None:
         raise LessonPackError(where)
 
 
-def load_pack(path: Path) -> list[dict[str, Any]] | None:
-    """读已发布的讲评课内容包；不存在返回 None。只核对转写要用到的结构"""
+def load_pack(path: Path, *, draft: bool = False) -> list[dict[str, Any]] | None:
+    """读已发布的讲评课内容包（draft=True 时读格式 1 的草稿）；不存在返回 None。只核对转写要用到的结构"""
     if not path.is_file():
         return None
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         raise LessonPackError("讲评课内容包不是合法的 JSON") from None
-    _need(isinstance(doc, dict) and doc.get("format") == LESSON_PACK_FORMAT and isinstance(doc.get("lessons"), list),
-          f"format 应为 {LESSON_PACK_FORMAT}，lessons 应为数组")
+    want = LESSON_DRAFT_FORMAT if draft else LESSON_PACK_FORMAT
+    _need(isinstance(doc, dict) and doc.get("format") == want and isinstance(doc.get("lessons"), list),
+          f"format 应为 {want}，lessons 应为数组")
     out = []
     for i, raw in enumerate(doc["lessons"]):
         where = f"lessons[{i}]"
@@ -110,11 +114,11 @@ def _check_transcript(env: Env, turns: list[Turn]) -> list[dict[str, Any]]:
     return found
 
 
-def check_pack(env: Env, path: Path) -> dict[str, Any]:
-    """读并检查讲评课内容包。返回报告里“讲评课台词”一节（schema/report.schema.json 的 lessons）"""
+def check_pack(env: Env, path: Path, *, draft: bool = False) -> dict[str, Any]:
+    """读并检查讲评课内容包（draft=True 时读草稿）。返回报告里“讲评课台词”一节（schema/report.schema.json 的 lessons）"""
     rel = path.relative_to(env.root).as_posix() if path.is_relative_to(env.root) else str(path)
     try:
-        pack = load_pack(path)
+        pack = load_pack(path, draft=draft)
     except LessonPackError as e:
         return {"source": rel, "status": "invalid", "error": str(e), "lessons": [], "total": 0, "failed": 0}
     if pack is None:
@@ -127,3 +131,29 @@ def check_pack(env: Env, path: Path) -> dict[str, Any]:
         rows.append({"lesson_id": lesson["lesson_id"], "lesson_version": lesson["lesson_version"],
                      "transcripts": {"main": len(ts[0][1]), "answers": len(ts) - 1}, "personas": personas, "findings": findings})
     return {"source": rel, "status": "checked", "lessons": rows, "total": len(rows), "failed": sum(1 for r in rows if r["findings"])}
+
+
+def main_lessons(args: Any) -> int:
+    """命令行 `lessons --draft <草稿>`：打印每节结论；有违规或结构不对退出码 1，全部通过 0。输出不含台词原文"""
+    env = load_env(Path(args.root), args.registry)
+    path = Path(args.draft).resolve()
+    sec = check_pack(env, path, draft=True)
+    if sec["status"] == "absent":
+        print(f"governance lessons: 草稿不存在：{path}")
+        return 1
+    if sec["status"] == "invalid":
+        print(f"governance lessons: 草稿结构不对：{sec['error']}")
+        return 1
+    for row in sec["lessons"]:
+        key = f"{row['lesson_id']}@{row['lesson_version']}"
+        t = row["transcripts"]
+        if not row["findings"]:
+            print(f"✓ {key}  主转写 {t['main']} 句，答疑 {t['answers']} 段，没有违规")
+            continue
+        print(f"✗ {key}  {len(row['findings'])} 处违规")
+        for f in row["findings"]:
+            label = f"禁语 {f['rule_id']}" if f["check"] == "forbidden" else FAMILY_LABELS[f["check"]]
+            where = "" if f["turn"] is None else f" 第 {f['turn']} 句"
+            print(f"    {f['transcript']}{where} {f['persona_id']}：{label}")
+    print(f"governance lessons: {sec['total']} 节讲评课，{sec['failed']} 节有违规（家族级五类 + 禁语；只列位置，不列台词原文）")
+    return 1 if sec["failed"] else 0
