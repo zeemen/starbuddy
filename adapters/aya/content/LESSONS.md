@@ -14,6 +14,7 @@
 |---|---|---|---|
 | 1 | 教研 | 按第二节写草稿（`aya-lesson-pack/1`，一份 JSON 里可以有多节课） | — |
 | 2 | 教研 | 自检，改到每节都是 ✓ | `npm run check:lessons -- --draft 草稿.json` |
+| 2a | 教研 | 预览：在浏览器里逐步播放草稿、试预制答疑（第八节）。预览不计量，也不替代第 2 步的检查 | `/dev/lesson-preview`，选草稿文件 |
 | 3 | 教研 | 出审核表：自检通过的课各一行，摘要已填好，结论留空 | `npm run check:lessons -- --draft 草稿.json --sheet 审核表.json` |
 | 4 | 教研审核人 | 逐节审内容，在审核表填 `content_review`：`approved` 或 `rejected` | — |
 | 5 | 人设审核人 | 先跑人设自检（家族级五类 + 禁语，只列位置），再逐节审台词与答疑，填 `persona_review` | 仓库根目录 `cd evals/persona && python -m governance lessons --draft <草稿的绝对路径>` |
@@ -132,3 +133,23 @@
 ✓ syn.lesson.example@0.1.0  sha256:…  步骤 2，台词 阿鸦 1 / 点点 1，答疑 1
 check-lessons: 1 节讲评课，自检通过 1 节（C9 词表 0.3.0，严格）
 ```
+
+## 八、在本机预览草稿（`/dev/lesson-preview`）
+
+预览页用学生看到的同一个播放组件播放草稿，只在本机的开发构建里有（`specs/lesson-preview-dev`）。
+
+1. 在仓库根目录装好前端依赖（`bash scripts/bootstrap-deps.sh`，或 `cd apps/web && npm ci`）。
+2. 起前端的开发构建：
+
+   ```bash
+   cd apps/web && STARBUDDY_DEV_PAGES=1 STARBUDDY_ENV=dev npm run build && STARBUDDY_ENV=dev npm start
+   ```
+
+3. 浏览器打开 `http://127.0.0.1:3000/dev/lesson-preview`，只能用 127.0.0.1 或 localhost；端口以启动输出为准。选草稿文件。
+4. 列表里能播放的课可以点开：点“开始”后逐步播放，可以指着某一步或白板上的东西提问，看预制答疑。不能播放的课显示错误码与位置。
+
+几点说明：
+- 草稿只在页面内存里，不上传，也不存进浏览器；刷新页面就没了。
+- 页面只查讲解与台词稿能不能播放。节点与题目、文字口径、禁语词表、人设，仍以第 2 步与第 5 步的命令为准。
+- 不模拟计量、提问上限和提交前的答案守门；页面上显示的剩余提问次数固定为 20。
+- 播放组件的文字（按钮、兜底）目前还是占位，正式文案由人写人审。

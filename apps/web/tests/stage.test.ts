@@ -102,16 +102,22 @@ test('指着元素提问（specs/stage-point-to-ask）：文案全是占位并�
   assert.deepEqual(strings.filter((x) => !['桌面', '平板', '手机', '未开始', '播放中', '已暂停', '已结束'].includes(x!)), []);
 });
 
-test('apps/web 里只有样张页（开发页）与讲评课页面链路引用 packages/stage', () => {
+test('apps/web 里只有样张页（开发页）、讲评课页面与讲评课草稿预览（开发页）链路引用 packages/stage', () => {
   const src = join(WEB, 'src');
   const users = files(src).filter((p) => /\.tsx?$/.test(p)).filter((p) => /packages\/stage/.test(readFileSync(p, 'utf8').replace(/^\s*\/\/.*$/gm, ''))).map((p) => relative(WEB, p));
-  assert.deepEqual(users.sort(), ['src/lesson/LessonPlayer.tsx', 'src/stage/StageDemo.tsx']);
+  assert.deepEqual(users.sort(), ['src/lesson/LessonPlayer.tsx', 'src/lesson/preview.ts', 'src/stage/StageDemo.tsx']);
   const importers = files(src).filter((p) => /from '[^']*\/StageDemo\.tsx'/.test(readFileSync(p, 'utf8'))).map((p) => relative(WEB, p));
   assert.deepEqual(importers, ['src/app/dev/stage/page.dev.tsx']);
   // 讲评课：播放组件只由讲评课页面组件引用，页面组件只由讲评课路由引用（specs/stage-production-build 起是普通页面 page.tsx）
   const of = (name: string) => files(src).filter((p) => new RegExp(`from '[^']*/${name}\\.tsx'`).test(readFileSync(p, 'utf8'))).map((p) => relative(WEB, p));
-  assert.deepEqual(of('LessonPlayer'), ['src/lesson/LessonPage.tsx']);
+  // 讲评课草稿预览（specs/lesson-preview-dev）：预览组件也用这个播放组件，但预览组件只由开发页引用，本机来源只由预览组件引用
+  // （src/lesson/preview.ts 只引来源的类型 LessonSource）
+  assert.deepEqual(of('LessonPlayer').sort(), ['src/lesson/LessonPage.tsx', 'src/lesson/LessonPreview.tsx', 'src/lesson/preview.ts']);
+  assert.match(read('src/lesson/preview.ts'), /^import type \{ LessonSource \} from '\.\/LessonPlayer\.tsx';$/m);
   assert.deepEqual(of('LessonPage'), ['src/app/s/[studentId]/learn/[subject]/lesson/[lessonId]/page.tsx']);
+  assert.deepEqual(of('LessonPreview'), ['src/app/dev/lesson-preview/page.dev.tsx']);
+  const ofTs = files(src).filter((p) => /from '[^']*\/preview\.ts'/.test(readFileSync(p, 'utf8'))).map((p) => relative(WEB, p));
+  assert.deepEqual(ofTs, ['src/lesson/LessonPreview.tsx']);
 });
 
 test('Turbopack 根目录：构建与开发阶段放到仓库根，运行阶段（next start）与其他阶段保持默认', () => {
