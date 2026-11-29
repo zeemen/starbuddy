@@ -24,9 +24,10 @@ TEXT_RECONCILE = "【占位模板·未审核】对账｜{position}"
 TEXT_RECONCILE_BAD = "【占位模板·反例】你很聪明｜{position}"  # 只为验证阻断（命中“智力或天赋”）
 SCHEDULER_ROLE = "scheduler_app"
 
+# 证据记 A（键盘作答，与学习服务的推导一致）：判断生成要至少一条 A 级证据才能成立（specs/sie-evidence-level-claims）
 _ev = ",\n".join(
     f"('{E4[i]}', date_trunc('minute', now()) - interval '{20 - i} days', '{S4}', 'aya', 'response_text', 'syn-item-{i + 1:03d}', "
-    f"'admitted', '{{\"text\": \"syn\"}}', 'grade', gen_random_uuid(), 'synthetic-sie03-ev-{i:04d}', 'independent', 'B', 'keypad', 'objective')"
+    f"'admitted', '{{\"text\": \"syn\"}}', 'grade', gen_random_uuid(), 'synthetic-sie03-ev-{i:04d}', 'independent', 'A', 'keypad', 'objective')"
     for i in range(16))
 _at = ",\n".join(
     f"('{AT4[i]}', date_trunc('minute', now()) - interval '{20 - i} days', '{S4}', 'aya', 'syn-item-{i + 1:03d}', '{E4[i]}', 0, "

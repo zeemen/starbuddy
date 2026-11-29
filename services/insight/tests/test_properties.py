@@ -12,7 +12,7 @@ from datetime import timedelta
 import pytest
 
 from insight.claims import ALLOWED, LIVE, TERMINAL, apply_ops, plan_node_claims, unit_of
-from support import NODE_A, NODE_B, NODE_C, T0, ids, make_policy, mrow, templates
+from support import NODE_A, NODE_B, NODE_C, T0, all_a, ids, make_policy, mrow, templates
 
 POLICIES = {"unsigned": make_policy(), "signed": make_policy(signed=True)}
 UNITS = [(NODE_A, "apply"), (NODE_B, "understand"), (NODE_C, "apply")]
@@ -49,8 +49,8 @@ def test_random_walk_invariants(seed: int, which: str):
     for step in range(1, 16):
         now = now + timedelta(days=rng.choice([0, 1, 3, 10, 35]), minutes=rng.randint(1, 59))
         rows = random_rows(rng, step, now, prev)
-        ops = plan_node_claims(claims, rows, policy, now, tpl)
-        again = plan_node_claims(claims, rows, policy, now, tpl)
+        ops = plan_node_claims(claims, rows, policy, now, tpl, all_a(rows))
+        again = plan_node_claims(claims, rows, policy, now, tpl, all_a(rows))
         assert json.dumps([o.as_dict() for o in ops]) == json.dumps([o.as_dict() for o in again])  # 逐字节相同
         status = {c.id: c.status for c in claims}
         for op in ops:
@@ -69,7 +69,7 @@ def test_random_walk_invariants(seed: int, which: str):
         live_units = [unit_of(c, policy) for c in claims if c.status in LIVE]
         assert len(live_units) == len(set(live_units))
         assert all(c.evidence_ids and c.basis_id and c.expires_at > c.created_at for c in claims)
-        assert plan_node_claims(claims, rows, policy, now, tpl) == []  # 幂等
+        assert plan_node_claims(claims, rows, policy, now, tpl, all_a(rows)) == []  # 幂等
 
 
 def test_walks_cover_every_transition():
@@ -83,7 +83,7 @@ def test_walks_cover_every_transition():
             for step in range(1, 16):
                 now = now + timedelta(days=rng.choice([0, 1, 3, 10, 35]), minutes=rng.randint(1, 59))
                 rows = random_rows(rng, step, now, prev)
-                ops = plan_node_claims(claims, rows, policy, now, tpl)
+                ops = plan_node_claims(claims, rows, policy, now, tpl, all_a(rows))
                 seen |= {(o.from_status, o.to_status, o.reason) for o in ops}
                 claims = apply_ops(claims, ops, now, ids())
     unused = {("hypothesis", "to_verify", "dispute"), ("established", "to_verify", "dispute"),

@@ -177,6 +177,30 @@ async def test_i_know_not_supported_needs_signed_policy(sie03db):
     assert q(db, f"SELECT reason FROM insight.claim_history WHERE claim_id = '{cid}' ORDER BY at DESC LIMIT 1") == "verification_supported"
 
 
+async def test_i_know_not_supported_needs_an_a_level_evidence(sie03db):
+    """specs/sie-evidence-level-claims：原判断仍被支持，但新掌握行里只有 B 级证据 → 回不到成立（pending_evidence），不写"""
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    await sync(db, [mr(0, NODE_A, "execute", (0, 1), now)])
+    cid = claim_of(db, NODE_A)
+    async with running_app(db, verifier=VERIFIER, sie03=P3) as client:
+        r = await call(client, "insight.dispute", dispute_body(gua("syn-dispute-iknow-g002"), cid, "i_know"), "bff")
+        assert r.status_code == 200
+    did = r.json()["result"]["dispute_id"]
+    later = await db_now(db)
+    rows = [mr(0, NODE_A, "execute", (0, 1, 4), later)]
+    ev = ", ".join(f"'{E4[i]}'" for i in (0, 1, 4))
+    db.psql(f"SET session_replication_role = replica; UPDATE platform.evidence_event SET evidence_level = 'B' WHERE evidence_id IN ({ev});")
+    try:
+        res = await sync(db, rows, PS)
+        assert res.settled == ((did, "pending_evidence"),)
+        assert q(db, f"SELECT status FROM insight.claim WHERE id = '{cid}'") == "to_verify"
+        assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{did}'") == "verifying"
+    finally:
+        db.psql(f"SET session_replication_role = replica; UPDATE platform.evidence_event SET evidence_level = 'A' WHERE evidence_id IN ({ev});")
+
+
 async def test_i_know_conflict_stays_verifying(sie03db):
     db = sie03db
     reset(db)

@@ -45,6 +45,7 @@
   默认不动，报表如实报。
 - A2 核心节点清单的来源：现在是单独的 `core-nodes.yaml`（教研签字）；是否要进导入模板（`tools/kge-import`）或 kge 库（迁移，必停）。
 - A3 洞察服务“C 级输入不产生判断”的约束测试由谁、何时补（SIE 任务包或上传通道任务）。
+  （2026-11-29：已由 `specs/sie-evidence-level-claims` 补上，测试 `services/insight/tests/test_evidence_levels.py`。）
 - A4 影子评审“封测全周期”的周数由教研在准入记录里填 `weeks_required`；本仓不固化寒假日期。
 - A5 核心节点清单与门槛由教研签字；本报表只核对格式，不核对签字（准入记录的 `signed` 只用于留出集）。
 - A6 **M1 报告里没有地图快照摘要**（只有 subject 与 map_version），M2 无法核对“M1 用的快照”与“M2 读的快照”是同一份内容：现在只核对

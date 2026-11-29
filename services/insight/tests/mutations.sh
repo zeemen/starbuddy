@@ -25,10 +25,18 @@ M=(
   # 契约 exam_type（mock）→ 0022 exam_record（mock1 / mock2）的映射漏一个库值（specs/web-bff-enum-drift lessons 更正）
   $'考试类型映射漏掉二模\tinsight/predict.py\t"mock": ("mock1", "mock2")\t"mock": ("mock1",)\ttests/test_sie03_units.py'
   # 判断生命周期（spec 设计要点 2）
-  $'未签字也能成立\tinsight/claims.py\t    return (policy.signed and GATE_RANK\t    return (True and GATE_RANK\ttests/test_claims.py tests/test_properties.py'
+  $'未签字也能成立\tinsight/claims.py\t    return (policy.signed and row.a_evidence >= 1 and\t    return (True and row.a_evidence >= 1 and\ttests/test_claims.py tests/test_properties.py'
   $'未签字策略被当作已签字\tinsight/policy.py\t    signed = bool(doc["signed_by"].strip() and doc["signed_at"].strip()) and not doc["synthetic"]\t    signed = True\ttests/test_policy.py tests/test_claims.py'
   $'到期不转待验证\tinsight/claims.py\t    if c is not None and status in ("hypothesis", "established") and c.expires_at <= now:\t    if False:\ttests/test_claims.py'
-  $'证据被更正不撤回\tinsight/claims.py\t        corrected = row is None or bool(set(c.evidence_ids) - set(row.evidence_ids))\t        corrected = row is None\ttests/test_claims.py'
+  $'证据被更正不撤回\tinsight/claims.py\t        corrected = (row is None or bool(set(c.evidence_ids) - set(row.evidence_ids))\t        corrected = (row is None\ttests/test_claims.py'
+  # 判断按证据等级把关（specs/sie-evidence-level-claims）
+  $'C 级证据也进判断\tinsight/claims.py\t        kept = tuple(e for e in r.evidence_ids if levels.get(e) != "C")\t        kept = tuple(r.evidence_ids)\ttests/test_evidence_levels.py'
+  $'成立不要求 A 级证据\tinsight/claims.py\t    return (policy.signed and row.a_evidence >= 1 and\t    return (policy.signed and\ttests/test_evidence_levels.py'
+  $'等级未知按 A\tinsight/claims.py\ta_evidence=len({e for e in kept if levels.get(e) == "A"})\ta_evidence=len({e for e in kept if levels.get(e) in ("A", None)})\ttests/test_evidence_levels.py'
+  $'成立的判断失去全部 A 级证据不撤回\tinsight/claims.py\t                     or (status == "established" and row.a_evidence == 0))\t                     or False)\ttests/test_evidence_levels.py'
+  $'等级取值不核对\tinsight/claims.py\t    if bad:\n        raise InputError("evidence level must be A, B or C")\t    if False:\n        raise InputError("evidence level must be A, B or C")\ttests/test_evidence_levels.py'
+  $'库上不读证据等级\tinsight/store.py\t        levels = await cls.evidence_levels(conn, student, [e for r in usable for e in r.evidence_ids])\t        levels = {}\ttests/test_evidence_levels.py'
+  $'我其实会结案不要求 A 级证据\tinsight/store.py\t                elif row is None or row.a_evidence == 0:\t                elif False:\ttests/test_sie03_db.py'
   $'验证不支持不推翻（一律撤回）\tinsight/claims.py\t            if verified_window:\n                ops.append(Op(c.id, u, status, "refuted"\t            if False:\n                ops.append(Op(c.id, u, status, "refuted"\ttests/test_claims.py'
   $'复测时间不对齐到期时间\tinsight/claims.py\t    if retest is not None and now < retest < exp:\t    if False:\ttests/test_claims.py'
   $'修改时续期（绕开待验证）\tinsight/claims.py\t    if changed or new_status != status:\n        ops.append(Op(c.id, u, status, new_status, reason, changed))\t    changed["expires_at"] = _expiry(now, policy.ttl_days[cat], tpl, None)\n    if changed or new_status != status:\n        ops.append(Op(c.id, u, status, new_status, reason, changed))\ttests/test_claims.py'
