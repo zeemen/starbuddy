@@ -341,7 +341,7 @@ V1_MUTATIONS = {
 }
 
 
-# ---------- v1.1 候选版（PLT-12 present_item，specs/present-item-contract/spec.md 验收第 1 条） ----------
+# ---------- v1.1（2026-11-29 签字；PLT-12 present_item，specs/present-item-contract/spec.md 验收第 1 条） ----------
 PI = f"{S}.PresentedItem"
 V11_MUTATIONS = {
     # 签字记录（specs/contract-v1.1-signoff PR 2）
@@ -646,7 +646,7 @@ def main() -> int:
     cc.check_v11_additive(v1_base, v11_base, v11_baseline)
     cc.check_teach_question_alignment(v11_base, v11_baseline)
     if v11_baseline:
-        print("mutation-test: v1.1 候选版基线本身就不通过，先修契约：")
+        print("mutation-test: v1.1 基线本身就不通过，先修契约：")
         for e in v11_baseline:
             print(f"  - {e}")
         return 1
@@ -705,7 +705,7 @@ def main() -> int:
             print(f"  - {m}")
         return 1
     print(f"mutation-test: 通过（{total} 个变异全部被发现，其中服务契约 {len(SERVICE_MUTATIONS)} 个、允许清单 {len(ALLOWLIST_MUTATIONS)} 个、v1.0 {len(V1_MUTATIONS)} 个、"
-          f"v1.1 候选版（present_item）{len(V11_MUTATIONS)} 个、知识服务 v0.10（standard.search）{len(V010_MUTATIONS)} 个、learning-internal v1 {len(INTERNAL_MUTATIONS)} 个）")
+          f"v1.1（present_item、讲评课）{len(V11_MUTATIONS)} 个、知识服务 v0.10（standard.search）{len(V010_MUTATIONS)} 个、learning-internal v1 {len(INTERNAL_MUTATIONS)} 个）")
     return 0
 
 
