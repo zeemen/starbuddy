@@ -56,7 +56,7 @@
 | 渗透测试报告（第一轮） | `docs/security/pentest/` 只有交接包模板（`coverage.md` 空白模板、`findings.csv` 只有表头、`report-template.md`、`scope.md`、`rules-of-engagement.md`）；`specs/household-pentest-sprint3/lessons.md`：“**渗透测试本身没有执行**”；仓库内没有 `docs/security/pentest/<日期>-round1/`（w13 B05）。 | 不满足（报告不存在） |
 | 渗透测试报告（第二轮：用户入口、会话、真实部署拓扑） | `specs/household-pentest-round2/spec.md` 状态（2026-11-07 核对）：仓库侧回归已随统一壳 4-H 的 H6 实现（`services/bff/tests/route-matrix.integration.test.ts`、`auth.integration.test.ts`），R 类（部署拓扑）与 S2 待 staging 部署后补测，**渗透测试本身未执行**，执行方与时间窗待人定。该 spec 写明两轮都完成、严重与高级别发现全部关闭或书面接受之后，硬条件“家长隔离”才算有证据（w13 B05）。 | 不满足（报告不存在） |
 | 自动化隔离基线 | `db/tests/20_rls_household.sql`；`db/tests/80_attack_surface.sql`（每表 ENABLE + FORCE RLS、SECURITY DEFINER 函数核对、授权与策略快照、可见性矩阵、函数越权矩阵，T17 已扩到全部应用 schema）；渗透夹具 `db/pentest/`（`make pentest-env-test`）；攻击面清单 `docs/security/attack-surface.md` 与 `docs/security/check_attack_surface.py`；联调断言 `isolation_rls`、`guardian_links_backed`（H1）。**前提**：结论**仅在一次性库按序应用全部迁移（0001–0064）时成立**：0010–0064 除 0016 外文件头都写着草稿，仓库里没有任何执行或副本演练记录；staging 已有 RDS，但库里没有数据（w13 B24，`specs/launch-lt03-cloud-staging/lessons.md`）。另：已绑定家长在库层可读学生全部证据，含诊断作答与过程原文（w13 B17）。 | 满足（仅限一次性库按序应用全部迁移的范围；共享环境需人确认迁移执行，B24） |
-| 计量并发 / 断线 / 重试 / 回滚 | 库层：`db/tests/70_metering_functions.sql`（同 key 重试、失败回滚、预留后断线由过期任务退回、过期后同 key 重试）、`db/tests/78_metering_v2.sql`、`db/tests/79l_meter_guard.sql`。BFF 层：`services/bff/tests/gate0.integration.test.ts` 场景 1–6（20 连接并发扣同一额度恰好 1 个成功、预留提交后断线同 key 重试只扣一次、提交前连接被杀不留痕、结算前失败回滚、过期与结算并发不死锁、24 小时复看、选科 / 单日上限 / 试用并发）；单独运行结果见文末“单独命令”。压测：`tools/loadtest/sample/baseline.md`“计量一致性（压测后）”零泄漏，但批改没有 BFF HTTP 入口，压测经计量驱动桩直接调用 BFF 的 `meteredCall`，且为本机 small 档。扣次相关的口径（w13 B06）：转人工复核按成功扣 1 次，2026-11-24 定为维持现状（`specs/review-pending-metering/spec.md`）；诊断预留过期，迁移草稿 0058 让有效期内开始的诊断在预留过期后仍可写入，但“10 分钟内没交题则过期不扣”的口径本身未改；模型路由仍只校验 `usage_id` / `idempotency_key` 的格式，不核对预留、不去重（“已接受风险”未签字，`services/learning/learning/model_router/router.py`）；联调回放不经 BFF。 | 无法自动判断（需人：B06 签字；自动化部分只在库层与 BFF `meteredCall` 范围内满足） |
+| 计量并发 / 断线 / 重试 / 回滚 | 库层：`db/tests/70_metering_functions.sql`（同 key 重试、失败回滚、预留后断线由过期任务退回、过期后同 key 重试）、`db/tests/78_metering_v2.sql`、`db/tests/79l_meter_guard.sql`。BFF 层：`services/bff/tests/gate0.integration.test.ts`（23 项）场景 1–6（20 连接并发扣同一额度恰好 1 个成功、预留提交后断线同 key 重试只扣一次、提交前连接被杀不留痕、结算前失败回滚、过期与结算并发不死锁、24 小时复看、选科 / 单日上限 / 试用并发）；单独运行结果见文末“单独命令”。压测：`tools/loadtest/sample/baseline.md`“计量一致性（压测后）”零泄漏，但批改没有 BFF HTTP 入口，压测经计量驱动桩直接调用 BFF 的 `meteredCall`，且为本机 small 档。扣次相关的口径（w13 B06）：转人工复核按成功扣 1 次，2026-11-24 定为维持现状（`specs/review-pending-metering/spec.md`）；诊断预留过期，迁移草稿 0058 让有效期内开始的诊断在预留过期后仍可写入，但“10 分钟内没交题则过期不扣”的口径本身未改；模型路由仍只校验 `usage_id` / `idempotency_key` 的格式，不核对预留、不去重（“已接受风险”未签字，`services/learning/learning/model_router/router.py`）；联调回放不经 BFF。 | 无法自动判断（需人：B06 签字；自动化部分只在库层与 BFF `meteredCall` 范围内满足） |
 
 ---
 
@@ -150,7 +150,9 @@
 
 ### 单独命令（同一工作树、同一提交）
 
-〔待填〕
+| 命令 | 结果 |
+|---|---|
+| `cd services/bff && PGBIN=/usr/lib/postgresql/16/bin bash ../../db/tests/pg-ephemeral.sh -- node --no-warnings --test --test-concurrency=1 --test-reporter=spec tests/gate0.integration.test.ts`（沿用 bff-test 的一次性库方式） | 退出码 0；`ℹ tests 23`、`ℹ suites 1`、`ℹ pass 23`、`ℹ fail 0`、`ℹ cancelled 0`、`ℹ skipped 0`、`ℹ todo 0`（上一版 22 项） |
 
 ---
 
