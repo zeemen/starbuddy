@@ -59,7 +59,16 @@
 - 拨钟：见第一、二节；`db-test` 在正常、+1 年、+3 年都通过（拨钟时去掉场景 16、16b）。其余目标在 +1、+3 年除第一节列出的 libfaketime 用例外全部通过；BFF 全部 541 条在 +3 年 537 通过、4 条是语句超时类。
 - 星期几：BFF 全部集成测试（285 条）在 +1 到 +6 天各跑一遍，全部通过。
 - `make knowledge-mutation CONTRACT_STRICT=1`（正常时钟，本机 4 核）：对照不再超时。第一次跑 219/220，“审查：部分给分规则的多余键被丢掉”一条超过单条 120 秒；把这条变异单独打到源码上跑对应的 `tests/test_service_db.py` 只用 7 秒就失败（被发现），重跑整套 220/220 全部被发现（26 分钟）。那一次超时没有复现，照实记录。
-- 正常时钟下 `make check` 严格模式：〔待填〕
+- 正常时钟下 `make check` 严格模式（2026-11-30，本机 4 核；全量超过会话里单个后台任务的时长上限，按 `check` 先决目标的原顺序分段跑；
+  `d62eb69` 与 `4d4a59a` 之间只差本文件一行，测的是同一份代码）：
+  | 段 | 提交 | 内容 | 结果 | 用时 |
+  |---|---|---|---|---|
+  | 1 | `d62eb69` | persona、contracts、aya、adapters 四组 | 通过（`db-test` 3408 项断言） | 36 分钟 |
+  | 2 | `4d4a59a` | learning-a、learning-b | 通过 | 28 分钟 |
+  | 3 | `4d4a59a` | bff-web | 除 `web-test` 外通过：`bff-mutation` 572 个变异全部被发现（新脚本）、`stage-mutation` 115 个、`claims-mutation` 10 条全部被发现；`web-test` 只有 `e2e/glyphs.spec.ts` DPR2 两例（light、dark）失败，e2e 196 通过、2 失败 | 90 分钟 |
+  | 4 | `4d4a59a` | kge-tools、kge-model、knowledge、insight | 通过；`knowledge-mutation` 220 条、`insight-mutation` 273 条全部被发现 | 80 分钟 |
+  | 5 | `4d4a59a` | `db-mutation` 分片 1/2、2/2 | 通过，各 653 个变异全部被发现（共 1306） | 42 + 42 分钟 |
+  - `glyphs.spec` DPR2 两例是本机 Chromium 与 CI 的渲染差异（unlit 填充比例超上限 0.1），#76 时同样出现；CI 上同一检查在 https://github.com/zeemen/starbuddy/actions/runs/46319970886 通过。与本 PR 改动无关（本 PR 不动前端代码与星图字形）。
 
 ## 六、待人确认
 - 与另一个会话重复：#76 期间建的建议任务卡“修 knowledge-mutation 对照超时”已被另开会话执行（分支 `claude/festive-turing-m6rdvh`，对照缺省 900 秒，没开 PR）。
