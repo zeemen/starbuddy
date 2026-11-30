@@ -59,7 +59,14 @@ def test_generator_is_deterministic_and_covers_the_matrix():
     hint = next(x for x in s if x.pattern == "hint_dependent")
     assert all(a.hint_level_used >= 4 for st in hint.steps if st.subject != "wenli" or st.method == "diagnose" for a in st.attempts)
     cut = next(x for x in s if x.pattern == "interrupted")
-    assert {(st.subject, st.method) for st in cut.steps} == {("aya", "diagnose"), ("wenli", "diagnose"), ("zhixing", "grade")}
+    assert {(st.subject, st.method) for st in cut.steps} == {("aya", "diagnose"), ("wenli", "diagnose"), ("zhixing", "grade"),
+                                                              ("zhixing", "diagnose")}
+    # 道法过程诊断（specs/zhixing-process-diagnose）：每名学生判完道法那题后，对同一道作答做一次 process 诊断
+    for x in s:
+        proc = [st for st in x.steps if st.subject == "zhixing" and st.method == "diagnose"]
+        graded = next(st for st in x.steps if st.step_id == "zhixing-grade-1")
+        assert len(proc) == 1 and proc[0].mode == "process" and proc[0].refs == "zhixing-grade-1"
+        assert proc[0].attempts == graded.attempts and x.steps.index(proc[0]) == x.steps.index(graded) + 1
     # 只有合成文本：作文与道法作答都带“合成”标记
     for x in s:
         for st in x.steps:
@@ -99,9 +106,12 @@ async def test_cohort_assertions_all_pass(report):
     names = {c.name for c in report.checks}
     assert {"all_calls_succeeded", "adapters_have_no_db_or_vendor_config", "coexistence", "no_private_copies",
             "guardian_links_backed", "grade_envelope_provenance", "grade_rows_provenance", "retest_via_retest_task", "isolation_rls",
-            "rerun_zero_new_rows", "rerun_same_result", "db_clients_only_learning_and_admin"} == names
+            "rerun_zero_new_rows", "rerun_same_result", "db_clients_only_learning_and_admin", "diagnose_observations"} == names
     d = {c.name: c.detail for c in report.checks}
     assert d["coexistence"]["students_with_all_core_subjects"] == 20
+    # 三科都有经诊断写入的观察；道法是过程诊断（specs/zhixing-process-diagnose）
+    assert d["diagnose_observations"]["students_with_all_core_subjects"] == 20
+    assert set(d["diagnose_observations"]["observations_by_subject"]) == {"aya", "wenli", "zhixing"}
     assert d["grade_envelope_provenance"]["grade_responses"] == d["grade_rows_provenance"]["grade_results"]
     assert d["rerun_zero_new_rows"]["replayed"] == d["all_calls_succeeded"]["calls"]
     # 复测只由 retest_task 驱动：每条复测都对应一条复测轮任务；没有任务时一条也不执行（不编造），原因可解释
@@ -207,6 +217,35 @@ async def test_private_copies_are_detected(report, pools):
         assert (await C.check_no_private_copies(c, pop)).passed
         # 查找值为空（名单为空）直接判失败，而不是“什么都没扫到所以通过”
         assert not (await C.check_no_private_copies(c, C.Population([]))).passed
+
+
+async def test_diagnose_observation_check_detects_missing_and_dangling(report, pools):
+    """诊断观察断言的反例：不认任何诊断请求 → 每科都缺；加一条引用库里没有的证据的观察 → 悬空计 1"""
+    _, admin = pools
+    pop = _households(report, 0)
+    async with admin.acquire() as c:
+        rows = await c.fetch("""SELECT student_id::text AS sid, subject::text AS subject, source_request_id::text AS rid
+                                  FROM platform.skill_observation WHERE student_id = ANY($1::uuid[])""", pop.student_ids)
+        every: dict = {}
+        for r in rows:
+            every.setdefault((r["sid"], r["subject"]), set()).add(r["rid"])
+        assert (await C.check_diagnose_observations(c, pop, every)).passed
+        none = await C.check_diagnose_observations(c, pop, {})
+        assert not none.passed and len(none.detail["missing"]) == 3 * len(pop.members)
+        m = pop.members[0]
+        rid = next(iter(every[(m.student_id, "zhixing")]))
+        oid = await c.fetchval(
+            """INSERT INTO platform.skill_observation (student_id, subject, skill_local_id, outcome, confidence, algorithm_version,
+                                                       evidence_ids, source_request_id)
+               SELECT student_id, subject, skill_local_id, outcome, confidence, algorithm_version, ARRAY[gen_random_uuid()], source_request_id
+                 FROM platform.skill_observation WHERE student_id = $1::uuid AND source_request_id = $2::uuid LIMIT 1
+               RETURNING id""", m.student_id, rid)
+        try:
+            got = await C.check_diagnose_observations(c, pop, every)
+            assert not got.passed and got.detail["dangling_evidence_refs"] == 1
+        finally:
+            await c.execute("DELETE FROM platform.skill_observation WHERE id = $1", oid)
+        assert (await C.check_diagnose_observations(c, pop, every)).passed
 
 
 async def test_registry_missing_falls_back_and_is_marked(report, pools, monkeypatch):

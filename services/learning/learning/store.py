@@ -204,6 +204,72 @@ async def prior_evidence_admission(pool, student_id: str, subject: str, ids: lis
     return {r[0]: max((r["ev_adm"], r["item_adm"] or "admitted"), key=rank.__getitem__) for r in rows}
 
 
+PROCESS_NOT_RECORDED = "process diagnose attempts must be this student's recorded attempts in this subject"
+PROCESS_DIFFERS = "process diagnose attempt differs from the recorded attempt"
+
+
+def _iso(t) -> str:
+    return t.isoformat()
+
+
+async def process_prior(pool, student_id: str, subject: str, attempts: list[dict],
+                        attrs: Attributes) -> tuple[list[dict], dict[str, str]]:
+    """过程诊断（mode = process，specs/zhixing-process-diagnose）：请求里的作答必须就是库里本学生、本学科已落库的作答，
+    题目、时间、原文、提示等级与写入情境（作答情境、等级、通道、地图版本）都要一致，否则 422、不调适配器。
+    返回 (既往证据, attempt_id → 作答证据 ID)：既往证据 = 每道作答的作答证据，加指向它的采分点片段，内容一律取自
+    platform.evidence_event（调用方给的内容不作数）。准入状态由调用方随后经 prior_evidence_admission 按平台口径取。"""
+    ids = [a["attempt_id"] for a in attempts]
+    async with learning_tx(pool) as conn:
+        rows = await conn.fetch(
+            """SELECT a.attempt_id::text, a.occurred_at, a.item_id, a.response_evidence_id::text AS ev_id, a.hint_level_used,
+                      a.evidence_kind, a.evidence_level, a.channel, a.map_version_id::text,
+                      e.kind, e.payload, e.admission::text, e.occurred_at AS ev_at
+                 FROM platform.attempt a
+                 JOIN platform.evidence_event e ON e.evidence_id = a.response_evidence_id AND e.student_id = a.student_id
+                                                AND e.subject = a.subject
+                WHERE a.attempt_id = ANY($1::text[]::uuid[]) AND a.student_id = $2::uuid AND a.subject = $3::platform.subject""",
+            ids, student_id, subject,
+        )
+        by_id = {r["attempt_id"]: r for r in rows}
+        if len(by_id) != len(set(ids)):
+            raise IngestError(422, "INVALID_REQUEST", PROCESS_NOT_RECORDED)
+        if any(r["evidence_level"] == "C" for r in rows):
+            raise IngestError(422, "INVALID_REQUEST", "prior_evidence cites level C evidence, which does not enter the learner model")
+        for a in attempts:
+            r = by_id[a["attempt_id"]]
+            payload = json.loads(r["payload"])
+            facts = (local_id(a["item_ref"]), parse_time(a["occurred_at"]), a["response"].get("text"), a.get("hint_level_used"),
+                     attrs.kind_for(a.get("hint_level_used")), attrs.evidence_level, attrs.channel, attrs.map_version_id)
+            stored = (r["item_id"], r["occurred_at"], payload.get("text") if r["kind"] == "response_text" else None,
+                      r["hint_level_used"], r["evidence_kind"], r["evidence_level"], r["channel"], r["map_version_id"])
+            if facts != stored:
+                raise IngestError(422, "INVALID_REQUEST", PROCESS_DIFFERS)
+        recorded = {a["attempt_id"]: by_id[a["attempt_id"]]["ev_id"] for a in attempts}
+        spans = await conn.fetch(
+            """SELECT evidence_id::text, occurred_at, item_id, skill_local_id, admission::text, payload
+                 FROM platform.evidence_event
+                WHERE student_id = $1::uuid AND subject = $2::platform.subject AND kind = 'scoring_point_span'
+                  AND payload->>'source_evidence_id' = ANY($3::text[])
+                ORDER BY occurred_at, evidence_id""",
+            student_id, subject, list(recorded.values()),
+        )
+    prefix = f"{subject}:"
+    records: list[dict] = []
+    for a in attempts:
+        r = by_id[a["attempt_id"]]
+        records.append({"evidence_id": r["ev_id"], "attempt_id": r["attempt_id"], "kind": r["kind"], "occurred_at": _iso(r["ev_at"]),
+                        "item_ref": prefix + r["item_id"], "admission": r["admission"], "payload": json.loads(r["payload"])})
+    for s in spans:
+        rec = {"evidence_id": s["evidence_id"], "kind": "scoring_point_span", "occurred_at": _iso(s["occurred_at"]),
+               "admission": s["admission"], "payload": json.loads(s["payload"])}
+        if s["item_id"] is not None:
+            rec["item_ref"] = prefix + s["item_id"]
+        if s["skill_local_id"] is not None:
+            rec["skill_node"] = prefix + s["skill_local_id"]
+        records.append(rec)
+    return records, recorded
+
+
 # ---------- 落库 ----------
 class LeaseLost(Exception):
     """落库前发现租约已被别人接管：放弃本次写入，回到幂等检查。"""
@@ -371,9 +437,11 @@ async def published_map_versions(pool, subject: str) -> list[str]:
 
 
 async def persist(pool, *, method, key, lease_token, request, response, verified, attempt_ids, summary_base,
-                  attrs: Attributes = V0) -> dict:
+                  attrs: Attributes = V0, new_attempts: bool = True) -> dict:
     """一个事务写完全部行，并把幂等记录推进到 succeeded。返回结果摘要。
-    C 级证据（迁移 0017、ADR 15）照常写证据、作答、判分结果，不写能力观察与错因。"""
+    C 级证据（迁移 0017、ADR 15）照常写证据、作答、判分结果，不写能力观察与错因。
+    new_attempts = False：过程诊断引用的是已落库的作答（specs/zhixing-process-diagnose），不写作答行；
+    作答证据与判分时那条相同，按“同一证据重试”跳过，只写观察与错因。"""
     ctx = request["context"]
     student_id, subject = ctx["student_ref"], ctx["subject"]
     attempts = [request["attempt"]] if method == "grade" else request["attempts"]
@@ -405,14 +473,15 @@ async def persist(pool, *, method, key, lease_token, request, response, verified
                         else kind_of.get((e.get("item_ref"), parse_time(e["occurred_at"]))))
                 await _insert_evidence(conn, e, student_id=student_id, subject=subject, method=method, ctx=ctx,
                                        attrs=attrs, evidence_kind=kind)
-            taken = await conn.fetchval(
-                "SELECT count(*) FROM platform.attempt WHERE attempt_id = ANY($1::text[]::uuid[])", attempt_ids
-            )
-            if taken:
-                raise IngestError(409, "ATTEMPT_ID_CONFLICT", "attempt_id is already recorded for another request")
-            for a, attempt_id, ev_id in zip(attempts, attempt_ids, verified.response_evidence_ids):
-                await _insert_attempt(conn, a, attempt_id, ev_id, student_id=student_id, subject=subject, ctx=ctx,
-                                      attrs=attrs, evidence_kind=attempt_kind(a))
+            if new_attempts:
+                taken = await conn.fetchval(
+                    "SELECT count(*) FROM platform.attempt WHERE attempt_id = ANY($1::text[]::uuid[])", attempt_ids
+                )
+                if taken:
+                    raise IngestError(409, "ATTEMPT_ID_CONFLICT", "attempt_id is already recorded for another request")
+                for a, attempt_id, ev_id in zip(attempts, attempt_ids, verified.response_evidence_ids):
+                    await _insert_attempt(conn, a, attempt_id, ev_id, student_id=student_id, subject=subject, ctx=ctx,
+                                          attrs=attrs, evidence_kind=attempt_kind(a))
             summary = dict(summary_base)
             if method == "grade":
                 summary["grade_result_id"] = await _insert_grade(

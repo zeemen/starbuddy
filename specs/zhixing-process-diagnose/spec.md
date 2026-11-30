@@ -1,6 +1,6 @@
 # 道法过程诊断的平台入口（学习服务接受 `mode = process`）· 规格草稿
 
-状态：草稿，等人确认第八节（2026-11-30 起草）
+状态：**已确认（2026-11-30，用户“按建议，默认值都同意，开始实现”）**：第八节五条都按默认。实现记录见 lessons.md。
 关联：Gate 0 硬条件 H1（`docs/gates/gate-0-evidence.md`）· w13 B03（`docs/gates/w13-debt-and-decisions.md` 2026-11-30 核对，剩余四项之一）·
 `specs/e2e-integration-sprint5/lessons.md` 偏离第 1 条、后续第 4 条（“道法 process 诊断没有平台入口……需要评审走同步 diagnose 还是异步任务”）
 

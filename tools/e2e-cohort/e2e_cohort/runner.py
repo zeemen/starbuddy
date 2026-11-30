@@ -14,7 +14,8 @@ from . import GENERATOR_VERSION
 from . import checks as C
 from .cohort import Cohort, generate
 from . import mastery as mastery_setup
-from .replay import CallRecord, RetestTaskScheduler, RunLog, load_zhixing_items, replay_cohort, rerun, seed_accounts
+from .replay import (CallRecord, RetestTaskScheduler, RunLog, build_envelope, load_zhixing_items, replay_cohort, rerun,
+                     seed_accounts)
 from .scripted import ScriptedModel
 from pgharness import LOGIN_ROLE
 
@@ -53,6 +54,16 @@ def expected_evidence(log: RunLog) -> dict:
     for c in log.calls:
         if c.status == 200:
             out.setdefault((c.student_id, c.subject), set()).update(c.summary.get("evidence_ids", []))
+    return out
+
+
+def diagnose_requests(log: RunLog) -> dict:
+    """第一轮诊断请求的 request_id（观察的 source_request_id 记的是它）：按回放时的同一派生规则重建"""
+    out: dict[tuple[str, str], set[str]] = {}
+    for s, step, purpose, _ in log.requests:
+        if step.method == "diagnose":
+            ctx = build_envelope(s, step, run=1, purpose=purpose)["request"]["context"]
+            out.setdefault((s.student_id, step.subject), set()).add(ctx["request_id"])
     return out
 
 
@@ -174,6 +185,7 @@ async def run_synthetic(pg, *, register: bool = True) -> Report:
         results = [check_calls(log), check_adapters_isolated(st.adapters)]
         async with st.admin.acquire() as conn:
             results.append(await C.check_coexistence(conn, pop, expected_evidence(log)))
+            results.append(await C.check_diagnose_observations(conn, pop, diagnose_requests(log)))
             results.append(await C.check_no_private_copies(conn, pop))
             results.append(await C.check_guardian_links_backed(conn, pop))
             results.append(C.check_grade_envelopes(st.transport.records))
