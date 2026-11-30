@@ -68,7 +68,7 @@ INSERT INTO platform.account_contact (account_id, phone_e164, verified_at) VALUE
   (:GR, :PR, now());
 INSERT INTO platform.household (id, created_by_account) VALUES (:H1, :GA), (:H2, :GX);
 INSERT INTO platform.student_profile (id, account_id, household_id, grade, region, birth_year_month) VALUES
-  (:S, :AS, :H1, 8, 'nanjing', '2013-03-01'), (:S2, :AS2, :H1, 9, 'nanjing', '2012-03-01'), (:T, :AT, :H2, 8, 'nanjing', '2013-05-01'),
+  (:S, :AS, :H1, 8, 'nanjing', '2013-03-01'), (:S2, :AS2, :H1, 9, 'nanjing', '2012-03-01'), (:T, :AT, :H2, 8, 'nanjing', (date_trunc('month', now()) - interval '13 years')::date),
   (:U, :AU, :H2, 9, 'nanjing', '2010-01-01');
 INSERT INTO platform.guardian_student_link (guardian_account_id, student_id, granted_via) VALUES
   (:GA, :S, 'household_creator'), (:GA, :S2, 'household_creator'), (:GB, :S, 'invite'), (:GX, :T, 'household_creator'), (:GR, :S, 'invite'),
@@ -85,7 +85,8 @@ INSERT INTO platform.consent_record (student_id, guardian_account_id, consent_ty
   (:S2, :GA, 'guardian_consent_under14', 'guardian-consent@syn-0059', 'granted', now() - interval '3 days'),
   (:T, :GX, 'privacy_policy', 'privacy-policy@syn-0059', 'granted', now() - interval '3 days'),
   (:U, :GX, 'privacy_policy', 'privacy-policy@syn-0059', 'granted', now() - interval '3 days');
--- T：不满 14 周岁只签了隐私政策（缺监护人同意）；U：已满 14 周岁，只签隐私政策即可
+-- T：不满 14 周岁只签了隐私政策（缺监护人同意）；U：已满 14 周岁，只签隐私政策即可。
+-- T 的出生年月按当前时间往前推 13 年：写死年月的话，真实时间过了 T 的 14 岁生日，T 就不再“不满 14 周岁”（日期炸弹，specs/test-time-robustness）
 -- S 的学生账号有一个有效会话（家长在本设备打开学生模式），S2 也有一个（不受 S 退出影响）
 INSERT INTO platform.auth_session (token_hash, account_id, origin, issued_by_account, created_at, last_seen_at, expires_at, idle_timeout)
 SELECT sha256(convert_to('zg-' || a::text, 'UTF8')), a, 'guardian_handoff', :GA, now(), now(), now() + interval '1 day', interval '1 hour'

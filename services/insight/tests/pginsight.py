@@ -211,6 +211,7 @@ class EphemeralPG:
         self.psql((ROOT / "db/bootstrap/roles.sql").read_text(encoding="utf-8"))
         for f in sorted((ROOT / "db/migrations").glob("*.up.sql")):
             self.psql(f.read_text(encoding="utf-8"))
+        self.psql((ROOT / "db/tests/partition-window.sql").read_text(encoding="utf-8"))  # 分区窗口（specs/test-time-robustness）
         self.psql(SEED_SQL)
 
     def psql(self, sql: str) -> str:

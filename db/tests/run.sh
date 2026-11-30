@@ -44,6 +44,8 @@ for k in 1 2 3 4 5 6 7 8; do
   apply_or_exit "${UPS[@]: -k}"
   echo "db-test: 迁移 $(basename "${UPS[${#UPS[@]}-k]}") 单独 down → up 通过（先回滚其后的 $((k - 1)) 个）"
 done
+# 分区窗口：迁移只预建到 2027-12，补齐当前月往前 12、往后 6 个月，相当于续建定时任务已按时运行（specs/test-time-robustness）
+apply_or_exit "$ROOT/db/tests/partition-window.sql"
 
 apply_mutation() {
   [ -n "${DBTEST_MUTATION_SQL:-}" ] || return 0
@@ -724,14 +726,22 @@ grep -q '55P03' "$WORK/race_lt5.err" && grep -q '稍后重试' "$WORK/race_lt5.e
 echo "ok - 并发：另一笔重新启用未提交时新增约 5 秒（${E16} ms）后以 55P03“稍后重试”失败而不是挂起" >> "$OUT"
 # 场景 17（0051，PR3 已知风险 2）：迁移执行者直接把合成学生 Z1（79za 建，有效绑定家长 gZ）的届别改成已毕业的一届后事务未提交；
 # 家长此时重新开通已暂停的学科。选科函数对档案行 FOR SHARE，等改届别提交后按新届别核对，以 GRADE_OUT_OF_RANGE 拒绝；
-# 去掉 FOR SHARE 时按改动前的届别（在读）放行。计量时钟 t.clock 沿用场景 15 固定的当天北京时间 10:00，与墙钟无关
+# 去掉 FOR SHARE 时按改动前的届别（在读）放行。计量时钟 t.clock 本场景内固定到北京时间 2028-08-31 10:00（Z1 届别 2028，这时还是九年级，
+# 同 79za 的做法），结束后恢复成场景 15 固定的当天北京时间 10:00。原来直接沿用“当天”：真实时间过了 2028-09-01，Z1 已毕业，
+# 前提不成立（日期炸弹，specs/test-time-robustness）
 Z1=f7a00000-0000-4000-8000-0000000000c1; GZ=f7a00000-0000-4000-8000-0000000000a1
+CLOCK17="$(psql_run -tAc "SELECT now FROM t.clock" </dev/null)"
+psql_run -tAc "UPDATE t.clock SET now = '2028-08-31T02:00:00+00'" </dev/null >/dev/null || { echo "db-test: 失败（并发场景 17 无法固定计量时钟）"; exit 1; }
 AS_GZ="SELECT set_config('app.account_id', '$GZ', false); SET ROLE starbuddy_bff;"
 Z1S="$(psql_run -tAc "SELECT e.subject FROM platform.subject_enrollment e WHERE e.student_id = '$Z1' AND e.status = 'paused'
                          AND EXISTS (SELECT 1 FROM platform.curriculum_version v WHERE v.subject = e.subject AND v.status = 'published')
                        ORDER BY e.subject::text LIMIT 1" </dev/null)"
-# 已毕业的一届：按计量时钟当前年级为 10 的届别 = 现届别 − (10 − 当前年级)；Z1 当前不在 7–9 时为空，前提不成立
-Z1OLD="$(psql_run -tAc "SELECT exam_cohort - (10 - platform.current_grade(exam_cohort, platform.meter_now())) FROM platform.student_profile WHERE id = '$Z1'" </dev/null)"
+# 已毕业的一届：按计量时钟当前年级为 10 的届别 = 现届别 − (10 − 当前年级)；Z1 当前不在 7–9 时为空，前提不成立。
+# 还要在恢复后的时钟（场景 15 的当天）下也已毕业（后面 0051、0052 回滚测试的 pr4_state 按那个时钟读）：取两者里更早的一届
+# （届别 c 在时刻 T 已毕业 ⇔ c ≤ T 所在学年的起始年份）
+Z1OLD="$(psql_run -tAc "SELECT least(exam_cohort - (10 - platform.current_grade(exam_cohort, platform.meter_now())),
+                                     extract(year FROM (timestamptz '$CLOCK17' AT TIME ZONE 'Asia/Shanghai') - interval '8 months')::int)
+                          FROM platform.student_profile WHERE id = '$Z1'" </dev/null)"
 [ -n "$Z1S" ] && [ -n "$Z1OLD" ] && [ "$(psql_run -tAc "SELECT platform.current_grade($Z1OLD::smallint, platform.meter_now()) IS NULL" </dev/null)" = "t" ] \
   || { echo "db-test: 失败（并发场景 17 的前提不成立：79za 的 Z1 没有已暂停的学科（$Z1S）或当前不在 7–9（$Z1OLD））"; exit 1; }
 printf '%s\n' "BEGIN; UPDATE platform.student_profile SET exam_cohort = $Z1OLD, exam_cohort_source = 'staff_correction' WHERE id = '$Z1';
@@ -746,6 +756,7 @@ grep -q 'GRADE_OUT_OF_RANGE' "$WORK/race_en2.err" || { echo "db-test: 失败（�
 [ "$(psql_run -tAc "SELECT status FROM platform.subject_enrollment WHERE student_id = '$Z1' AND subject = '$Z1S'" </dev/null)" = "paused" ] \
   || { echo "db-test: 失败（并发场景 17 后学科被重新开通了）"; exit 1; }
 echo "ok - 并发：改届别进行中的选科等它提交后按新届别核对年级，已毕业时拒绝（选科函数对档案行 FOR SHARE）" >> "$OUT"
+psql_run -tAc "UPDATE t.clock SET now = '$CLOCK17'" </dev/null >/dev/null || { echo "db-test: 失败（并发场景 17 后无法恢复计量时钟）"; exit 1; }
 
 # 0041 的数据前提：库里已有已发布的考情数据（77、79v 经签字发布的）时，0041 up 以明确信息中止（自报工号的发布补不出签字记录）
 if psql_run -1 < "$(ls "$ROOT"/db/migrations/0041_*.up.sql)" >/dev/null 2>"$WORK/up41.err"; then
