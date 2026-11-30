@@ -18,6 +18,7 @@ daofa_db_start() {  # 成功 0；没有 Postgres 返回 3；其余失败返回 1
   apply "$ROOT/db/bootstrap/roles.sql" || return 1
   mapfile -t UPS < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
   apply "${UPS[@]}" || return 1
+  apply "$ROOT/db/tests/partition-window.sql" || return 1
   (cd "$REPO/adapters/zhixing" && node --no-warnings ../../tools/content-register/zhixing.ts) | psql_run >/dev/null || return 1
   psql_run -1 >/dev/null <<SQL || return 1
 INSERT INTO platform.account (id, kind) VALUES ('$STAFF', 'staff'), ('$STAFF2', 'staff');

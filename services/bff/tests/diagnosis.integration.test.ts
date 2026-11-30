@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { P } from '../src/http/problems.ts';
 import { httpDiagnosisLearning, type DiagnosisLearning } from '../src/diagnosis/learning-client.ts';
 import { fetchAs, startShell, type ShellHarness } from './shell-harness.ts';
-import { counters, createFamily, HAS_DB, ledgerConsistent, reservationsByStudent, setupHarness, type Harness } from './harness.ts';
+import { atBeijing, counters, createFamily, HAS_DB, ledgerConsistent, reservationsByStudent, setupHarness, type Harness } from './harness.ts';
 
 const ROOT = new URL('../../../', import.meta.url);
 const LEARNING = fileURLToPath(new URL('services/learning/', ROOT));
@@ -503,12 +503,12 @@ describe('数学自适应诊断（BFF 学生端）', { skip: READY ? false : '�
     const guard = () => asAccount<{ in_curfew: boolean; curfew_start: string }>(stu.account, 'SELECT platform.meter_guard_status($1) AS r', [stu.id]);
     const day = h.clockMs();
     try {
-      await h.setClock(Date.parse('2026-10-15T12:59:00Z'));  // 北京时间 20:59：缺省与家长设定都不在宵禁
+      await h.setClock(atBeijing(20, 59));  // 北京时间 20:59：缺省与家长设定都不在宵禁
       assert.equal((await guard()).in_curfew, false);
       const ok = await call('POST', url(stu.id), stu.account, startBody());
       assert.equal(ok.status, 201);
       const sid = ok.body['session_id'] as string;
-      await h.setClock(Date.parse('2026-10-15T13:30:00Z'));  // 北京时间 21:30：只在家长收紧后的宵禁里（缺省 22:00 才开始）
+      await h.setClock(atBeijing(21, 30));  // 北京时间 21:30：只在家长收紧后的宵禁里（缺省 22:00 才开始）
       const g = await guard();
       assert.deepEqual([g.in_curfew, g.curfew_start], [true, '21:00']);
       const blocked = await call('GET', url(stu.id, `/${sid}`), stu.account);
@@ -536,7 +536,7 @@ describe('数学自适应诊断（BFF 学生端）', { skip: READY ? false : '�
     const seq = v.body['step'].seq as number;
     const day = h.clockMs();
     const status = async () => (await h.su.query('SELECT status FROM platform.diagnosis_session WHERE id = $1', [sid])).rows[0].status;
-    await h.setClock(Date.parse('2026-10-15T15:30:00Z'));  // 北京时间 23:30
+    await h.setClock(atBeijing(23, 30));  // 北京时间 23:30
     try {
       const probe = await call('POST', url(stu.id, `/${sid}/probe`), stu.account,
                                { seq, prediction: 'yes', asked_at: new Date().toISOString(), idempotency_key: randomUUID() });
@@ -562,7 +562,7 @@ describe('数学自适应诊断（BFF 学生端）', { skip: READY ? false : '�
     assert.equal(resumed.status, 200);
     assert.equal(resumed.body['session_id'], sid);
     assert.equal(await status(), 'active');
-    await h.setClock(Date.parse('2026-10-15T21:00:00Z'));  // 北京时间 05:00（次日），仍在缺省宵禁里
+    await h.setClock(atBeijing(5, 0, 1));  // 北京时间 05:00（次日），仍在缺省宵禁里
     try {
       const g = await call('GET', url(stu.id, `/${sid}`), stu.account);
       assert.equal(g.status, 402);

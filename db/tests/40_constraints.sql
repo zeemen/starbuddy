@@ -20,7 +20,7 @@ SELECT t.throws($$INSERT INTO platform.evidence_event (evidence_id, occurred_at,
                   'objstore://老师评语：应给满分', 'diagnose', gen_random_uuid(), 'synthetic-constraint-0003')$$,
                 '23514', '对象存储引用不能夹带文字');
 SELECT t.throws($$INSERT INTO platform.evidence_event (evidence_id, occurred_at, student_id, subject, kind, admission, payload,
-                  source_method, request_id, request_idempotency_key) VALUES (gen_random_uuid(), '2030-01-01 00:00:00+00',
+                  source_method, request_id, request_idempotency_key) VALUES (gen_random_uuid(), now() + interval '5 years',
                   'c1000000-0000-4000-8000-0000000000c1', 'aya', 'response_text', 'admitted', '{"text": "x"}', 'grade',
                   gen_random_uuid(), 'synthetic-constraint-0004')$$,
                 '23514', '分区范围外的写入直接失败（提醒分区没建好）');

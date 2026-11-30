@@ -11,7 +11,7 @@ import { P } from '../src/http/problems.ts';
 import { isUuidV4, usageIdFor } from '../src/metering/uuid.ts';
 import type { RetestLearning, RetestOutcome } from '../src/retest/learning-client.ts';
 import { EXPIRY_MARGIN_MS } from '../src/practice/service.ts';
-import { createFamily, HAS_DB, setupHarness, type Harness } from './harness.ts';
+import { atBeijing, createFamily, HAS_DB, setupHarness, type Harness } from './harness.ts';
 import type { LessonLearning } from '../src/lesson/learning-client.ts';
 import { callAs, startShell, type ShellHarness } from './shell-harness.ts';
 
@@ -312,7 +312,7 @@ describe('复测与验证题（BFF 学生端路由与计量）', { skip: HAS_DB 
     const day = h.clockMs();
     const before = { log: await practiceLog(), answers: ops('answer'), next: ops('next') };
     try {
-      await h.setClock(Date.parse('2026-10-15T15:30:00Z'));  // 北京时间 23:30：缺省宵禁内
+      await h.setClock(atBeijing(23, 30));  // 北京时间 23:30：缺省宵禁内
       const a = await callAs(shell.base, 'POST', aPath(F.S), st, { ticket, answer: { choice: ['B'] } });
       assert.deepEqual([a.status, a.body.code, a.body.reason], [402, 'QUOTA_UNAVAILABLE', 'curfew']);
       const n = await callAs(shell.base, 'POST', nPath(F.S, entryOf.get(F.S)!), st);
@@ -399,7 +399,7 @@ describe('复测与验证题（BFF 学生端路由与计量）', { skip: HAS_DB 
     const day = h.clockMs();
     const before = { log: await practiceLog(), answers: ops('answer'), replays: ops('replay') };
     try {
-      await h.setClock(Date.parse('2026-10-15T15:30:00Z'));
+      await h.setClock(atBeijing(23, 30));
       const r = await callAs(shell.base, 'POST', aPath(F.S), st, { ticket: done, answer: { choice: ['B'] } });
       assert.equal(r.status, 200, r.text);
       assert.deepEqual(r.body, first.body);

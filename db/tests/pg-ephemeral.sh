@@ -61,6 +61,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   apply "$ROOT/db/bootstrap/roles.sql"
   mapfile -t UPS < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
   apply "${UPS[@]}"
+  apply "$ROOT/db/tests/partition-window.sql"  # 分区窗口：相当于续建定时任务已按时运行（specs/test-time-robustness）
   if [ -n "${PGEPHEMERAL_EXTRA_SQL:-}" ]; then
     printf '%s\n' "$PGEPHEMERAL_EXTRA_SQL" | psql_run -1 >/dev/null || { echo "pg-ephemeral: 附加 SQL 执行失败"; exit 1; }
   fi

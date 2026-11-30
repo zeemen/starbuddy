@@ -20,7 +20,7 @@ RESET ROLE;
 SELECT t.as_account(NULL);
 -- 当前配置是 78 号发布的规格书 V1.2 配置 v12-pilot@1（基本档单日上限 90 分钟）
 SELECT t.ok(platform.meter_current_config() = 'v12-pilot@1', '合成：当前额度配置是 v12-pilot@1');
-UPDATE t.clock SET now = '2027-01-10 02:00:00+00';  -- 上海 10:00
+UPDATE t.clock SET now = t.sy('2027-01-10 02:00:00+00');  -- 上海 10:00
 
 INSERT INTO platform.account (id, kind) VALUES (:gL, 'guardian'), (:gLr, 'guardian'),
   (:aL1, 'student'), (:aL2, 'student'), (:aL3, 'student');
@@ -37,7 +37,7 @@ INSERT INTO platform.guardian_student_link (guardian_account_id, student_id, gra
 -- L1 试用（家长领取，14 天）；L2 曾有试点订阅、已结束 → 留存态；L3 从未开通
 SELECT t.ok(t.call(:gL, format('platform.meter_open_subscription(%L, %L)', :L1, 'trial')) @> '{"outcome": "opened"}', '合成：L1 开通试用');
 INSERT INTO platform.subscription (household_id, student_id, tier, config_version, source, period_start, period_end, status)
-VALUES (:hL, :L2, 'pro', 'v12-pilot@1', 'pilot_virtual', '2026-11-01 00:00:00+00', '2026-12-01 00:00:00+00', 'ended');
+VALUES (:hL, :L2, 'pro', 'v12-pilot@1', 'pilot_virtual', t.sy('2026-11-01 00:00:00+00'), t.sy('2026-12-01 00:00:00+00'), 'ended');
 
 -- 以 BFF 身份、某账号调用；出错时返回 SQLSTATE:消息（不抛出）
 CREATE FUNCTION t.mg(p_acct uuid, p_student uuid) RETURNS jsonb LANGUAGE plpgsql AS $$
@@ -103,7 +103,7 @@ SELECT t.ok(t.mg(:gL, :L1) @> jsonb_build_object(
               'practice_remaining_today', NULL)
             AND (t.mg(:gL, :L1) ->> 'trial_ends_at')::timestamptz
                 = (SELECT period_end FROM platform.subscription WHERE student_id = :L1 AND source = 'trial')
-            AND (t.mg(:gL, :L1) ->> 'trial_ends_at')::timestamptz = timestamptz '2027-01-24 02:00:00+00'
+            AND (t.mg(:gL, :L1) ->> 'trial_ends_at')::timestamptz = t.sy('2027-01-24 02:00:00+00')
             AND (t.mg(:gL, :L1) ->> 'as_of')::timestamptz = (SELECT now FROM t.clock),
             '计量只读：试用中——档位上限 90、今日未用、上海 10:00 距宵禁 720 分钟、试用结束时间取试用订阅的 period_end');
 SELECT t.ok(t.mg(:gL, :L3) @> '{"state": "none", "trial_ends_at": null, "plan_daily_cap": 180, "daily_cap": 180, "practice_remaining_today": null}',
@@ -122,7 +122,7 @@ SELECT t.ok(t.mg(:aL1, :L1) @> '{"minutes_used_today": 50, "minutes_remaining_to
             AND (t.mg(:aL1, :L1) ->> 'plan_daily_cap')::int = platform.meter_plan_daily_cap(:L1),
             '计量只读：今日已用 = 已结算 + 预留中，剩余 = 生效上限 − 已用；与 meter_minutes_today / meter_daily_cap 一致');
 -- 已过期、过期任务还没跑到的预留不计入（与 meter_reserve 同口径）
-UPDATE t.clock SET now = '2027-01-10 02:31:00+00';
+UPDATE t.clock SET now = t.sy('2027-01-10 02:31:00+00');
 SELECT t.ok(t.mg(:aL1, :L1) @> '{"minutes_used_today": 20, "minutes_remaining_today": 70}'
             AND (SELECT state FROM platform.usage_reservation WHERE usage_id = platform.meter_usage_id(t.k(902))) = 'reserved',
             '计量只读：已过期未回收的预留不计入今日已用');
@@ -150,15 +150,15 @@ SELECT t.ok((SELECT ledger = (SELECT count(*) FROM platform.usage_ledger) AND re
             '计量只读：调用不写账本、预留、自练记录');
 
 -- ================= 四、宵禁边界与时区（上海时间） =================
-UPDATE t.clock SET now = '2027-01-10 13:59:00+00';  -- 上海 21:59
+UPDATE t.clock SET now = t.sy('2027-01-10 13:59:00+00');  -- 上海 21:59
 SELECT t.ok(t.mg(:aL1, :L1) @> '{"in_curfew": false, "minutes_until_curfew": 1}', '计量只读：21:59 不在宵禁内、距宵禁 1 分钟');
-UPDATE t.clock SET now = '2027-01-10 14:00:00+00';  -- 上海 22:00（UTC 14:00：按 UTC 算不在任何默认时段）
+UPDATE t.clock SET now = t.sy('2027-01-10 14:00:00+00');  -- 上海 22:00（UTC 14:00：按 UTC 算不在任何默认时段）
 SELECT t.ok(t.mg(:aL1, :L1) @> '{"in_curfew": true, "minutes_until_curfew": 0}', '计量只读：22:00（上海）进入宵禁，按上海时间而不是 UTC');
-UPDATE t.clock SET now = '2027-01-10 15:30:00+00';  -- 上海 23:30
+UPDATE t.clock SET now = t.sy('2027-01-10 15:30:00+00');  -- 上海 23:30
 SELECT t.ok(t.mg(:gL, :L1) @> '{"in_curfew": true}', '计量只读：23:30 在宵禁内');
-UPDATE t.clock SET now = '2027-01-10 21:59:00+00';  -- 上海 次日 05:59（跨午夜）
+UPDATE t.clock SET now = t.sy('2027-01-10 21:59:00+00');  -- 上海 次日 05:59（跨午夜）
 SELECT t.ok(t.mg(:gL, :L1) @> '{"in_curfew": true, "minutes_until_curfew": 0}', '计量只读：05:59 仍在宵禁内（跨午夜）');
-UPDATE t.clock SET now = '2027-01-10 22:00:00+00';  -- 上海 次日 06:00（UTC 仍是前一天）
+UPDATE t.clock SET now = t.sy('2027-01-10 22:00:00+00');  -- 上海 次日 06:00（UTC 仍是前一天）
 SELECT t.ok(t.mg(:gL, :L1) @> '{"in_curfew": false, "minutes_until_curfew": 960, "minutes_used_today": 0}',
             '计量只读：06:00 解除宵禁；上海已换日（UTC 仍是前一天），今日已用归零');
 SELECT t.ok((t.mg(:gL, :L1) ->> 'in_curfew')::boolean = platform.meter_in_curfew(:L1, (SELECT now FROM t.clock))
@@ -168,7 +168,7 @@ SELECT t.ok((t.mg(:gL, :L1) ->> 'in_curfew')::boolean = platform.meter_in_curfew
 SELECT t.ok(t.call(:gL, format('platform.set_time_guard(%L, 10, time %L, time %L)', :L1, '21:00', '07:00')) @> '{"outcome": "saved"}'
             AND t.mg(:aL1, :L1) @> '{"curfew_start": "21:00", "curfew_end": "07:00", "in_curfew": true, "minutes_until_curfew": 0}',
             '计量只读：家长收紧到 21:00–07:00 后，06:00 仍在宵禁内，起止取家长设置');
-UPDATE t.clock SET now = '2027-01-11 12:30:00+00';  -- 上海 20:30
+UPDATE t.clock SET now = t.sy('2027-01-11 12:30:00+00');  -- 上海 20:30
 SELECT t.ok(t.mg(:aL1, :L1) @> '{"in_curfew": false, "minutes_until_curfew": 30}', '计量只读：20:30 距家长设定的 21:00 宵禁 30 分钟（curfew_soon 的依据）');
 SELECT t.ok(t.mg(:aL2, :L2) @> '{"curfew_start": "22:00", "curfew_end": "06:00", "minutes_until_curfew": 90}',
             '计量只读：设置按学生分开，兄弟姐妹仍是缺省时段');
@@ -186,15 +186,15 @@ SELECT t.ok((SELECT bool_and(t.call(:aL2, format('platform.meter_practice(%L, t.
             AND t.call(:aL2, format('platform.meter_practice(%L, t.k(%s))', :L2, 930)) @> '{"outcome": "daily_limit_reached"}',
             '计量只读：第 5 次后剩 0 次，此时 meter_practice 也拒绝（两处同一口径）');
 -- 上海 07:30（UTC 前一天 23:30）与 09:00（UTC 当天 01:00）是同一天
-UPDATE t.clock SET now = '2027-01-11 23:30:00+00';  -- 上海 01-12 07:30
+UPDATE t.clock SET now = t.sy('2027-01-11 23:30:00+00');  -- 上海 01-12 07:30
 SELECT t.ok(t.mg(:aL2, :L2) @> '{"practice_remaining_today": 5}', '计量只读：上海换日后重新计数');
 SELECT t.ok(t.call(:aL2, format('platform.meter_practice(%L, t.k(%s))', :L2, 940)) @> '{"outcome": "allowed"}', '合成：上海 07:30 做一次');
-UPDATE t.clock SET now = '2027-01-12 01:00:00+00';  -- 上海 01-12 09:00
+UPDATE t.clock SET now = t.sy('2027-01-12 01:00:00+00');  -- 上海 01-12 09:00
 SELECT t.ok(t.mg(:aL2, :L2) @> '{"practice_remaining_today": 4}', '计量只读：自练按上海时间换日（跨 UTC 零点仍是同一天）');
 SELECT t.ok(t.mg(:aL1, :L1) @> '{"practice_remaining_today": null}', '计量只读：非留存态不给自练次数');
 
 -- 试用到期（续期任务跑过）→ 留存态
-UPDATE t.clock SET now = '2027-01-24 02:00:01+00';
+UPDATE t.clock SET now = t.sy('2027-01-24 02:00:01+00');
 SELECT t.ok(t.renew() >= 1 AND t.mg(:aL1, :L1) @> '{"state": "retained", "trial_ends_at": null, "practice_remaining_today": 5}',
             '计量只读：试用到期后显示留存态');
 

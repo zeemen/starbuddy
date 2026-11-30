@@ -5,6 +5,8 @@
 # services/learning 等软链接回仓库），改一处源码，跑指定的测试文件。
 # 先跑一次不变异的对照，必须通过；变异后只有“pytest 退出码 1（有断言失败）”才算被发现——
 # 收集错误、语法错误（退出码 2 及以上）算变异本身写错；原文找不到也算写错。每条限时 120 秒，超时算漏检。
+# 对照跑全部测试，单独限时（缺省 600 秒，本机 4 核整套约 3 分钟）；两个限时都可用环境变量改：
+# KNOWLEDGEMUT_CONTROL_TIMEOUT（对照）、KNOWLEDGEMUT_TIMEOUT（单条变异）。超时（退出码 124）照旧不算“被发现”。
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SVC="$(cd "$HERE/.." && pwd)"
@@ -284,16 +286,17 @@ copy_tree() {  # $1 目标根目录：services/knowledge 复制一份，其余�
   (cd "$ROOT/evals/kge-compile" && tar --exclude=__pycache__ -cf - .) | (mkdir -p "$dst/evals/kge-compile" && cd "$dst/evals/kge-compile" && tar -xf -)
 }
 
-run_tests() {  # $1 副本根目录，$2 测试文件；输出 pytest 退出码（以 evals/kge-compile/ 开头的在对照评测目录下跑）
-  local dir="$1/services/knowledge" t="$2"
+CONTROL_TIMEOUT="${KNOWLEDGEMUT_CONTROL_TIMEOUT:-600}"; MUT_TIMEOUT="${KNOWLEDGEMUT_TIMEOUT:-120}"
+run_tests() {  # $1 副本根目录，$2 测试文件，$3 限时（秒，缺省单条变异的限时）；输出 pytest 退出码（以 evals/kge-compile/ 开头的在对照评测目录下跑）
+  local dir="$1/services/knowledge" t="$2" limit="${3:-$MUT_TIMEOUT}"
   case "$t" in evals/kge-compile/*) dir="$1/evals/kge-compile"; t="${t#evals/kge-compile/}" ;; esac
-  ( cd "$dir" && PYTHONDONTWRITEBYTECODE=1 timeout 120 "$PY" -m pytest -q -x -p no:cacheprovider $t >/dev/null 2>&1 ); echo $?
+  ( cd "$dir" && PYTHONDONTWRITEBYTECODE=1 timeout "$limit" "$PY" -m pytest -q -x -p no:cacheprovider $t >/dev/null 2>&1 ); echo $?
 }
 
 control="$WORK/control"; copy_tree "$control"
-rc=$(run_tests "$control" "tests")
+rc=$(run_tests "$control" "tests" "$CONTROL_TIMEOUT")
 if [ "$rc" != "0" ]; then echo "knowledge-mutation: 对照（未变异）没有通过（退出码 $rc），变异结果不可信"; exit 1; fi
-rc=$(run_tests "$control" "evals/kge-compile/tests")
+rc=$(run_tests "$control" "evals/kge-compile/tests" "$CONTROL_TIMEOUT")
 if [ "$rc" != "0" ]; then echo "knowledge-mutation: 对照评测的对照（未变异）没有通过（退出码 $rc），变异结果不可信"; exit 1; fi
 
 missed=0; total=0; i=0

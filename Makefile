@@ -189,7 +189,9 @@ db-test:
 	@PYTHON="$(PYTHON)" bash db/tests/run.sh; rc=$$?; \
 	  if [ $$rc -eq 3 ] && [ "$(CONTRACT_STRICT)" != "1" ]; then exit 0; else exit $$rc; fi
 
-# 数据库变异测试：逐条放宽 RLS 或约束，断言测试能发现（并行执行，约 1–2 分钟）
+# 数据库变异测试：逐条放宽 RLS 或约束，断言测试能发现（并行执行）。每条变异都重跑整套库测试，变异已上千条：
+# 本机 4 核全量约 2 小时（2026-11-30 实测；条数由脚本数，用 DBMUT_LIST=1 查看）；CI 分 12 片跑（.github/workflows/check.yml）。
+# 本机可分片：make db-mutation DBMUT_SHARD=1/2，再跑 2/2；DBMUT_LIST=1 只列出本片会跑的变异名。
 db-mutation:
 	@PYTHON="$(PYTHON)" bash db/tests/mutations.sh; rc=$$?; \
 	  if [ $$rc -eq 3 ] && [ "$(CONTRACT_STRICT)" != "1" ]; then exit 0; else exit $$rc; fi

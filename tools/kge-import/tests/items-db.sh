@@ -19,6 +19,7 @@ TMP="$(mktemp -d)"; chmod 755 "$TMP"; trap 'rm -rf "$TMP"; pg_ephemeral_stop' EX
 apply "$ROOT/db/bootstrap/roles.sql"
 mapfile -t UPS < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
 apply "${UPS[@]}"
+apply "$ROOT/db/tests/partition-window.sql"
 fail() { echo "kge-items-db: 失败：$*"; exit 1; }
 q() { as_pg "$PGBIN/psql" -h "$WORK" -U postgres -d starbuddy_test -X -At -v ON_ERROR_STOP=1 -c "$1"; }
 report() { node -e 'const r=require(process.argv[1]);const v=process.argv[2].split(".").reduce((o,k)=>o[k],r);console.log(v)' "$1" "$2"; }

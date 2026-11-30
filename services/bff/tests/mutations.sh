@@ -729,7 +729,10 @@ h6_first() {  # $1 测试输出文件，$2 变异名：第一条 not ok 的测�
     return 1
   fi
 }
-star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑计量测试）；输出 rc 与通过数
+# 对照与单条变异分开限时，都可用环境变量改：BFFMUT_CONTROL_TIMEOUT、BFFMUT_TIMEOUT（缺省都是 240 秒）。超时（124）不算“被发现”。
+CONTROL_TIMEOUT="${BFFMUT_CONTROL_TIMEOUT:-240}"; MUT_TIMEOUT="${BFFMUT_TIMEOUT:-240}"
+star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑计量测试），$3 限时（秒，缺省单条变异的限时）；输出 rc 与通过数
+  local limit="${3:-$MUT_TIMEOUT}"
   local out rc pass tests="tests/star-map.test.ts tests/star-map.integration.test.ts tests/onboarding.integration.test.ts tests/events.integration.test.ts"
   [[ "${2:-}" == 计量：* ]] && tests="tests/learning-client.test.ts tests/gate0.integration.test.ts"
   [[ "${2:-}" == 诊断：* ]] && tests="tests/diagnosis.integration.test.ts"
@@ -762,7 +765,7 @@ star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑�
   [[ "${2:-}" == OTP：* ]] && tests="tests/staging-otp-units.test.ts tests/staging-otp.integration.test.ts tests/shell-startup.test.ts tests/star-map-v1.test.ts"
   [[ "${2:-}" == 内测：* ]] && tests="tests/internal-test-units.test.ts tests/internal-test.integration.test.ts tests/staging-otp-units.test.ts tests/auth.integration.test.ts tests/shell-openapi.test.ts"
   [[ "${2:-}" == 内测工具：* ]] && tests="../../tools/internal-test/tests/internal-test.test.ts"
-  out=$( cd "$1/services/bff" && timeout 240 bash "$ROOT/db/tests/pg-ephemeral.sh" -- \
+  out=$( cd "$1/services/bff" && timeout "$limit" bash "$ROOT/db/tests/pg-ephemeral.sh" -- \
       node --no-warnings --test --test-concurrency=1 --test-timeout=60000 $tests 2>&1 ); rc=$?
   printf '%s\n' "$out" > "$1/run.out"  # H6 的“第一条失败必须是登记的断言”从这里读
   pass=$(printf '%s\n' "$out" | sed -n 's/^# pass \([0-9]*\)$/\1/p' | tail -1)
@@ -792,7 +795,7 @@ star_copy() {
   fi
   echo "$work"
 }
-work="$(star_copy)"; read -r rc pass <<< "$(star_run "$work")"; rm -rf "$work"
+work="$(star_copy)"; read -r rc pass <<< "$(star_run "$work" "" "$CONTROL_TIMEOUT")"; rm -rf "$work"
 if [ "$rc" = "3" ]; then echo "bff-mutation: 跳过（本机没有 Postgres）"; exit 3; fi
 if [ "$rc" != "0" ]; then echo "bff-mutation: 失败（星图变异的对照组没有通过，rc=$rc）"; exit 1; fi
 for spec in "${SM[@]}"; do
@@ -831,7 +834,7 @@ declare -A HM=(
 for name in "${!HM[@]}"; do
   if [ -n "$FILTER" ] && [[ "$name" != *"$FILTER"* ]]; then continue; fi
   total=$((total + 1))
-  out=$(PGEPHEMERAL_EXTRA_SQL="${HM[$name]}" timeout 240 bash "$ROOT/db/tests/pg-ephemeral.sh" -- \
+  out=$(PGEPHEMERAL_EXTRA_SQL="${HM[$name]}" timeout "$MUT_TIMEOUT" bash "$ROOT/db/tests/pg-ephemeral.sh" -- \
         node --no-warnings --test --test-concurrency=1 --test-timeout=60000 tests/route-matrix.integration.test.ts 2>&1); rc=$?
   tmp="$(mktemp "${TMPDIR:-/tmp}/starbuddy-h6mut.XXXXXX")"; printf '%s\n' "$out" > "$tmp"
   if echo "$out" | grep -q '附加 SQL 执行失败'; then echo "  变异本身写错：$name"; missed=$((missed + 1))
