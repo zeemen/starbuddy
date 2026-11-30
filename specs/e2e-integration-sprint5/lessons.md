@@ -38,6 +38,8 @@
 ## 偏离 spec（按默认处理，需人知悉）
 1. **道法没有“诊断”**：知行适配器的 diagnose 只支持 `mode = process`，学习服务 1 期只接受 `intake / gap_test`（`service.py` 的同步诊断限制），
    所以道法只走批改与复测；“三科诊断”实际为数学、语文两科诊断 + 道法批改。三科事件并存的断言不受影响。
+   **后续（2026-11-30，`specs/zhixing-process-diagnose`）**：学习服务已接受 `process`，联调每名学生判完道法那题后对同一作答做过程诊断，
+   新增断言 `diagnose_observations`（三科都有来自诊断请求的观察、观察引用的证据不悬空），样例已重生。
 2. **诊断走单次 `/internal/v1/diagnose`（intake）**，没有走 SIE-02a 的自适应诊断会话接口（会话只覆盖数学、需要合成题面呈现器）。
 3. **星图截图已接上（2026-10-01，用户确认“接上星图截图”；spec #4 默认用 3-H / 4-H 现有星图）**：`make gate0-evidence GATE0_STARMAP=1`
    在联调完成后的同一一次性库上起 BFF 与前端测试构建，本机 Chromium 经真实会话（+999 合成号码、短信捕获桩）截学生视角 3 张 + 家长视角 1 张，
@@ -83,7 +85,7 @@
    KGE 或洞察服务的画像视图接口上线后，节点查询应改走接口（规则 11 的读路径）。
 3. **没有复测调度契约**：`retest_task` 与调度在 KGE-04 第二步；本任务用 `StubRetestScheduler`（实现 `RetestScheduler` 协议）决定复测，
    执行经 `ingest.purpose = retest`。第二步合入后换真实调度，执行与断言不变；验收“复测切真实调度”是后续项。
-4. **道法 `process` 诊断没有平台入口**：适配器声明 `diagnose: process_mode_only`，学习服务不接受 `process`；需要评审
+4. **道法 `process` 诊断没有平台入口**（2026-11-30 已做平台入口：同步、既往证据由学习服务从库里取，`specs/zhixing-process-diagnose`；BFF 与前端入口另起）：适配器声明 `diagnose: process_mode_only`，学习服务不接受 `process`；需要评审
    “道法过程诊断”走学习服务同步 diagnose 还是异步任务。
 5. **学生年级与请求内容版本不核对**：`context.content_version.grade` 与 `student_profile.grade` 可以不一致而照常写入；是否应拒绝或标记，交评审。
 6. **适配器能力声明的默认版本**：三科适配器的能力声明默认都报 `0.9.0`（`DEFAULT_CONTRACT_VERSION`），`1.0.0` 是候选版

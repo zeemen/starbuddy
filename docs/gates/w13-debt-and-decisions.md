@@ -88,6 +88,9 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 | B23 | 未变（工程侧有辅助） | staging 由人登记同意文本版本（`BFF_CONSENT_VERSIONS`），拒收合成版本；真实同意书、按年龄区分、`purpose_grant` 都没有 | `services/bff/src/http/routes.ts` |
 | B24 | 未变（范围扩大） | 迁移已到 0064；0010–0064 除 0016 外都是草稿，没有执行或演练记录；staging 有 RDS 但没有数据；新增上线顺序约束（0058 先于学习服务；0045–0050 与考情库代码同一窗口） | `db/migrations/`；`specs/launch-lt03-cloud-staging/lessons.md`；`specs/launch-test-2026/todo-by-owner.md` |
 
+本节之后的更新（上表不改行）：
+- **B03**（2026-11-30，`specs/zhixing-process-diagnose`）：剩余里的“道法没有诊断入口”已做——学习服务的 `/internal/v1/diagnose` 接受 `mode = process`，既往证据由学习服务从库里取，引用已判分的作答、只写观察；三科联调每名学生加一步道法过程诊断，新增 `diagnose_observations` 断言，样例已重生。BFF 与前端入口、是否扣次另起。其余三项（节点全部 `evidence_only`、真实内测只读核对角色、合成证据口径）不变。
+
 ---
 
 ## 二、必停项待签字清单
