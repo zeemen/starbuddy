@@ -1,7 +1,7 @@
 # Gate 0 证据包
 
 - 依据：`docs/plan/开发计划-v2.0.html` 第六章“阶段 0 验收清单”（第 414–427 行）；执行方法 `.claude/skills/gate-check/SKILL.md`（参数 0）。
-- **本版取证：2026-11-30，证据对应 `main` 的 `91cb9d2`**（#75 合并）。取证在工作树 `ff191f1` 上进行，它比 `91cb9d2` 只多一份规格文档（`specs/gate0-evidence-refresh-1129/spec.md`），代码相同；运行前后 `git status` 干净。
+- **本版取证：2026-11-30，证据对应 `main` 的 `91cb9d2`**（#75 合并）。取证从工作树 `ff191f1` 开始，它比 `91cb9d2` 只多一份规格文档（`specs/gate0-evidence-refresh-1129/spec.md`）。`make check` 第一次运行暴露了一个测试日期炸弹，修复（`ae91fd9`，只改 `db/tests/78_metering_v2.sql`）之后在 `ae91fd9` 与 `38bc081` 上重跑；这两个提交之间只差本文件，测的是同一份代码（见“运行检查”）。
   规格见 `specs/gate0-evidence-refresh-1129/`。上一版（2026-10-01，锁定 `d0ba0f7`，及其后的“记录”附注）见 git 历史。
 - 文中路径一律指 `91cb9d2` 上的文件。仓库历史经过整体重导入，多数文件的“最后修改提交”都落在少数几个批量提交上，不再逐文件标提交号；需要时以 `git log -- <路径>` 为准。
 - 判定只取三种：**满足 / 不满足 / 无法自动判断（需人）**。本文件**不下总体结论**，Gate 0 是否通过由人决定。
@@ -146,9 +146,64 @@
 
 ### make check
 
-〔待填〕
+命令（仓库根目录，严格模式）：
 
-### 单独命令（同一工作树、同一提交）
+```
+make check CONTRACT_STRICT=1 PYTHON=.venv-contracts/bin/python PGBIN=/usr/lib/postgresql/16/bin PW_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium
+```
+
+本机 4 核，全量一遍超过两小时，超出会话里单个后台任务的时长上限，所以分段跑完。分段只是把 `check` 的先决目标（`check-core` 的十一组加 `db-mutation`）按原顺序拆开，命令参数不变。
+
+| 段 | 提交 | 时间（UTC） | 范围 | 结果 |
+|---|---|---|---|---|
+| 0 | `ff191f1` | 00:39–01:00 | 全量 | **失败**，停在 `db-test`：“FAIL: 新家庭开通试用：14 天，配置取当前已发布版本”。原因见下方“日期炸弹”。 |
+| 1 | `ae91fd9` | 01:03–03:03 | 全量，跑到 `bff-web` 组的 `bff-mutation` 时到达后台任务两小时上限被停 | 停止前全部通过（persona、contracts、aya、adapters、learning-a、learning-b 六组，以及 `bff-test`） |
+| 2 | `38bc081` | 03:04–04:45 | `bff-web` 组其余：`bff-mutation internal-test-tool-test web-test web-claims-mutation stage-test stage-mutation`（`make -k`） | 只有 `web-test` 的 `glyphs.spec` 两例失败（见下），其余通过 |
+| 3 | `38bc081` | 04:45–06:16 | `check-group-kge-tools check-group-kge-model check-group-knowledge check-group-insight`（`make -k`）。原本同一段接着跑 `db-mutation`，按速度估算会超过时长上限，跑到一部分时停掉，改为段 4 分片重跑 | 只有 `knowledge-mutation` 没跑成（见下），其余通过 |
+| 4 | `38bc081` | 〔db-mutation 分片待填〕 | `db-mutation`，按 CI 的做法分片（`DBMUT_SHARD=1/2`、`2/2`；CI 分 12 片） | 〔待填〕 |
+
+`ae91fd9` 与 `38bc081` 之间只差本文件（S1 一节）；运行期间工作树里的改动也只有本文件。
+
+**日期炸弹（与本次取证无关，修复随本 PR 提交）**：`db/tests/60_metering.sql` 按真实 `now()` 发布合成配置 `synthetic-plan@1`，`db/tests/78_metering_v2.sql` 原来把正式额度配置 `v12-pilot@1` 的发布时刻写死为 `2026-11-30 00:00:00+00`，靠它晚于前者成为“当前已发布版本”（`platform.current_plan_config` 按 `published_at DESC, version DESC` 取）。真实时间过了这一刻，合成配置就成了最新，这条断言从此必败。修复改用 `clock_timestamp()`；之后 `make db-test CONTRACT_STRICT=1` 通过（3408 项断言）。修复前 `main` 上任何 PR 的 contracts 组都会因此失败。
+
+**摘录**（各目标的最后一行或计数；完整日志的 sha256 见本节末）：
+
+| 目标 | 输出 |
+|---|---|
+| eval-persona | 用例 120 条、九类、留出集 34 条、核心可自动判定 88%；评分器自检 120 条 × 两组、红线 6 条；人设治理回归“检查器自检 74/74，录音 有效 0 / 过期 0 / 缺失 0” |
+| eval-persona-mutation | 119 个变异全部被发现（点点评分器 44、人设治理组件 51、一致性二轮 24） |
+| persona-registry-check | 登记 Prompt 3 份，豁免 0 处 |
+| voice-blind-mutation | 27 个变异全部被发现 |
+| contract-test | 通过；v1.0、v1.1 均“已签字”合法；v1.1 33 个示例、只做增量，present_item 另加 107 个反例全部被拒绝 |
+| mutation-test（契约） | 359 个变异全部被发现（服务契约 108、允许清单 3、v1.0 26、v1.1 79、知识服务 v0.10 40、learning-internal v1 57） |
+| taxonomy-check | 通过（4 科 32 个编码，12 个待教研拍板）；警告：契约示例里的 `zhixing.locate` 不在映射表中 |
+| attack-surface-check | 74 条攻击面、539 条引用有效；147 个 SECURITY DEFINER 函数与授权快照一致 |
+| sie-dictionary-check | 54 个字段、9 个退役字段、词表 10 类；20 个反例全部被拦下；字段白名单 12 项 |
+| log-field-check | 210 个文件 |
+| conformance | 见 S1（报告生成于 01:22） |
+| conformance-mutation | 39 类违约、67 次注入全部被发现 |
+| db-test | 64 个迁移 up → down → up、逐个 down → up 通过；3408 项断言 |
+| adapter-aya-mutation / adapter-client-mutation | 139/139；43 |
+| learning 组变异 | model-router 99、diagnosis 52、mastery 89 + 60、practice 35 + 24 + 39、internal-v1 46、retest 24 + 34、today 24 + 46、review-console 19 + 4 + 5 + 3 + 3 + 2 + 17 + 11 + 4、mock-exam 108、staging 99 + 9，全部被发现 |
+| migrate-rehearse / deploy-check | 一次性库上 64 个迁移的副本演练通过；compose 2 份、IaC 13 个文件（R01–R22）、可观测性 O01–O06 通过 |
+| bff-test | 通过（单测 + Gate 0 六类场景集成测试） |
+| bff-mutation | 572 个变异全部被发现 |
+| web-test | `next build` 与单测、静态检查通过；e2e **196 通过、2 失败、1 跳过**（下） |
+| web-claims-mutation | 10 条变异全部被 T21 爬取发现 |
+| stage-mutation | 115 个变异全部被发现 |
+| KGE 工具与模型组 | kge-chinese 42、kge-dedupe 106、kge-calibrate 194、kge-irt 120 个变异全部被发现；`kge-import-db`、`kge-items-db` 第二段跳过（没有 legacy/aya 只读副本，按设计） |
+| knowledge 组 | knowledge-test 678 通过；knowledge-material 16、knowledge-cache 41、knowledge-semantic 112 个变异全部被发现；**knowledge-mutation 未跑成**（下） |
+| insight 组 | insight-mutation 273、scheduler 102 + 11、gate1 98 个变异全部被发现 |
+| db-mutation | 〔待填〕 |
+
+**本机没有通过的两处**（都不是本次取证改动引起的）：
+
+- `web-test` 的 `e2e/glyphs.spec.ts:85`“DPR 2 · 16px 三态与保持态可辨”light、dark 两例：unlit 填充比例 0.146，上限 0.1。本机 Chromium 与 CI 的渲染差异，之前的会话里同样出现。CI 上同一检查通过：`main` 上 #75 合并的推送运行 [46319970886](https://github.com/zeemen/starbuddy/actions/runs/46319970886)（`91cb9d2`，2026-11-29 22:50，结论 success，含 bff-web 组）。
+- `knowledge-mutation`：“对照（未变异）没有通过（退出码 124），变异结果不可信”。`services/knowledge/tests/mutations.sh` 给对照那次 pytest 套了 `timeout 120`，而本机整套知识服务测试耗时 182 秒（`knowledge-test` 的 678 例），对照必然超时，一个变异都没测。这是脚本的超时设置跟不上测试规模，不是变异漏检。CI 上最近一次手动变异运行 [44864584821](https://github.com/zeemen/starbuddy/actions/runs/44864584821)（2026-11-21，结论 success）中通过。超时修正另起，不在本次范围。
+
+日志 sha256（会话临时目录，不入库）：段 0 `007d2d18…a302249`、段 1 `74bc8154…5e43d69`、段 2 `911a305b…311f2f2`、段 3 `38732ca6…8617a8`，段 4 〔待填〕。
+
+### 单独命令（工作树 `ff191f1`）
 
 | 命令 | 结果 |
 |---|---|
