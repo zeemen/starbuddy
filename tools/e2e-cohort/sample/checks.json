@@ -7,9 +7,10 @@
      "aya/grade/practice": 36,
      "wenli/diagnose/practice": 20,
      "wenli/grade/practice": 16,
+     "zhixing/diagnose/practice": 20,
      "zhixing/grade/practice": 20
     },
-    "calls": 112,
+    "calls": 132,
     "failed": []
    },
    "name": "all_calls_succeeded",
@@ -38,6 +39,21 @@
     "unexpected_subjects": []
    },
    "name": "coexistence",
+   "passed": true
+  },
+  {
+   "detail": {
+    "dangling_evidence_refs": 0,
+    "missing": [],
+    "observations_by_subject": {
+     "aya": 80,
+     "wenli": 60,
+     "zhixing": 51
+    },
+    "students": 20,
+    "students_with_all_core_subjects": 20
+   },
+   "name": "diagnose_observations",
    "passed": true
   },
   {
@@ -162,23 +178,23 @@
      "evidence_registry": 426,
      "grade_dimension": 183,
      "grade_result": 72,
-     "ingest_request": 112,
+     "ingest_request": 132,
      "practice_log": 0,
-     "skill_observation": 140,
+     "skill_observation": 191,
      "usage_ledger": 0,
-     "usage_reservation": 112
+     "usage_reservation": 132
     },
     "delta": {},
     "every_request_has_usage_id_and_idempotency_key": true,
-    "replayed": 112,
-    "rerun_requests": 112
+    "replayed": 132,
+    "rerun_requests": 132
    },
    "name": "rerun_zero_new_rows",
    "passed": true
   },
   {
    "detail": {
-    "compared": 112
+    "compared": 132
    },
    "name": "rerun_same_result",
    "passed": true

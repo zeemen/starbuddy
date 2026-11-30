@@ -17,12 +17,12 @@
   }
  },
  "cohort": {
-  "digest": "a5fb4f31fb52a42fa924e94cc998359c0e137b11d79033e52ad46792fc97ab37",
-  "generator": "e2e-cohort@0.1.0",
+  "digest": "dc6eed5585b9f63ecae6c230dc659c53d384c7f812eafc7a44a7a84690f90a32",
+  "generator": "e2e-cohort@0.2.0",
   "seed": 20260930,
   "students": 20
  },
- "commit": "1878a8307242aae207aecf85bfb8a74ad6372378",
+ "commit": "de1fd9fca73457d12c065d75f31a13bddc412f3c",
  "contracts": {
   "learning-internal": "1.1.0",
   "plugin-api": "1.0.0",

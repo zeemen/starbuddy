@@ -5,7 +5,7 @@
 
 - 合成学生：20 名；三科（数学 aya、语文 wenli、道法 zhixing）都有事件的：20 名
 - 证据事件：aya 232，wenli 140，zhixing 54
-- 节点查询行：201；复测（retest_task 驱动）：0 次
+- 节点查询行：214；复测（retest_task 驱动）：0 次
 - 断言：全部通过
 
 | 断言 | 结果 |
@@ -13,6 +13,7 @@
 | all_calls_succeeded | 通过 |
 | adapters_have_no_db_or_vendor_config | 通过 |
 | coexistence | 通过 |
+| diagnose_observations | 通过 |
 | no_private_copies | 通过 |
 | guardian_links_backed | 通过 |
 | grade_envelope_provenance | 通过 |
@@ -27,9 +28,9 @@
 
 - `students.csv` 9ab342410efe6767014f9144c1605de8f96f76a9b411a3f5c6a4f7ee327047ac
 - `events.csv` 5cf29b901add67fab4eb2d9d891ae96ec595c9e8babd7a4d3d79e1b72c555744
-- `nodes.csv` 668290965515c1cb40a1aad4127ae5adce497bc94f01d6a048e197034b46afc6
+- `nodes.csv` 636a37eed85e6f74d17006f3e2f5308a68a25386f731be566a6bba27497932f3
 - `retests.csv` f9283cf27316e9ea2c1e263f0d88eb8d7ff3d3a28b437d17bf67c8c3ce57a7f4
-- `checks.json` fb9d353078d70f8cd6a3985ad2c16ac02683ec1dff610bfbc543a0df977df2e4
+- `checks.json` 7d4a6ce3ec30c663b2fdc1baf3681aace66944738226708b1adb392049ade24d
 
 ## 星图截图
 
