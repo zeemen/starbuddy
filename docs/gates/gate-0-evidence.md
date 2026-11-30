@@ -55,8 +55,8 @@
 |---|---|---|
 | 渗透测试报告（第一轮） | `docs/security/pentest/` 只有交接包模板（`coverage.md` 空白模板、`findings.csv` 只有表头、`report-template.md`、`scope.md`、`rules-of-engagement.md`）；`specs/household-pentest-sprint3/lessons.md`：“**渗透测试本身没有执行**”；仓库内没有 `docs/security/pentest/<日期>-round1/`（w13 B05）。 | 不满足（报告不存在） |
 | 渗透测试报告（第二轮：用户入口、会话、真实部署拓扑） | `specs/household-pentest-round2/spec.md` 状态（2026-11-07 核对）：仓库侧回归已随统一壳 4-H 的 H6 实现（`services/bff/tests/route-matrix.integration.test.ts`、`auth.integration.test.ts`），R 类（部署拓扑）与 S2 待 staging 部署后补测，**渗透测试本身未执行**，执行方与时间窗待人定。该 spec 写明两轮都完成、严重与高级别发现全部关闭或书面接受之后，硬条件“家长隔离”才算有证据（w13 B05）。 | 不满足（报告不存在） |
-| 自动化隔离基线 | `db/tests/20_rls_household.sql`；`db/tests/80_attack_surface.sql`（每表 ENABLE + FORCE RLS、SECURITY DEFINER 函数核对、授权与策略快照、可见性矩阵、函数越权矩阵，T17 已扩到全部应用 schema）；渗透夹具 `db/pentest/`（`make pentest-env-test`）；攻击面清单 `docs/security/attack-surface.md` 与 `docs/security/check_attack_surface.py`；联调断言 `isolation_rls`、`guardian_links_backed`（H1）。**前提**：结论**仅在一次性库按序应用全部迁移（0001–0064）时成立**〔待填：B24 现状〕。另：已绑定家长在库层可读学生全部证据，含诊断作答与过程原文（w13 B17）。 | 满足（仅限一次性库按序应用全部迁移的范围；共享环境需人确认迁移执行，B24） |
-| 计量并发 / 断线 / 重试 / 回滚 | 库层：`db/tests/70_metering_functions.sql`（同 key 重试、失败回滚、预留后断线由过期任务退回、过期后同 key 重试）、`db/tests/78_metering_v2.sql`、`db/tests/79l_meter_guard.sql`。BFF 层：`services/bff/tests/gate0.integration.test.ts` 场景 1–6（20 连接并发扣同一额度恰好 1 个成功、预留提交后断线同 key 重试只扣一次、提交前连接被杀不留痕、结算前失败回滚、过期与结算并发不死锁、24 小时复看、选科 / 单日上限 / 试用并发）；单独运行结果见文末“单独命令”。压测：`tools/loadtest/sample/baseline.md`“计量一致性（压测后）”零泄漏，但批改没有 BFF HTTP 入口，压测经计量驱动桩直接调用 BFF 的 `meteredCall`，且为本机 small 档。扣次相关的已接受风险与规则待签字〔待填：B06 现状〕。 | 无法自动判断（需人：B06 签字；自动化部分只在库层与 BFF `meteredCall` 范围内满足） |
+| 自动化隔离基线 | `db/tests/20_rls_household.sql`；`db/tests/80_attack_surface.sql`（每表 ENABLE + FORCE RLS、SECURITY DEFINER 函数核对、授权与策略快照、可见性矩阵、函数越权矩阵，T17 已扩到全部应用 schema）；渗透夹具 `db/pentest/`（`make pentest-env-test`）；攻击面清单 `docs/security/attack-surface.md` 与 `docs/security/check_attack_surface.py`；联调断言 `isolation_rls`、`guardian_links_backed`（H1）。**前提**：结论**仅在一次性库按序应用全部迁移（0001–0064）时成立**：0010–0064 除 0016 外文件头都写着草稿，仓库里没有任何执行或副本演练记录；staging 已有 RDS，但库里没有数据（w13 B24，`specs/launch-lt03-cloud-staging/lessons.md`）。另：已绑定家长在库层可读学生全部证据，含诊断作答与过程原文（w13 B17）。 | 满足（仅限一次性库按序应用全部迁移的范围；共享环境需人确认迁移执行，B24） |
+| 计量并发 / 断线 / 重试 / 回滚 | 库层：`db/tests/70_metering_functions.sql`（同 key 重试、失败回滚、预留后断线由过期任务退回、过期后同 key 重试）、`db/tests/78_metering_v2.sql`、`db/tests/79l_meter_guard.sql`。BFF 层：`services/bff/tests/gate0.integration.test.ts` 场景 1–6（20 连接并发扣同一额度恰好 1 个成功、预留提交后断线同 key 重试只扣一次、提交前连接被杀不留痕、结算前失败回滚、过期与结算并发不死锁、24 小时复看、选科 / 单日上限 / 试用并发）；单独运行结果见文末“单独命令”。压测：`tools/loadtest/sample/baseline.md`“计量一致性（压测后）”零泄漏，但批改没有 BFF HTTP 入口，压测经计量驱动桩直接调用 BFF 的 `meteredCall`，且为本机 small 档。扣次相关的口径（w13 B06）：转人工复核按成功扣 1 次，2026-11-24 定为维持现状（`specs/review-pending-metering/spec.md`）；诊断预留过期，迁移草稿 0058 让有效期内开始的诊断在预留过期后仍可写入，但“10 分钟内没交题则过期不扣”的口径本身未改；模型路由仍只校验 `usage_id` / `idempotency_key` 的格式，不核对预留、不去重（“已接受风险”未签字，`services/learning/learning/model_router/router.py`）；联调回放不经 BFF。 | 无法自动判断（需人：B06 签字；自动化部分只在库层与 BFF `meteredCall` 范围内满足） |
 
 ---
 
@@ -68,8 +68,8 @@
 |---|---|---|
 | 对照工具 | `evals/persona/diandian/`（`run.py`、`compare.py`、`r2report.py`、`r2_criteria.yaml`、`postproc/`、`revisions/`）。 | 满足（仅工具具备，不是结论） |
 | 对照报告 | `evals/persona/reports/` 只有 `r1-sample-fake/`、`r2-sample-fake/`（三家**假候选**的流程样例）。`specs/diandian-consistency-r2-sprint3/lessons.md`：“**真实首轮与二轮没有跑**”。`docs/compliance/vendors.md` 已登记模型供应商草稿条目，但“**目前没有任何已批准的真实供应商**”。 | 不满足（真实三家对照未跑） |
-| 决策记录 | `specs/diandian-consistency-r2-sprint3/adr-08-decision-record.md` 状态“草稿，待真实二轮与签字”，结论未勾、依据栏与签字栏空白；ADR 08 草稿待签；留出集汇总未交回。 | 不满足 |
-| 留出集封存 | **构建方已接触留出集原文，需重新封存**（`specs/diandian-consistency-r2-sprint3/lessons.md`；w13 B07）〔待填：B07 现状〕。另见文首：`eval-persona` 程序读取冻结名单。 | 无法自动判断（需人：教研负责人重新封存） |
+| 决策记录 | `specs/diandian-consistency-r2-sprint3/adr-08-decision-record.md` 状态“草稿，待真实二轮与签字”，结论未勾、依据栏与签字栏空白（ADR 08 本身已于 2026-10-09 采纳，这份是二轮结论的决策记录）；留出集汇总未交回。 | 不满足 |
+| 留出集封存 | **构建方已接触留出集原文，需重新封存**（`specs/diandian-consistency-r2-sprint3/lessons.md`；w13 B07），仓库里没有重新封存的记录。ADR 04、08 已于 2026-10-09 采纳（`docs/adr/README.md`），但 ADR 08 #3 通过标准“无默认，需讨论”（`docs/reviews/decisions-2026-10-09.md`）；点点在登记表里没有 Prompt（`packages/personas/registry.yaml`），后处理 `safe_reply` 仍是占位。另见文首：`eval-persona` 程序读取冻结名单。 | 无法自动判断（需人：教研负责人重新封存） |
 
 ---
 
@@ -79,11 +79,11 @@
 
 | 指标 | 工具 / 证据 | 分项判定 |
 |---|---|---|
-| 课标承接 100% | `services/knowledge/knowledge/m1.py`（`curriculum_coverage`）。节点—课标承接关系没有表，库上数据时恒为“不可计算：承接关系未入库”（w13 B09）〔待填：B09 现状〕。仓库内没有真实 M1 报告。 | 不满足（未产出） |
+| 课标承接 100% | `services/knowledge/knowledge/m1.py`（`curriculum_coverage`）。节点—课标承接关系没有表，库上数据时恒为“不可计算：承接关系未入库”（w13 B09，未变：0011 只有 `aligned_to` 边类型）。仓库内没有真实 M1 报告。 | 不满足（未产出） |
 | 留出集无处可标 < 2% | `evals/kge-tagging/run_holdout.sh`（教研负责人在封存环境执行，规则 14）；没有教研交回的报告。 | 无法自动判断（需人：待教研报告） |
 | kappa ≥ 0.7 | `evals/kge-tagging/kappa.py`；`evals/kge-tagging/gold/` 不存在，`fixtures/` 为合成格式样例。 | 不满足（未产出） |
 | 打标 Top-1 ≥ 90% | `evals/kge-tagging/top1.py`；`evals/kge-tagging/fixtures/tagging-report.json` 为合成（`map_version 9.9.9-syn`）。 | 不满足（未产出） |
-| 核心节点页面发布率 100% | `services/knowledge/knowledge/m2.py`；道法 viewpoint 节点挂不了页面（`specs/kge-m2-gate-sprint5/lessons.md` 偏离 #3 / A1；w13 B11）；道法教材投影在现 schema 上写不成 verified（w13 B10）；核心节点清单待教研签字（A2、A5）；审核台同一 staff 可自改自签自发（w13 B12）〔待填：B10–B12 现状〕。没有真实 M2 报表。 | 不满足 |
+| 核心节点页面发布率 100% | `services/knowledge/knowledge/m2.py`；道法 viewpoint 节点挂不了页面（`specs/kge-m2-gate-sprint5/lessons.md` 偏离 #3 / A1；w13 B11）；道法教材投影在现 schema 上写不成 verified（w13 B10）；核心节点清单待教研签字（A2、A5）；审核台同一 staff 可自改自签自发（w13 B12）；B10–B12 在 0037–0064 里都没有对应的迁移，未变。没有真实 M2 报表。 | 不满足 |
 | 道法采分点一致率 ≥ 90% | `evals/daofa-grading/grading.py`，`fixtures/` 为“合成、非金标”，报告标“流程样例”。 | 不满足（未产出） |
 
 `make kge-m2` 需执行人给真实输入，不进 `make check`；`services/knowledge/tests/test_m2.py` 只证明合成夹具上的计算流程。M1 报告快照摘要已补（`specs/kge06-weekly-revision/lessons.md`）；T33 只剩留出集执行人。
@@ -96,10 +96,10 @@
 
 | 分项 | 证据 | 分项判定 |
 |---|---|---|
-| 可见陈述 100% 引用判断 | 首份报告 `services/insight/insight/report.py` 每句带判断 ID，检查不过不出报告；周报迁移草稿 `db/migrations/0036_insight__weekly_report.up.sql` 与 `db/tests/79r_weekly_report.sql` 逐句核对判断；信任界面 `data-claim-id`。**运行时核对已做**（w13 T21 已完成，`specs/tech-debt-batch2`）：`apps/web/e2e/claim-binding.ts` 用一次性库里的判断账本核对页面上每个 `data-claim-id`（属本学生、状态可展示、未过期，待验证只画虚线；推翻、撤回与别的学生的判断 ID 不出现；占位模板句只出现在带 ID 的元素里），接入首份报告、月计划、星图 v1、信任界面四处 e2e；T21 没覆盖“为什么”页与考试、对账卡（端到端环境没有洞察服务 explain，`specs/tech-debt-batch2/lessons.md`）。**合成模板，没有真实陈述**：洞察服务只有 `syn.*` 占位模板，`services/bff/config/shell.json` 的 `external_claim_templates` 为空，壳内与周报都不显示任何判断陈述（w13 B14）；`ActorVerifier` 缺省一律不通过，真实环境里 `insight.explain` / `insight.dispute` 都是 404（w13 B15）〔待填：B14、B15 现状〕。星图 v0 星上没有 `claim_id`，按规则 11 过渡条款运行（w13 T24）。 | 无法自动判断（需人：B14 模板登记、B15 授权接线、过渡期展示口径） |
-| 禁用推断 0 | `services/insight/tests/test_forbidden_inference_sie03.py`（五类来源零命中、各带注入反例），随 `insight-test` 进入 `make check`。词表 `docs/design/sie/forbidden-inference.v0.yaml` 仍是 `status: draft`、未签字，已知漏拦“粗心 / 马虎 / 粗心大意”等（w13 B13）〔待填：B13 现状〕。 | 无法自动判断（需人：B13 词表签字与口径） |
-| C 级识别内容不生成结论 | **三层都已排除 C 级**：①学习服务：证据等级由学习服务推导，C 级不更新学习者模型（`services/learning/learning/attributes.py`、`services/learning/tests/test_evidence_attributes.py`）；②KGE 掌握计算：C 级证据不计入，B 级封顶、旧证据与未准入内容按 B（`services/learning/learning/mastery/evidence.py` 第 3、7 步）；③洞察服务（2026-11-29，`specs/sie-evidence-level-claims`）：生成判断前在同一事务里读证据等级，C 级证据不进 `insight.claim.evidence_ids`、只有 C 级的单元不生成判断，“成立”至少要一条 A 级证据、等级未知按 B（`services/insight/tests/test_evidence_levels.py`，含库上用例）。仍未覆盖：`skill_observation` 没有等级标记；输入通道服务上线前，画布与语音凭 `answer_evidence_ref` 记 A、引用无法核实，是否一律封顶 B 由人定（w13 B18）。 | 无法自动判断（需人：画布与语音是否封顶 B；`skill_observation` 等级标记） |
-| 删除覆盖全表 | `db/tests/79q_erasure_coverage.sql`：按值全库扫描，执行后内容标记零处、ID 标记只剩按理由保留的豁免表。已知缺口（w13 B16）〔待填：B16 现状〕。另：家长在库层可读诊断过程原文（w13 B17）。 | 不满足（B16 缺口待人确认） |
+| 可见陈述 100% 引用判断 | 首份报告 `services/insight/insight/report.py` 每句带判断 ID，检查不过不出报告；周报迁移草稿 `db/migrations/0036_insight__weekly_report.up.sql` 与 `db/tests/79r_weekly_report.sql` 逐句核对判断；信任界面 `data-claim-id`。**运行时核对已做**（w13 T21 已完成，`specs/tech-debt-batch2`）：`apps/web/e2e/claim-binding.ts` 用一次性库里的判断账本核对页面上每个 `data-claim-id`（属本学生、状态可展示、未过期，待验证只画虚线；推翻、撤回与别的学生的判断 ID 不出现；占位模板句只出现在带 ID 的元素里），接入首份报告、月计划、星图 v1、信任界面四处 e2e；T21 没覆盖“为什么”页与考试、对账卡（端到端环境没有洞察服务 explain，`specs/tech-debt-batch2/lessons.md`）。**合成模板，没有真实陈述**：洞察服务只有 `syn.*` 占位模板，`services/bff/config/shell.json` 的 `external_claim_templates` 为空，壳内与周报都不显示任何判断陈述（w13 B14）；授权再核对已接线：缺省 `DbActorVerifier` 调迁移草稿 0044 的 `insight.verify_actor`，函数不可用时一律不通过，所以 0044 执行前真实环境里 `insight.explain` / `insight.dispute` 仍不可用；导出、删除经洞察服务回 501，接线二选一未定（w13 B15）。B14 未变：`TODO_COPY` 占位随新功能还在增加。星图 v0 星上没有 `claim_id`，按规则 11 过渡条款运行（w13 T24）。 | 无法自动判断（需人：B14 模板登记、0044 执行与导出删除接线、过渡期展示口径） |
+| 禁用推断 0 | `services/insight/tests/test_forbidden_inference_sie03.py`（五类来源零命中、各带注入反例），随 `insight-test` 进入 `make check`。词表 `docs/design/sie/forbidden-inference.v0.yaml` 仍是 `status: draft`、未签字，“粗心”单独出现仍不命中（只拦特质句式）；英文 `learning style` 已有词条，anxiety 只有 `anxiety disorder`；“名次与录取概率”放在另一份草稿词表 `docs/design/sie/no-promise.v0.draft.yaml`，同样未签字（w13 B13）。 | 无法自动判断（需人：B13 词表签字与口径） |
+| C 级识别内容不生成结论 | **三层都已排除 C 级**：①学习服务：证据等级由学习服务推导，C 级不更新学习者模型（`services/learning/learning/attributes.py`、`services/learning/tests/test_evidence_attributes.py`）；②KGE 掌握计算：C 级证据不计入，B 级封顶、旧证据与未准入内容按 B（`services/learning/learning/mastery/evidence.py` 第 3、7 步）；③洞察服务（2026-11-29，`specs/sie-evidence-level-claims`）：生成判断前在同一事务里读证据等级，C 级证据不进 `insight.claim.evidence_ids`、只有 C 级的单元不生成判断，“成立”至少要一条 A 级证据、等级未知按 B（`services/insight/tests/test_evidence_levels.py`，含库上用例）。画布与语音：LT-04（2026-10-20）起学习服务对一切非键盘通道一律回 400（`services/learning/learning/attributes.py`），现在等级只可能是 A（键盘）或 C（申诉）；ADR 15 输入通道服务上线后是否封顶 B 或部分放行，由人定（`specs/launch-lt04-learning-internal-v1/lessons.md`）。申诉期间原 A 级证据不降级，2026-11-22 定为维持现状（`specs/appeal-original-evidence`）。仍未覆盖：`skill_observation` 没有等级标记（要迁移；目前不会被触发：C 级不写能力观察，B 级现在产生不出来）。 | 无法自动判断（需人：输入通道服务上线后的定级口径；`skill_observation` 等级标记） |
+| 删除覆盖全表 | `db/tests/79q_erasure_coverage.sql`：按值全库扫描，执行后内容标记零处、ID 标记只剩按理由保留的豁免表。w13 B16 部分完成：档案页已有表并登记进删除清单（迁移草稿 0037）；两张认证表有了留存清理（0063 草稿），但没进删除清单；`trial_claim` 豁免理由、staff 四表只靠函数守卫、库外存储（导出包暂存、对象存储、备份、日志）、只追加的计量流水、14 周岁以上学生本人的导出与删除入口仍未处理。另：家长在库层可读诊断过程原文（w13 B17，未变：`db/migrations/0004_platform__evidence.up.sql` 的 `evidence_read`）。 | 不满足（B16 缺口待人确认） |
 
 ---
 
@@ -134,7 +134,7 @@
 
 ### S4 · 监管分类意见；境内试点环境　判定：**无法自动判断（需人）**
 
-均在仓库外。仓库内只有 `docs/adr/10-domestic-hosting-selection.md`（草稿待签）、`docs/adr/09-data-residency.md`、`docs/compliance/vendors.md`（已登记模型与 OCR 供应商的草稿条目，**没有任何已批准的真实供应商**）；没有意见书、排期函或环境验收记录（w13 B20；同意与监护 B23）〔待填：B20、B23 现状〕。
+均在仓库外。仓库内有 `docs/adr/09-data-residency.md`、`docs/adr/10-domestic-hosting-selection.md`、`docs/compliance/vendors.md`（已登记模型与 OCR 供应商的草稿条目，**没有任何已批准的真实供应商**）；没有监管分类意见书、排期函或境内试点环境的验收记录。ADR 09、10 已于 2026-10-09 采纳，云厂商定为阿里云华北 2，staging 阶段 A / B（网络、RDS、OSS、日志、镜像仓库）已建、阶段 C 集群暂缓；ICP 与等保未启动（12 月只做内部 staging；`specs/launch-lt03-cloud-staging`、`specs/launch-test-2026/spec.md`；w13 B20）。同意与监护（B23）：staging 由人登记同意文本版本（`BFF_CONSENT_VERSIONS`），真实同意书模板、按年龄区分与 `purpose_grant` 都没有。
 
 ### S5 · 单位经济首版　判定：**无法自动判断（需人）**
 
