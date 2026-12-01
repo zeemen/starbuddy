@@ -686,3 +686,43 @@ async def test_retest_entry_carries_lesson_ref_for_its_source_item(api, ppools, 
     assert e["lesson_ref"] == LESSON_P1
     _validator("Entry").validate(e)
     no_forbidden(e)
+
+
+# ---------- 判分后接着跑过程诊断的接线（specs/zhixing-process-diagnose-trigger） ----------
+async def test_answer_runs_process_diagnose_after_grade_and_its_failure_does_not_leak(ppools, plock, student, monkeypatch):
+    """同再练：开关开时复测作答判分落库后接着对这道作答调过程诊断（阿鸦临时放进可跑的学科，假适配器回 422 不支持）；
+    过程诊断带的是复测那道作答（作答 ID 由键与锚点派生、用途按票据写入），失败不影响作答结果"""
+    from learning import obs, process_after
+    monkeypatch.setattr(process_after, "PROCESS_SUBJECTS", frozenset({"aya"}))
+    seen: list[tuple] = []
+    real = process_after.after_grade
+
+    async def spy(ingest, body, summary):
+        out = await real(ingest, body, summary)
+        seen.append((body, out))
+        return out
+    monkeypatch.setattr(process_after, "after_grade", spy)
+    app_pool, admin = ppools
+    eng = engine(app_pool)
+    app, fakes = await open_api(app_pool, plock, eng=eng, process_diagnose_after_grade=True)
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://learning.test") as c:
+            c.headers["authorization"] = f"Bearer {SESSION_CREDENTIAL}"
+            api = RApi(c, fakes, eng)
+            await reach_execute(api, student)
+            e = await one_entry(api, student)
+            n = (await api.next(student, e["entry_id"])).json()
+            seen.clear()
+            errors = obs.REGISTRY.get_sample_value("starbuddy_learning_process_diagnose_total", {"subject": "aya", "outcome": "error"}) or 0.0
+            a = await api.answer(student, n["ticket"], "42")
+            assert a.status_code == 200, a.text
+            assert a.json() == {"verdict": "correct", "entry": {"entry_id": e["entry_id"], "status": "done"}}
+            (body, out), = seen
+            async with admin.acquire() as conn:
+                attempt_id = await conn.fetchval("""SELECT attempt_id::text FROM platform.attempt WHERE student_id = $1::uuid
+                                                     ORDER BY recorded_at DESC LIMIT 1""", student)
+            assert out == "error" and body["request"]["attempt"]["attempt_id"] == attempt_id
+            assert body["ingest"] == {"channel": "keypad", "purpose": K.PURPOSE["scheduled"]}, "用途按票据锚点（到期复测）由服务端写入"
+            assert [x["attempt_id"] for x in fakes.diagnose_requests[-1]["attempts"]] == [attempt_id]
+            assert (obs.REGISTRY.get_sample_value("starbuddy_learning_process_diagnose_total",
+                                                  {"subject": "aya", "outcome": "error"}) or 0.0) == errors + 1

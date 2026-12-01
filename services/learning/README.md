@@ -266,6 +266,10 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
   按北京时间自然日、进程内计数（多实例按实例计）；按每次真实的供应商调用计次（含重试与切备）；token 按供应商报告的用量累加（失败的调用只有报告了用量才计，
   HTTP 错误、超时没有用量、只计次数）。到上限抛 `BudgetExceeded`（`RouteUnavailable` 的子类，不再调任何供应商）。`pricing`（元 / 百万 token）只用于调用记录的 `estimated_cost_cny`，缺省为空则不估算；都不改计量与扣次。
 - 供应商地址与 Key 只写环境变量名（例如 `MODEL_FAKE_A_URL`、`MODEL_BAILIAN_URL`），值由部署环境提供。调用记录只含元数据，默认写结构化日志（logger `starbuddy.model_router`）。
+- 判分后接着跑过程诊断（specs/zhixing-process-diagnose-trigger）：`LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE=1` 时，再练、复测的道法作答判分落库后，
+  学习服务在进程内对这道作答调 `mode = process`（`learning/process_after.py`：同一作答与写入情境、派生幂等键、按判分那次的自练计次放行
+  `meter.follows_counted_grade`）；时间预算 `LEARNING_PROCESS_DIAGNOSE_BUDGET_SECONDS`（缺省 3 秒）。失败不影响作答，只记
+  `starbuddy_learning_process_diagnose_total{subject, outcome}`（ok、dedup、error、timeout）。缺省关。
 - 调用记录落库（specs/plt-model-call-log，迁移 0060）：`LEARNING_MODEL_CALL_LOG=1` 时调用记录另经 `ledger.DbSink` 写 `platform.model_call_log`
   （缺省关）。只有元数据（供应商 / 模型 / 版本、模板与版本、结果、尝试状态、是否切备、token、估算成本、耗时、`usage_ref` 与幂等摘要），没有提示词、原文、输出与学生 / 账号 ID；
   写库列与 0060 的列级 INSERT 授权逐列一致（`tests/test_model_call_log.py` 核对）。提示词模板只记白名单里的（`router.RECORDED_PROMPT_TEMPLATES`，与

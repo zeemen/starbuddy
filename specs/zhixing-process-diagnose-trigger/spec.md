@@ -1,6 +1,6 @@
 # 道法过程诊断的触发：再练、复测作答判分后由学习服务在进程内接着跑 · 规格草稿
 
-状态：**草稿，待确认**（第八节六条括号里是默认）。
+状态：**已确认（2026-12-01，用户“按建议，默认值都同意，开始实现”）**：第八节六条都按默认。实现记录见 lessons.md。
 关联：`specs/zhixing-process-diagnose/`（平台入口，已合并）lessons 第四节第 1 条“BFF 与前端入口”· w13 B03 · Gate 0 H1。
 
 ## 一、目标
@@ -36,9 +36,9 @@
    - 不改 `platform.learning_meter_check`、不改迁移、不改 BFF 的计次。
    - 这是新的放行口径（一笔诊断写入由一次判分的计次放行），按仓库总则属于计量规则变更，PR 首行写 `[NEEDS-HUMAN]`。
 4. **失败不影响作答**：
-   - 过程诊断有时间预算（缺省 3 秒，配置项），超时、适配器 4xx/5xx、502 `ADAPTER_RESULT_REJECTED` 都只记计数（按结果分：ok / replayed / failed / timeout），作答照常返回；
+   - 过程诊断有时间预算（缺省 3 秒，配置项），超时、适配器 4xx/5xx、502 `ADAPTER_RESULT_REJECTED` 都只记计数（按结果分：ok 写入 / dedup 回放 / error 拒收或出错 / timeout，沿用指标的结果枚举），作答照常返回；
    - 不重试；漏掉的靠同一作答的重放补，或日后的补跑任务（第八节第 5 条）。
-   - 计数登记进 LT-05 指标清单（`deploy/k8s/observability.yaml`），标签只有学科与结果，不带学生、键、题目。
+   - 计数登记进 LT-05 指标清单（`deploy/observability/metrics-inventory.yaml`），标签只有学科与结果，不带学生、键、题目。
 5. **开关**：学习服务配置项 `process_diagnose_after_grade`，缺省关；staging 打开与否另行决定（第八节第 6 条）。开关关时行为与现在逐字节相同。
 6. **显示**：**本任务不新增任何对学生、家长可见的内容**（规则 11）。作答接口的响应不变；观察只进 `skill_observation`，
    日后经洞察服务生成判断后才可能被展示，那是 SIE 的事，不在本任务。
