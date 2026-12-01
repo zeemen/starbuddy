@@ -78,7 +78,9 @@ def build_envelope(student: Student, step: Step, *, run: int, purpose: str = "pr
     ctx = {"request_id": sid("request", *tag, run), "contract_version": "1.0.0", "subject": step.subject,
            "student_ref": student.student_id, "data_class": "L2", "usage_id": sid("usage", *tag),
            "idempotency_key": sid("key", *tag), "content_version": dict(CONTENT_VERSION[step.subject])}
-    attempts = [_attempt(a, sid("attempt", *tag, i), step.subject) for i, a in enumerate(step.attempts)]
+    # 过程诊断引用被诊断那一步的作答：attempt_id 按那一步派生（与判分时相同）
+    attempt_tag = (student.label, step.refs) if step.refs else tag
+    attempts = [_attempt(a, sid("attempt", *attempt_tag, i), step.subject) for i, a in enumerate(step.attempts)]
     if step.method == "grade":
         request = {"context": ctx, "attempt": attempts[0], "rubric_version": RUBRIC[step.subject]}
     else:

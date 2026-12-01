@@ -33,6 +33,12 @@ from .mastery.recompute import MasteryEngine, after_ingest
 log = logging.getLogger("starbuddy.learning.mastery")
 
 METHODS = ("grade", "diagnose")
+# 同步诊断接受的模式：process 是对已判分作答的过程诊断（道法，specs/zhixing-process-diagnose）；paper 不接（ADR 15）
+DIAGNOSE_MODES = ("intake", "gap_test", "process")
+
+
+def is_process(method: str, request: dict) -> bool:
+    return method == "diagnose" and request.get("mode") == "process"
 BUSY_POLL_SECONDS = 0.1
 BUSY_MAX_POLL_SECONDS = 2.0
 
@@ -84,8 +90,18 @@ class IngestService:
         subject = body["context"]["subject"]
         if subject not in self.settings.adapters:
             raise IngestError(400, "SUBJECT_NOT_SUPPORTED", "no adapter is configured for this subject")
-        if method == "diagnose" and (body["mode"] not in ("intake", "gap_test") or not body.get("attempts")):
+        if method == "diagnose" and (body["mode"] not in DIAGNOSE_MODES or not body.get("attempts")):
             raise IngestError(422, "INVALID_REQUEST", "sprint 1 supports synchronous diagnose with attempts only")
+        if is_process(method, body):
+            # 过程诊断引用已判分的作答（specs/zhixing-process-diagnose）：每道作答都要带平台的 attempt_id，
+            # 既往证据由学习服务从库里取，调用方不能自带（结论完全由这些内容决定）
+            if version == "0.9.0":
+                raise IngestError(422, "INVALID_REQUEST", "process diagnose needs plugin contract 1.0.0 or later")
+            ids = [a.get("attempt_id") for a in body["attempts"]]
+            if any(i is None for i in ids) or len(set(ids)) != len(ids):
+                raise IngestError(422, "INVALID_REQUEST", "process diagnose needs a distinct recorded attempt_id on every attempt")
+            if "prior_evidence" in body:
+                raise IngestError(422, "INVALID_REQUEST", "process diagnose takes no prior_evidence; the platform supplies it")
         attempts = [body["attempt"]] if method == "grade" else body["attempts"]
         try:
             keys = [(a["item_ref"], parse_time(a["occurred_at"])) for a in attempts]
@@ -174,8 +190,14 @@ class IngestService:
         if {local_id(a["item_ref"]) for a in attempts} - set(items):
             raise IngestError(422, "CONTENT_NOT_REGISTERED", "item_ref is not registered on the platform")
 
+        # 过程诊断：作答必须就是库里那次判分的作答，既往证据（作答原文、采分点片段）由平台从库里组装（指纹已按原请求算好）
+        recorded: dict[str, str] | None = None
+        if is_process(method, request):
+            prior_records, recorded = await store.process_prior(
+                self.pool, ctx["student_ref"], ctx["subject"], request["attempts"], attrs)
+            request = {**request, "prior_evidence": prior_records}
         # 既有证据必须真在库里、属于这个学生和学科；准入状态以平台为准（契约守护阻断 1）
-        prior_ids = [p["evidence_id"] for p in request.get("prior_evidence", [])]
+        prior_ids =[p["evidence_id"] for p in request.get("prior_evidence", [])]
         prior = await store.prior_evidence_admission(self.pool, ctx["student_ref"], ctx["subject"], prior_ids)
         if len(prior) != len(set(prior_ids)):
             raise IngestError(422, "INVALID_REQUEST", "prior_evidence contains ids that are not this student's recorded evidence")
@@ -213,7 +235,8 @@ class IngestService:
                     # 计量核对（LT-04 决定第 2 条）：同键已成功的重放在上面 done 分支返回、不核对；新执行与接管失败过的键都要核对，
                     # 对不上 409 IDEMPOTENCY_KEY_SEALED（不调适配器、不落库，下面标记失败）
                     await M.require(self.pool, meter, method=method, ctx=ctx)
-                summary = await self._run(method, request, key, c, prior, attrs, versioned=ingest is not None)
+                summary = await self._run(method, request, key, c, prior, attrs, versioned=ingest is not None,
+                                          recorded=recorded)
             except store.LeaseLost:
                 continue  # 别人接管并可能已完成：回到幂等检查拿它的结果
             except IngestError as e:
@@ -227,7 +250,7 @@ class IngestService:
             return summary, False
 
     async def _run(self, method: str, request: dict, key: str, c: store.Claim, prior: dict[str, str], attrs: Attributes,
-                   *, versioned: bool) -> dict:
+                   *, versioned: bool, recorded: dict[str, str] | None = None) -> dict:
         ctx = request["context"]
         # 转发给适配器：带上平台的 attempt_id（重试时沿用，适配器派生的证据 ID 因此不变）
         forward = copy.deepcopy(request)
@@ -241,6 +264,13 @@ class IngestService:
         reg_items, reg_nodes = await store.registered(self.pool, ctx["subject"], items, nodes)
         verified = verify(method, forward, response, registered_items=reg_items, registered_nodes=reg_nodes,
                           prior_admission=prior)
+        if recorded is not None:
+            # 过程诊断不产生新证据：适配器回的证据只能是库里那几次作答的作答证据本身（ID 由内容派生，与判分时相同）；
+            # 对不上说明适配器或数据有问题，整体拒收、一行不写
+            if verified.response_evidence_ids != [recorded[a["attempt_id"]] for a in forward["attempts"]] or \
+                    {e["evidence_id"] for e in verified.evidence} - set(recorded.values()):
+                raise IngestError(502, "ADAPTER_RESULT_REJECTED", "adapter result rejected by platform checks",
+                                  detail="process diagnose returned evidence that is not the recorded attempt evidence")
         # 键盘作答不会有识别转写：出现了说明通道或结果不实（安全审查建议 3）
         if attrs.channel == "keypad" and any(e["kind"] in ("ocr_transcription", "asr_transcription") for e in verified.evidence):
             raise IngestError(502, "ADAPTER_RESULT_REJECTED", "adapter result rejected by platform checks",
@@ -263,4 +293,5 @@ class IngestService:
         return await store.persist(
             self.pool, method=method, key=key, lease_token=c.lease_token, request=forward, response=response,
             verified=verified, attempt_ids=c.attempt_ids, summary_base=base, attrs=attrs,
+            new_attempts=recorded is None,
         )

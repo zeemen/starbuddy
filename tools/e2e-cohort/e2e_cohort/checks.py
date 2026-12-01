@@ -147,6 +147,37 @@ async def check_coexistence(conn, pop: Population, expected_evidence: dict | Non
         "evidence_lost": lost, "evidence_unexpected": foreign})
 
 
+# ---------------- 1b. 三科都有经诊断写入的观察（道法为过程诊断，specs/zhixing-process-diagnose） ----------------
+async def check_diagnose_observations(conn, pop: Population, diagnose_requests: dict,
+                                      required: tuple[str, ...] = CORE_SUBJECTS) -> Check:
+    """diagnose_requests：{(student_id, subject): {诊断请求的 request_id…}}（合成联调由回放给出）。
+    每名学生每科至少一条来自诊断请求的能力观察；观察引用的证据都在库里、属于同一学生同一学科（不悬空、不跨学生）。"""
+    async with conn.transaction(readonly=True):
+        obs = await conn.fetch(
+            """SELECT student_id::text AS sid, subject::text AS subject, source_request_id::text AS rid, evidence_ids::text[] AS ids
+                 FROM platform.skill_observation WHERE student_id = ANY($1::uuid[])""", pop.student_ids)
+        ev = await conn.fetch(
+            """SELECT student_id::text AS sid, subject::text AS subject, array_agg(DISTINCT evidence_id::text) AS ids
+                 FROM platform.evidence_event WHERE student_id = ANY($1::uuid[]) GROUP BY 1, 2""", pop.student_ids)
+    have = {(r["sid"], r["subject"]): set(r["ids"]) for r in ev}
+    by_subject: dict[str, int] = {}
+    seen: set[tuple[str, str]] = set()
+    dangling = 0
+    for o in obs:
+        key = (o["sid"], o["subject"])
+        if o["rid"] not in diagnose_requests.get(key, set()):
+            continue
+        seen.add(key)
+        by_subject[o["subject"]] = by_subject.get(o["subject"], 0) + 1
+        dangling += len(set(o["ids"]) - have.get(key, set()))
+    missing = sorted(f"{m.student_id}:{s}" for m in pop.members for s in required if (m.student_id, s) not in seen)
+    ok = bool(pop.members) and not missing and dangling == 0
+    return Check("diagnose_observations", ok, {
+        "students": len(pop.members),
+        "students_with_all_core_subjects": sum(1 for m in pop.members if all((m.student_id, s) in seen for s in required)),
+        "observations_by_subject": dict(sorted(by_subject.items())), "missing": missing, "dangling_evidence_refs": dangling})
+
+
 # ---------------- 2. 各科私有表无学生事实副本（schema 扫描） ----------------
 async def _needles(conn, pop: Population) -> list[str]:
     """查找值：本批学生、其账号、家庭、家长账号，以及这批学生的全部证据 ID 与作答 ID。"""

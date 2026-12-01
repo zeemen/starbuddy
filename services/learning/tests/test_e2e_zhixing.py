@@ -183,3 +183,158 @@ async def test_zhixing_subjective_item_graded_point_by_point_and_written(e2e_api
 def test_adapter_env_has_no_vendor_config(zhixing_adapter):
     env = zhixing_adapter[1]
     assert not any(k.startswith("MODEL_") or "API_KEY" in k for k in env), "适配器进程不持有任何供应商地址或 Key"
+
+
+# ---------- 过程诊断（mode = process，specs/zhixing-process-diagnose） ----------
+PROCESS_ALGO = "zhixing-process-diag@0.1.0"
+
+
+def zx_process(student: str, attempt: dict, **extra) -> dict:
+    """对已判分的那道作答做过程诊断：作答原样带上（含平台的 attempt_id），既往证据由学习服务从库里取"""
+    request = {"context": {"request_id": str(uuid.uuid4()), "contract_version": "1.0.0", "subject": "zhixing", "student_ref": student,
+                           "data_class": "L2", "usage_id": str(uuid.uuid4()), "idempotency_key": str(uuid.uuid4()),
+                           "content_version": dict(CV)},
+               "mode": "process", "attempts": [dict(attempt)], **extra}
+    return {"request": request, "ingest": {"channel": "keypad"}}
+
+
+async def _graded(api, student: str) -> tuple[dict, dict]:
+    body = zx_grade(student)
+    r = await api.post("/internal/v1/grade", json=body)
+    assert r.status_code == 200, r.text
+    return body["request"]["attempt"], r.json()
+
+
+async def _process_rows(admin, student: str) -> tuple[list, list, str]:
+    async with admin.acquire() as c:
+        obs = await c.fetch("""SELECT skill_local_id, outcome, algorithm_version, evidence_ids::text[] AS ids, source_request_id::text
+                                 FROM platform.skill_observation WHERE student_id = $1::uuid AND algorithm_version = $2""",
+                            student, PROCESS_ALGO)
+        spans = await c.fetch("""SELECT evidence_id::text FROM platform.evidence_event
+                                  WHERE student_id = $1::uuid AND kind = 'scoring_point_span'""", student)
+        resp = await c.fetchval("SELECT response_evidence_id::text FROM platform.attempt WHERE student_id = $1::uuid", student)
+    return obs, [s["evidence_id"] for s in spans], resp
+
+
+async def test_process_diagnose_writes_observations_on_recorded_attempt(e2e_api, pools, student):
+    _, admin = pools
+    attempt, graded = await _graded(e2e_api, student)
+    before = await counts(admin, student)
+    body = zx_process(student, attempt)
+    r = await e2e_api.post("/internal/v1/diagnose", json=body)
+    assert r.status_code == 200, r.text
+    s = r.json()
+    assert s["method"] == "diagnose" and s["attempt_ids"] == [attempt["attempt_id"]]
+    assert s["human_review_required"] is True and s["learner_model_updated"] is True and s["observation_count"] >= 1
+    after = await counts(admin, student)
+    # 引用已有作答：不新建作答行，作答证据与判分时那条相同、不重复写；只多了观察
+    assert after["attempt"] == before["attempt"] == 1 and after["evidence_event"] == before["evidence_event"]
+    assert after["grade_result"] == before["grade_result"] and after["skill_observation"] == before["skill_observation"] + s["observation_count"]
+    obs, spans, resp = await _process_rows(admin, student)
+    assert len(obs) == s["observation_count"] and spans
+    assert s["evidence_ids"] == [resp]
+    async with admin.acquire() as c:
+        method = await c.fetchval("SELECT method FROM platform.ingest_request WHERE idempotency_key = $1",
+                                  body["request"]["context"]["idempotency_key"])
+    assert method == "diagnose"
+    hit = set()
+    for o in obs:
+        assert resp in o["ids"], "每条观察都指向判分时落库的作答证据"
+        assert set(o["ids"]) <= {resp, *spans}, "观察只引用库里本学生的证据"
+        hit.update(set(o["ids"]) & set(spans))
+        assert o["outcome"] in ("partial", "inconclusive")
+    assert hit, "采分点片段由学习服务从库里取来，命中的节点引用了它们"
+    # 同一幂等键重试：重放，不再写
+    again = await e2e_api.post("/internal/v1/diagnose", json=body)
+    assert again.status_code == 200 and again.json() == s
+    assert await counts(admin, student) == after
+
+
+NOT_RECORDED = "process diagnose attempts must be this student's recorded attempts in this subject"
+DIFFERS = "process diagnose attempt differs from the recorded attempt"
+EXPECT = {
+    "调用方自带既往证据": (422, "process diagnose takes no prior_evidence; the platform supplies it"),
+    "没有 attempt_id": (400, "request does not match the contract"),  # v1.0 作答必带 attempt_id；学习服务另有同样的检查
+    "作答不存在": (422, NOT_RECORDED),
+    "原文对不上": (422, DIFFERS),
+    "时间对不上": (422, DIFFERS),
+    "提示等级对不上": (422, DIFFERS),
+    "别的学生": (422, NOT_RECORDED),
+    "C 级作答": (422, "prior_evidence cites level C evidence, which does not enter the learner model"),
+}
+
+
+async def test_process_diagnose_rejects_unrecorded_or_altered_attempts(e2e_api, pools, student):
+    _, admin = pools
+    attempt, _ = await _graded(e2e_api, student)
+    other = str(uuid.uuid4())
+    async with admin.acquire() as c:  # 另一名合成学生（同一家庭外）：作答不是 ta 的
+        acct, guardian, household = (str(uuid.uuid4()) for _ in range(3))
+        await c.execute("INSERT INTO platform.account (id, kind) VALUES ($1::uuid, 'guardian'), ($2::uuid, 'student')", guardian, acct)
+        await c.execute("INSERT INTO platform.household (id, created_by_account) VALUES ($1::uuid, $2::uuid)", household, guardian)
+        await c.execute("""INSERT INTO platform.student_profile (id, account_id, household_id, grade, region, textbook_version, birth_year_month)
+                           VALUES ($1::uuid, $2::uuid, $3::uuid, 9, 'nanjing', 'suke-2024', '2012-03-01')""", other, acct, household)
+        from conftest import grant_consents
+        await grant_consents(c, other, guardian)
+    before = await counts(admin, student)
+    no_id = {k: v for k, v in attempt.items() if k != "attempt_id"}
+    cases = {
+        "调用方自带既往证据": zx_process(student, attempt, prior_evidence=[]),
+        "没有 attempt_id": zx_process(student, no_id),
+        "作答不存在": zx_process(student, {**attempt, "attempt_id": str(uuid.uuid4())}),
+        "原文对不上": zx_process(student, {**attempt, "response": {"text": ANSWER + "补一句"}}),
+        "时间对不上": zx_process(student, {**attempt, "occurred_at": "2026-10-08T19:31:00+08:00"}),
+        "提示等级对不上": zx_process(student, {**attempt, "hint_level_used": 1}),
+        "别的学生": zx_process(other, attempt),
+    }
+    # 申诉重判的作答是 C 级：不进学习者模型，过程诊断也不能经它进入
+    appeal = zx_grade(student)
+    appeal["request"]["attempt"] |= {"attempt_id": str(uuid.uuid4()), "occurred_at": "2026-10-08T20:30:00+08:00"}
+    appeal["request"]["appeal"] = True
+    ra = await e2e_api.post("/internal/v1/grade", json=appeal)
+    assert ra.status_code == 200, ra.text
+    before = await counts(admin, student)
+    cases["C 级作答"] = zx_process(student, appeal["request"]["attempt"])
+    for name, body in cases.items():
+        r = await e2e_api.post("/internal/v1/diagnose", json=body)
+        assert (r.status_code, r.json()["title"]) == EXPECT[name], (name, r.status_code, r.text)
+        async with admin.acquire() as c:
+            assert not await c.fetchval("SELECT 1 FROM platform.ingest_request WHERE idempotency_key = $1",
+                                        body["request"]["context"]["idempotency_key"]), name
+    assert await counts(admin, student) == before
+    assert (await counts(admin, other))["skill_observation"] == 0
+
+
+async def test_zhixing_intake_passes_adapter_mode_error_through(e2e_api, pools, student):
+    """适配器不支持的诊断模式：学习服务照现有转发（422 UPSTREAM_REJECTED，原错误码在 upstream_code），不落库。
+    知行只支持 process，所以对它发 intake；阿鸦、文砺收到 process 时走的是同一条转发。"""
+    _, admin = pools
+    attempt, _ = await _graded(e2e_api, student)
+    before = await counts(admin, student)
+    body = zx_process(student, {**attempt, "attempt_id": str(uuid.uuid4()), "occurred_at": "2026-10-08T20:00:00+08:00"})
+    body["request"]["mode"] = "intake"
+    r = await e2e_api.post("/internal/v1/diagnose", json=body)
+    assert r.status_code == 422, r.text
+    assert r.json()["code"] == "UPSTREAM_REJECTED" and r.json()["upstream_code"] == "MODE_NOT_SUPPORTED"
+    assert await counts(admin, student) == before
+
+
+@pytest.mark.real_meter
+async def test_process_diagnose_checks_metering_like_other_diagnoses(e2e_api, pools, student):
+    from conftest import meter_row
+    _, admin = pools
+    grade = zx_grade(student)
+    gctx = grade["request"]["context"]
+    await meter_row(admin, usage_id=gctx["usage_id"], key=gctx["idempotency_key"], student=student, method="grade")
+    assert (await e2e_api.post("/internal/v1/grade", json=grade)).status_code == 200
+    body = zx_process(student, grade["request"]["attempt"])
+    ctx = body["request"]["context"]
+    before = await counts(admin, student)
+    r = await e2e_api.post("/internal/v1/diagnose", json=body)
+    assert r.status_code == 409 and r.json()["code"] == "IDEMPOTENCY_KEY_SEALED", r.text
+    assert await counts(admin, student) == before
+    body2 = zx_process(student, grade["request"]["attempt"])
+    ctx = body2["request"]["context"]
+    await meter_row(admin, usage_id=ctx["usage_id"], key=ctx["idempotency_key"], student=student, method="diagnose")
+    r = await e2e_api.post("/internal/v1/diagnose", json=body2)
+    assert r.status_code == 200, r.text
