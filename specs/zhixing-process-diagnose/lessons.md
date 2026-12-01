@@ -30,10 +30,17 @@
    - Gate 0 证据包（`docs/gates/gate-0-evidence.md`）里“十二条断言”“201 行”等字样，按第八节第 4 条留到下次刷新时改。
 
 ## 三、检查
-- `make learning-test CONTRACT_STRICT=1`：〔待填〕
+- `make learning-test CONTRACT_STRICT=1`：4174 条通过，2 条预期失败（xfail，与本任务无关）。
 - `make internal-v1-mutation CONTRACT_STRICT=1`：58 个变异全部被发现（本机 2 分 18 秒）。
 - `make e2e-cohort` 所在的 `tests/test_e2e_cohort.py`：18 条通过，样例逐字节一致。
-- `make check` 严格模式：〔待填〕
+- `make check` 严格模式（本机分段跑，HEAD `1050433`，2026-12-01）：
+  - 人设、契约、阿鸦、适配器、学习服务两组：全部通过（`db-test` 3408 项断言，内部写入变异 58 个全部被发现）。
+  - BFF 与前端：只有 `apps/web/e2e/glyphs.spec.ts` 的 DPR 2 亮色、暗色两例失败，196 条通过。这两例是本机 Chromium 的已知差异，CI 上通过。
+  - KGE、知识、洞察：全部通过，只有 `knowledge-mutation` 一处要说明：
+    - 整组跑时对照组没过；单独复现，对照 678 条全过。
+    - 单独重跑这个目标：220 个变异里 219 个被发现，剩下 1 个（“审查：部分给分规则的多余键被丢掉”）超过单条 120 秒限时，记为漏检。
+    - 这一条单独跑 10 秒就被 `test_rubric_points` 发现。原因是本机负载高（整轮 33 分钟，平时约 10 分钟），本任务也没碰知识服务。
+  - `db-mutation`：分片 1/2，653 个变异全部被发现；分片 2/2：〔待填〕。
 
 ## 四、待人确认
 1. **BFF 与前端入口**（另起规格）：要定的有——
