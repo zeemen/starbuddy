@@ -40,7 +40,12 @@
 - `tests/test_process_after.py`、`tests/test_e2e_zhixing.py`、两处接线用例：通过。
 - `make internal-v1-mutation CONTRACT_STRICT=1`：73 个变异全部被发现。
 - `make deploy-check`：335 条通过。
-- `make check` 严格模式：〔待填〕
+- `make check` 严格模式（`CONTRACT_STRICT=1`，本机分段跑）：
+  - 人设、契约、阿鸦、适配器、学习服务两组：通过（学习服务 4202 passed）。
+  - BFF 与前端：196 条通过；`apps/web/e2e/glyphs.spec.ts` DPR 2 明暗两例失败，是已知的本机差异（CI 上通过），本 PR 不动前端。
+  - KGE 工具与模型、知识、洞察：通过，只有 `knowledge-mutation` 220 个变异里 1 个超时（“审查：部分给分规则的多余键被丢掉”），
+    是上一任务记过的负载问题；单独套用这个变异跑它的测试，10 秒内被发现（`test_rubric_points` 失败）。本 PR 不动知识服务。
+  - `make db-mutation`：分片 1/2、2/2 各 653 个变异全部被发现。
 
 ## 四、待人确认
 1. **计量口径**（PR 首行 `[NEEDS-HUMAN]`）：判分那次的自练计次放行随后的过程诊断写入，不另扣次。
