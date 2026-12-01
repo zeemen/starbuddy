@@ -5,8 +5,11 @@ RESET ROLE;
 SELECT t.as_account(NULL);
 UPDATE platform.subscription SET status = 'ended' WHERE status <> 'ended';
 UPDATE platform.subject_enrollment SET status = 'paused', paused_at = NULL WHERE status = 'active';
--- 规格书 V1.2 的额度配置由人发布；测试里发布后它成为当前配置
-UPDATE platform.plan_config SET status = 'published', published_at = '2026-11-30 00:00:00+00' WHERE version = 'v12-pilot@1';
+-- 规格书 V1.2 的额度配置由人发布；测试里发布后它成为当前配置。
+-- 发布时间用真实 now()：60 号测试的 synthetic-plan@1 也是按真实 now() 发布的，当前配置按 published_at 取最新，
+-- 写死日期会在真实时间超过它之后输给 synthetic-plan@1（2026-12-01 起即如此）。各条语句自动提交，这里的 now() 一定更晚；
+-- 万一相等，按 version 降序 v12-pilot@1 也排在前面。t.clock 只管业务时间，与发布时间无关。
+UPDATE platform.plan_config SET status = 'published', published_at = now() WHERE version = 'v12-pilot@1';
 UPDATE t.clock SET now = '2026-12-01 02:00:00+00';  -- 上海时间 10:00
 
 INSERT INTO platform.account (id, kind) VALUES
