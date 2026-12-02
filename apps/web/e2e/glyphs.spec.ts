@@ -2,6 +2,9 @@
 // 转成灰度后计算星内部的填充像素比例：未亮 ≤ 0.1，半亮 0.35–0.65，亮 ≥ 0.85；任意两态之间的灰度差异都超过阈值。
 // 星内部 = 像素中心在五角星多边形内、且离边的距离大于半个描边加 0.5 CSS px（按几何算，不从截图猜）。
 // 阈值记录在 specs/star-map-sprint3/lessons.md。
+// 对齐：星的位置常是小数 CSS px，浏览器绘制 SVG 与截图裁剪各自取整到设备像素，取整方式随浏览器版本不同，
+// 星在截图里可能偏开 1 个设备像素（本机 Chromium 1243、DPR 2 时向左上偏 1 个设备像素，未亮星的一条描边因此被算进“内部”）。
+// 所以每张截图先在 ±1 个设备像素内找描边带最暗的位置（只补取整误差，不改阈值），再按这个位置量内部填充。
 import { expect, test, type Page } from '@playwright/test';
 
 const POINTS = '12,1.8 14.42,9.26 22.27,9.26 15.92,13.87 18.35,21.34 12,16.73 5.65,21.34 8.08,13.87 1.73,9.26 9.58,9.26'
@@ -61,15 +64,50 @@ async function grab(page: Page, selector: string, dpr: number) {
   return { gray, w, h: gray.length / w };
 }
 
-function fillRatio(img: { gray: number[]; w: number }, dpr: number): { ratio: number; interior: number } {
+type Gray = { gray: number[]; w: number };
+type Shift = { dx: number; dy: number };  // 星在截图里相对假设位置的偏移（设备像素）
+
+/** 设备像素 (px, py) 的中心在 viewBox 坐标里的位置（星按偏移 shift 绘制） */
+function toViewBox(px: number, py: number, dpr: number, shift: Shift): [number, number] {
+  return [((px + 0.5 - shift.dx) / dpr - MARGIN) * (24 / SIZE), ((py + 0.5 - shift.dy) / dpr - MARGIN) * (24 / SIZE)];
+}
+
+/**
+ * 找星在截图里的实际位置：在 ±1 个设备像素内，选描边带（离边不超过半个描边）里“与底色明显不同”的像素比例最高的偏移。
+ * 并列时取离假设位置最近的（亮星内外都被填满，描边带在几个偏移下都全暗，就按原位置量）。
+ */
+function align(img: Gray, dpr: number): Shift {
+  const half = (STROKE_PX / 2) * (24 / SIZE);
+  const bg = img.gray[0]!;
+  let best: Shift & { score: number } = { dx: 0, dy: 0, score: -1 };
+  for (const dy of [0, -1, 1]) {
+    for (const dx of [0, -1, 1]) {
+      let band = 0; let dark = 0;
+      for (let py = 0; py < img.gray.length / img.w; py++) {
+        for (let px = 0; px < img.w; px++) {
+          const [u, v] = toViewBox(px, py, dpr, { dx, dy });
+          if (edgeDistance(u, v) > half) continue;
+          band += 1;
+          if (Math.abs(img.gray[py * img.w + px]! - bg) > FILLED_DIFF) dark += 1;
+        }
+      }
+      const score = dark / band;
+      if (score > best.score + 1e-9 || (Math.abs(score - best.score) <= 1e-9 && Math.abs(dx) + Math.abs(dy) < Math.abs(best.dx) + Math.abs(best.dy))) {
+        best = { dx, dy, score };
+      }
+    }
+  }
+  return { dx: best.dx, dy: best.dy };
+}
+
+function fillRatio(img: Gray, dpr: number, shift: Shift): { ratio: number; interior: number } {
   // 半个描边，再加 0.5 CSS px 的抗锯齿带（DPR 1 为半个设备像素，DPR 2 为 1 个设备像素）
   const inset = (STROKE_PX / 2 + 0.5) * (24 / SIZE);
   const bg = img.gray[0]!;  // 左上角：星框外的底色
   let interior = 0; let filled = 0;
   for (let py = 0; py < img.gray.length / img.w; py++) {
     for (let px = 0; px < img.w; px++) {
-      const u = ((px + 0.5) / dpr - MARGIN) * (24 / SIZE);
-      const v = ((py + 0.5) / dpr - MARGIN) * (24 / SIZE);
+      const [u, v] = toViewBox(px, py, dpr, shift);
       if (!inside(u, v) || edgeDistance(u, v) <= inset) continue;
       interior += 1;
       if (Math.abs(img.gray[py * img.w + px]! - bg) > FILLED_DIFF) filled += 1;
@@ -84,13 +122,14 @@ for (const dpr of [1, 2]) {
     for (const theme of ['light', 'dark'] as const) {
       test(`16px 三态与保持态可辨（${theme}）`, async ({ page }) => {
         await page.goto('/dev/star-glyphs');
-        const images: Record<string, { gray: number[]; w: number }> = {};
+        const images: Record<string, Gray> = {};
         const ratios: Record<string, { ratio: number; interior: number }> = {};
         const report: string[] = [];
         for (const s of STATES) {
           images[s] = await grab(page, `[data-glyph="${theme}-${s}-16"] svg`, dpr);
-          ratios[s] = fillRatio(images[s]!, dpr);
-          report.push(`${s}=${ratios[s]!.ratio.toFixed(2)}（内部 ${ratios[s]!.interior} 像素）`);
+          const shift = align(images[s]!, dpr);
+          ratios[s] = fillRatio(images[s]!, dpr, shift);
+          report.push(`${s}=${ratios[s]!.ratio.toFixed(2)}（内部 ${ratios[s]!.interior} 像素，偏移 ${shift.dx},${shift.dy}）`);
         }
         const pairs: [string, string, number][] = [];
         for (let i = 0; i < STATES.length; i++) {
