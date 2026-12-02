@@ -10,7 +10,24 @@ import type { MeteringMetric, Metrics } from '../src/metering/metrics.ts';
 
 export const HAS_DB = Boolean(process.env['PGHOST']);
 export const CONFIG = 'bfftest-plan@1';
-const T0 = Date.parse('2026-10-15T00:00:00Z');
+const DAY_MS = 86_400_000;
+const BJ_OFFSET_MS = 8 * 3_600_000;
+// 计量时钟的起点（specs/test-time-robustness）：取北京时间“前天”那一天的 00:00Z（即北京时间 08:00）。
+// 原来写死 2026-10-15：建档时库按真实 now() 推算届别，而年级按计量时钟推算（platform.current_grade），真实时间过了下一个
+// 9 月 1 日，两者就落在不同学年（九年级变八年级，诊断 422 NO_TARGETS），是日期炸弹。取“前天”让计量时钟（含测试里推到
+// “次日清晨”）总在真实时间之前，且与真实时间同一学年；前天若属上一学年（今天是北京时间 9 月 1 日或 2 日），改取本学年的 9 月 1 日。
+// 往后推进很多天的测试在 8 月底运行时仍可能跨学年，那些测试不看年级。
+export function syntheticDayStart(nowMs: number = Date.now()): number {
+  const today = Math.floor((nowMs + BJ_OFFSET_MS) / DAY_MS);  // 北京时间的日序号（从 1970-01-01 起）
+  const t = new Date(today * DAY_MS);
+  const year = t.getUTCMonth() >= 8 ? t.getUTCFullYear() : t.getUTCFullYear() - 1;  // 学年从 9 月 1 日起
+  const schoolYearStart = Date.UTC(year, 8, 1) / DAY_MS;
+  return Math.max(today - 2, schoolYearStart) * DAY_MS;
+}
+export const T0 = syntheticDayStart();
+// T0 那一天（或往后 dayOffset 天）的北京时间 hh:mm，换成毫秒时间戳；用于宵禁等只看钟点的测试
+export const atBeijing = (hh: number, mm: number, dayOffset = 0): number =>
+  T0 + dayOffset * DAY_MS + (hh * 60 + mm) * 60_000 - BJ_OFFSET_MS;
 
 export interface Harness {
   su: pg.Pool;

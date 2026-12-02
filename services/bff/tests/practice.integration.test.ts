@@ -14,7 +14,7 @@ import { P } from '../src/http/problems.ts';
 import { isUuidV4, usageIdFor } from '../src/metering/uuid.ts';
 import type { PracticeLearning, PracticeOutcome } from '../src/practice/learning-client.ts';
 import { EXPIRY_MARGIN_MS } from '../src/practice/service.ts';
-import { createFamily, HAS_DB, setupHarness, type Harness } from './harness.ts';
+import { atBeijing, createFamily, HAS_DB, setupHarness, type Harness } from './harness.ts';
 import type { LessonLearning } from '../src/lesson/learning-client.ts';
 import { callAs, startShell, type ShellHarness } from './shell-harness.ts';
 
@@ -464,7 +464,7 @@ describe('错题再练（BFF 学生端路由与计量）', { skip: HAS_DB ? fals
     const day = h.clockMs();
     const before = { log: await practiceLog(), answers: ops('answer'), next: ops('next') };
     try {
-      await h.setClock(Date.parse('2026-10-15T15:30:00Z'));  // 北京时间 23:30：缺省宵禁内
+      await h.setClock(atBeijing(23, 30));  // 北京时间 23:30：缺省宵禁内
       const a = await callAs(shell.base, 'POST', aPath(F.S), st, { ticket, answer: { choice: ['B'] } });
       assert.equal(a.status, 402, a.text);
       assert.deepEqual({ code: a.body.code, reason: a.body.reason }, { code: 'QUOTA_UNAVAILABLE', reason: 'curfew' });

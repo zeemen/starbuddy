@@ -346,16 +346,19 @@ copy_tree() {  # $1 目标根目录：services/insight 复制一份，其余软�
   (cd "$ROOT/evals/sie-shadow" && tar --exclude=__pycache__ -cf - .) | (mkdir -p "$dst/evals/sie-shadow" && cd "$dst/evals/sie-shadow" && tar -xf -)
 }
 
-run_tests() {  # $1 副本根目录 $2 测试文件（空格分隔）
-  local dir="$1/services/insight" t="$2"
+# 对照（跑全部测试）与单条变异分开限时，都可用环境变量改：INSIGHTMUT_CONTROL_TIMEOUT、INSIGHTMUT_TIMEOUT（缺省都是 180 秒）。
+# 超时（退出码 124）不算“被发现”。
+CONTROL_TIMEOUT="${INSIGHTMUT_CONTROL_TIMEOUT:-180}"; MUT_TIMEOUT="${INSIGHTMUT_TIMEOUT:-180}"
+run_tests() {  # $1 副本根目录 $2 测试文件（空格分隔）$3 限时（秒，缺省单条变异的限时）
+  local dir="$1/services/insight" t="$2" limit="${3:-$MUT_TIMEOUT}"
   case "$t" in evals/sie-shadow/*) dir="$1/evals/sie-shadow"; t="${t//evals\/sie-shadow\//}" ;; esac
-  ( cd "$dir" && INSIGHT_TEST_STRICT=1 PYTHONDONTWRITEBYTECODE=1 timeout 180 "$PY" -m pytest -q -x -p no:cacheprovider $t >/dev/null 2>&1 ); echo $?
+  ( cd "$dir" && INSIGHT_TEST_STRICT=1 PYTHONDONTWRITEBYTECODE=1 timeout "$limit" "$PY" -m pytest -q -x -p no:cacheprovider $t >/dev/null 2>&1 ); echo $?
 }
 
 control="$WORK/control"; copy_tree "$control"
-rc=$(run_tests "$control" "tests")
+rc=$(run_tests "$control" "tests" "$CONTROL_TIMEOUT")
 if [ "$rc" != "0" ]; then echo "insight-mutation: 对照（未变异）没有通过（退出码 $rc），变异结果不可信"; exit 1; fi
-rc=$(run_tests "$control" "evals/sie-shadow/tests")
+rc=$(run_tests "$control" "evals/sie-shadow/tests" "$CONTROL_TIMEOUT")
 if [ "$rc" != "0" ]; then echo "insight-mutation: 影子评审脚本的对照（未变异）没有通过（退出码 $rc），变异结果不可信"; exit 1; fi
 rm -rf "$control"
 

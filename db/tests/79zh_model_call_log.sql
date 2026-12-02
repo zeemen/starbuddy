@@ -54,10 +54,13 @@ END $$;
 
 -- ================= 一、表、分区与列 =================
 SELECT t.ok((SELECT c.relkind = 'p' AND c.relrowsecurity AND c.relforcerowsecurity FROM pg_class c WHERE c.oid = 'platform.model_call_log'::regclass)
-            AND (SELECT string_agg(c.relname::text, ',' ORDER BY c.relname) FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
-                  WHERE i.inhparent = 'platform.model_call_log'::regclass)
-                = (SELECT string_agg('model_call_log_' || to_char(m, 'YYYYMM'), ',' ORDER BY m)
-                     FROM generate_series(DATE '2026-10-01', DATE '2027-12-01', interval '1 month') m),
+            -- 测试库另按当前时间补了分区窗口（db/tests/partition-window.sql，specs/test-time-robustness），分区总数随运行日期变化：
+            -- 核对迁移预建的 15 个月都在、所有分区都是按月命名的普通分区（没有 DEFAULT）
+            AND (SELECT count(*) FROM generate_series(DATE '2026-10-01', DATE '2027-12-01', interval '1 month') m
+                  WHERE to_regclass('platform.model_call_log_' || to_char(m, 'YYYYMM')) IS NOT NULL) = 15
+            AND NOT EXISTS (SELECT 1 FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+                             WHERE i.inhparent = 'platform.model_call_log'::regclass
+                               AND (c.relname !~ '^model_call_log_\d{6}$' OR pg_get_expr(c.relpartbound, c.oid) = 'DEFAULT')),
             '调用记录：按月分区的父表（RLS ENABLE + FORCE），预建 2026-10 到 2027-12 共 15 个月分区，没有 DEFAULT 分区');
 SELECT t.ok((SELECT string_agg(a.attname::text, ',' ORDER BY a.attnum) FROM pg_attribute a
               WHERE a.attrelid = 'platform.model_call_log'::regclass AND a.attnum > 0 AND NOT a.attisdropped)

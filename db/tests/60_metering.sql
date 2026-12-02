@@ -504,13 +504,16 @@ SELECT t.throws($$INSERT INTO platform.usage_ledger (entitlement_id, student_id,
                 '23503', '流水的学生必须与额度桶一致');
 SELECT t.throws_like($$INSERT INTO platform.usage_ledger (entitlement_id, student_id, kind, quantity, actor, reason_code, occurred_at)
                        VALUES ('8f000000-0000-4000-8000-0000000000c1', 'c1000000-0000-4000-8000-0000000000c1',
-                               'grant', 1, 'system', 'period_grant', '2031-01-01 00:00:00+00')$$,
+                               'grant', 1, 'system', 'period_grant', now() + interval '5 years')$$,
                      '23514', 'no partition', '分区范围外的流水直接失败（没有 DEFAULT 分区，便于发现分区没建好）');
 SELECT t.ok(to_regclass('platform.usage_ledger_202609') IS NOT NULL AND to_regclass('platform.usage_ledger_202712') IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
                              WHERE i.inhparent = 'platform.usage_ledger'::regclass AND pg_get_expr(c.relpartbound, c.oid) = 'DEFAULT')
-            AND (SELECT count(*) FROM pg_inherits WHERE inhparent = 'platform.usage_ledger'::regclass) = 16,
-            '流水按月分区：2026-09 起 16 个月，没有 DEFAULT 分区');
+            AND (SELECT count(*) FROM generate_series(DATE '2026-09-01', DATE '2027-12-01', interval '1 month') m
+                  WHERE to_regclass('platform.usage_ledger_' || to_char(m, 'YYYYMM')) IS NOT NULL) = 16,
+            '流水按月分区：迁移预建 2026-09 起 16 个月，没有 DEFAULT 分区');
+-- 原来断言分区总数正好 16：测试库另按当前时间补了分区窗口（db/tests/partition-window.sql，specs/test-time-robustness），
+-- 总数随运行日期变化，所以改为核对迁移预建的 16 个月都在
 
 -- 更正：必须指向真实存在、种类属实、同一额度桶的流水；方向相反；累计不越过原数量
 SELECT t.throws_like($$INSERT INTO platform.usage_ledger (entitlement_id, student_id, kind, quantity, actor, reason_code, occurred_at)

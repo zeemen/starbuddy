@@ -4,7 +4,12 @@
 -- 60 号测试留下的订阅先全部结束，这里经函数重新开通。
 
 CREATE TABLE t.clock (now timestamptz NOT NULL);
-INSERT INTO t.clock VALUES ('2026-10-15 00:00:00+00');
+-- 合成时刻写成 2026–2027 学年（2026-09-01 起）里的时刻，按真实当前所在学年平移整年（specs/test-time-robustness）：
+-- 夹具学生的届别在建档时按真实 now() 推算，年级却按计量时钟推算（platform.current_grade）；写死 2026 年的时刻，
+-- 真实时间过两个 9 月 1 日后九年级就成了七年级以下，选科报 GRADE_OUT_OF_RANGE（日期炸弹）。平移保持钟点、月日与相互间隔。
+CREATE FUNCTION t.sy(ts timestamptz) RETURNS timestamptz LANGUAGE sql STABLE AS $$
+  SELECT ts + make_interval(years => extract(year FROM (now() AT TIME ZONE 'Asia/Shanghai') - interval '8 months')::int - 2026) $$;
+INSERT INTO t.clock VALUES (t.sy('2026-10-15 00:00:00+00'));
 GRANT SELECT ON t.clock TO starbuddy_authz;
 CREATE OR REPLACE FUNCTION platform.meter_now() RETURNS timestamptz
   LANGUAGE sql STABLE SET search_path = pg_catalog AS $$ SELECT now FROM t.clock $$;
@@ -133,7 +138,7 @@ SELECT t.ok((SELECT count(*) FROM platform.entitlement e JOIN platform.subscript
                   WHERE s.student_id = 'c1000000-0000-4000-8000-0000000000c1' AND s.status = 'active'
                     AND e.resource_type = 'diagnosis_full') = 6
             AND (SELECT period_start FROM platform.subscription WHERE student_id = 'c1000000-0000-4000-8000-0000000000c1'
-                  AND status = 'active') = '2026-10-15 00:00:00+00'
+                  AND status = 'active') = t.sy('2026-10-15 00:00:00+00')
             AND (SELECT tier FROM platform.subscription WHERE student_id = 'c1000000-0000-4000-8000-0000000000c1' AND status = 'active') = 'pro'
             AND (SELECT tier FROM platform.subscription WHERE student_id = 'c2000000-0000-4000-8000-0000000000c2' AND status = 'active') = 'basic'
             AND NOT EXISTS (SELECT 1 FROM platform.entitlement_reconciliation),
@@ -335,7 +340,7 @@ SELECT t.as_account(NULL);
 RESET ROLE;
 UPDATE platform.subscription SET next_tier = 'basic', next_config_version = 'synthetic-plan@1'
  WHERE student_id = 'c1000000-0000-4000-8000-0000000000c1' AND status = 'active';
-UPDATE t.clock SET now = '2026-11-14 00:00:01+00';
+UPDATE t.clock SET now = t.sy('2026-11-14 00:00:01+00');
 SELECT t.ok(t.reserve('a1000000-0000-4000-8000-0000000000a1', 'c1000000-0000-4000-8000-0000000000c1', 'diagnosis_full',
                       'b0b00000-0000-4000-8000-000000000041', repeat('1', 64), 1, NULL)
             = '{"outcome": "no_entitlement"}', '周期结束、还没续期时没有可用额度桶');
@@ -345,7 +350,7 @@ RESET ROLE;
 SET ROLE starbuddy_scheduler;
 SELECT t.ok(platform.meter_renew_due(100) = 2, '续期了两个不收费的订阅');
 RESET ROLE;
-SELECT t.ok((SELECT tier = 'basic' AND next_tier IS NULL AND period_start = '2026-11-14 00:00:00+00'
+SELECT t.ok((SELECT tier = 'basic' AND next_tier IS NULL AND period_start = t.sy('2026-11-14 00:00:00+00')
                FROM platform.subscription WHERE student_id = 'c1000000-0000-4000-8000-0000000000c1' AND status = 'active')
             AND (SELECT granted FROM platform.entitlement e JOIN platform.subscription s ON s.id = e.subscription_id
                   WHERE s.student_id = 'c1000000-0000-4000-8000-0000000000c1' AND s.status = 'active'

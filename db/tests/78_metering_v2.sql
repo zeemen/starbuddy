@@ -5,12 +5,11 @@ RESET ROLE;
 SELECT t.as_account(NULL);
 UPDATE platform.subscription SET status = 'ended' WHERE status <> 'ended';
 UPDATE platform.subject_enrollment SET status = 'paused', paused_at = NULL WHERE status = 'active';
--- 规格书 V1.2 的额度配置由人发布；测试里发布后它成为当前配置。
--- 发布时间用真实 now()：60 号测试的 synthetic-plan@1 也是按真实 now() 发布的，当前配置按 published_at 取最新，
--- 写死日期会在真实时间超过它之后输给 synthetic-plan@1（2026-12-01 起即如此）。各条语句自动提交，这里的 now() 一定更晚；
--- 万一相等，按 version 降序 v12-pilot@1 也排在前面。t.clock 只管业务时间，与发布时间无关。
-UPDATE platform.plan_config SET status = 'published', published_at = now() WHERE version = 'v12-pilot@1';
-UPDATE t.clock SET now = '2026-12-01 02:00:00+00';  -- 上海时间 10:00
+-- 规格书 V1.2 的额度配置由人发布；测试里发布后它成为当前配置
+-- 发布时刻用真实时钟（clock_timestamp），保证它晚于前面测试文件按真实 now() 发布的合成配置、成为“当前已发布版本”。
+-- 原来写死 '2026-11-30 00:00:00+00'：真实时间过了这一刻，60 号测试的 synthetic-plan@1 就成了最新，本节断言随之失败（日期炸弹）。
+UPDATE platform.plan_config SET status = 'published', published_at = clock_timestamp() WHERE version = 'v12-pilot@1';
+UPDATE t.clock SET now = t.sy('2026-12-01 02:00:00+00');  -- 上海时间 10:00
 
 INSERT INTO platform.account (id, kind) VALUES
   ('3a000000-0000-4000-8000-00000000003a', 'guardian'), ('3b000000-0000-4000-8000-00000000003b', 'student'),
@@ -100,7 +99,7 @@ SELECT t.ok(t.call('3a000000-0000-4000-8000-00000000003a',
             = '{"outcome": "trial_already_claimed"}', '换一个家庭，但家长手机号领过试用，也不能再领');
 SELECT t.ok(t.call('4a000000-0000-4000-8000-00000000004a',
                    $$platform.meter_open_subscription('c4000000-0000-4000-8000-0000000000c4', 'trial')$$)
-            @> '{"outcome": "opened", "config_version": "v12-pilot@1", "period_end": "2026-12-15T02:00:00+00:00"}',
+            @> jsonb_build_object('outcome', 'opened', 'config_version', 'v12-pilot@1', 'period_end', t.sy('2026-12-15 02:00:00+00')),
             '新家庭开通试用：14 天，配置取当前已发布版本');
 SELECT t.ok((SELECT tier FROM platform.subscription WHERE student_id = 'c4000000-0000-4000-8000-0000000000c4' AND status = 'active') = 'basic'
             AND (SELECT count(*) FROM platform.entitlement e JOIN platform.subscription s ON s.id = e.subscription_id
@@ -121,7 +120,7 @@ SELECT t.ok(t.call('4b000000-0000-4000-8000-00000000004b', $$platform.meter_prac
             @> '{"outcome": "allowed"}', '试用期题库自练不限');
 SELECT t.ok((SELECT count(*) FROM platform.practice_log WHERE student_id = 'c4000000-0000-4000-8000-0000000000c4') = 1, '自练记一条');
 
-UPDATE t.clock SET now = '2026-12-15 02:00:01+00';
+UPDATE t.clock SET now = t.sy('2026-12-15 02:00:01+00');
 SELECT t.ok(t.renew() >= 1, '续期任务处理到期试用');
 SELECT t.ok((SELECT status FROM platform.subscription WHERE student_id = 'c4000000-0000-4000-8000-0000000000c4') = 'ended'
             AND (SELECT count(*) FROM platform.subscription WHERE student_id = 'c4000000-0000-4000-8000-0000000000c4') = 1,
@@ -154,12 +153,12 @@ SELECT t.throws_like($$SELECT t.call('a1000000-0000-4000-8000-0000000000a1', 'pl
                      '42501', 'not permitted', '不能替别人做自练计数');
 SELECT t.ok(t.call('3b000000-0000-4000-8000-00000000003b', $$platform.meter_practice('c3000000-0000-4000-8000-0000000000c3', t.k(18))$$)
             = '{"outcome": "no_entitlement"}', '从未开通过的学生不是留存态');
-UPDATE t.clock SET now = '2026-12-15 16:00:00+00';  -- 上海时间次日 0:00
+UPDATE t.clock SET now = t.sy('2026-12-15 16:00:00+00');  -- 上海时间次日 0:00
 SELECT t.ok(t.call('4b000000-0000-4000-8000-00000000004b', $$platform.meter_practice('c4000000-0000-4000-8000-0000000000c4', t.k(19))$$)
             @> '{"outcome": "allowed", "remaining_today": 4}', '按上海时间换日后重新计数');
 
 -- ================= 四、单日上限 =================
-UPDATE t.clock SET now = '2026-12-16 02:00:00+00';  -- 上海时间 10:00
+UPDATE t.clock SET now = t.sy('2026-12-16 02:00:00+00');  -- 上海时间 10:00
 SELECT t.ok(t.call('a0000000-0000-4000-8000-00000000000a',
                    $$platform.meter_open_subscription('c1000000-0000-4000-8000-0000000000c1', 'pilot_virtual')$$)
             @> '{"outcome": "opened", "config_version": "v12-pilot@1"}', '试点家庭开通（PRO，单日上限 150 分钟）');
@@ -197,7 +196,7 @@ SELECT t.throws_like($$SELECT t.call('b0000000-0000-4000-8000-00000000000b', 'pl
 SELECT t.ok(t.call('b0000000-0000-4000-8000-00000000000b',
                    $$platform.set_time_guard('c2000000-0000-4000-8000-0000000000c2', NULL, time '21:00', time '07:00')$$)
             = '{"outcome": "saved", "daily_cap": 180}', 'H2 家长收紧宵禁（无订阅时上限按 180）');
-UPDATE t.clock SET now = '2026-12-17 02:00:00+00';
+UPDATE t.clock SET now = t.sy('2026-12-17 02:00:00+00');
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                    $$platform.meter_reserve('c1000000-0000-4000-8000-0000000000c1', 'ai_active_time', t.k(110), repeat('4', 64), 30, NULL, 'teach')$$)
             @> '{"outcome": "reserved"}'
@@ -208,7 +207,7 @@ SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                        $$platform.meter_reserve('c1000000-0000-4000-8000-0000000000c1', 'ai_active_time', t.k(112), repeat('4', 64), 1, NULL, 'teach')$$)
                 = '{"outcome": "daily_cap_reached", "remaining_today": 0}',
             '次日按家长设定的 60 分钟计');
-UPDATE t.clock SET now = '2026-12-17 02:31:00+00';  -- 两笔预留已过期，过期任务还没跑
+UPDATE t.clock SET now = t.sy('2026-12-17 02:31:00+00');  -- 两笔预留已过期，过期任务还没跑
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                    $$platform.meter_reserve('c1000000-0000-4000-8000-0000000000c1', 'ai_active_time', t.k(113), repeat('4', 64), 30, NULL, 'teach')$$)
             @> '{"outcome": "reserved"}', '已过期、还没回收的预留不计入当日用量');
@@ -222,14 +221,14 @@ SELECT t.ok(t.call('a0000000-0000-4000-8000-00000000000a',
             = '{"outcome": "curfew_must_cover_default"}', '宵禁只能收紧，不能早于 6:00 结束');
 SELECT t.throws($$SELECT t.call('a0000000-0000-4000-8000-00000000000a', 'platform.set_time_guard(''c1000000-0000-4000-8000-0000000000c1'', 60, time ''22:00'', NULL)')$$,
                 '22023', '宵禁起止必须成对');
-UPDATE t.clock SET now = '2026-12-17 13:45:00+00';  -- 上海 21:45，距默认宵禁 15 分钟
+UPDATE t.clock SET now = t.sy('2026-12-17 13:45:00+00');  -- 上海 21:45，距默认宵禁 15 分钟
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                    $$platform.meter_reserve('c1000000-0000-4000-8000-0000000000c1', 'ai_active_time', t.k(119), repeat('5', 64), 30, NULL, 'teach')$$)
             = '{"outcome": "curfew_soon", "minutes_until_curfew": 15}', '分钟类一笔不能跨进宵禁');
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                    $$platform.meter_reserve('c1000000-0000-4000-8000-0000000000c1', 'ai_active_time', t.k(118), repeat('5', 64), 15, NULL, 'teach')$$)
             @> '{"outcome": "reserved"}', '预留到宵禁开始为止可以');
-UPDATE t.clock SET now = '2026-12-17 15:30:00+00';  -- 上海 23:30
+UPDATE t.clock SET now = t.sy('2026-12-17 15:30:00+00');  -- 上海 23:30
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                    $$platform.meter_reserve('c1000000-0000-4000-8000-0000000000c1', 'diagnosis_full', t.k(120), repeat('5', 64), 1, NULL, 'diagnose')$$)
             = '{"outcome": "curfew"}', '23:30 默认宵禁内拒绝 AI 互动');
@@ -241,15 +240,15 @@ SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
             @> '{"outcome": "reserved"}', '深度报告不受宵禁限制');
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1', $$platform.meter_practice('c1000000-0000-4000-8000-0000000000c1', t.k(122))$$)
             @> '{"outcome": "allowed"}', '题库自练不受宵禁限制（spec 待人确认 #6 默认）');
-UPDATE t.clock SET now = '2026-12-17 21:59:00+00';  -- 上海 05:59
+UPDATE t.clock SET now = t.sy('2026-12-17 21:59:00+00');  -- 上海 05:59
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                    $$platform.meter_reserve_upload('c1000000-0000-4000-8000-0000000000c1', t.k(123), repeat('5', 64), 'synthetic-photo-0002', NULL)$$)
             = '{"outcome": "curfew"}', '05:59 仍在宵禁内（上传含识别与错因）');
-UPDATE t.clock SET now = '2026-12-17 22:00:00+00';  -- 上海 06:00
+UPDATE t.clock SET now = t.sy('2026-12-17 22:00:00+00');  -- 上海 06:00
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                    $$platform.meter_reserve('c1000000-0000-4000-8000-0000000000c1', 'diagnosis_full', t.k(124), repeat('5', 64), 1, NULL, 'diagnose')$$)
             @> '{"outcome": "reserved"}', '06:00 放行');
-UPDATE t.clock SET now = '2026-12-18 13:30:00+00';  -- 上海 21:30
+UPDATE t.clock SET now = t.sy('2026-12-18 13:30:00+00');  -- 上海 21:30
 SELECT t.ok(t.call('a0000000-0000-4000-8000-00000000000a',
                    $$platform.set_time_guard('c1000000-0000-4000-8000-0000000000c1', 60, time '21:00', time '07:00')$$)
             @> '{"outcome": "saved"}'
@@ -259,14 +258,14 @@ SELECT t.ok(t.call('a0000000-0000-4000-8000-00000000000a',
             '家长把宵禁提前到 21:00 后，21:30 被拒');
 
 -- 单日按上海时间：07:30（UTC 前一天 23:30）与 09:00（UTC 当天 01:00）算同一天
-UPDATE t.clock SET now = '2026-12-18 23:30:00+00';
+UPDATE t.clock SET now = t.sy('2026-12-18 23:30:00+00');
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                    $$platform.meter_reserve('c1000000-0000-4000-8000-0000000000c1', 'ai_active_time', t.k(126), repeat('5', 64), 30, NULL, 'teach')$$)
             @> '{"outcome": "reserved"}'
             AND t.call('a1000000-0000-4000-8000-0000000000a1', format('platform.meter_settle(%L, 30)', platform.meter_usage_id(t.k(126))))
                 @> '{"outcome": "settled"}',
             '上海 07:30 用了 30 分钟（已结算）');
-UPDATE t.clock SET now = '2026-12-19 01:00:00+00';
+UPDATE t.clock SET now = t.sy('2026-12-19 01:00:00+00');
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                    $$platform.meter_reserve('c1000000-0000-4000-8000-0000000000c1', 'ai_active_time', t.k(127), repeat('5', 64), 30, NULL, 'teach')$$)
             @> '{"outcome": "reserved"}'
@@ -276,7 +275,7 @@ SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
             '单日上限按上海时间换日（跨 UTC 零点仍是同一天）');
 
 -- ================= 六、上传、存储 =================
-UPDATE t.clock SET now = '2026-12-19 02:00:00+00';
+UPDATE t.clock SET now = t.sy('2026-12-19 02:00:00+00');
 SELECT t.ok(t.call('a1000000-0000-4000-8000-0000000000a1',
                    $$platform.meter_reserve_upload('c1000000-0000-4000-8000-0000000000c1', t.k(130), repeat('6', 64), 'synthetic-pdf-0001', 9)$$)
             @> '{"outcome": "reserved", "reserved_qty": 3}', '9 页 PDF 预留 3 次（ceil(9 / 4)）');
@@ -365,7 +364,7 @@ ROLLBACK;
 RESET ROLE;
 INSERT INTO platform.subscription (id, household_id, student_id, tier, config_version, source, period_start, period_end)
 VALUES ('5b000000-0000-4000-8000-00000000005b', 'd2000000-0000-4000-8000-0000000000d2', 'c2000000-0000-4000-8000-0000000000c2',
-        'basic', 'v12-pilot@1', 'paid', '2026-12-19 00:00:00+00', '2027-01-18 00:00:00+00');
+        'basic', 'v12-pilot@1', 'paid', t.sy('2026-12-19 00:00:00+00'), t.sy('2027-01-18 00:00:00+00'));
 SELECT platform.meter_grant_period('5b000000-0000-4000-8000-00000000005b');
 SELECT t.ok(t.call('b1000000-0000-4000-8000-0000000000b1',
                    $$platform.meter_reserve('c2000000-0000-4000-8000-0000000000c2', 'ai_active_time', t.k(140), repeat('7', 64), 30, NULL, 'teach')$$)
@@ -386,17 +385,17 @@ SELECT t.ok((SELECT granted FROM platform.entitlement
             '重复升级不重复发放');
 SELECT t.ok(platform.meter_upgrade('5b000000-0000-4000-8000-00000000005b', 'basic') = '{"outcome": "not_an_upgrade"}',
             '降级不走升级函数（到期生效）');
-UPDATE t.clock SET now = '2027-01-18 00:00:01+00';
+UPDATE t.clock SET now = t.sy('2027-01-18 00:00:01+00');
 SELECT t.ok(t.renew() >= 1, '续期任务处理付费到期');
 SELECT t.ok((SELECT status FROM platform.subscription WHERE id = '5b000000-0000-4000-8000-00000000005b') = 'grace'
             AND t.call('b0000000-0000-4000-8000-00000000000b', $$to_jsonb(platform.meter_student_state('c2000000-0000-4000-8000-0000000000c2'))$$)
                 = '"grace"',
             '付费到期未续 → 宽限期');
-UPDATE t.clock SET now = '2027-01-24 23:59:59+00';
+UPDATE t.clock SET now = t.sy('2027-01-24 23:59:59+00');
 SELECT t.renew();
 SELECT t.ok((SELECT status FROM platform.subscription WHERE id = '5b000000-0000-4000-8000-00000000005b') = 'grace',
             '宽限期 7 天内保持');
-UPDATE t.clock SET now = '2027-01-25 00:00:01+00';
+UPDATE t.clock SET now = t.sy('2027-01-25 00:00:01+00');
 SELECT t.ok(t.renew() >= 1, '续期任务处理宽限期结束');
 SELECT t.ok((SELECT status FROM platform.subscription WHERE id = '5b000000-0000-4000-8000-00000000005b') = 'ended'
             AND t.call('b0000000-0000-4000-8000-00000000000b', $$to_jsonb(platform.meter_student_state('c2000000-0000-4000-8000-0000000000c2'))$$)

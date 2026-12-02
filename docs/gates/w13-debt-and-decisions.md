@@ -46,13 +46,50 @@
 | B15 | **洞察服务对 BFF 代表身份的授权再核对没有接线**：`ActorVerifier` 缺省一律不通过，真实环境里 `insight.explain`、`insight.dispute` 都是 404；导出 / 删除接线二选一未定（洞察服务工具回 501，BFF 直连 0035） | `specs/sie-02b-claims-first-report/lessons.md:37-39,61-62`；`specs/sie-03-dispute-reconcile/lessons.md:118-119,167-170,220`；`specs/unified-shell-sprint4/lessons.md:227` | 硬5（“为什么”与异议的可用性）；上线前 | 技术负责人 | 迁移草稿新增属主 authz、只返回真假的核对函数（只授洞察服务），或确认“信任 BFF 令牌”并改契约描述（两者都必停） |
 | B16 | **删除覆盖的已知缺口**：档案页无表；staff 四表只靠函数保证不含学生账号；`trial_claim` 豁免理由与实际不符（删除后 `student_id` 仍在）；`auth_otp_challenge`、`auth_rate_counter` 的手机号摘要不在清单；库外存储（BFF 导出包暂存、对象存储、备份、日志）不在覆盖范围；计量流水只追加、与未成年人删除权的处理未定；14 周岁以上学生本人的导出与删除入口未做 | `specs/sie-03-dispute-reconcile/lessons.md:51-52,63,243,280,319-334`；`specs/metering-schema-sprint1/lessons.md:90` | 硬5（删除覆盖全表） | 合规、技术负责人 | 逐条登记；staff 表加守卫触发器、`trial_claim` 置空或改理由、两张认证表是否入清单由合规定（均为迁移） |
 | B17 | **已绑定家长在库层可读学生的全部证据**，含诊断作答与过程原文（0004 `evidence_read`）；诊断不对家长出结论，但库层可读 | `specs/sie-02a-math-diagnosis/lessons.md:109-111`；`specs/learner-schema-v0.9/spec.md:84` | 硬5；上线前（画像可见范围） | 技术负责人、产品 | 二选一：证据加来源标记、家长策略排除诊断与过程原文；或过程原文不进 `evidence_event`（迁移与 RLS，必停） |
-| B18 | **“C 级识别内容不生成结论”的约束覆盖不全**：学习服务侧已有测试，洞察服务侧约束测试未补；`skill_observation` 无等级标记、`insight.claim.evidence_ids` 不按等级过滤；画布 / 语音 A 级只凭 `answer_evidence_ref` 且引用无法核实；申诉期间原 A 级证据不降级 | `specs/kge-m2-gate-sprint5/lessons.md:15-18,47`；`specs/evidence-attributes-sprint1/lessons.md:46-47,51-52,54` | 硬5（C 级不生成结论） | 技术负责人 | 由 SIE 任务包补洞察服务侧测试；输入通道服务上线前画布、语音是否一律封顶 B 由人定。2026-11-29：洞察服务侧已补（`specs/sie-evidence-level-claims`：C 级不进判断、“成立”要 A 级、等级未知按 B）；`skill_observation` 等级标记与 KGE 侧过滤、画布与语音封顶仍待定 |
+| B18 | **“C 级识别内容不生成结论”的约束覆盖不全**：学习服务侧已有测试，洞察服务侧约束测试未补；`skill_observation` 无等级标记、`insight.claim.evidence_ids` 不按等级过滤；画布 / 语音 A 级只凭 `answer_evidence_ref` 且引用无法核实；申诉期间原 A 级证据不降级 | `specs/kge-m2-gate-sprint5/lessons.md:15-18,47`；`specs/evidence-attributes-sprint1/lessons.md:46-47,51-52,54` | 硬5（C 级不生成结论） | 技术负责人 | 由 SIE 任务包补洞察服务侧测试；输入通道服务上线前画布、语音是否一律封顶 B 由人定 |
 | B19 | **生产拦截与密钥卫生**：`.claude/hooks/guard.py:14` 生产标识仍是占位符（只拦 `--prod`）；文砺仓库根目录 `starbuddy-secrets-backup` 内容未核查；Supabase 连接器指向哪个项目未确认；GitHub 分支保护未核验 | `specs/readiness-check-2026-09-25.md:27-28,31,38-44`；`specs/contract-conformance-sprint1/lessons.md:8` | 上线前（安全） | 工程监督 | 由人填写生产标识；若为真实密钥则移出仓库并轮换；确认连接器只指向开发项目；开启主干 PR 审查 |
 | B20 | **数据驻留与境内托管未定**：ADR 09（选项 C/A）、ADR 10（选项 B/A）未签；云厂商、ICP 备案主体、等保级别未定；`vendors.md` 没有任何供应商 | `docs/adr/09-data-residency.md:171-182`；`docs/adr/10-domestic-hosting-selection.md:98-103`；`docs/compliance/vendors.md:3,9` | 软·境内试点环境；硬2（第二轮渗透的 staging 依赖 ADR 10）；上线前 | 产品、技术负责人、合规 | 按 ADR 评审顺序先签 09，再签 04 / 10 |
 | B21 | **短信供应商缺失**：staging、pilot、生产没有短信供应商时 BFF 启动即失败；删除二次确认的短信复核现有接口不支持 | `specs/unified-shell-sprint4/lessons.md:28`；`specs/sprint4-v2-rewrite/lessons.md:14`；`specs/sie-03-dispute-reconcile/lessons.md:221-224`；`specs/household-pentest-round2/spec.md:236-238` | 上线前 | 产品、合规 | 新增第三方走必停确认；staging 默认用捕获桩 |
 | B22 | **进程内状态在多实例或重启下不一致，pilot 前须落库或换存储**：连续使用提醒计时（来源写明“pilot 前必须完成”）；导出包暂存在 BFF 进程内（“pilot 前须换成对象存储”）；删除确认的登录时刻记在进程内；洞察服务异议幂等是进程内缓存 | `specs/unified-shell-sprint4/lessons.md:224-226,263-264`；`specs/sie-03-dispute-reconcile/lessons.md:165-166,229-230,255-256` | 上线前 | 技术负责人 | `auth_session` 加列与两个函数；对象存储（新增存储服务，必停）；会话表记签发时间或新函数；持久幂等表（迁移） |
 | B23 | **同意与监护**：同意文本版本缺省 `synthetic-0`，pilot / 生产拒收；同意表单不按年龄区分；任一家长撤回即关闭学生模式的口径；监护关系真实性只能线下核对；用途分项授权 `purpose_grant` 未建；试点同意书与用途授权是 W13 寒假封测包的组成部分 | `specs/unified-shell-sprint4/lessons.md:45,220,235,282`；`specs/e2e-integration-sprint5/lessons.md:74-75`；`specs/learner-schema-v0.9/spec.md:91`；`specs/behavior-events-sprint2/lessons.md:44`；`specs/plan-v2-alignment/spec.md:79-80` | 上线前（寒假封测包） | 合规 | 合规轨出同意书模板与版本号；`purpose_grant` 在合规给出用途分项方案前不建表 |
 | B24 | **迁移 0010–0036 全部是草稿，未在任何共享环境执行**；其中有上线顺序硬约束（0016 先于学习服务、0030 与 BFF 同时上线等）。特别是 0031 执行前，攻击面 C3 的手机号枚举（`lookup_accounts_by_phone`）与免验证码注册（`signup_guardian`）仍对 BFF 开放，Gate 0 与 pilot 环境须确认 0031 已执行 | 各迁移文件第 2–3 行；`specs/learner-schema-v0.9/spec.md:93`；`specs/unified-shell-sprint4/lessons.md:43,110`；`specs/household-pentest-sprint3/spec.md:100`；`specs/plugin-api-v1.0-step2/lessons.md:31-32`；`specs/unified-shell-sprint4/lessons.md:87,151` | 上线前；硬1–硬5 的真实环境复现 | 技术负责人 | 按第四节 4.1 的顺序在副本演练（含 down），再由人执行 |
+
+
+### 2026-11-30 核对（阻断级）
+
+上表写于 10 月初，之后没有逐行更新。本节以 `main` 的 `91cb9d2` 上的文件为准（`specs/gate0-evidence-refresh-1129`），上表不改行，便于对照。
+“已关闭”“部分完成”都只指本仓库内的工作；人做的事（签字、渗透测试执行、迁移执行与副本演练、教研产出、同意书、供应商开通），仓库里都没有完成记录。
+ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为“用户（对话确认）”，没有分角色签字（`docs/reviews/decisions-2026-10-09.md`）。
+
+| 编号 | 现状 | 变化与剩余 | 依据 |
+|---|---|---|---|
+| B01 | 已关闭（插件 API 部分） | v1.0 已于 10-09 签字，缺省版本 1.0.0，候选版本表为空；v1.1 于 11-29 签字；learning-internal v1 于 10-20 签为 1.1.0。剩余：`insight-service` 契约仍是草稿 v0.9 | `docs/reviews/decisions-2026-10-09.md`；`packages/contracts/python/starbuddy_contract/contract.py`；`plugin-api.v1.1.yaml` 的 `info.x-signoff`；`packages/contracts/openapi/insight-service.v0.9.yaml` |
+| B02 | 已关闭（10-01） | Gate 0 按三科 | `docs/gates/gate-0-evidence.md` |
+| B03 | 部分完成 | 复测改由 `retest_task` 真实调度（合成内容下 0 次）；v0 星图截图已截。剩余：道法没有诊断入口；节点全部 `evidence_only`；真实内测只读核对角色；合成证据口径 | `tools/e2e-cohort/sample/`；`services/learning/learning/service.py` |
+| B04 | 部分完成 | KGE-04 第二步代码已合入（迁移草稿 0037：节点键、`retest_task`、`profile_page`；洞察服务读真实掌握）。剩余：`aya.draft.json` 数值与签字；0037 由人执行 | `services/learning/config/mastery/aya.draft.json`；`db/migrations/0037_platform__mastery_node_keys.up.sql` |
+| B05 | 部分完成（核心未变） | 第二轮的仓库侧回归已实现（11-07）。两轮渗透测试都没有执行；R 类与 S2 待 staging 集群 | `specs/household-pentest-round2/spec.md`；`docs/security/pentest/` |
+| B06 | 部分完成 | ②转人工复核扣次：11-24 定为维持现状；③0058 草稿让有效期内开始的诊断在预留过期后仍可写入，“过期不扣”口径未改；①模型路由不核对预留、不去重，“已接受风险”未签字；④未变 | `specs/review-pending-metering/spec.md`；`db/migrations/0058_platform__learning_meter_check.up.sql`；`services/learning/learning/model_router/router.py` |
+| B07 | 部分完成（核心未变） | ADR 04、08 已于 10-09 采纳；`vendors.md` 登记了供应商，但没有已批准的。剩余：没有人设 Prompt，`safe_reply` 是占位，ADR 08 #3 通过标准待讨论，留出集重新封存没有记录，真实对照未跑 | `docs/adr/README.md`；`docs/compliance/vendors.md`；`packages/personas/registry.yaml`；`evals/persona/diandian/postproc/replacements.yaml` |
+| B08 | 未变 | 编纂规范第 10 节待签发；`evals/*/gold` 都不存在；ADR 16（11-02）把编译页与教研签字前移到中台，人工产出仍未到位 | `docs/design/kge/codification-math-v1.md`；`docs/adr/16-standard-knowledge-base-weknora.md` |
+| B09 | 未变 | 没有承接表 | `services/knowledge/knowledge/m1.py` |
+| B10 | 未变 | 0037–0064 里没有对应迁移 | `specs/kge-daofa-slice-sprint4/lessons.md` |
+| B11 | 未变 | — | `services/knowledge/knowledge/m2.py` |
+| B12 | 未变 | — | `specs/release-gate-sprint4/lessons.md` |
+| B13 | 未变（签字） | 词表仍是草稿；“粗心”单独出现仍不命中；`learning style` 已有词条，anxiety 只有 `anxiety disorder`；“名次与录取概率”在另一份草稿词表 | `docs/design/sie/forbidden-inference.v0.yaml`；`docs/design/sie/no-promise.v0.draft.yaml` |
+| B14 | 未变 | 只有 `syn.*` 模板，`external_claim_templates` 为空；`TODO_COPY` 占位随新功能增加 | `services/bff/config/shell.json`；`services/insight/config/claims.synthetic.json` |
+| B15 | 部分完成 | 授权再核对已接线（缺省 `DbActorVerifier` 调 0044 草稿 `insight.verify_actor`，不可用时一律不通过）。剩余：0044 由人执行；导出、删除经洞察服务仍回 501，接线二选一未定 | `db/migrations/0044_insight__verify_actor.up.sql`；`services/insight/insight/service/app.py` |
+| B16 | 部分完成 | 档案页已有表并进删除清单（0037）；认证两表有留存清理（0063）但未进删除清单。剩余：`trial_claim` 豁免、staff 四表守卫、库外存储、计量流水、14 周岁以上本人入口 | `db/migrations/0037_platform__mastery_node_keys.up.sql`；`db/migrations/0063_platform__retention_purge.up.sql` |
+| B17 | 未变 | `evidence_read` 仍按 `can_read_student` 放行 | `db/migrations/0004_platform__evidence.up.sql` |
+| B18 | 部分完成 | KGE 掌握计算排除 C 级、B 级封顶；洞察服务 11-29 补齐（C 级不进判断、“成立”要 A 级、等级未知按 B）；申诉期间原证据不降级 11-22 已定；非键盘通道一律 400（LT-04），现在只有 A（键盘）与 C（申诉）。剩余：`skill_observation` 等级标记（要迁移）；输入通道服务上线后的定级口径（人） | `services/learning/learning/mastery/evidence.py`；`specs/sie-evidence-level-claims`；`services/learning/learning/attributes.py`；`specs/appeal-original-evidence` |
+| B19 | 未变 | 生产标识仍是占位；密钥备份、连接器、分支保护没有核验记录 | `.claude/hooks/guard.py` |
+| B20 | 部分完成 | ADR 09、10 已于 10-09 采纳；阿里云华北 2，staging 阶段 A / B 已建，阶段 C 暂缓。剩余：ICP、等保；没有已批准的供应商 | `specs/launch-lt03-cloud-staging/`；`specs/launch-test-2026/spec.md` |
+| B21 | 部分完成 | staging 用“白名单固定码 + 不投递”的发送方，可以启动；pilot、生产仍没有短信供应商；删除二次确认的短信复核未变 | `services/bff/src/http/sms.ts` |
+| B22 | 未变 | 四项仍在进程内 | `services/bff/src/main.ts`；`services/bff/src/trust/exports.ts`；`services/bff/src/trust/proof.ts`；`services/insight/insight/service/tools.py` |
+| B23 | 未变（工程侧有辅助） | staging 由人登记同意文本版本（`BFF_CONSENT_VERSIONS`），拒收合成版本；真实同意书、按年龄区分、`purpose_grant` 都没有 | `services/bff/src/http/routes.ts` |
+| B24 | 未变（范围扩大） | 迁移已到 0064；0010–0064 除 0016 外都是草稿，没有执行或演练记录；staging 有 RDS 但没有数据；新增上线顺序约束（0058 先于学习服务；0045–0050 与考情库代码同一窗口） | `db/migrations/`；`specs/launch-lt03-cloud-staging/lessons.md`；`specs/launch-test-2026/todo-by-owner.md` |
+
+本节之后的更新（上表不改行）：
+- **B03**（2026-11-30，`specs/zhixing-process-diagnose`）：剩余里的“道法没有诊断入口”已做——学习服务的 `/internal/v1/diagnose` 接受 `mode = process`，既往证据由学习服务从库里取，引用已判分的作答、只写观察；三科联调每名学生加一步道法过程诊断，新增 `diagnose_observations` 断言，样例已重生。BFF 与前端入口、是否扣次另起。其余三项（节点全部 `evidence_only`、真实内测只读核对角色、合成证据口径）不变。
 
 ---
 

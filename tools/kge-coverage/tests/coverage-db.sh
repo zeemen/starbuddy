@@ -21,6 +21,7 @@ q() { as_pg "$PGBIN/psql" -h "$WORK" -U postgres -d starbuddy_test -X -At -v ON_
 apply "$ROOT/db/bootstrap/roles.sql" || fail "角色 bootstrap 执行出错"
 mapfile -t UPS < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
 apply "${UPS[@]}" || fail "迁移执行出错"
+apply "$ROOT/db/tests/partition-window.sql" || fail "分区窗口执行出错"
 
 # 种子要求能力视图已登记（与 tools/kge-inventory/tests/import-db.sh 相同的做法）
 {

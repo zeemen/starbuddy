@@ -21,12 +21,30 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]          # services/learning
 REPO = HERE.parents[1]
 TESTS = ["tests/test_internal_v1_guard.py", "tests/test_evidence_attributes.py", "tests/test_v1_replay.py", "tests/test_processing_gate.py",
-         "tests/test_map_version_check.py", "tests/test_plan.py"]  # 后两个：PLT-25 地图版本交叉核对
+         "tests/test_map_version_check.py", "tests/test_plan.py",  # 这两个：PLT-25 地图版本交叉核对
+         "tests/test_process_diagnose.py", "tests/test_e2e_zhixing.py"]  # 这两个：道法过程诊断（specs/zhixing-process-diagnose）
 SV, AT, LM, APP, PR = ("learning/service.py", "learning/attributes.py", "learning/meter.py", "learning/app.py", "learning/processing.py")
-MC, PL = "learning/map_check.py", "learning/plan.py"
+MC, PL, ST = "learning/map_check.py", "learning/plan.py", "learning/store.py"
 
 # 名字 → [(文件, 原文, 替换为), …]
 MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
+    # 道法过程诊断（specs/zhixing-process-diagnose：service.py 放行与组装、store.py process_prior 与 persist）
+    "过程诊断不放行": [(SV, 'DIAGNOSE_MODES = ("intake", "gap_test", "process")', 'DIAGNOSE_MODES = ("intake", "gap_test")')],
+    "0.9.0 也放行过程诊断": [(SV, '            if version == "0.9.0":\n                raise IngestError(422, "INVALID_REQUEST", "process diagnose needs',
+                          '            if False:\n                raise IngestError(422, "INVALID_REQUEST", "process diagnose needs')],
+    "过程诊断收调用方自带的既往证据": [(SV, '            if "prior_evidence" in body:', '            if False:')],
+    "过程诊断不从库里组装既往证据": [(SV, '            request = {**request, "prior_evidence": prior_records}', '            pass')],
+    "不核对作答原文": [(ST, 'a["response"].get("text"), a.get("hint_level_used"),',
+                    '(payload.get("text") if r["kind"] == "response_text" else None), a.get("hint_level_used"),')],
+    "不核对作答时间": [(ST, 'parse_time(a["occurred_at"]), a["response"]', 'r["occurred_at"], a["response"]')],
+    "不核对提示等级与作答情境": [(ST, 'a.get("hint_level_used"),\n                     attrs.kind_for(a.get("hint_level_used")),',
+                          'r["hint_level_used"],\n                     r["evidence_kind"],')],
+    "C 级作答报“对不上”而不是 C 级": [(ST, '        if any(r["evidence_level"] == "C" for r in rows):\n', '        if False:\n')],
+    "作答不按学生核对": [(ST, "WHERE a.attempt_id = ANY($1::text[]::uuid[]) AND a.student_id = $2::uuid",
+                     "WHERE a.attempt_id = ANY($1::text[]::uuid[]) AND $2::uuid IS NOT NULL")],
+    "过程诊断照样新建作答": [(SV, "            new_attempts=recorded is None,", "            new_attempts=True,")],
+    "不核对适配器回的证据": [(SV, "        if recorded is not None:\n            # 过程诊断不产生新证据", "        if False:\n            # 过程诊断不产生新证据")],
+    "只核对作答证据、不管多出的证据": [(SV, ' or \\\n                    {e["evidence_id"] for e in verified.evidence} - set(recorded.values()):', ':')],
     # PLT-25 地图版本交叉核对（learning/map_check.py、service.py、plan.py）
     "地图版本不比版本号": [(MC, '    return "match" if version in platform_versions else "mismatch"', '    return "match"')],
     "地图名称不核对本科": [(MC, '    if name != f"{subject}-map" or not version:', '    if not version:')],

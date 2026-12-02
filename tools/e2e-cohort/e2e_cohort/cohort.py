@@ -88,7 +88,8 @@ class Step:
     method: str               # diagnose | grade
     subject: str
     attempts: tuple[Attempt, ...]
-    mode: str | None = None   # diagnose：intake
+    mode: str | None = None   # diagnose：intake / process
+    refs: str | None = None   # process：引用哪一步的作答（沿用那一步的 attempt_id；specs/zhixing-process-diagnose）
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,11 @@ class Cohort:
 
 def _t(day: int, minute: int) -> str:
     return (BASE_DAY + timedelta(days=day, minutes=minute)).isoformat()
+
+
+def zhixing_process_step(zx: Attempt) -> Step:
+    """道法过程诊断（mode = process）：对刚判分的那道作答做诊断，引用同一 attempt_id；既往证据由学习服务从库里取"""
+    return Step("zhixing-diagnose-process", "diagnose", "zhixing", (zx,), mode="process", refs="zhixing-grade-1")
 
 
 def zhixing_answer(label: str, item_id: str, quality: str, points: list[dict]) -> str:
@@ -208,11 +214,11 @@ def _script(label: str, pattern: str, rng: random.Random, zx_points: dict[str, l
     steps = [Step("aya-diagnose", "diagnose", "aya", tuple(aya_diag), mode="intake"),
              Step("wenli-diagnose", "diagnose", "wenli", tuple(wl_diag), mode="intake")]
     if pattern == "interrupted":
-        # 中断：做完两科诊断与道法一题就离开（三科都有事件，但没有数学批改、作文与复测）
-        steps.append(Step("zhixing-grade-1", "grade", "zhixing", (zx,)))
+        # 中断：做完两科诊断、道法一题（及其过程诊断）就离开（三科都有事件，但没有数学批改、作文与复测）
+        steps += [Step("zhixing-grade-1", "grade", "zhixing", (zx,)), zhixing_process_step(zx)]
         return steps, {}
     steps += [Step(f"aya-grade-{k + 1}", "grade", "aya", (a,)) for k, a in enumerate(aya_grades)]
-    steps.append(Step("zhixing-grade-1", "grade", "zhixing", (zx,)))
+    steps += [Step("zhixing-grade-1", "grade", "zhixing", (zx,)), zhixing_process_step(zx)]
     steps.append(Step("wenli-grade-1", "grade", "wenli", (essay,)))
     # 复测时怎么答：缺口学生复测答对（体现“复测写入同一学生模型”），其余保持原样
     retest = {

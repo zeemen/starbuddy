@@ -189,7 +189,9 @@ db-test:
 	@PYTHON="$(PYTHON)" bash db/tests/run.sh; rc=$$?; \
 	  if [ $$rc -eq 3 ] && [ "$(CONTRACT_STRICT)" != "1" ]; then exit 0; else exit $$rc; fi
 
-# 数据库变异测试：逐条放宽 RLS 或约束，断言测试能发现（并行执行，约 1–2 分钟）
+# 数据库变异测试：逐条放宽 RLS 或约束，断言测试能发现（并行执行）。每条变异都重跑整套库测试，变异已上千条：
+# 本机 4 核全量约 2 小时（2026-11-30 实测；条数由脚本数，用 DBMUT_LIST=1 查看）；CI 分 12 片跑（.github/workflows/check.yml）。
+# 本机可分片：make db-mutation DBMUT_SHARD=1/2，再跑 2/2；DBMUT_LIST=1 只列出本片会跑的变异名。
 db-mutation:
 	@PYTHON="$(PYTHON)" bash db/tests/mutations.sh; rc=$$?; \
 	  if [ $$rc -eq 3 ] && [ "$(CONTRACT_STRICT)" != "1" ]; then exit 0; else exit $$rc; fi
@@ -670,8 +672,8 @@ knowledge-test:
 # 快照导出体检、MCP 鉴权与监听地址）的关键检查，以及 PR ③ 的兜底检索（BM25、分词、只切公共层、兜底条件、补页面信号）、
 # M1 报表与对照评测脚本（evals/kge-compile）的关键计算，以及审查处理（个人信息与 ID 白名单、快照载入与导出、SymPy 加固、
 # 角色断言、Host 校验、MCP 工具清单、页面仓库 CI 样例）的检查，以及页面对账（G 流冲刺 3：合并窗口与快照导出跳过被扣页面、对账报告必填且不过期），断言测试能发现（220 条，4 核机器约 14 分钟）。耗时约为一次整套测试（对照）加上各条变异的单文件测试；
-# 对照限时 KNOWLEDGE_MUTATION_CONTROL_TIMEOUT（默认 900 秒；2026-11-30 在 4 核机器上整套测试约 180 秒），单条变异限时
-# KNOWLEDGE_MUTATION_TIMEOUT（默认 120 秒），超时算漏检。没有 Postgres 时知识服务的变异
+# 对照限时 KNOWLEDGEMUT_CONTROL_TIMEOUT（默认 600 秒；2026-11-30 在 4 核机器上整套测试约 180 秒），单条变异限时
+# KNOWLEDGEMUT_TIMEOUT（默认 120 秒），超时算漏检。没有 Postgres 时知识服务的变异
 # 跳过（退出码 3：非严格算跳过、严格算失败）
 knowledge-mutation:
 	@bash services/knowledge/tests/mutations.sh; rc=$$?; \

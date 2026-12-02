@@ -51,7 +51,7 @@
    以后由学习服务按调度表核验（安全审查建议 1）。
 8. `skill_observation` 没有等级标记，KGE-04 须按证据的 `evidence_level` 过滤“只有 A 级点亮”（安全审查建议 5）；判断账本 `insight.claim.evidence_ids`
    同样不按等级过滤，建议 SIE 首个任务包一并处理。
-   （2026-11-29：判断账本这一半由 `specs/sie-evidence-level-claims` 处理：C 级不进判断、“成立”要 A 级、等级未知按 B；KGE-04 按等级过滤与 `skill_observation` 等级标记仍待做。）
+   （2026-11-30 更正 2026-11-29 的附注：KGE 掌握计算早已排除 C 级、B 级封顶（`services/learning/learning/mastery/evidence.py`）；判断账本这一半由 `specs/sie-evidence-level-claims` 处理（C 级不进判断、“成立”要 A 级、等级未知按 B）。剩下的只有 `skill_observation` 等级标记。）
 9. 迁移演练注意：分区表上的 BEFORE ROW 触发器需 PG 13 及以上；`source_type` 回填是整表单事务 UPDATE，会长时间持锁。
 4. ADR 15 说“申诉中的条目”记 C：现在只有重判请求本身记 C，原来那条 A 级证据仍在学习者模型里；申诉期间是否临时降级原证据待定（契约审查建议 8）。
 10. 地图版本有两个来源：证据的 `map_version_id` 取自内容版本绑定，`grade_result.source_version` 的 `graph:` 段由适配器声明，目前不交叉核对；建议 KGE-04 前补（契约审查建议 10）。

@@ -51,6 +51,7 @@ class EphemeralPG:
         self.psql_file(ROOT / "db/bootstrap/roles.sql")
         for f in sorted((ROOT / "db/migrations").glob("*.up.sql")):
             self.psql_file(f)
+        self.psql_file(ROOT / "db/tests/partition-window.sql")  # 分区窗口：相当于续建定时任务已按时运行（specs/test-time-robustness）
         self.psql(f"CREATE ROLE {LOGIN_ROLE} LOGIN IN ROLE starbuddy_learning;")
 
     def psql(self, sql: str) -> str:
