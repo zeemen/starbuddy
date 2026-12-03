@@ -1,0 +1,196 @@
+# staging 首次部署核对表（2026-12-03 整理）
+
+本表把 [staging-first-deploy.md](staging-first-deploy.md)（下称“手册”）里**要人填写、要人批准、要人拍板**的地方逐条列出，方便部署前一次看全、按周推进。
+步骤与命令以手册为准，本表只是索引和状态；如果两者不一致，以手册为准，并把不一致记到本表第九节。
+
+- 状态：✅ 已完成（附日期与出处）· ⬜ 待办 · ⏸ 暂缓（附决定）· ❓ 待人拍板
+- “谁”一列是建议的负责人，由人调整：**运维**（云控制台与跳板）、**复核人**（第二人）、**教研**、**产品**、**SIE 负责人**、**合规**、**安全**、**用户**（项目负责人）。
+- 本表与仓库里都不写真实值（账号、地址、实例 ID、凭据、证书、手机号）；取值写在变更记录、OOS 加密参数与跳板的计划目录里。
+- 签字配置的骨架、字段说明与核对脚本见 [`deploy/signed-config/`](../signed-config/README.md)。
+
+## 一、开工前要拍板的决定（不定下来，后面会卡住）
+
+| # | 决定 | 为什么要先定 | 谁 | 状态 |
+|---|---|---|---|---|
+| D1 | 是否恢复阶段 C（建 ACK 集群） | 第 4 节所有部署都在集群上；11-24 重新 plan 为新增 2 / 删除 0，计划文件已删，恢复时重新 plan | 用户 | ⏸ 决定记录第 18 条（11-01 起暂缓） |
+| D2 | 首次在主实例上迁移到哪一版：只到 0058，还是一次到 0064 | 手册 3.2 写“首次应列出全部迁移（0001–0058）”，但仓库现已到 0064。清单给学习服务设了 `LEARNING_LESSON_TICKET_SECRET`，没有 0064 时学习服务拒绝启动；签字时间表里的 `partition-ensure`、`retention-purge` 依赖 0062、0063。只到 0058 就要同时去掉讲评课票据密钥、时间表里也去掉这两个任务 | 用户 + 运维 | ❓ |
+| D3 | 首次部署是否包含知识服务 | 11-01 用户决定“第 4 节部署时知识服务暂缓”（WeKnora 分工未定，LT-03 lessons 待人确认 20）；但手册 4.4 第 3 步与第 7 步的 readyz 都包含知识服务，学习服务也配了 `LEARNING_KNOWLEDGE_URL`。要确认：不部署时学习服务与星图、诊断的表现是否可接受 | 用户 | ❓ |
+| D4 | 签字前先部署哪些服务 | 手册 4.0（LT-03 决定记录第 9 条）：签字前只部署知识服务、BFF、前端、审核台后端；学习服务、洞察服务、调度器等签字后再部署。本表按这个顺序排 | 用户 | ✅ 10-24 已定 |
+| D5 | 填好的签字配置存在哪里 | 骨架在仓库里；签字后的文件放进 OOS 加密参数（4.1）。仓库里是否也留一份签字版（掌握配置草案写的是“改数值只能新增版本文件”），由人定 | 用户 + 教研 | ❓ |
+| D6 | OOS 加密参数放不下文件类条目时怎么办 | 手册 4.1：签字配置、`otp.json` 先核对加密参数的取值长度上限，超限另定办法（LT-03 lessons 待人确认） | 运维 | ❓ |
+| D7 | cosign 私钥存哪里 | 不买 KMS 实例期间凭据管家不可用（手册第 2 节、LT-03 lessons 待人确认 5） | 安全 | ❓ |
+| D8 | 知识服务页面快照（`knowledge-snapshot`）怎么写入 | LT-03 lessons 待人确认 7；D3 决定部署知识服务时才需要 | 运维 + 教研 | ❓ |
+
+## 二、第 0 节 前置
+
+| # | 事项 | 手册 | 谁 | 状态 |
+|---|---|---|---|---|
+| 0-1 | Terraform 子账号的三条 RAM 策略：替换占位名，在 RAM 控制台校验动作名，第二人审阅后挂载 | 0.1、0.6 第 5 条 | 运维 + 复核人 | ✅ 阶段 A 前已挂载（LT-03 lessons 10-29） |
+| 0-2 | 集群建好后收回 Terraform 身份的集群 RBAC，核实拒绝取 kubeconfig | 0.1 末 | 运维 | ⬜ 阶段 C 之后 |
+| 0-3 | 状态桶（私有、版本控制、AES256）与 OTS 锁表；第二人核对 | 0.2 | 运维 + 复核人 | ✅ 11-24 只读核对通过；**状态桶访问日志是否开启须人在控制台确认**（子账号无权查看） |
+| 0-4 | Claude 会话云环境放行的域名 | 0.3 | 用户 | ✅ 11-24 网络核对通过 |
+| 0-5 | 计费确认：ACR 企业版（已下单）、云防火墙（阶段 D 之前买）、ARMS、SLS | 0.4、0.6 第 3 条 | 用户 | ACR ✅；云防火墙 ⬜；ARMS ⬜（阶段 D 后）；SLS ✅（阶段 B 已建日志库） |
+| 0-6 | `terraform.tfvars` 必填项（放计划目录，不进仓库） | 0.6 第 4 条 | 运维 | 见下表 |
+| 0-7 | OSS 账号级阻止公共访问已开启、第二人核实 | 0.6 第 5 条 | 用户 + 复核人 | ✅ 阶段 B 验收 |
+
+tfvars 必填项（取值不写在这里）：
+
+| 变量 | 状态 | 备注 |
+|---|---|---|
+| `k8s_version` | ✅ 已填 | 11-24 plan 用的版本；恢复阶段 C 时若 ACK 已下架该版本，重新选并重新 plan |
+| `node_key_pair_name` | ✅ 已填 | 密钥对须在控制台存在 |
+| `oss_bucket_name` | ✅ 已填 | |
+| `office_vpn_cidrs` | ⬜ | 阶段 A 时为空列表；第 6 节第 1 项“内部访问”之前必须填上 VPN 网段并重新 plan / apply 阶段 A 的访问控制列表 |
+| `cloud_service_endpoint_cidrs` | ✅ 已填 | 只在 100.64.0.0/10、不宽于 /24 |
+| `model_egress_fqdns` | ⬜ | 供应商开通前保持空列表（第 5 节 `model_provider`） |
+| `nat_firewall_confirmed` | ⬜ | 阶段 A–C、D1 传 false；云防火墙为 NAT 开启、第二人核实后才传 true |
+| `rds_disk_encryption` | ✅ ServiceKey | B-enc 之后一律传 ServiceKey |
+| `acr_instance_id` | ✅ 已填 | B' 下单后填写 |
+| `arms_prometheus_enabled` | ✅ false | 阶段 D2 之后另起一次 plan 改 true |
+
+## 三、第 1 节 Terraform 分阶段
+
+| # | 阶段 | 谁执行 | 人要做的 | 状态 |
+|---|---|---|---|---|
+| 1-1 | `.terraform.lock.hcl` 另起 PR 提交 | 运维 | 是否接受 provider 无 GPG 签名、只靠哈希（LT-03 lessons 待人确认 13） | ❓ |
+| 1-2 | A 网络 | Claude 会话 | 每次 apply 前确认 | ✅ 10-29 |
+| 1-3 | B 数据服务（RDS、OSS、SLS） | Claude 会话 | 同上 | ✅ 10-30 |
+| 1-4 | B-enc RDS 云盘加密 | 控制台（provider 报 500 后由人开启） | — | ✅ 10-31 |
+| 1-5 | B' ACR 企业版 | 用户（管理员身份、控制台下单） | — | ✅ 10-31 |
+| 1-6 | B2 ACR 命名空间、仓库、VPC 端点 | Claude 会话 | — | ✅ 10-31（状态共 51 个资源） |
+| 1-7 | C ACK 集群与节点池 | Claude 会话 | D1 决定；apply 前确认计费（ACK Pro 管理费 + 2 台节点 ECS） | ⏸ |
+| 1-8 | C 验收：API Server 只有内网地址、Terway 与 NetworkPolicy、组件、RRSA、节点无公网、系统盘加密；状态里 `certificate_authority` 为空 | 运维 + 复核人 | 若节点初始化需要公网而失败，停下由人决定（不临时放开出网） | ⬜ |
+| 1-9 | R RAM（`secret_reader` 策略、角色、挂载） | 运维（管理员身份，不在 Claude 会话） | 第二人审阅：只有 `oos:GetSecretParameter`、只列 11 个参数名、只信任 `kube-system:ack-secret-manager` | ⬜ 阶段 C 之后 |
+| 1-10 | D1 NAT 网关与 EIP | Claude 会话 | 可推迟到 `model_provider` 解除时（staging 其余部分不依赖公网出网） | ⬜ |
+| 1-11 | D1' EIP 绑定 | 运维（管理员身份） | — | ⬜ |
+| 1-12 | 购买云防火墙并为 NAT 开启 NAT 边界防火墙 | 用户 + 复核人 | 核实后才把 `nat_firewall_confirmed` 设为 true | ⬜ |
+| 1-13 | D2 访问控制与 SNAT；之后 `arms_prometheus_enabled = true` | Claude 会话 | — | ⬜ |
+| 1-14 | 收尾：撤掉子账号写类语句；不带 `-target` 的 plan 为 `No changes` | 运维 | 残余风险是否接受（LT-03 lessons 待人确认 10） | ⬜ |
+
+## 四、第 2 节 镜像
+
+| # | 事项 | 谁 | 状态 |
+|---|---|---|---|
+| 2-1 | 上游基础镜像同步到 ACR，记下摘要；trivy 漏洞库同步到 ACR | 运维 | ⬜ |
+| 2-2 | cosign 密钥对（私钥存放见 D7）；公钥配进 ACK 容器安全策略 | 安全 + 运维 | ⬜ |
+| 2-3 | 云效导入 `deploy/ci/flow.yaml`，填变量（手册 0.5 表，只填名字对应的值），只手动触发 | 运维 | ⬜ |
+| 2-4 | 验收：`dist/image-digests.txt` 恰好 10 行；第二人对每个摘要复验签名与 SBOM 证明 | 复核人 | ⬜ |
+
+## 五、第 3 节 数据库（执行迁移须人批准、复核人在场）
+
+| # | 事项 | 手册 | 谁 | 状态 |
+|---|---|---|---|---|
+| 3-1 | 核对云盘加密为服务密钥 | 3.1 第 1 条 | 运维 | ✅ 10-31 B-enc |
+| 3-2 | 核对日志参数：`log_statement` 只能 `none` / `ddl`，两个 `log_parameter_max_length*` 必须为 0；`log_error_verbosity` 记下实际值。不符合就提工单，改好前不迁移 | 3.1 第 1 条 | 运维 | ⬜ |
+| 3-3 | 控制台建高权限账号（口令只在 OOS 与跳板 `PGPASSFILE`）与业务库；下载 RDS CA 证书 | 3.1 第 1 条 | 运维 | ⬜ |
+| 3-4 | 主实例手动备份，恢复到新实例作副本 | 3.1 第 2 条 | 运维 | ⬜ |
+| 3-5 | 副本：`ssl = t`、`sslmode=disable` 必须失败 | 3.2 | 运维 | ⬜ |
+| 3-6 | 副本：BYPASSRLS 与 pgcrypto 实测（`--with-bootstrap` 演练）；任一不能做就停下，属必停 | 3.2 | 运维 + 用户 | ⬜ |
+| 3-7 | 副本：`plan` → `rehearse`（全部 up / down / up）→ 草稿段 `down --to 0009` 再 `up`；演练后核对两个 BYPASSRLS 角色、pgcrypto、0058 执行权。迁移范围见 D2 | 3.2 | 运维 + 复核人 | ⬜ |
+| 3-8 | 释放副本、清 `PGPASSFILE` 行 | 3.2 收尾 | 运维 | ⬜ |
+| 3-9 | **批准在主实例执行迁移**（`[NEEDS-HUMAN]` 级） | 3.3 | 用户 | ❓ |
+| 3-10 | 主实例：`db/bootstrap/roles.sql` | 3.3 第 1 条 | 运维 + 复核人 | ⬜ |
+| 3-11 | 主实例：`migrate.py plan` / `up --confirm …`；核对标签、版本与演练一致、0058 执行权为 t | 3.3 第 2 条 | 运维 + 复核人 | ⬜ |
+| 3-12 | 分区水位：`platform.partition_horizon()` 都到“当月 + 6 个月”以后（需 0062） | 3.3 第 2 条 | 运维 | ⬜ |
+| 3-13 | 建 7 个登录角色（每个只继承一个组角色，口令用 `\password`），各服务连接串只存 OOS | 3.3 第 3 条 | 运维 | ⬜ |
+| 3-14 | **判断模板登记**：claims、sie03 配置引用的模板键必须在 `insight.claim_template` 里有 `approved` 的行，否则首份报告、对账卡生成不了判断。现在只有开发种子（合成）写这张表，staging 的登记方式与首批模板文案未定（SIE-02b lessons 待人确认 #3；判断模板属必停） | — | SIE 负责人 + 产品 + 教研 | ❓ 手册未写 |
+
+## 六、第 4 节 k8s
+
+### 6.1 凭据（OOS 加密参数 → ack-secret-manager）
+
+| # | 事项 | 谁 | 状态 |
+|---|---|---|---|
+| 4-1 | 在 OOS 建 11 个加密参数 `starbuddy-staging/<Secret 名>`，取值只在控制台输入 | 运维 | ⬜ |
+| 4-2 | 在 ACK 建 ack-secret-manager 同步规则（`SecretStore` 经 RRSA 扮演阶段 R 的角色） | 运维 | ⬜ |
+| 4-3 | 集群权限：只有部署者有管理员角色；同步规则相关资源的创建只给部署者；核对系统组件有没有集群范围读 Secret；对每个非部署者身份跑 7 条 `kubectl auth can-i`，全部为 `no` | 运维 + 复核人 | ⬜ |
+| 4-4 | 逐个 Secret 核对键名齐全（只看名字与字节数）；令牌各不相同、长度 ≥ 32 由建凭据的人核对 | 运维 | ⬜ |
+
+各 Secret 要准备的键（名字来自手册 4.1，取值由人生成）：
+
+| Secret | 键 | 何时 |
+|---|---|---|
+| `starbuddy-learning` | `database-url`、`service-token`、`session-token`、`insight-client-token`、`practice-ticket-secret`、`lesson-ticket-secret` | 学习服务部署前（`lesson-ticket-secret` 与 D2 有关） |
+| `starbuddy-adapters` | `aya-token`、`zhixing-token`、`wenli-token` | 同上 |
+| `starbuddy-knowledge` | `database-url`、`learning-token` | 知识服务部署前（D3） |
+| `starbuddy-insight` | `database-url`、`bff-token` | 洞察服务部署前 |
+| `starbuddy-review-console` | `kge-database-url`、`review-database-url` | 审核台部署前 |
+| `starbuddy-bff` | `database-url`、`log-hmac-key`、`auth-secret`、`trust-secret` | BFF 部署前 |
+| `starbuddy-web` | `presence-hmac-key` | 前端部署前 |
+| `starbuddy-scheduler` | `database-url` | 调度器部署前 |
+| `starbuddy-signed-config` | 8 个文件（见第七节） | 学习服务、洞察服务、调度器部署前 |
+| `starbuddy-staging-otp` | `otp.json`：首次部署先放 `{"entries":[]}` | BFF 部署前 |
+| `starbuddy-model-vendors` | `bailian-url`、`bailian-api-key`、`ark-url`、`ark-api-key` | `model_provider` 解除前**不建** |
+
+### 6.2 ConfigMap 与部署副本
+
+| # | 事项 | 谁 | 状态 |
+|---|---|---|---|
+| 4-5 | `shell-origin`：`https://<内网访问地址>` | 运维 | ⬜ |
+| 4-6 | `consent-versions`、`consent-version-privacy`、`consent-version-guardian`：**合规顾问提供的真实版本**（不收 `synthetic-*`），隐私政策与监护人同意书须先定稿登记 | 合规 + 产品 | ⬜ 文本未定稿 |
+| 4-7 | `starbuddy-rds-ca`：RDS CA 证书（3-3） | 运维 | ⬜ |
+| 4-8 | 部署副本（仓库外）：填 web Service 的交换机、证书 ID 与 `slb_acl_id`、10 个镜像摘要、采集组件命名空间与 Pod 标签、日志 `project`；`grep` 只剩注释与模型出网注解 | 运维 | ⬜ |
+| 4-9 | 内网访问地址的私有 CA 证书（第 6 节第 1 项要求“由私有 CA 签发且受信”） | 运维 + 安全 | ⬜ |
+| 4-10 | 按资源拆成 8 份，每份先 `--dry-run=server` 与 `diff` 再 apply | 运维 | ⬜ |
+
+### 6.3 部署顺序（每步 readyz 与日志通过才进下一步）
+
+| # | 步骤 | 前提（人） | 状态 |
+|---|---|---|---|
+| 4-11 | `00-base`；每个登录角色连库核对（`ssl = t`，`sslmode=disable` 失败） | 3-13 | ⬜ |
+| 4-12 | 知识服务（D3）、BFF、前端、审核台后端（签字前可部署的部分，D4） | 4-5 至 4-7；OTP 空条目 | ⬜ |
+| 4-13 | 学习服务（Pod 4/4） | 迁移完成；`mastery-aya.signed.json` 已签字（未签字拒绝启动） | ⬜ |
+| 4-14 | 洞察服务 | `claims`、`report-check`、`sie03` 签字配置（合成拒绝；词表未签字拒绝启动） | ⬜ |
+| 4-15 | 调度器 | `schedule.signed.yaml` 已签字（未签字拒绝启动） | ⬜ |
+| 4-16 | 服务间 readyz 循环（5 个地址都为 200） | — | ⬜ |
+| 4-17 | 采集 `observability.yaml`（ARMS、SLS 组件就绪后） | 1-13 | ⬜ |
+| 4-18 | 学生会话核对（新库应为 0 行，直接跳过） | — | ⬜ |
+| 4-19 | OTP 白名单条目由管理员按人下发（条目窗口 ≤ 24 小时） | 内部成员名单 | ⬜ |
+
+## 七、签字配置（`starbuddy-signed-config`）
+
+骨架、逐字段说明与核对脚本：[`deploy/signed-config/README.md`](../signed-config/README.md)。填好后先跑
+`python3 deploy/signed-config/check.py <文件>`，每份都是“通过（已签字）”才放进 OOS。
+
+| 文件 | 骨架 | 签字人（建议） | 未签字时 | 状态 |
+|---|---|---|---|---|
+| `mastery-aya.signed.json` | `services/learning/config/mastery/aya.draft.json` | 数学教研 | 学习服务拒绝启动 | ⬜ |
+| `practice.signed.json` | `practice.skeleton.json` | 数学、道法教研 | 再练 501 | ⬜ |
+| `retest.signed.json` | `retest.skeleton.json` | 数学、道法教研 | 复测 501 | ⬜ |
+| `today.signed.json` | `today.skeleton.json` | 产品 + 教研 | 今日编排 501 | ⬜ |
+| `claims.signed.json` | `claims.skeleton.json` | SIE 负责人 + 教研（阈值）、产品（文案） | 合成拒绝启动；未签字能启动但判断最高到“假设”、异议核实挂起 | ⬜ |
+| `report-check.signed.json` | `report-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 洞察服务拒绝启动 | ⬜ |
+| `sie03.signed.json` | `sie03.skeleton.json` | SIE 负责人 + 产品 + 教研 | 合成拒绝启动；未签字能启动但干预建议不下发 | ⬜ |
+| `schedule.signed.yaml` | `schedule.skeleton.yaml` | 用户 + 各任务的负责人（计量、删除、掌握对账属必停） | 调度器拒绝启动 | ⬜ |
+| `weekly.signed.json`（清单未接线，见第九节） | `weekly.skeleton.json` | SIE 负责人 + 产品 | 周报不生成 | ⬜ |
+| `weekly-check.signed.json`（同上） | `weekly-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 周报任务失败 | ⬜ |
+
+另外，`signed_content` 解除还需要**诊断题面来源**由教研签字（手册第 5 节），不属于上面任何一份配置。
+
+## 八、第 5、6 节 开关解除与走查
+
+| pending | 人要做的 | 谁 | 状态 |
+|---|---|---|---|
+| `migration_0058` | 3-9 至 3-11 | 运维 | ⬜ |
+| `signed_content` | 第七节前四份 + 诊断题面来源；放好后 `rollout restart deployment/learning` | 教研 | ⬜ |
+| `model_provider` | 百炼 / 方舟开通、协议与登记、快照名与 `allowed_hosts`、批准；建 `starbuddy-model-vendors`；填 `model_egress_fqdns`、完成阶段 D；学习服务 Pod 加 443 出网策略；之后限次 `make model-smoke` 与人设回归 | 用户 + 合规 + 运维 | ⬜ |
+| `human` | 语文“只开批改”的口径；讲评课页面与入口文案人写人审（staging 可带占位） | 产品 + 教研 | ⬜ |
+| `migration_0064` | 主实例执行 0064（D2） | 运维 | ⬜ |
+| `migration_0059` | 主实例执行 0059；决定三处 `internal_test` 开关一起打开（`docs/ops/internal-test-runbook.md`） | 用户 | ⬜ |
+| `kms_instance` | **真实家庭数据进入前必须解除**：买 KMS 实例、加回自建密钥、RDS 换密钥、ACK 开 Secret 落盘加密，经用户另行确认 | 用户 | ⏸ 未买 |
+| `migration_0060` | 执行 0060；决定 `LEARNING_MODEL_CALL_LOG=1`；时间表加 `model-call-purge` | 用户 | ⬜ |
+
+走查（手册第 6 节，两人一组，记录通过 / 预期不可用 / 失败）：人要准备的是内部成员（成年员工）白名单号码、VPN 网段（`office_vpn_cidrs`）、
+私有 CA 证书、教研与审核台账号、ARMS 告警接收人与通知渠道、SLO 阈值签字（告警阈值现为占位缺省）、第一次恢复演练的执行人。
+
+## 九、发现的缺口（工程侧，待人确认后另起 PR 修）
+
+1. **周报在 staging 生成不了**。开关矩阵打开了信任界面的 `weekly`，但：
+   - 调度器的 k8s 清单没有设 `INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`，周报子命令会退回合成配置，而合成配置在 staging 被拒绝（`services/insight/insight/jobs_cli.py`）；
+   - 手册 4.1 的 `starbuddy-signed-config` 文件清单里没有这两份配置。
+
+   修法建议：清单给调度器加这两个变量（指向 `/run/config/weekly.signed.json`、`/run/config/weekly-check.signed.json`），手册 4.1 的文件清单同步（`kms.tf` 只列 Secret 名，不用改）。
+   这属于部署配置，不改服务代码；周报文案签字前，任务照旧不生成。
+2. **手册 3.2 的迁移范围过时**：写的是“首次应列出全部迁移（0001–0058）”，仓库已到 0064；草稿段回滚演练的说明也写到 0058。按 D2 的决定更新。
+3. **判断模板登记没有写进手册**（3-14）。
+4. **讲评课票据密钥与 0064 的顺序**：手册 4.1 要求放好 `lesson-ticket-secret`，而清单已接线；没有 0064 时学习服务拒绝启动。D2 选“只到 0058”时，要同时从清单去掉这一行。

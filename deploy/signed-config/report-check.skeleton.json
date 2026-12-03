@@ -1,0 +1,13 @@
+{
+  "$comment": "签字配置骨架（deploy/signed-config/README.md）：只有结构与键，取值留空，由人填写并签字；这里的空值不是建议值，合成配置里的数字也不是。填好后另存为 report-check.signed.json，先用 check.py 核对，再放进 starbuddy-signed-config。",
+  "schema_version": "kge-profile-check/0.1",
+  "synthetic": false,
+  "signed_by": "",
+  "signed_at": "",
+  "degree_words": {},
+  "template_degrees": {},
+  "conclusion_words": [],
+  "template_conclusions": {},
+  "connective_phrases": [],
+  "persona_terms": []
+}

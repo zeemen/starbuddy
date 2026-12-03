@@ -1,0 +1,79 @@
+{
+  "$comment": "签字配置骨架（deploy/signed-config/README.md）：只有结构与键，取值留空，由人填写并签字；这里的空值不是建议值，合成配置里的数字也不是。填好后另存为 claims.signed.json，先用 check.py 核对，再放进 starbuddy-signed-config。",
+  "schema_version": "sie-claims-policy/0.1",
+  "config_version": "",
+  "synthetic": false,
+  "signed_by": "",
+  "signed_at": "",
+  "visible_subjects": [],
+  "templates": {
+    "node_mastery": {
+      "key": "",
+      "version": null
+    },
+    "node_transfer": {
+      "key": "",
+      "version": null
+    },
+    "metric": {
+      "key": "",
+      "version": null
+    }
+  },
+  "mastery_gates": [],
+  "establish": {
+    "min_gate": "",
+    "confidence_min": null,
+    "evidence_min": null
+  },
+  "ttl_days": {
+    "node_mastery": null,
+    "node_transfer": null,
+    "metric": null
+  },
+  "confidence_bands": {
+    "moderate_min": null,
+    "strong_min": null
+  },
+  "metrics": {
+    "window_days": null,
+    "min_samples": {
+      "independent_solve_rate": null,
+      "hint_dependency": null,
+      "transfer_gap": null,
+      "self_assessment_calibration": null,
+      "retention_rate": null,
+      "plan_completion_rate_days": null,
+      "reading_question_error_share_per_subject": null,
+      "reading_question_error_share_subjects": null,
+      "persistence_weeks": null
+    },
+    "hint_ladder_length": {
+      "aya": null,
+      "wenli": null,
+      "zhixing": null,
+      "echo": null
+    },
+    "probe_probability": {
+      "yes": null,
+      "no": null,
+      "unsure": null
+    },
+    "calibration_bias_epsilon": null,
+    "persistence": {
+      "break_days": null,
+      "recover_days": null
+    }
+  },
+  "report": {
+    "notice": "",
+    "title": {
+      "student": "",
+      "guardian": ""
+    },
+    "connectives": {
+      "node_mastery": "",
+      "node_transfer": ""
+    }
+  }
+}
