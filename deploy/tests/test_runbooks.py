@@ -301,8 +301,11 @@ def test_first_deploy_sections_and_order():
     assert pos == sorted(pos), "第 0–7 节齐全且按顺序"
     phases = ["**阶段 A：网络**", "**阶段 B：RDS / OSS / ACR / SLS**", "**阶段 C：ACK**", "**阶段 D：防火墙与 NAT**"]
     assert [t.index(p) for p in phases] == sorted(t.index(p) for p in phases)
-    steps = ["1. **库连接核对**", "2. **学习服务**", "3. **知识服务、洞察服务**", "4. **调度器**", "5. **BFF**", "6. **前端、审核台后端**"]
+    steps = ["1. **库连接核对**", "2. **学习服务**", "3. **洞察服务**", "4. **调度器**", "5. **BFF**", "6. **前端、审核台后端**"]
     assert [t.index(s) for s in steps] == sorted(t.index(s) for s in steps)
+    # 首次部署不含知识服务（D3）：部署副本删学习服务的两行知识服务变量，补部署命令另列在第 3 步
+    assert "**首次部署不含知识服务（D3" in t and "LEARNING_KNOWLEDGE_URL`、`LEARNING_KNOWLEDGE_TOKEN` 两行" in t
+    assert t.index("以后补部署知识服务时") > t.index("3. **洞察服务**")
     # 0058 先于学习服务：主实例迁移在部署学习服务之前
     assert t.index("migrate.py up --dsn-env PRIMARY_DSN") < t.index("kubectl apply -f <部署目录>/10-learning.yaml")
     assert t.index("rehearse --dsn-env REPLICA_DSN") < t.index("migrate.py up --dsn-env PRIMARY_DSN"), "副本演练先于主实例"
