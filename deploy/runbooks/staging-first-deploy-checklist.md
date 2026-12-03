@@ -118,7 +118,7 @@ tfvars 必填项（取值不写在这里）：
 | `starbuddy-bff` | `database-url`、`log-hmac-key`、`auth-secret`、`trust-secret` | BFF 部署前 |
 | `starbuddy-web` | `presence-hmac-key` | 前端部署前 |
 | `starbuddy-scheduler` | `database-url` | 调度器部署前 |
-| `starbuddy-signed-config` | 8 个文件（见第七节） | 学习服务、洞察服务、调度器部署前 |
+| `starbuddy-signed-config` | 10 个文件（见第七节） | 学习服务、洞察服务、调度器部署前 |
 | `starbuddy-staging-otp` | `otp.json`：首次部署先放 `{"entries":[]}` | BFF 部署前 |
 | `starbuddy-model-vendors` | `bailian-url`、`bailian-api-key`、`ark-url`、`ark-api-key` | `model_provider` 解除前**不建** |
 
@@ -141,7 +141,7 @@ tfvars 必填项（取值不写在这里）：
 | 4-12 | 知识服务（D3）、BFF、前端、审核台后端（签字前可部署的部分，D4） | 4-5 至 4-7；OTP 空条目 | ⬜ |
 | 4-13 | 学习服务（Pod 4/4） | 迁移完成；`mastery-aya.signed.json` 已签字（未签字拒绝启动） | ⬜ |
 | 4-14 | 洞察服务 | `claims`、`report-check`、`sie03` 签字配置（合成拒绝；词表未签字拒绝启动） | ⬜ |
-| 4-15 | 调度器 | `schedule.signed.yaml` 已签字（未签字拒绝启动） | ⬜ |
+| 4-15 | 调度器 | `schedule.signed.yaml` 已签字（未签字拒绝启动）；周报另需 `weekly`、`weekly-check` 两份签字配置 | ⬜ |
 | 4-16 | 服务间 readyz 循环（5 个地址都为 200） | — | ⬜ |
 | 4-17 | 采集 `observability.yaml`（ARMS、SLS 组件就绪后） | 1-13 | ⬜ |
 | 4-18 | 学生会话核对（新库应为 0 行，直接跳过） | — | ⬜ |
@@ -162,8 +162,8 @@ tfvars 必填项（取值不写在这里）：
 | `report-check.signed.json` | `report-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 洞察服务拒绝启动 | ⬜ |
 | `sie03.signed.json` | `sie03.skeleton.json` | SIE 负责人 + 产品 + 教研 | 合成拒绝启动；未签字能启动但干预建议不下发 | ⬜ |
 | `schedule.signed.yaml` | `schedule.skeleton.yaml` | 用户 + 各任务的负责人（计量、删除、掌握对账属必停） | 调度器拒绝启动 | ⬜ |
-| `weekly.signed.json`（清单未接线，见第九节） | `weekly.skeleton.json` | SIE 负责人 + 产品 | 周报不生成 | ⬜ |
-| `weekly-check.signed.json`（同上） | `weekly-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 周报任务失败 | ⬜ |
+| `weekly.signed.json` | `weekly.skeleton.json` | SIE 负责人 + 产品 | 周报不生成 | ⬜ |
+| `weekly-check.signed.json` | `weekly-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 周报任务失败 | ⬜ |
 
 另外，`signed_content` 解除还需要**诊断题面来源**由教研签字（手册第 5 节），不属于上面任何一份配置。
 
@@ -185,12 +185,9 @@ tfvars 必填项（取值不写在这里）：
 
 ## 九、发现的缺口（工程侧，待人确认后另起 PR 修）
 
-1. **周报在 staging 生成不了**。开关矩阵打开了信任界面的 `weekly`，但：
-   - 调度器的 k8s 清单没有设 `INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`，周报子命令会退回合成配置，而合成配置在 staging 被拒绝（`services/insight/insight/jobs_cli.py`）；
-   - 手册 4.1 的 `starbuddy-signed-config` 文件清单里没有这两份配置。
-
-   修法建议：清单给调度器加这两个变量（指向 `/run/config/weekly.signed.json`、`/run/config/weekly-check.signed.json`），手册 4.1 的文件清单同步（`kms.tf` 只列 Secret 名，不用改）。
-   这属于部署配置，不改服务代码；周报文案签字前，任务照旧不生成。
+1. ~~周报在 staging 生成不了~~ **已修（2026-12-03）**：调度器的 k8s 清单与 compose 设了 `INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`
+   （指向 `/run/config/weekly.signed.json`、`/run/config/weekly-check.signed.json`），手册 4.0、4.1 同步；`deploy/tests/test_static.py::test_scheduler_sets_job_env`
+   核对时间表里每个任务声明的附加变量都在调度器容器里设好。周报文案签字前，任务照旧不生成。
 2. **手册 3.2 的迁移范围过时**：写的是“首次应列出全部迁移（0001–0058）”，仓库已到 0064；草稿段回滚演练的说明也写到 0058。按 D2 的决定更新。
 3. **判断模板登记没有写进手册**（3-14）。
 4. **讲评课票据密钥与 0064 的顺序**：手册 4.1 要求放好 `lesson-ticket-secret`，而清单已接线；没有 0064 时学习服务拒绝启动。D2 选“只到 0058”时，要同时从清单去掉这一行。

@@ -74,8 +74,8 @@ jobs:
     env: [INSIGHT_POLICY]
   weekly:
     $comment: >-
-      家长周报与学生成长手记。需要另两份签字配置 weekly.signed.json、weekly-check.signed.json，并在调度器清单里设
-      INSIGHT_WEEKLY_POLICY、INSIGHT_WEEKLY_CHECK（现在的 k8s 清单没有，见核对表“发现的缺口”）
+      家长周报与学生成长手记。需要另两份签字配置 weekly.signed.json、weekly-check.signed.json
+      （调度器清单经 INSIGHT_WEEKLY_POLICY、INSIGHT_WEEKLY_CHECK 指向它们）
     schedule: ""
     identity: insight
     args: [weekly]

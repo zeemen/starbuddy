@@ -35,8 +35,8 @@ python3 deploy/signed-config/check.py <填好的文件> [<文件> ...]
 | `report-check.signed.json` | `report-check.skeleton.json` | 洞察服务 `INSIGHT_REPORT_CHECK` | 拒绝启动 |
 | `sie03.signed.json` | `sie03.skeleton.json` | 洞察服务 `INSIGHT_SIE03` | 能启动；干预建议不下发 |
 | `schedule.signed.yaml` | `schedule.skeleton.yaml` | 调度器 `--schedule` | 拒绝启动 |
-| `weekly.signed.json` | `weekly.skeleton.json` | 调度器的周报任务 `INSIGHT_WEEKLY_POLICY`（**清单尚未接线**，见核对表第九节第 1 条） | 周报不生成 |
-| `weekly-check.signed.json` | `weekly-check.skeleton.json` | 调度器的周报任务 `INSIGHT_WEEKLY_CHECK`（同上） | 周报任务失败 |
+| `weekly.signed.json` | `weekly.skeleton.json` | 调度器的周报任务 `INSIGHT_WEEKLY_POLICY` | 周报不生成 |
+| `weekly-check.signed.json` | `weekly-check.skeleton.json` | 调度器的周报任务 `INSIGHT_WEEKLY_CHECK` | 周报任务失败 |
 
 月度计划（`INSIGHT_MONTHLY_PLAN`）在 staging 关着（开关矩阵 `monthly_plan`），不设即关，不需要骨架。
 

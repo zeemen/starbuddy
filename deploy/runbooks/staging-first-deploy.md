@@ -363,7 +363,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 | 学习服务（含三科适配器） | 0058 已执行且有执行权；连库 verify-full + `/run/rds-ca/ca.pem`；`LEARNING_MASTERY_CONFIG_AYA` 指向**签字**配置（未签字或合成配置只允许 test） | 拒绝启动；再练 / 复测 / 今日配置未签字时只是对应模块回 501 |
 | 知识服务 | 页面快照卷（`knowledge-snapshot`）、只读角色与时区 | 快照为空时以启动日志为准；快照写入方式待人确认（LT-03 待人确认 7） |
 | 洞察服务 | `INSIGHT_POLICY`、`INSIGHT_REPORT_CHECK`、`INSIGHT_SIE03` 不收合成占位；首份报告一致性词表未签字只允许 test | 拒绝启动 |
-| 调度器 | 签字时间表 `schedule.signed.yaml` | 拒绝启动 |
+| 调度器 | 签字时间表 `schedule.signed.yaml`；周报任务另需 `weekly.signed.json`、`weekly-check.signed.json`（`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`） | 时间表未签字拒绝启动；周报配置未签字时周报不生成，一致性词表未签字时周报任务失败（退出码记 alert） |
 | BFF | 同意书版本（真实登记）、白名单 OTP 条目与审计文件、`BFF_SHELL_ORIGIN` 为 https | 拒绝启动 |
 | 前端 | 两份同意书版本与 BFF 一致、`WEB_HOST` 为 Pod IP | 拒绝启动 |
 | 审核台后端 | 两个登录角色 | 拒绝启动 |
@@ -404,7 +404,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 | `starbuddy-bff` | `database-url`、`log-hmac-key`、`auth-secret`、`trust-secret` |
 | `starbuddy-web` | `presence-hmac-key` |
 | `starbuddy-scheduler` | `database-url` |
-| `starbuddy-signed-config` | 文件：`mastery-aya.signed.json`、`practice.signed.json`、`retest.signed.json`、`today.signed.json`、`claims.signed.json`、`report-check.signed.json`、`sie03.signed.json`、`schedule.signed.yaml` |
+| `starbuddy-signed-config` | 文件：`mastery-aya.signed.json`、`practice.signed.json`、`retest.signed.json`、`today.signed.json`、`claims.signed.json`、`report-check.signed.json`、`sie03.signed.json`、`weekly.signed.json`、`weekly-check.signed.json`（周报策略与一致性词表，调度器的周报任务用）、`schedule.signed.yaml` |
 | `starbuddy-staging-otp` | 文件：`otp.json`（白名单固定码条目，属密钥） |
 | `starbuddy-model-vendors` | `bailian-url`、`bailian-api-key`、`ark-url`、`ark-api-key`（`model_provider` 解除前不建、不接线） |
 

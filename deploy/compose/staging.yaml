@@ -274,6 +274,8 @@ services:
       INSIGHT_ENV: staging
       INSIGHT_DATABASE_URL: ${INSIGHT_DATABASE_URL:?由运行环境注入}
       INSIGHT_POLICY: /run/config/claims.signed.json
+      INSIGHT_WEEKLY_POLICY: /run/config/weekly.signed.json
+      INSIGHT_WEEKLY_CHECK: /run/config/weekly-check.signed.json
       LEARNING_ENV: staging
       LEARNING_DATABASE_URL: ${LEARNING_DATABASE_URL:?由运行环境注入}
       LEARNING_MASTERY_CONFIG_AYA: /run/config/mastery-aya.signed.json

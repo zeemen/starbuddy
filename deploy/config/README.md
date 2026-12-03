@@ -7,7 +7,7 @@
 |---|---|---|---|
 | 运行开关与地址 | `STARBUDDY_ENV`、`LEARNING_HOST`、`STARBUDDY_TRUST_UI` | 编排文件里的明文环境变量（取值见 `deploy/flags/staging.yaml`） | 否 |
 | 密钥 | 服务间令牌、`BFF_*_SECRET`、`*_HMAC_KEY`、连接串 | 运行环境的密钥管理注入（compose 用 `${VAR:?}` 从运行者环境取；k8s 用 `secretKeyRef`，Secret 由人创建） | 否 |
-| 签字配置与名单 | 判断策略、掌握 / 再练 / 复测 / 今日配置、调度时间表、白名单 OTP 条目 | 只读挂载（`/run/config`、`/run/otp`），变量指向挂载路径 | 否（合成占位随代码进镜像，但 staging 拒绝加载） |
+| 签字配置与名单 | 判断策略、掌握 / 再练 / 复测 / 今日配置、周报策略与一致性词表、调度时间表、白名单 OTP 条目 | 只读挂载（`/run/config`、`/run/otp`），变量指向挂载路径 | 否（合成占位随代码进镜像，但 staging 拒绝加载） |
 
 每个服务的变量清单（名字、用途、是否密钥、缺省、可用环境、staging 是否必填）在 `env-inventory.yaml`；
 `deploy/tests/test_env_inventory.py` 核对名字在源码里真实存在、编排只用登记的名字、密钥只经注入、staging 必填项齐全。
