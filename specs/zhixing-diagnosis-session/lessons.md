@@ -95,4 +95,11 @@
    真实判分、证据与规则 3 的五个字段见学习服务 `tests/test_diagnosis_zhixing.py`（PR 1）。
 
 ### PR 2 检查
-（随 PR 填）
+本 PR 只改 `services/bff` 和本规格的 lessons；其余各组由 PR 上的 CI 全跑。全部严格模式（`CONTRACT_STRICT=1`）：
+- `check-fast`（含 `contract-test`）：通过。
+- `bff-test`（类型检查 + 全部单测与集成测试）：通过。
+- `bff-mutation`：本次新增与改动所在的三组全部被发现：
+  - 名字带“诊断”的 39 个，含新增的 10 个；
+  - “闸门” 40 个；
+  - “不是本人” 3 个。
+- 其余 BFF 变异组用到的测试文件和源码都没改。全量 572 个变异要跑 90 多分钟，这次没有重跑，合并到 main 后 CI 会全量跑。
