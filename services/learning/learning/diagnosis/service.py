@@ -17,6 +17,8 @@
   步骤作答后以 process_observation 进统一复核队列（0027）。
 - 计量在 BFF（ADR 06）：会话记 usage_id；BFF 在第一道题判分成功后结算，放弃时只有还没答过题才释放。本服务不预留、不结算。
 - 不算掌握度、不产生对学生 / 家长可见的结论（规则 11）：返回给 BFF 的只有题面、序号、进度与状态。
+- 学科（specs/zhixing-diagnosis-session）：按 profiles.PROFILES 与构造时给的选题来源放行（阿鸦、道法）；选题算法、参数、
+  Rubric 版本、内容版本、题型与作答校验都按会话的学科取。阿鸦与之前逐字节相同；道法覆盖式选题、只收文本作答。
 """
 from __future__ import annotations
 
@@ -36,18 +38,16 @@ from ..attributes import V0
 from ..errors import IngestError
 from ..service import IngestService
 from . import store
-from .engine import (ALGORITHM_VERSION, Event, HistoryMismatch, InvalidTransition, Params, State, derive_state, trace,
-                     transition)
+from .engine import Event, HistoryMismatch, InvalidTransition, Params, State, derive_state, transition
 from ..present_item import ViewNotCached, present_cached, present_view
 from .presenter import ItemPresenter
+from .profiles import AYA, PROFILES, Profile
 from .source import SourceError
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 UUID4_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
-RUBRIC_VERSION = "aya-symbolic-ts@0.1.0"
-# 阿鸦内容包的六段（adapters/aya/content/pack.json 的 curriculum）；真实题库接入后由 present_item 的内容版本给出
-CONTENT_VERSION = {"region": "nanjing", "exam_year": 2027, "grade": 9, "textbook_version": "suke-2024", "subject": "aya",
-                   "content_version": "0.1.0"}
+RUBRIC_VERSION = AYA.rubric_version      # 阿鸦（各学科见 profiles.py）
+CONTENT_VERSION = AYA.content_version
 MAX_FILL = 200
 MAX_WORK = 20000
 GRADE_VERSION = "1.0.0"           # 作答走 v1 写入路径（信封 {request, ingest}）
@@ -109,24 +109,37 @@ class StartResult:
 
 class DiagnosisService:
     def __init__(self, pool: asyncpg.Pool, ingest: IngestService, source_factory, presenter: ItemPresenter,
-                 params: Params = Params(), clock: Callable[[], datetime] = utcnow) -> None:
+                 params: Params = Params(), clock: Callable[[], datetime] = utcnow, *,
+                 source_factories: dict | None = None, subject_params: dict[str, Params] | None = None) -> None:
         self.pool = pool
         self.ingest = ingest
-        self.source_factory = source_factory   # async (grade) -> engine.Source
+        self.source_factory = source_factory   # async (grade) -> engine.Source（阿鸦）
+        # 各学科的选题来源：阿鸦是 source_factory；其他学科（道法）由构造方按配置给出，没给的学科不放行
+        self.sources = {"aya": source_factory, **(source_factories or {})}
         self.presenter = presenter
-        self.params = params
+        self.params = params                   # 阿鸦的参数（测试注入）；其他学科取 profile 的参数，subject_params 可覆盖
+        self.subject_params = dict(subject_params or {})
         # 服务时钟（测试注入）：开始诊断时按这一刻推算年级（platform.current_grade），记为会话建立时刻
         self.clock = clock
 
     # ---------- 工具 ----------
+    @staticmethod
+    def _profile(subject: str) -> Profile:
+        return PROFILES[subject]
+
+    def _base_params(self, subject: str) -> Params:
+        if subject == "aya":
+            return self.params
+        return self.subject_params.get(subject, self._profile(subject).params)
+
     def _params(self, s: store.SessionRow) -> Params:
-        p = self.params
+        p = self._base_params(s.subject)
         return Params(item_limit=s.item_limit, time_budget_sec=s.time_budget_sec, process_count=p.process_count,
                       explain_count=p.explain_count, adaptive_step_sec=p.adaptive_step_sec, process_step_sec=p.process_step_sec)
 
-    async def _load(self, grade: int):
+    async def _load(self, subject: str, grade: int):
         try:
-            return await self.source_factory(grade)
+            return await self.sources[subject](grade)
         except SourceError:
             raise err(503, "KNOWLEDGE_UNAVAILABLE", "knowledge service is unavailable", retryable=True) from None
 
@@ -140,8 +153,8 @@ class DiagnosisService:
         if grade_changed(s, grade):
             raise err(409, "SESSION_INCONSISTENT", "student grade at session start changed after the session began",
                       extra={"session_id": s.id, "reason": "grade_changed"})
-        src = await self._load(grade)
-        if s.algorithm_version != ALGORITHM_VERSION or s.map_version != src.map_version:
+        src = await self._load(s.subject, grade)
+        if s.algorithm_version != self._profile(s.subject).algorithm_version or s.map_version != src.map_version:
             raise err(409, "SESSION_INCONSISTENT", "session was created with another algorithm or map version")
         return grade, src
 
@@ -150,10 +163,11 @@ class DiagnosisService:
         if s.status != "active":
             return
         grade, src = await self._source(conn, s)
+        profile = self._profile(s.subject)
         for _ in range(200):
             rows = await store.steps(conn, s.id)
             try:
-                t = trace(src, grade, [r.done() for r in rows], self._params(s))
+                t = profile.trace(src, grade, [r.done() for r in rows], self._params(s))
             except HistoryMismatch:
                 raise err(409, "SESSION_INCONSISTENT", "recorded steps do not match the selection rules") from None
             if t.pending_index is not None:
@@ -165,7 +179,7 @@ class DiagnosisService:
                 return
             plan = t.next
             assert plan is not None
-            if plan.reason != "no_item" and await present_cached(self.presenter, s.subject, plan.item_id or "") is None:
+            if plan.reason != "no_item" and await present_cached(self.presenter, s.subject, plan.item_id or "", profile.formats) is None:
                 raise err(501, "PRESENTER_UNAVAILABLE", "no item view for the selected item")
             await store.insert_step(conn, s.id, len(rows) + 1, plan.kind, plan.node_id, plan.item_id, plan.reason)
             if plan.reason != "no_item":
@@ -195,8 +209,9 @@ class DiagnosisService:
     # ---------- 开始 / 续做 ----------
     @views_prefetched
     async def start(self, student: str, subject: str, usage_id: str, key: str) -> StartResult:
-        if subject != "aya":
-            raise err(400, "SUBJECT_NOT_SUPPORTED", "adaptive diagnosis is only available for aya in the pilot")
+        if subject not in PROFILES or subject not in self.sources:
+            raise err(400, "SUBJECT_NOT_SUPPORTED", "adaptive diagnosis is not available for this subject")
+        profile = self._profile(subject)
         if not (UUID_RE.fullmatch(student) and UUID_RE.fullmatch(usage_id) and UUID4_RE.fullmatch(key)):
             raise err(400, "INVALID_REQUEST", "student_ref, usage_id and idempotency_key must be UUIDs (key: lowercase v4)")
         for _ in range(3):
@@ -224,12 +239,13 @@ class DiagnosisService:
                     # 当前年级不在 7–9（已毕业）：没有可测的目标，与“这个年级暂无诊断”同一个 422
                     if grade is None:
                         raise err(422, "NO_TARGETS", "no diagnosis targets for this grade in the pilot map")
-                    src = await self._load(grade)
+                    src = await self._load(subject, grade)
                     if not src.targets(grade):
                         raise err(422, "NO_TARGETS", "no diagnosis targets for this grade in the pilot map")
-                    s = await store.insert_session(conn, student=student, subject=subject, algorithm_version=ALGORITHM_VERSION,
+                    base = self._base_params(subject)
+                    s = await store.insert_session(conn, student=student, subject=subject, algorithm_version=profile.algorithm_version,
                                                    map_version=src.map_version, usage_id=usage_id, key=key,
-                                                   time_budget_sec=self.params.time_budget_sec, item_limit=self.params.item_limit,
+                                                   time_budget_sec=base.time_budget_sec, item_limit=base.item_limit,
                                                    created_at=at, start_grade=grade)
                     transition(State.CREATED, Event.SELECT)
                     await self._advance(conn, s)
@@ -268,7 +284,7 @@ class DiagnosisService:
                       # 放弃原因（迁移 0049）：BFF 取当前题时看到 grade_changed 已放弃也补调退回额度（幂等；退回审查 S5）
                       "abandon_reason": s.abandon_reason, "step": None}
         if cur is not None and s.status in ("active", "paused"):
-            item = await present_cached(self.presenter, s.subject, cur.item_id or "")
+            item = await present_cached(self.presenter, s.subject, cur.item_id or "", self._profile(s.subject).formats)
             if item is None:
                 raise err(501, "PRESENTER_UNAVAILABLE", "no item view for the current item")
             view["step"] = {"seq": cur.seq, "kind": cur.kind, "subject": s.subject, "item_id": cur.item_id, "item": dict(item),
@@ -304,14 +320,19 @@ class DiagnosisService:
 
     # ---------- 作答 ----------
     async def _validate_answer(self, subject: str, item_id: str, kind: str, answer: object, work: object) -> dict:
-        view = await present_cached(self.presenter, subject, item_id)
+        view = await present_cached(self.presenter, subject, item_id, self._profile(subject).formats)
         if view is None:
             raise err(501, "PRESENTER_UNAVAILABLE", "no item view for the current item")
         fmt = view["format"]
         keys = [o["key"] for o in view.get("options", [])]
         if not isinstance(answer, dict) or len(answer) != 1:
             raise err(422, "INVALID_ANSWER", "answer must be {text} or {choice}")
-        if fmt == "fill":
+        if fmt == "text":
+            # 道法简答：只收 {text}，非空白，长度不超过题面给的上限（最多 4000 字，知行适配器同一上限）
+            t = answer.get("text")
+            if not isinstance(t, str) or not t.strip() or len(t) > view["max_length"]:
+                raise err(422, "INVALID_ANSWER", "text item expects answer.text within max_length")
+        elif fmt == "fill":
             t = answer.get("text")
             if not isinstance(t, str) or not t.strip() or len(t) > MAX_FILL:
                 raise err(422, "INVALID_ANSWER", "fill item expects answer.text")
@@ -331,10 +352,11 @@ class DiagnosisService:
         """v1 信封：插件的 GradeRequest（契约 1.0.0）+ 平台侧作答上下文（键盘作答）。attempt_id 由判分键确定地派生，重试不变。"""
         request = {
             "context": {"request_id": str(uuid.uuid4()), "contract_version": GRADE_VERSION, "subject": s.subject, "student_ref": s.student_id,
-                        "data_class": "L2", "usage_id": s.usage_id, "idempotency_key": key, "content_version": dict(CONTENT_VERSION)},
+                        "data_class": "L2", "usage_id": s.usage_id, "idempotency_key": key,
+                        "content_version": dict(self._profile(s.subject).content_version)},
             "attempt": {"attempt_id": v4_shaped(f"{key}|attempt"), "item_ref": f"{s.subject}:{step.item_id}", "occurred_at": occurred_at,
                         "response": answer, "elapsed_sec": elapsed, "hint_level_used": 0},
-            "rubric_version": RUBRIC_VERSION,
+            "rubric_version": self._profile(s.subject).rubric_version,
         }
         return {"request": request, "ingest": dict(INGEST)}
 
@@ -550,7 +572,7 @@ class DiagnosisService:
             s = await store.lock_session(conn, session_id, r[0])
             grade, src = await self._source(conn, s)
             rows = await store.steps(conn, s.id)
-            t = trace(src, grade, [x.done() for x in rows], self._params(s))
+            t = self._profile(s.subject).trace(src, grade, [x.done() for x in rows], self._params(s))
             return {"algorithm_version": s.algorithm_version, "map_version": s.map_version, "break_points": t.break_points,
                     "status": dict(sorted(t.status.items()))}
 

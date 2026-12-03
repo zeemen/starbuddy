@@ -17,6 +17,8 @@
   LEARNING_DIAGNOSIS_SOURCE      fixture（缺省，合成夹具，只允许 test）| knowledge（经知识服务 node.path / item.search）
   LEARNING_KNOWLEDGE_URL / LEARNING_KNOWLEDGE_TOKEN   知识服务地址（https 或本机回环）与 caller=learning 的令牌（≥ 32 字符）
   LEARNING_DIAGNOSIS_TARGETS     knowledge 模式下的目标节点：JSON {"年级": [节点 ID…]}；LEARNING_DIAGNOSIS_MAP_VERSION 地图版本号
+  LEARNING_DIAGNOSIS_TARGETS_ZHIXING / LEARNING_DIAGNOSIS_MAP_VERSION_ZHIXING  道法诊断（specs/zhixing-diagnosis-session）：
+                                 knowledge 模式下两个都设才放行道法、都不设则道法开始诊断回 400，只设一个拒绝启动；fixture 模式用合成夹具
   掌握重算（KGE-04 第二步，specs/kge-04-mastery-step2）：
   LEARNING_MASTERY_CONFIG_<SUBJECT>  该科掌握配置文件（services/learning/config/mastery/）。不设 = 该科不写掌握记录；
                                      未签字或合成配置只允许 LEARNING_ENV=test 加载，不合法拒绝启动
@@ -77,6 +79,19 @@ PRESENT_ITEM_SOURCES = ("synthetic", "adapter")  # PLT-12：题面来源
 DEFAULT_METRICS_PORT = 9788  # LT-05：staging 的指标监听缺省端口（env-inventory 登记）
 
 
+def _diagnosis_targets(e, targets_var: str, version_var: str) -> tuple[dict[int, list[str]], str]:
+    """knowledge 模式的诊断目标节点（JSON {"年级": [节点 ID…]}）与地图版本（主.次.修订）；按变量名报错。"""
+    try:
+        raw = json.loads(e.get(targets_var, ""))
+        targets = {int(g): [str(n) for n in v] for g, v in raw.items()}
+    except (ValueError, AttributeError, TypeError):
+        raise RuntimeError(f"{targets_var} 必须是 JSON {{\"年级\": [节点 ID…]}}") from None
+    map_version = e.get(version_var, "")
+    if not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,4}", map_version):
+        raise RuntimeError(f"{version_var} 必须是 主.次.修订")
+    return targets, map_version
+
+
 def _budget(raw: str | None, name: str = "LEARNING_MASTERY_SYNC_BUDGET_SECONDS", default: float = 2.0) -> float:
     if not raw:
         return default
@@ -122,6 +137,8 @@ class Settings:
     knowledge: AdapterTarget | None = None
     diagnosis_targets: dict[int, list[str]] = field(default_factory=dict)
     diagnosis_map_version: str | None = None
+    diagnosis_targets_zhixing: dict[int, list[str]] | None = None   # knowledge 模式下道法的目标节点；None = 道法不放行
+    diagnosis_map_version_zhixing: str | None = None
     # 掌握重算（KGE-04 第二步）：学科 → 配置文件路径；启动时加载并校验
     mastery_configs: dict[str, str] = field(default_factory=dict)
     # grade / diagnose 落库后同步重算的时间预算（秒）；超时记 failed、交给对账，接口照常返回
@@ -248,15 +265,16 @@ class Settings:
             if not service_url_ok(url, env):
                 raise RuntimeError("LEARNING_KNOWLEDGE_URL 必须是 https，或本机回环地址（staging 另收内网 IPv4）")
             knowledge = AdapterTarget(url.rstrip("/"), tok)
+        targets_zx: dict[int, list[str]] | None = None
+        map_version_zx: str | None = None
         if presenter and source == "knowledge":
-            try:
-                raw = json.loads(e.get("LEARNING_DIAGNOSIS_TARGETS", ""))
-                targets = {int(g): [str(n) for n in v] for g, v in raw.items()}
-            except (ValueError, AttributeError, TypeError):
-                raise RuntimeError("LEARNING_DIAGNOSIS_TARGETS 必须是 JSON {\"年级\": [节点 ID…]}") from None
-            map_version = e.get("LEARNING_DIAGNOSIS_MAP_VERSION", "")
-            if not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,4}", map_version):
-                raise RuntimeError("LEARNING_DIAGNOSIS_MAP_VERSION 必须是 主.次.修订")
+            targets, map_version = _diagnosis_targets(e, "LEARNING_DIAGNOSIS_TARGETS", "LEARNING_DIAGNOSIS_MAP_VERSION")
+            zx = ("LEARNING_DIAGNOSIS_TARGETS_ZHIXING", "LEARNING_DIAGNOSIS_MAP_VERSION_ZHIXING")
+            given = [bool(e.get(k)) for k in zx]
+            if any(given) and not all(given):
+                raise RuntimeError("LEARNING_DIAGNOSIS_TARGETS_ZHIXING 与 LEARNING_DIAGNOSIS_MAP_VERSION_ZHIXING 必须同时设或都不设")
+            if all(given):
+                targets_zx, map_version_zx = _diagnosis_targets(e, *zx)
         insight_tok = e.get("LEARNING_INSIGHT_CLIENT_TOKEN") or None
         if insight_tok is not None and len(insight_tok) < 32:
             raise RuntimeError("LEARNING_INSIGHT_CLIENT_TOKEN 少于 32 个字符")
@@ -289,7 +307,8 @@ class Settings:
                              *([route_port] if route_port is not None else []))
         return Settings(env=env, database_url=database_url, service_credential=credential, adapters=adapters,
                         route_clients=route_clients, diagnosis_presenter=presenter, diagnosis_source=source, knowledge=knowledge,
-                        diagnosis_targets=targets, diagnosis_map_version=map_version, mastery_configs=mastery_config_paths(e),
+                        diagnosis_targets=targets, diagnosis_map_version=map_version,
+                        diagnosis_targets_zhixing=targets_zx, diagnosis_map_version_zhixing=map_version_zx, mastery_configs=mastery_config_paths(e),
                         mastery_sync_budget_seconds=_budget(e.get("LEARNING_MASTERY_SYNC_BUDGET_SECONDS")),
                         process_diagnose_after_grade=process_raw == "1", process_diagnose_budget_seconds=process_budget,
                         insight_client_credential=insight_tok, orchestrator_client_credential=orch_tok, session_credential=session_tok,

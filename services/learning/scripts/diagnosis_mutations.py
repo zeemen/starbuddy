@@ -17,11 +17,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]          # services/learning
 REPO = HERE.parents[1]
-TESTS = ["tests/test_diagnosis_engine.py", "tests/test_diagnosis_session.py"]
+TESTS = ["tests/test_diagnosis_engine.py", "tests/test_diagnosis_cover.py", "tests/test_present_item.py", "tests/test_diagnosis_session.py",
+         "tests/test_diagnosis_zhixing.py"]
 E, SV, SRC, ST, PR, API, APP = ("learning/diagnosis/engine.py", "learning/diagnosis/service.py", "learning/diagnosis/source.py",
                                 "learning/diagnosis/store.py", "learning/diagnosis/presenter.py", "learning/diagnosis/api.py",
                                 "learning/app.py")
 LM = "learning/meter.py"
+PF, PI = "learning/diagnosis/profiles.py", "learning/present_item.py"
 
 # 名字 → [(文件, 原文, 替换为), …]
 MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
@@ -80,17 +82,17 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     # PLT-12：题面来源开关（LEARNING_PRESENT_ITEM_SOURCE=adapter 时题面经阿鸦 present_item；关闭时与合成题面逐字节一致）
     "开关打开诊断仍用合成题面": [(APP, 'if settings.present_item_source == "adapter":\n        # PLT-12：题面改经适配器 present_item',
                           'if False:\n        # PLT-12：题面改经适配器 present_item')],
-    "诊断题面不用判分请求的内容版本": [(APP, 'return dict(CONTENT_VERSION) if subject == CONTENT_VERSION["subject"] else None', "return None")],
-    "出题前不检查有没有题面": [(SV, 'if plan.reason != "no_item" and await present_cached(self.presenter, s.subject, plan.item_id or "") is None:',
+    "诊断题面不用判分请求的内容版本": [(APP, "return dict(p.content_version) if p is not None else None", "return None")],
+    "出题前不检查有没有题面": [(SV, 'if plan.reason != "no_item" and await present_cached(self.presenter, s.subject, plan.item_id or "", profile.formats) is None:',
                          "if False:")],
-    "视图的题面不是适配器给的那一份": [(SV, 'item = await present_cached(self.presenter, s.subject, cur.item_id or "")',
-                             'item = await present_cached(self.presenter, s.subject, cur.item_id or "")\n'
+    "视图的题面不是适配器给的那一份": [(SV, 'item = await present_cached(self.presenter, s.subject, cur.item_id or "", self._profile(s.subject).formats)',
+                             'item = await present_cached(self.presenter, s.subject, cur.item_id or "", self._profile(s.subject).formats)\n'
                              '            item = None if item is None else {k: v for k, v in item.items() if k != "rich"}')],
     # PLT-12 审查建议 7：取题面（网络调用）不放在事务与 advisory 锁里
-    "选题时在事务内调适配器取题面": [(SV, 'if plan.reason != "no_item" and await present_cached(self.presenter, s.subject, plan.item_id or "") is None:',
-                           'if plan.reason != "no_item" and await present_view(self.presenter, s.subject, plan.item_id or "") is None:')],
-    "当前题视图在事务内调适配器取题面": [(SV, 'item = await present_cached(self.presenter, s.subject, cur.item_id or "")',
-                              'item = await present_view(self.presenter, s.subject, cur.item_id or "")')],
+    "选题时在事务内调适配器取题面": [(SV, 'if plan.reason != "no_item" and await present_cached(self.presenter, s.subject, plan.item_id or "", profile.formats) is None:',
+                           'if plan.reason != "no_item" and await present_view(self.presenter, s.subject, plan.item_id or "", profile.formats) is None:')],
+    "当前题视图在事务内调适配器取题面": [(SV, 'item = await present_cached(self.presenter, s.subject, cur.item_id or "", self._profile(s.subject).formats)',
+                              'item = await present_view(self.presenter, s.subject, cur.item_id or "", self._profile(s.subject).formats)')],
     # LT-04 计量核对（决定记录（续）第 2 条）：诊断作答按会话自己的 usage_id 与预留键、方法 diagnose 核对，放行 reserved 与 settled
     "诊断作答按判分键核对（不按会话预留）": [(SV, "return METER.diagnosis_session(s.usage_id, s.idempotency_key)",
                                'return METER.MeterBasis(frozenset({"reserved", "settled", "started_in_time"}), trusted_purpose=True)')],
@@ -106,7 +108,40 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
          'return MeterBasis(frozenset({"reserved", "settled", "started_in_time", "expired"}), usage_id=usage_id')],
     "诊断作答不放行会话开始后才过期的预留": [
         (LM, 'return MeterBasis(frozenset({"reserved", "settled", "started_in_time"}), usage_id=usage_id',
-         'return MeterBasis(frozenset({"reserved", "settled"}), usage_id=usage_id')],    "诊断作答核对方法写成 grade": [(LM, 'reservation_key, method="diagnose",', 'reservation_key, method="grade",')],
+         'return MeterBasis(frozenset({"reserved", "settled"}), usage_id=usage_id')],
+    # 道法诊断会话（specs/zhixing-diagnosis-session PR 1）：学科放行、覆盖式选题、文本作答校验、按学科的判分信封与题型过滤
+    "任何学科都放行": [(SV, "if subject not in PROFILES or subject not in self.sources:", "if False:")],
+    "没配选题来源的学科也放行": [(SV, "if subject not in PROFILES or subject not in self.sources:", "if subject not in PROFILES:")],
+    "道法不出确认题": [(E, 'if room():\n                    out = cur.emit(Planned("adaptive", node, items[1], "confirm"))',
+                  'if False:\n                    out = cur.emit(Planned("adaptive", node, items[1], "confirm"))')],
+    "道法确认题不以确认为准": [(E, 'if room():\n                    out = cur.emit(Planned("adaptive", node, items[1], "confirm"))',
+                       'if room():\n                    cur.emit(Planned("adaptive", node, items[1], "confirm"))')],
+    "道法题数不停": [(E, "return t.answered < p.item_limit and t.elapsed_sec + p.adaptive_step_sec <= p.time_budget_sec",
+                 "return t.elapsed_sec + p.adaptive_step_sec <= p.time_budget_sec")],
+    "道法用时不停": [(E, "return t.answered < p.item_limit and t.elapsed_sec + p.adaptive_step_sec <= p.time_budget_sec",
+                 "return t.answered < p.item_limit")],
+    "道法无题节点不记 no_item": [(E, 'cur.emit(Planned("adaptive", node, None, "no_item"))\n                status[node] = "no_item"',
+                           'status[node] = "no_item"')],
+    "道法不明当作答错": [(E, '{"correct": "pass", "incorrect": "fail"}.get(out or "", "unclear")', '"pass" if out == "correct" else "fail"')],
+    "道法答错追溯前置": [(E, '            status[node] = {"correct": "pass", "incorrect": "fail"}.get(out or "", "unclear")\n',
+                     '            status[node] = {"correct": "pass", "incorrect": "fail"}.get(out or "", "unclear")\n'
+                     '            if out == "incorrect":\n'
+                     '                for q in source.prereqs(node):\n'
+                     '                    if q not in status and room() and source.items(q):\n'
+                     '                        status[q] = "fail" if cur.emit(Planned("adaptive", q, source.items(q)[0], "prereq_trace")) != "correct" else "pass"\n')],
+    "道法参数用阿鸦的": [(SV, "return self.subject_params.get(subject, self._profile(subject).params)", "return self.params")],
+    "道法参数改了不升版本": [(PF, "params=Params(item_limit=8, time_budget_sec=2100", "params=Params(item_limit=10, time_budget_sec=2100")],
+    "道法会话记阿鸦的算法版本": [(SV, "algorithm_version=profile.algorithm_version,", "algorithm_version=AYA.algorithm_version,")],
+    "道法判分信封用阿鸦的 Rubric 版本": [(SV, '"rubric_version": self._profile(s.subject).rubric_version,', '"rubric_version": RUBRIC_VERSION,')],
+    "道法判分信封用阿鸦的内容版本": [(SV, '"content_version": dict(self._profile(s.subject).content_version)},', '"content_version": dict(CONTENT_VERSION)},')],
+    "文本作答不核对长度": [(SV, 'or not t.strip() or len(t) > view["max_length"]:', "or not t.strip():")],
+    "文本作答收空白": [(SV, 'or not t.strip() or len(t) > view["max_length"]:', 'or len(t) > view["max_length"]:')],
+    "文本作答收选择题形状": [(SV, '            t = answer.get("text")\n            if not isinstance(t, str) or not t.strip() or len(t) > view["max_length"]:',
+                        '            t = answer.get("text") or "x"\n            if not isinstance(t, str) or not t.strip() or len(t) > view["max_length"]:')],
+    "题型过滤失效（再练、复测也拿到简答题面）": [(PI, 'return view if view is not None and view["format"] in formats else None', "return view")],
+    "简答题面不封顶 4000 字": [(PI, 'view["max_length"] = min(af["max_length"], MAX_TEXT)', 'view["max_length"] = af["max_length"]')],
+    "合成题面不带道法夹具": [(APP, "presenter = SyntheticPresenter(settings.env, extra=(daofa,))", "presenter = SyntheticPresenter(settings.env)")],
+    "道法夹具带上前置边": [(SRC, 'for e in doc["edges"] if e["strength"] == "strong"]', 'for e in doc["edges"] if e["strength"] != "weak"]')],    "诊断作答核对方法写成 grade": [(LM, 'reservation_key, method="diagnose",', 'reservation_key, method="grade",')],
     "诊断作答不核对计量": [(SV, "recorded, _ = await self.ingest.ingest(\"grade\", body, GRADE_VERSION, meter=self._meter(s))",
                      'recorded, _ = await self.ingest.ingest("grade", body, GRADE_VERSION, meter=METER.MeterBasis(frozenset(METER.STATES)))')],
 }

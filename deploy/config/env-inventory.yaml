@@ -54,6 +54,8 @@ services:
       - {name: LEARNING_DIAGNOSIS_SOURCE, purpose: fixture（只 test）或 knowledge, secret: false, default: fixture, envs: all}
       - {name: LEARNING_DIAGNOSIS_TARGETS, purpose: knowledge 模式的目标节点, secret: false, default: null, envs: all}
       - {name: LEARNING_DIAGNOSIS_MAP_VERSION, purpose: knowledge 模式的地图版本, secret: false, default: null, envs: all}
+      - {name: LEARNING_DIAGNOSIS_TARGETS_ZHIXING, purpose: knowledge 模式道法诊断的目标节点（与下一项同设或都不设；都不设时道法开始诊断回 400）, secret: false, default: null, envs: all}
+      - {name: LEARNING_DIAGNOSIS_MAP_VERSION_ZHIXING, purpose: knowledge 模式道法诊断的地图版本（specs/zhixing-diagnosis-session）, secret: false, default: null, envs: all}
       - {name: LEARNING_PRACTICE_PRESENTER, purpose: 再练合成题面（只 test）, secret: false, default: null, envs: local}
       - {name: LEARNING_PRESENT_ITEM_SOURCE, purpose: 题面来源 synthetic / adapter（adapter 需候选契约开关）, secret: false, default: synthetic, envs: all}
       - {name: STARBUDDY_ALLOW_CANDIDATE_CONTRACT, purpose: 候选契约开关（开发开关）, secret: false, default: null, envs: local}
