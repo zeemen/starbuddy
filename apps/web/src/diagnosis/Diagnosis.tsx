@@ -1,6 +1,6 @@
 'use client';
 // 数学自适应诊断组件（SIE-02a，spec 设计要点 5）：计时、暂停与续做、每题前复用“能做对吗”探针（ConfidenceProbe，可跳过）、
-// 过程题与讲解题的多行输入、结束页不给结论（作答过过程题才说“老师会看你的过程”，否则中性文案）；宵禁时段只说“今天先到这里”。
+// 过程题与讲解题的多行输入、道法简答的多行作答框（显示字数上限，specs/zhixing-diagnosis-session PR 3）、结束页不给结论（作答过过程题才说“老师会看你的过程”，否则中性文案）；宵禁时段只说“今天先到这里”。
 //   - 数据全部经 api（服务端 action → BFF）；组件不直连 BFF，不知道题号、节点、答案；
 //   - 诊断中不显示任何评价，连对错也不显示；结束页不给结论（规则 11）；
 //   - 计时只算看题作答的时间：探针、暂停都不计；暂停时把这道题已用的秒数交给服务端，续做时接着算；
@@ -15,7 +15,8 @@ import { cooldownMs } from '../lib/retry-after.ts';
 import { useCooldown } from '../practice/use-cooldown.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';
 import type { ProcessStage } from '../shell/process-status.ts';
-import { DIAGNOSIS_COPY as C, formatDuration } from './copy.ts';
+import { DIAGNOSIS_COPY, formatDuration, type DiagnosisCopy } from './copy.ts';
+import { MAX_TEXT_ANSWER } from './limits.ts';
 import { nextAfterProbe, type ProbeOutcome } from './probe-retry.ts';
 
 /**
@@ -34,8 +35,9 @@ export interface DiagnosisApi {
 
 type Phase = 'loading' | 'probe' | 'item' | 'paused' | 'finished' | 'curfew' | 'restart' | 'unavailable';
 
-export function Diagnosis({ api }: { api: DiagnosisApi }) {
-  const ids = { stem: useId(), work: useId(), answer: useId(), timer: useId() };
+/** copy：按学科的整套文案（数学缺省 DIAGNOSIS_COPY；道法见 copy.ts 的 diagnosisCopyFor） */
+export function Diagnosis({ api, copy: C = DIAGNOSIS_COPY }: { api: DiagnosisApi; copy?: DiagnosisCopy }) {
+  const ids = { stem: useId(), work: useId(), answer: useId(), timer: useId(), count: useId() };
   const [phase, setPhase] = useState<Phase>('loading');
   const [session, setSession] = useState<string | null>(null);
   const [view, setView] = useState<DiagnosisView | null>(null);
@@ -177,7 +179,7 @@ export function Diagnosis({ api }: { api: DiagnosisApi }) {
     e.preventDefault();
     if (!session || !view?.step || busy || answerCooling) return;
     const step = view.step;
-    const answer: Answer | null = step.item.format === 'fill' ? (text.trim() ? { text: text.trim() } : null)
+    const answer: Answer | null = step.item.format === 'fill' || step.item.format === 'text' ? (text.trim() ? { text: text.trim() } : null)
       : (choice.length ? { choice } : null);
     if (!answer) return setMessage(C.needAnswer);
     const needsWork = step.kind !== 'adaptive';
@@ -220,6 +222,7 @@ export function Diagnosis({ api }: { api: DiagnosisApi }) {
 
   const total = (view?.elapsed_sec ?? 0) + (phase === 'item' ? stepElapsed() : 0);
   const step = view?.step ?? null;
+  const textMax = step?.item.max_length ?? MAX_TEXT_ANSWER;
   const toggle = (key: string) => setChoice((c) => step?.item.format === 'single' ? [key]
     : c.includes(key) ? c.filter((k) => k !== key) : [...c, key]);
 
@@ -247,6 +250,9 @@ export function Diagnosis({ api }: { api: DiagnosisApi }) {
           <h3 ref={heading} tabIndex={-1}>{C.stemHeading}（{C.stepLabel(step.seq)}）</h3>
           {step.item.rich ? (
             <div data-testid="diagnosis-stem" className="item-rich"><RichParagraphs stem={step.item.rich.stem} /></div>
+          ) : step.item.format === 'text' ? (
+            // 道法简答：材料与设问是题面的几段（present_item 的段落，纯文字兜底按换行分段）
+            <div data-testid="diagnosis-stem">{step.item.stem.split('\n').map((para, i) => <p key={i}>{para}</p>)}</div>
           ) : (
             <p data-testid="diagnosis-stem">{step.item.stem}</p>
           )}
@@ -259,7 +265,17 @@ export function Diagnosis({ api }: { api: DiagnosisApi }) {
               </p>
             </>
           ) : null}
-          {step.item.format === 'fill' ? (
+          {step.item.format === 'text' ? (
+            // 道法简答：多行输入，显示已写字数与上限（上限来自题面视图，BFF 再按会话的学科核对）
+            <p className="diagnosis-field">
+              <label htmlFor={ids.answer}>{C.textLabel ?? C.answerLabel}</label>
+              <textarea id={ids.answer} rows={8} value={text} maxLength={textMax} aria-describedby={ids.count}
+                        onChange={(e) => setText(e.target.value)} />
+              <span id={ids.count} className="muted" data-testid="diagnosis-text-count">
+                {(C.textCount ?? ((used: number, max: number) => `${used} / ${max}`))(text.length, textMax)}
+              </span>
+            </p>
+          ) : step.item.format === 'fill' ? (
             <p className="diagnosis-field">
               <label htmlFor={ids.answer}>{C.answerLabel}</label>
               <input id={ids.answer} type="text" value={text} maxLength={200} autoComplete="off" onChange={(e) => setText(e.target.value)} />

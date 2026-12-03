@@ -4,7 +4,8 @@
 // 另实现复测与验证题的内部接口（retest-internal.v0.yaml，specs/retest-delivery-kge05：queue、next、answer 与只读的 check、replay，
 // 剧本见文件后部）与今日计划跨科编排的只读接口（today-internal.v0.yaml，PLT-11：/internal/v1/today，剧本见文件后部）；
 // 另实现讲评课的三个内部接口（lesson-internal.v0.yaml，specs/stage-lesson-session ③b-5：open、ask；specs/lesson-catalog PR D：catalog，剧本见文件后部）；
-// 其余路径（今日计划、诊断、星图等）一律 501（BFF 按“暂无安排 / 暂时无法获取”处理）。
+// 另实现道法诊断会话的内部接口（diagnosis-internal.v0.yaml，specs/zhixing-diagnosis-session PR 3：只认 P1 的道法会话，剧本见文件后部）；
+// 其余路径（今日计划、数学诊断、星图等）一律 501（BFF 按“暂无安排 / 暂时无法获取”处理）。
 // 不是学习服务的实现：错题判定、选题、票据验签、经 grade 写入落库与掌握重算在 services/learning，有它自己的单测与库上集成测试；
 // 这里的条目、题面、判分全是合成的固定剧本（学生 P1、P2、P3 见 db/seeds/dev/practice-synthetic.sql），状态只在进程内存里。
 // 响应故意带上内部接口合法的内部字段（原题与再练题的题目引用、复测标记、同族限定标记、空原因编码）：端到端断言它们不出现在页面上。
@@ -21,7 +22,8 @@
 // {"method","path"}（不记请求体、令牌与票据）；端到端读行数，核对开关关时桩收到 0 个请求（e2e/practice-off.spec.ts）。
 import { appendFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 const PORT = Number(process.env['FAKE_LEARNING_PORT'] ?? 0);
 // PLT-24：同真实学习服务，再练、复测、今日编排只认会话令牌（FAKE_LEARNING_TOKEN）；写入令牌（FAKE_LEARNING_WRITE_TOKEN）只到其余路径（一律 501）
@@ -400,8 +402,67 @@ function lessonAsk(b: Record<string, unknown>) {
   return { status: 200, replayed, body };
 }
 
+// ---------- 道法诊断会话（diagnosis-internal.v0.yaml，specs/zhixing-diagnosis-session PR 3；e2e/diagnosis-entry.spec.ts） ----------
+// 剧本：只认学生 P1、学科 zhixing（其余学生与学科照旧 501）。开始 → 建一个会话（第 1 步是一道合成简答：材料、设问两段，字数上限 4000）→
+// 作答一道（只收非空、不超过 4000 字的文本）→ 会话结束（一道即止；真实的题数、用时上限与覆盖式选题在 services/learning 的测试里）。
+// BFF 核对会话归属读的是 platform.diagnosis_session（只由学习服务写），所以桩开始时像学习服务一样用 psql 写这一行、结束时改成 finished
+// （一次性测试库，连接参数来自 scripts/e2e.sh 导出的 PG* 环境变量）。会话状态另存在进程内存里，同一个幂等键重放回同一个会话。
+// 探针（BFF 先写 insight 再转来）回 ok；暂停、放弃只回状态。
+const ZX_ITEM = { format: 'text', stem: '【合成材料】某合成社区开展志愿服务活动。\n【合成设问】结合材料，说说参与这类活动的意义。', max_length: 4000 };
+interface ZxSession { id: string; student: string; usage: string; key: string; answered: boolean; probe: boolean }
+const ZX: Map<string, ZxSession> = new Map();
+const zxOpen = (student: string) => [...ZX.values()].find((z) => z.student === student && !z.answered);
+const sqlq = (q: string, ...args: string[]) => {
+  // 只拼经过 UUID 校验的值（psql -v 变量 + :'name' 引用，不手拼字符串）
+  const vars = args.flatMap((v, i) => ['-v', `a${i}=${v}`]);
+  execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', ...vars], { input: q, encoding: 'utf8' });
+};
+
+function zxView(z: ZxSession) {
+  return { session_id: z.id, status: z.answered ? 'finished' : 'active', state: z.answered ? 'finished' : 'awaiting_answer', usage_id: z.usage,
+           elapsed_sec: 0, time_budget_sec: 2100, item_count: z.answered ? 1 : 0, item_limit: 8, process_tasks: false, abandon_reason: null,
+           step: z.answered ? null : { seq: 1, kind: 'adaptive', subject: 'zhixing', item_id: 'zx-syn-e2e-1', item: ZX_ITEM, probe_recorded: z.probe,
+                                       step_elapsed_sec: 0 } };
+}
+
+function zxStart(b: Record<string, unknown>) {
+  if (!exact(b, ['student_ref', 'subject', 'usage_id', 'idempotency_key'])) return problem(400, 'INVALID_REQUEST');
+  const student = b['student_ref'], usage = b['usage_id'], key = b['idempotency_key'];
+  if (b['subject'] !== 'zhixing' || student !== P1 || typeof usage !== 'string' || !UUID.test(usage) || typeof key !== 'string' || !UUID.test(key)) {
+    return problem(501, 'NOT_IMPLEMENTED');
+  }
+  const open = zxOpen(student);
+  if (open) return { status: 200, replayed: open.key === key, body: { session_id: open.id, usage_id: open.usage, status: 'active', created: false } };
+  const z: ZxSession = { id: randomUUID(), student, usage, key, answered: false, probe: false };
+  sqlq(`INSERT INTO platform.diagnosis_session (id, student_id, subject, algorithm_version, map_version, usage_id, idempotency_key, time_budget_sec, item_limit)
+        VALUES (:'a0'::uuid, :'a1'::uuid, 'zhixing', 'zhixing-diag-cover@0.1.0', '0.1.0', :'a2'::uuid, :'a3'::uuid, 2100, 8);`, z.id, student, usage, key);
+  ZX.set(z.id, z);
+  return { status: 201, replayed: false, body: { session_id: z.id, usage_id: z.usage, status: 'active', created: true } };
+}
+
+function zxStep(z: ZxSession, op: string, b: Record<string, unknown>) {
+  if (b['student_ref'] !== z.student) return problem(404, 'NOT_FOUND');
+  if (op === 'probe') {
+    if (z.answered || b['seq'] !== 1) return problem(409, 'STEP_NOT_CURRENT');
+    z.probe = true;
+    return { status: 200, body: { status: 'ok' } };
+  }
+  if (op === 'pause') return { status: 200, body: { status: z.answered ? 'finished' : 'paused' } };
+  if (op === 'abandon') return problem(501, 'NOT_IMPLEMENTED');
+  // 作答：只收非空、不超过 4000 字的文本
+  const a = b['answer'] as Record<string, unknown> | undefined;
+  const text = a && typeof a === 'object' && Object.keys(a).length === 1 ? a['text'] : undefined;
+  if (typeof text !== 'string' || !text.trim() || text.length > 4000 || typeof b['idempotency_key'] !== 'string') return problem(400, 'INVALID_REQUEST');
+  if (z.answered) return { status: 200, replayed: true, body: { attempt_id: id('9a1'), probe_id: null, status: 'finished', usage_id: z.usage } };
+  if (b['seq'] !== 1) return problem(409, 'STEP_NOT_CURRENT');
+  z.answered = true;
+  sqlq(`UPDATE platform.diagnosis_session SET status = 'finished', finished_at = now(), item_count = 1 WHERE id = :'a0'::uuid;`, z.id);
+  return { status: 200, replayed: false, body: { attempt_id: id('9a1'), probe_id: null, status: 'finished', usage_id: z.usage } };
+}
+
 const SLOW_ANSWER = 'SLOW-SYN';
 const SLOW_MS = 5_000;  // 比过程状态显示秒数的 3 秒阈值长（specs/process-status），也够第二页在占位期间被拒
+const DIAG_BASE = '/internal/v1/diagnosis/sessions';
 const PRACTICE_PATHS = ['/internal/v1/practice/queue', '/internal/v1/practice/next', '/internal/v1/practice/answer'];
 const RETEST_PATHS = ['/internal/v1/retest/queue', '/internal/v1/retest/next', '/internal/v1/retest/answer', '/internal/v1/retest/check',
                       '/internal/v1/retest/replay'];
@@ -420,6 +481,23 @@ createServer((req, res) => {
     } else if (req.method === 'POST' && (path === '/internal/v1/lesson/open' || path === '/internal/v1/lesson/ask' || path === '/internal/v1/lesson/catalog')) {
       const b = await readBody(req);
       out = !b ? problem(400, 'INVALID_REQUEST') : path.endsWith('/open') ? lessonOpen(b) : path.endsWith('/ask') ? lessonAsk(b) : lessonCatalog(b);
+    } else if (path === DIAG_BASE || path.startsWith(`${DIAG_BASE}/`)) {
+      // 道法诊断会话（剧本见上）
+      const m = /^\/internal\/v1\/diagnosis\/sessions\/([0-9a-f-]{36})(?:\/(probe|answer|pause|abandon))?$/.exec(path);
+      const z = m ? ZX.get(m[1]!) : undefined;
+      if (req.method === 'POST' && path === DIAG_BASE) {
+        const b = await readBody(req);
+        out = b ? zxStart(b) : problem(400, 'INVALID_REQUEST');
+      } else if (!m || !z) {
+        out = problem(m ? 404 : 501, m ? 'NOT_FOUND' : 'NOT_IMPLEMENTED');
+      } else if (req.method === 'GET' && !m[2]) {
+        out = req.headers['x-student-ref'] === z.student ? { status: 200, body: zxView(z) } : problem(404, 'NOT_FOUND');
+      } else if (req.method === 'POST' && m[2]) {
+        const b = await readBody(req);
+        out = b ? zxStep(z, m[2], b) : problem(400, 'INVALID_REQUEST');
+      } else {
+        out = problem(405, 'METHOD_NOT_ALLOWED');
+      }
     } else if (req.method !== 'POST' || ![...PRACTICE_PATHS, ...RETEST_PATHS].includes(path)) {
       out = problem(501, 'NOT_IMPLEMENTED');
     } else {
@@ -433,7 +511,8 @@ createServer((req, res) => {
         : path.endsWith('/queue') ? (retest ? rqueue(b) : queue(b)) : path.endsWith('/next') ? (retest ? rnext(b) : next(b)) : (retest ? ranswer(b) : answer(b));
     }
     const headers: Record<string, string> = { 'content-type': out.status === 200 ? 'application/json' : 'application/problem+json' };
-    if ((path.endsWith('/answer') || path.endsWith('/replay') || path === '/internal/v1/lesson/open' || path === '/internal/v1/lesson/ask') && out.status < 300) {
+    if ((path.endsWith('/answer') || path.endsWith('/replay') || path.endsWith('/probe') || path.endsWith('/pause') || path === DIAG_BASE
+         || path === '/internal/v1/lesson/open' || path === '/internal/v1/lesson/ask') && out.status < 300) {
       headers['idempotent-replayed'] = out.replayed ? 'true' : 'false';
     }
     res.writeHead(out.status, headers);

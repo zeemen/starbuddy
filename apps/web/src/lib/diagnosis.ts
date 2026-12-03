@@ -1,13 +1,18 @@
-// 数学自适应诊断的 BFF 客户端（SIE-02a；只在服务端调用，浏览器不直连 BFF）。接口见 services/bff/openapi/diagnosis.v0.yaml。
+// 自适应诊断的 BFF 客户端（数学 SIE-02a、道法 specs/zhixing-diagnosis-session；只在服务端调用，浏览器不直连 BFF）。接口见 services/bff/openapi/diagnosis.v0.yaml。
 // BFF 只回题面、步骤序号、题型与进度，不回答案、题号、节点、对错；这里再按白名单取一遍字段再交给页面。
 import { parseRetryAfter } from './retry-after.ts';
 import { bffBaseUrl, bffHeaders, type BffSession } from './bff.ts';
 import { pickRich, type RichItem } from './rich-item.ts';
 import { isUuid } from './star-map.ts';
+import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 
 export type StepKind = 'adaptive' | 'process' | 'explain';
-/** rich：PLT-12 受限富文本题面（只在学习服务开了 present_item 题面来源时有；src/lib/rich-item.ts） */
-export interface ItemView { format: 'single' | 'multi' | 'fill'; stem: string; options?: { key: string; text: string }[]; rich?: RichItem }
+/**
+ * rich：PLT-12 受限富文本题面（只在学习服务开了 present_item 题面来源时有；src/lib/rich-item.ts）。
+ * format = text：道法简答（specs/zhixing-diagnosis-session），max_length 是作答字数上限（1–4000），只在 text 题出现
+ */
+export interface ItemView { format: 'single' | 'multi' | 'fill' | 'text'; stem: string; options?: { key: string; text: string }[];
+                            max_length?: number; rich?: RichItem }
 export interface DiagnosisStep { seq: number; kind: StepKind; item: ItemView; probe_recorded: boolean; step_elapsed_sec: number }
 export interface DiagnosisView {
   session_id: string;
@@ -78,6 +83,9 @@ export function failure(status: number, code: string | null, reason: string | nu
 /** 会话中途届别被改：返回要“重新开始”的会话 ID（先放弃它，再开新会话）；其余情况 null */
 export const restartSession = (r: Result<unknown>): string | null => (!r.ok && r.sessionId ? r.sessionId : null);
 
+/** 简答作答的字数上限（BFF 只转 1–4000 的整数；不合格就不带，组件按 4000 兜底，BFF 再按会话的学科收紧） */
+const isMaxLength = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_TEXT_ANSWER;
+
 /** 只取白名单字段（防止 BFF 以后多给了什么被原样带进页面） */
 export function pickView(v: DiagnosisView): DiagnosisView {
   const s = v.step;
@@ -89,6 +97,7 @@ export function pickView(v: DiagnosisView): DiagnosisView {
     step: s === null ? null : {
       seq: s.seq, kind: s.kind, probe_recorded: s.probe_recorded, step_elapsed_sec: s.step_elapsed_sec,
       item: { format: s.item.format, stem: s.item.stem, ...(s.item.options ? { options: s.item.options.map((o) => ({ key: o.key, text: o.text })) } : {}),
+              ...(s.item.format === 'text' && isMaxLength(s.item.max_length) ? { max_length: s.item.max_length } : {}),
               ...(rich ? { rich } : {}) },
     },
   };
@@ -97,8 +106,9 @@ export function pickView(v: DiagnosisView): DiagnosisView {
 /** 宵禁时段（BFF 402 reason = curfew）：前端提示“今天先到这里” */
 export const isCurfew = (r: Result<unknown>): boolean => !r.ok && r.status === 402 && r.reason === 'curfew';
 
-export const startDiagnosis = (account: BffSession, student: string, key: string) =>
-  call<{ session_id: string; status: string }>(account, student, 'POST', '', { subject: 'aya', idempotency_key: key });
+/** subject：BFF 学科码（aya = 数学、zhixing = 道法；由 src/diagnosis/ops.ts 按前端学科码映射，浏览器不直接给） */
+export const startDiagnosis = (account: BffSession, student: string, subject: 'aya' | 'zhixing', key: string) =>
+  call<{ session_id: string; status: string }>(account, student, 'POST', '', { subject, idempotency_key: key });
 
 export async function currentDiagnosis(account: BffSession, student: string, session: string): Promise<Result<DiagnosisView>> {
   if (!isUuid(session)) return { ok: false, status: 404, code: 'NOT_FOUND' };
