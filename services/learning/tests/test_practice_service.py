@@ -196,6 +196,7 @@ class Fakes:
         self.grade_delay = 0.0             # 判分延时（秒）：并发用例用
         self.present_mode = "complete"     # PLT-12 present_item：complete / withheld
         self.present_requests: list[dict] = []
+        self.diagnose_requests: list[dict] = []
 
     def _count(self, name: str) -> None:
         self.calls[name] = self.calls.get(name, 0) + 1
@@ -275,6 +276,11 @@ class Fakes:
             return self.variation(body)
         if method == "present_item":
             return self.present(body)
+        if method == "diagnose":
+            # 判分后的过程诊断（specs/zhixing-process-diagnose-trigger）：阿鸦不支持 process，照真实阿鸦回 422 MODE_NOT_SUPPORTED
+            self._count("diagnose")
+            self.diagnose_requests.append(body)
+            return httpx.Response(422, json={"code": "MODE_NOT_SUPPORTED", "retryable": False})
         assert method == "grade"
         self._count("grade")
         if self.grade_delay:
@@ -1188,3 +1194,56 @@ async def test_entry_carries_lesson_ref_for_its_source_item(api, student):
     no_forbidden(e)
     api.svc.lessons = StubLessons({"aya:SYNP-0009": LESSON_P1})
     assert "lesson_ref" not in await due_entry(api, student), "原题没有讲评课时不带"
+
+
+# ---------- 判分后接着跑过程诊断的接线（specs/zhixing-process-diagnose-trigger） ----------
+def _process_count(outcome: str) -> float:
+    from learning import obs
+    return obs.REGISTRY.get_sample_value("starbuddy_learning_process_diagnose_total", {"subject": "aya", "outcome": outcome}) or 0.0
+
+
+@pytest.mark.parametrize("on", [False, True])
+async def test_answer_runs_process_diagnose_after_grade_and_its_failure_does_not_leak(ppools, plock, student, monkeypatch, on):
+    """开关开时，再练作答判分落库后接着对这道作答调过程诊断（只对道法；这里把阿鸦临时放进可跑的学科，假适配器像真实阿鸦一样
+    回 422 不支持）。过程诊断失败：作答响应与开关关时逐字段相同，只记计数；直接经 HTTP 的判分不触发"""
+    from learning import process_after
+    monkeypatch.setattr(process_after, "PROCESS_SUBJECTS", frozenset({"aya"}))
+    seen: list[tuple] = []
+    real = process_after.after_grade
+
+    async def spy(ingest, body, summary):
+        out = await real(ingest, body, summary)
+        seen.append((body, summary, out))
+        return out
+    monkeypatch.setattr(process_after, "after_grade", spy)
+    app_pool, admin = ppools
+    app, fakes = await make_api(app_pool, plock, mastery=engine(app_pool), process_diagnose_after_grade=on)
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://learning.test") as c:
+            c.headers["authorization"] = f"Bearer {SESSION_CREDENTIAL}"
+            api = Api(c, fakes, app)
+            await api.grade(student, "SYNP-0001", "41")
+            assert seen == [] and fakes.calls.get("diagnose") is None, "直接经 HTTP 的判分不触发"
+            e = await due_entry(api, student)
+            n = (await api.next(student, e["entry_id"])).json()
+            errors = _process_count("error")
+            key, usage = str(uuid.uuid4()), str(uuid.uuid4())
+            a = await api.answer(student, n["ticket"], "42", key=key, usage=usage)
+            assert a.status_code == 200, a.text
+            assert a.json() == {"verdict": "correct", "entry": {"entry_id": e["entry_id"], "status": "closed", "round": 1, "next_round_at": None}}
+            (body, summary, out), = seen
+            assert summary["verdict"] == "correct" and body["ingest"] == {"channel": "keypad", "purpose": "practice"}
+            async with admin.acquire() as conn:
+                attempt_id = await conn.fetchval("""SELECT attempt_id::text FROM platform.attempt WHERE student_id = $1::uuid
+                                                     ORDER BY recorded_at DESC LIMIT 1""", student)
+            assert body["request"]["attempt"]["attempt_id"] == attempt_id and body["request"]["context"]["idempotency_key"] == key
+            if not on:
+                assert out is None and fakes.calls.get("diagnose") is None and _process_count("error") == errors
+                return
+            assert out == "error" and _process_count("error") == errors + 1
+            (req,) = fakes.diagnose_requests
+            assert req["mode"] == "process" and [x["attempt_id"] for x in req["attempts"]] == [attempt_id]
+            assert req["prior_evidence"] and all(p["attempt_id"] == attempt_id for p in req["prior_evidence"])
+            # 同一张票据、同一个键重试：判分回放，结果相同
+            again = await api.answer(student, n["ticket"], "42", key=key, usage=usage)
+            assert again.status_code == 200 and again.headers["idempotent-replayed"] == "true" and again.json() == a.json()

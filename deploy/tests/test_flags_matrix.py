@@ -4,7 +4,8 @@
 - 每个开关名在源码里真实存在（字面量或按学科拼出的模板）；
 - 关的功能在 staging 不设（value 为 null 或关的取值）；开发开关清单里的名字都存在；
 - 语义：BFF 与前端用真实的解析函数核对（flags_check.ts）；Python 服务用真实的 Settings.from_env 核对；
-- 模考没有接进任何服务路由（没有开关可开）；编排文件里 BFF 与前端的开关取值与矩阵一致。"""
+- 模考没有接进任何服务路由（没有开关可开）；编排文件里 BFF、前端与学习服务的开关取值与矩阵一致
+  （学习服务只核对 0/1 一类的开关变量，配置路径占位与地址不在内；specs/zhixing-process-diagnose-staging）。"""
 from __future__ import annotations
 
 import json
@@ -22,8 +23,10 @@ from names import name_exists, read_sources
 FLAG_VARS = {"STARBUDDY_TRUST_UI", "STARBUDDY_STARMAP", "STARBUDDY_PRACTICE", "STARBUDDY_RETEST_UI", "STARBUDDY_TODAY_ORCH",
              "STARBUDDY_MONTHLY_PLAN", "STARBUDDY_FAMILY_GOALS", "STARBUDDY_SUBJECT_GATE", "STARBUDDY_INTERNAL_TEST", "STARBUDDY_DIAGNOSIS_UI",
              "STARBUDDY_LESSON"}
+# 学习服务的开关变量（取值是常量；矩阵里不设的，编排里也不能设）
+LEARNING_FLAG_VARS = {"LEARNING_TODAY_SNAPSHOT", "LEARNING_MODEL_CALL_LOG", "LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE"}
 REQUIRED_ON = {"math", "daofa", "chinese_grading", "today_plan", "diagnosis", "practice", "retest", "star_map", "trust_ui", "review_console",
-               "lesson"}
+               "lesson", "process_diagnose_after_grade"}
 REQUIRED_OFF = {"english", "mock_exam", "monthly_plan", "stage_whiteboard", "knowledge_read_cache", "internal_test_ops", "model_call_log",
                 "knowledge_weknora_backend"}
 COVERS = {"weekly_report", "reconcile_card"}
@@ -56,6 +59,11 @@ def test_structure(flags):
     assert by_id["model_call_log"]["pending"] == ["migration_0060"]
     assert [(s["var"], s["value"]) for s in by_id["model_call_log"]["switches"]] == [("LEARNING_MODEL_CALL_LOG", None)]
     assert {s["var"] for s in by_id["internal_test_ops"]["switches"]} == {"STARBUDDY_INTERNAL_TEST", "REVIEW_CONSOLE_INTERNAL_TEST"}
+    # 道法过程诊断依附再练、复测与道法判分（specs/zhixing-process-diagnose-staging）：pending 是它们的并集，随它们一起生效
+    assert set(by_id["process_diagnose_after_grade"]["pending"]) == \
+        set(by_id["practice"]["pending"]) | set(by_id["retest"]["pending"]) | set(by_id["daofa"]["pending"])
+    assert [(s["service"], s["var"], s["value"]) for s in by_id["process_diagnose_after_grade"]["switches"]] == \
+        [("learning", "LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE", "1")]
     # LT-04：learning-internal v1 已签字、开关删除；诊断、再练、复测（以及依赖它们的今日计划）待教研签字内容，
     # 且依赖 v1 写入的各项都标“待人执行 0058”（决定记录（再续）第 4 条：缺 0058 学习服务拒绝启动）
     for i in ("diagnosis", "practice", "retest", "today_plan", "today_snapshot"):
@@ -146,6 +154,10 @@ def test_learning_settings_accept_matrix(flags):
     # 0060 执行之后 staging 能开（矩阵里现在不设）；取值写错拒绝启动
     assert _run_py("learning", code, {**env, "LEARNING_MODEL_CALL_LOG": "1"}).stdout.split()[-1] == "True"
     assert _run_py("learning", code, {**env, "LEARNING_MODEL_CALL_LOG": "on"}).returncode != 0
+    # 道法过程诊断：按矩阵取值打开，时间预算用缺省 3 秒（specs/zhixing-process-diagnose-staging）
+    proc = ("import sys; sys.path.insert(0, '.'); from learning.config import Settings; s = Settings.from_env(); "
+            "print(s.process_diagnose_after_grade, s.process_diagnose_budget_seconds)")
+    assert _run_py("learning", proc, env).stdout.split() == ["True", "3.0"]
     for dev in [s for s in flags["dev_only"] if s["service"] == "learning"]:
         r = _run_py("learning", code, {**env, dev["var"]: "synthetic" if "PRESENTER" in dev["var"] else "1"})
         assert r.returncode != 0, f"staging 设 {dev['var']} 没有拒绝"
@@ -189,8 +201,10 @@ def test_mock_exam_not_wired():
 
 
 def test_compose_and_k8s_flags_match_matrix(flags, compose_staging, k8s_docs):
-    for svc in ("bff", "web"):
-        want = {k: v for k, v in _service_values(flags, svc).items() if k in FLAG_VARS}
+    for svc, names in (("bff", FLAG_VARS), ("web", FLAG_VARS), ("learning", LEARNING_FLAG_VARS)):
+        want = {k: v for k, v in _service_values(flags, svc).items() if k in names}
+        assert want or svc != "learning"
+        assert set(want) == LEARNING_FLAG_VARS or svc != "learning", "学习服务开关变量清单与矩阵不一致"
         env = compose_staging["services"][svc]["environment"]
         for k, v in want.items():
             assert env.get(k) == v, f"compose {svc} {k}"

@@ -77,15 +77,15 @@ PRESENT_ITEM_SOURCES = ("synthetic", "adapter")  # PLT-12：题面来源
 DEFAULT_METRICS_PORT = 9788  # LT-05：staging 的指标监听缺省端口（env-inventory 登记）
 
 
-def _budget(raw: str | None) -> float:
+def _budget(raw: str | None, name: str = "LEARNING_MASTERY_SYNC_BUDGET_SECONDS", default: float = 2.0) -> float:
     if not raw:
-        return 2.0
+        return default
     try:
         v = float(raw)
     except ValueError:
-        raise RuntimeError("LEARNING_MASTERY_SYNC_BUDGET_SECONDS 必须是数") from None
+        raise RuntimeError(f"{name} 必须是数") from None
     if not 0 < v <= 10:
-        raise RuntimeError("LEARNING_MASTERY_SYNC_BUDGET_SECONDS 必须在 (0, 10]")
+        raise RuntimeError(f"{name} 必须在 (0, 10]")
     return v
 
 
@@ -126,6 +126,9 @@ class Settings:
     mastery_configs: dict[str, str] = field(default_factory=dict)
     # grade / diagnose 落库后同步重算的时间预算（秒）；超时记 failed、交给对账，接口照常返回
     mastery_sync_budget_seconds: float = 2.0
+    # 再练、复测道法作答判分后接着跑过程诊断（specs/zhixing-process-diagnose-trigger）：缺省关；时间预算（秒），超时只记计数
+    process_diagnose_after_grade: bool = False
+    process_diagnose_budget_seconds: float = 3.0
     # 洞察服务 → 验证任务接口的令牌（只对 /internal/v1/verification 有效）；None = 该接口不接受任何调用
     insight_client_credential: str | None = field(default=None, repr=False)
     # 编排层 → 掌握读取的令牌（只对 /internal/v1/mastery/*）；None = 掌握读取不接受任何调用
@@ -272,6 +275,10 @@ class Settings:
         today_cfg = e.get("LEARNING_TODAY_CONFIG") or None
         if snapshot_raw == "1" and not today_cfg:
             raise RuntimeError("LEARNING_TODAY_SNAPSHOT=1 冻结的是今日编排的结果：必须同时设 LEARNING_TODAY_CONFIG")
+        process_raw = e.get("LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE", "")
+        if process_raw not in ("", "0", "1"):
+            raise RuntimeError("LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE 只能不设、0 或 1")
+        process_budget = _budget(e.get("LEARNING_PROCESS_DIAGNOSE_BUDGET_SECONDS"), "LEARNING_PROCESS_DIAGNOSE_BUDGET_SECONDS", 3.0)
         call_log_raw = e.get("LEARNING_MODEL_CALL_LOG", "")
         if call_log_raw not in ("", "0", "1"):
             raise RuntimeError("LEARNING_MODEL_CALL_LOG 只能不设、0 或 1")
@@ -284,6 +291,7 @@ class Settings:
                         route_clients=route_clients, diagnosis_presenter=presenter, diagnosis_source=source, knowledge=knowledge,
                         diagnosis_targets=targets, diagnosis_map_version=map_version, mastery_configs=mastery_config_paths(e),
                         mastery_sync_budget_seconds=_budget(e.get("LEARNING_MASTERY_SYNC_BUDGET_SECONDS")),
+                        process_diagnose_after_grade=process_raw == "1", process_diagnose_budget_seconds=process_budget,
                         insight_client_credential=insight_tok, orchestrator_client_credential=orch_tok, session_credential=session_tok,
                         profile_page_config=e.get("LEARNING_PROFILE_PAGE_CONFIG") or None, practice_config=practice_cfg,
                         practice_presenter=practice_presenter, practice_ticket_secret=practice_secret,

@@ -111,6 +111,8 @@ spec:
             - {name: LEARNING_RETEST_CONFIG, value: /run/config/retest.signed.json}
             - {name: LEARNING_TODAY_CONFIG, value: /run/config/today.signed.json}
             - {name: LEARNING_TODAY_SNAPSHOT, value: "0"}
+            # 道法过程诊断（specs/zhixing-process-diagnose-staging）：再练、复测道法判分后接着跑，失败不影响作答；回滚设回 "0"
+            - {name: LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE, value: "1"}
             # 回环路由监听（LT-02 决定记录（续）第 5 条）：staging 下学习服务另在 127.0.0.1:8785 只服务 /internal/v1/model/route，
             # 其他路径 404（健康端点只在主监听上）；同 Pod 的适配器经它调模型（适配器只认 https 或回环）。端口须与下面适配器注释里的
             # *_ROUTE_URL 一致（部署测试核对）

@@ -37,6 +37,11 @@ MAP_VERSION_CHECK = obs.counter("starbuddy_learning_map_version_check_total",
                                 ("outcome",))
 PLAN_MAP_VERSION_CHECK = obs.counter("starbuddy_learning_plan_map_version_check_total",
                                      "今日计划的地图版本核对（与该科已发布的地图版本比对；只计数、不拒收）", ("outcome",))
+# 再练、复测道法作答判分后的过程诊断（specs/zhixing-process-diagnose-trigger，learning/process_after.py）：
+# outcome = ok（写入）/ dedup（幂等回放）/ error（拒收或出错）/ timeout（沿用 obs.ENUMS 的结果枚举）；失败不影响作答，只靠这个计数发现漏跑
+PROCESS_DIAGNOSE = obs.counter("starbuddy_learning_process_diagnose_total",
+                               "判分后接着跑的过程诊断（ok 写入、dedup 回放；error、timeout 没写，作答不受影响）",
+                               ("subject", "outcome"))
 # 调用记录落库（specs/plt-model-call-log 范围第 4 条，迁移 0060）：无标签，只数行
 CALL_LOG_WRITTEN = obs.counter("starbuddy_model_call_log_written_total", "调用记录已写入 platform.model_call_log 的行数")
 CALL_LOG_DROPPED = obs.counter("starbuddy_model_call_log_dropped_total",

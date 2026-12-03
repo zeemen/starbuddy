@@ -338,3 +338,110 @@ async def test_process_diagnose_checks_metering_like_other_diagnoses(e2e_api, po
     await meter_row(admin, usage_id=ctx["usage_id"], key=ctx["idempotency_key"], student=student, method="diagnose")
     r = await e2e_api.post("/internal/v1/diagnose", json=body2)
     assert r.status_code == 200, r.text
+
+
+# ---------- 再练、复测判分后接着跑过程诊断（specs/zhixing-process-diagnose-trigger） ----------
+from contextlib import asynccontextmanager  # noqa: E402
+
+from learning import meter as METER  # noqa: E402
+from learning import process_after as PAF  # noqa: E402
+from learning.service import IngestService  # noqa: E402
+
+
+def zx_counted_grade(student: str, purpose: str = "practice") -> dict:
+    """与再练、复测同一写法的判分信封：进程内、按题库自练计次核对、用途由服务端写入、时间是 UTC 的 isoformat"""
+    b = zx_grade(student)
+    b["request"]["attempt"]["occurred_at"] = "2026-10-08T11:30:00+00:00"
+    b["ingest"] = {"channel": "keypad", "purpose": purpose}
+    return b
+
+
+@asynccontextmanager
+async def in_process(pools, zhixing_adapter, *, on: bool = True, budget: float = 3.0):
+    app_pool, _ = pools
+    async with httpx.AsyncClient() as client:
+        yield IngestService(make_settings(adapters={"zhixing": AdapterTarget(zhixing_adapter[0], ZX_ADAPTER)},
+                                          process_diagnose_after_grade=on, process_diagnose_budget_seconds=budget), app_pool, client)
+
+
+async def _ingest_row(admin, key: str):
+    async with admin.acquire() as c:
+        return await c.fetchrow("SELECT method, status FROM platform.ingest_request WHERE idempotency_key = $1", key)
+
+
+@pytest.mark.parametrize("purpose", ["practice", "retest"])
+async def test_after_grade_runs_process_diagnose_on_that_answer(pools, zhixing_adapter, student, purpose):
+    _, admin = pools
+    g = zx_counted_grade(student, purpose)
+    pkey = PAF.process_key(g["request"]["context"]["idempotency_key"])
+    async with in_process(pools, zhixing_adapter) as svc:
+        summary, replayed = await svc.ingest("grade", g, "1.0.0", meter=METER.COUNTED)
+        assert not replayed
+        before = await counts(admin, student)
+        assert await PAF.after_grade(svc, g, summary) == "ok"
+        after = await counts(admin, student)
+        # 引用这道作答：不新建作答行、不新增证据，只多了观察
+        assert after["attempt"] == before["attempt"] == 1 and after["evidence_event"] == before["evidence_event"]
+        assert after["grade_result"] == before["grade_result"] and after["skill_observation"] > before["skill_observation"]
+        obs, spans, resp = await _process_rows(admin, student)
+        assert obs and spans and all(resp in o["ids"] and set(o["ids"]) <= {resp, *spans} for o in obs)
+        assert len({o["source_request_id"] for o in obs}) == 1 and obs[0]["source_request_id"] != g["request"]["context"]["request_id"]
+        assert tuple(await _ingest_row(admin, pkey)) == ("diagnose", "succeeded")
+        # 同一作答重放（BFF 用同一张票据、同一个键重试）：判分与过程诊断都回放，不再写
+        again, replayed = await svc.ingest("grade", g, "1.0.0", meter=METER.COUNTED)
+        assert replayed and again == summary
+        assert await PAF.after_grade(svc, g, again) == "dedup"
+        assert await counts(admin, student) == after
+
+
+async def test_after_grade_switch_off_runs_nothing(pools, zhixing_adapter, student):
+    _, admin = pools
+    g = zx_counted_grade(student)
+    async with in_process(pools, zhixing_adapter, on=False) as svc:
+        summary, _ = await svc.ingest("grade", g, "1.0.0", meter=METER.COUNTED)
+        before = await counts(admin, student)
+        assert await PAF.after_grade(svc, g, summary) is None
+    assert await counts(admin, student) == before
+    assert await _ingest_row(admin, PAF.process_key(g["request"]["context"]["idempotency_key"])) is None
+
+
+async def test_after_grade_failures_write_nothing_and_do_not_raise(pools, zhixing_adapter, student):
+    """超时与平台拒收都只返回结果编码：观察一条不写（作答已落库，不受影响）"""
+    _, admin = pools
+    g = zx_counted_grade(student)
+    async with in_process(pools, zhixing_adapter, budget=0.001) as svc:
+        summary, _ = await svc.ingest("grade", g, "1.0.0", meter=METER.COUNTED)
+        before = await counts(admin, student)
+        assert await PAF.after_grade(svc, g, summary) == "timeout"
+    assert (await counts(admin, student))["skill_observation"] == before["skill_observation"]
+    async with in_process(pools, zhixing_adapter) as svc:
+        altered = json.loads(json.dumps(g))
+        altered["request"]["attempt"]["response"]["text"] = ANSWER + "补一句"   # 与库里那次作答对不上：422
+        altered["request"]["context"]["idempotency_key"] = str(uuid.uuid4())
+        assert await PAF.after_grade(svc, altered, summary) == "error"
+    assert (await counts(admin, student))["skill_observation"] == before["skill_observation"]
+
+
+@pytest.mark.real_meter
+async def test_after_grade_rides_on_the_answer_count(pools, zhixing_adapter, student):
+    """真实计量核对：只有判分那次的自练计次（counted），过程诊断自己没有任何计量记录，照样写入；
+    判分那次的计次对不上（信封里换了 usage_id）就 409，一条不写"""
+    from conftest import meter_row
+    _, admin = pools
+    graded = []
+    async with in_process(pools, zhixing_adapter) as svc:
+        for minute in ("11:30", "11:40"):
+            g = zx_counted_grade(student)
+            g["request"]["attempt"]["occurred_at"] = f"2026-10-08T{minute}:00+00:00"
+            gctx = g["request"]["context"]
+            await meter_row(admin, usage_id=gctx["usage_id"], key=gctx["idempotency_key"], student=student, state="counted")
+            graded.append((g, (await svc.ingest("grade", g, "1.0.0", meter=METER.COUNTED))[0]))
+        before = await counts(admin, student)
+        (g1, s1), (g2, s2) = graded
+        other = json.loads(json.dumps(g2))
+        other["request"]["context"]["usage_id"] = str(uuid.uuid4())
+        assert await PAF.after_grade(svc, other, s2) == "error"
+        assert await counts(admin, student) == before
+        assert tuple(await _ingest_row(admin, PAF.process_key(g2["request"]["context"]["idempotency_key"]))) == ("diagnose", "failed")
+        assert await PAF.after_grade(svc, g1, s1) == "ok"
+    assert (await counts(admin, student))["skill_observation"] > before["skill_observation"]
