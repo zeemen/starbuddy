@@ -13,7 +13,9 @@ adapter 不再要求候选契约开关；本模块构造时仍核对共享库放
 不带学生 ID、不带幂等键，数据级别 L1（审查阻断 2）。题面与学生无关，按（学科, 题号, 内容版本）在进程内缓存，不同学生共用；
 缓存条目 10 分钟过期（时钟可注入），过期后重新取。
 只放行版权状态为 original、licensed、public 的题面；unverified 与 restricted 都按没有题面（审查建议 5）。
-题库里没有可展示的题干（content_state = withheld）、版权未核或受限、诊断与再练不出的题型（简答）、或适配器没有这个方法
+简答（short_answer）转成题型 text（带字数上限 max_length），只给道法诊断（specs/zhixing-diagnosis-session）：present_view /
+present_cached 按调用方给的题型集合过滤，缺省只认 CLASSIC（单选、多选、填空），再练、复测与阿鸦诊断的行为不变。
+题库里没有可展示的题干（content_state = withheld）、版权未核或受限、调用方不收的题型、或适配器没有这个方法
 （停在 1.0 的学科：CONTRACT_VERSION_UNSUPPORTED、404 INVALID_REQUEST、任何 501）时返回 None：调用方回 501
 PRESENTER_UNAVAILABLE，平台不自行补写题面。
 取题面是网络调用，不放在数据库事务与 advisory 锁里：事务内只用 present_cached 查缓存，没命中抛 ViewNotCached，
@@ -35,17 +37,17 @@ from starbuddy_contract.present import plain_text, project_presented_item
 from .adapter_client import call_adapter
 from .config import AdapterTarget
 from .contract import UnsupportedContractVersion, plugin_contract
-from .diagnosis.presenter import FORMATS, ItemView
+from .diagnosis.presenter import CLASSIC, FORMATS, MAX_TEXT, ItemView
 from .errors import IngestError
 
 CONTRACT = "1.1.0"
 TIMEOUT = 5.0
 CACHE_SIZE = 4096
 CACHE_TTL_SEC = 600.0  # 10 分钟
-FORMAT_OF = {"single_choice": "single", "multi_choice": "multi", "fill_blank": "fill"}
+FORMAT_OF = {"single_choice": "single", "multi_choice": "multi", "fill_blank": "fill", "short_answer": "text"}
 # 能对学生展示的版权状态（审查建议 5）：unverified 与 restricted 都不展示
 SHOWABLE_LICENSES = frozenset({"original", "licensed", "public"})
-VIEW_KEYS = frozenset({"format", "stem", "options", "rich"})
+VIEW_KEYS = frozenset({"format", "stem", "options", "rich", "max_length"})
 RICH_KEYS = frozenset({"stem", "options"})
 # 适配器拒绝时视为“这道题没有题面”的上游编码（其余失败按暂不可用处理，可重试）。CONTRACT_VERSION_UNSUPPORTED：
 # 停在 1.0 的学科（例如文砺）不认 1.1.0（审查建议 8）
@@ -92,6 +94,11 @@ def adapter_view(projected: dict) -> ItemView | None:
         opts = projected.get("options") or []
         view["options"] = [{"key": o["key"], "text": plain_text(o["content"])} for o in opts]
         rich["options"] = [{"key": o["key"], "content": [dict(r) for r in o["content"]]} for o in opts]
+    elif fmt == "text":
+        af = projected["answer_format"]
+        if af.get("kind") != "text" or "max_length" not in af:
+            return None  # 简答却不是文本作答、或没有字数上限：不展示
+        view["max_length"] = min(af["max_length"], MAX_TEXT)   # 契约允许到 20000；平台与知行适配器都只收 4000 字
     view["rich"] = rich
     return clean_adapter_view(view)
 
@@ -115,7 +122,14 @@ def clean_adapter_view(view: dict) -> ItemView:
         if keys != [o.get("key") for o in rich.get("options") or []] or any(set(o) != {"key", "text"} for o in view["options"]):
             raise ValueError("adapter item view options do not match")
     elif "options" in view or "options" in rich:
-        raise ValueError("fill item view has options")
+        raise ValueError("fill or text item view has options")
+    if view["format"] == "text":
+        n = view.get("max_length")
+        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MAX_TEXT:
+            raise ValueError("text item view needs max_length within 1..4000")
+        probe.update(item_type="short_answer", answer_format={"kind": "text", "max_length": n})
+    elif "max_length" in view:
+        raise ValueError("only text item views have max_length")
     try:
         cleaned = project_presented_item(probe)
     except ContractViolation:
@@ -123,6 +137,8 @@ def clean_adapter_view(view: dict) -> ItemView:
     out = ItemView(format=view["format"], stem=view["stem"])
     if "options" in view:
         out["options"] = [{"key": o["key"], "text": o["text"]} for o in view["options"]]
+    if view["format"] == "text":
+        out["max_length"] = view["max_length"]
     out["rich"] = {"stem": cleaned["stem"], **({"options": cleaned["options"]} if "options" in cleaned else {})}
     return out
 
@@ -220,17 +236,22 @@ class AdapterItemSource:
             raise IngestError(502, "ADAPTER_RESULT_REJECTED", "adapter item view is outside the whitelist") from None
 
 
-async def present_view(presenter, subject: str, item_id: str) -> ItemView | None:
+def _accept(view: ItemView | None, formats: frozenset[str]) -> ItemView | None:
+    """调用方不收的题型按没有题面处理（再练、复测不收 text：它们的作答校验还不认文本作答）。"""
+    return view if view is not None and view["format"] in formats else None
+
+
+async def present_view(presenter, subject: str, item_id: str, formats: frozenset[str] = CLASSIC) -> ItemView | None:
     """诊断与再练取题面的唯一入口（在事务外调用）：适配器来源（有 fetch）走 present_item；否则是合成题面（同步，原样调用，行为不变）。"""
     fetch = getattr(presenter, "fetch", None)
     if fetch is not None:
-        return await fetch(subject, item_id)
-    return presenter.present(subject, item_id)
+        return _accept(await fetch(subject, item_id), formats)
+    return _accept(presenter.present(subject, item_id), formats)
 
 
-async def present_cached(presenter, subject: str, item_id: str) -> ItemView | None:
+async def present_cached(presenter, subject: str, item_id: str, formats: frozenset[str] = CLASSIC) -> ItemView | None:
     """事务内取题面：适配器来源只查缓存（没命中抛 ViewNotCached，不发网络请求）；合成题面原样调用。"""
     cached = getattr(presenter, "cached", None)
     if cached is not None:
-        return await cached(subject, item_id)
-    return presenter.present(subject, item_id)
+        return _accept(await cached(subject, item_id), formats)
+    return _accept(presenter.present(subject, item_id), formats)

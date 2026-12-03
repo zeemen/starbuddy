@@ -16,6 +16,13 @@
 
 断点：未通过、且它的直接强前置都已通过（含跳过）或无题可测的节点。断点只是给 KGE-04 / SIE-02b 的候选，
 本任务不算掌握度，也不对学生、家长展示（规则 11）。
+
+道法覆盖式选题（zhixing-diag-cover@0.1.0，specs/zhixing-diagnosis-session 第三节 PR 1 第 2 条）：道法地图只有关联边、没有前置边，
+答错一道道法题推不出“它的前置也该测”，所以不追溯、不跳过：
+- 起点：配置给出的目标观点节点；顺序按配置顺序（同序按节点 ID 升序，与 Source.targets 的顺序一致）；
+- 每个目标节点出 1 题；答错（incorrect、partial）且该节点还有第 2 题时再出 1 题确认，以确认题为准；
+- 节点没有可用题目 → 无题可测；needs_review、not_applicable → 不明；答对答错都只给这个节点下结论；
+- 停止：目标都有结论，或题数、用时到上限（先到先停）；不出过程题与讲解题（过程诊断另由 mode = process 做）；不产出断点。
 """
 from __future__ import annotations
 
@@ -24,6 +31,7 @@ from enum import Enum
 from typing import Iterable, Protocol
 
 ALGORITHM_VERSION = "aya-diag-trace@0.1.0"
+COVER_ALGORITHM_VERSION = "zhixing-diag-cover@0.1.0"
 
 KINDS = ("adaptive", "process", "explain")
 REASONS = ("target", "prereq_trace", "confirm", "no_item", "process_near_gap", "explain")
@@ -203,6 +211,46 @@ def trace(source: Source, grade: int, history: list[Done], params: Params = Para
     t.phase = "done"
     t.finished = True
     return t
+
+
+def trace_cover(source: Source, grade: int, history: list[Done], params: Params) -> Trace:
+    """道法覆盖式选题（模块说明）：历史里每一步都必须与规则一致；不追溯前置、不跳过、不出过程题与讲解题。"""
+    t = Trace()
+    cur = _Cursor(history, t)
+    p = params
+
+    def room() -> bool:
+        return t.answered < p.item_limit and t.elapsed_sec + p.adaptive_step_sec <= p.time_budget_sec
+
+    status = t.status
+    try:
+        for node in list(dict.fromkeys(source.targets(grade))):
+            if not room():
+                t.limited = True
+                break
+            items = source.items(node)
+            if not items:
+                cur.emit(Planned("adaptive", node, None, "no_item"))
+                status[node] = "no_item"
+                continue
+            out = cur.emit(Planned("adaptive", node, items[0], "target"))
+            if out == "incorrect" and len(items) > 1:
+                if room():
+                    out = cur.emit(Planned("adaptive", node, items[1], "confirm"))
+                else:
+                    t.limited = True
+            status[node] = {"correct": "pass", "incorrect": "fail"}.get(out or "", "unclear")
+            if t.limited:
+                break
+    except _Halt:
+        return t
+    t.phase = "done"
+    t.finished = True
+    return t
+
+
+# 算法版本 → 复算函数（会话记下的算法版本决定用哪一个；版本变了旧会话 409 SESSION_INCONSISTENT）
+TRACES = {ALGORITHM_VERSION: trace, COVER_ALGORITHM_VERSION: trace_cover}
 
 
 def _process_plan(source: Source, status: dict[str, str], bps: list[str], targets: list[str], history: list[Done],

@@ -25,6 +25,7 @@ import httpx
 from ..contract import knowledge_contract
 
 FIXTURE = Path(__file__).with_name("fixtures") / "quad-synthetic.json"
+DAOFA_FIXTURE = Path(__file__).with_name("fixtures") / "daofa-synthetic.json"   # 道法（specs/zhixing-diagnosis-session）
 NODE_RE = re.compile(r"^[A-Z][A-Z0-9]{1,9}(\.[A-Z0-9][A-Z0-9_]{0,31}){1,4}$")
 ITEM_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
 MAX_DEPTH = 10
@@ -92,8 +93,8 @@ def load_fixture(path: str = str(FIXTURE)) -> dict:
     if doc.get("format") != "starbuddy-diagnosis-fixture/1":
         raise RuntimeError("诊断夹具格式不对")
     for it in doc["items"]:
-        if set(it) - {"item_id", "node_id", "format", "stem", "options"} or not ITEM_RE.fullmatch(it["item_id"]):
-            raise RuntimeError("诊断夹具的题目只能有题号、节点、题型、题面、选项（不能带答案）")
+        if set(it) - {"item_id", "node_id", "format", "stem", "options", "max_length"} or not ITEM_RE.fullmatch(it["item_id"]):
+            raise RuntimeError("诊断夹具的题目只能有题号、节点、题型、题面、选项、字数上限（不能带答案）")
     return doc
 
 

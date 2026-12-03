@@ -1,0 +1,74 @@
+{
+  "format": "starbuddy-diagnosis-fixture/1",
+  "note": "合成夹具（specs/zhixing-diagnosis-session）：节点与边是合成的，题目 ID 借用知行合成内容包里已登记的四道题（只作 Rubric 判分的槽位），题面是占位文字；不含答案与评分要点。只在 LEARNING_ENV=test 时可加载。道法图谱只有关联边，没有前置边；民族团结一节故意没有题（覆盖式选题记 no_item）。",
+  "subject": "zhixing",
+  "map_version": "0.1.0",
+  "nodes": [
+    {
+      "node_id": "MORAL.SYN.CITIZEN.PARTICIPATE",
+      "name": "参与公共事务"
+    },
+    {
+      "node_id": "MORAL.SYN.CULTURE.HERITAGE",
+      "name": "传承优秀传统文化"
+    },
+    {
+      "node_id": "MORAL.SYN.LAW.MINOR_PROTECT",
+      "name": "未成年人保护"
+    },
+    {
+      "node_id": "MORAL.SYN.NATION.UNITY",
+      "name": "民族团结"
+    }
+  ],
+  "edges": [
+    {
+      "from": "MORAL.SYN.CITIZEN.PARTICIPATE",
+      "to": "MORAL.SYN.LAW.MINOR_PROTECT",
+      "strength": "related"
+    },
+    {
+      "from": "MORAL.SYN.CULTURE.HERITAGE",
+      "to": "MORAL.SYN.NATION.UNITY",
+      "strength": "related"
+    }
+  ],
+  "targets": {
+    "9": [
+      "MORAL.SYN.CITIZEN.PARTICIPATE",
+      "MORAL.SYN.CULTURE.HERITAGE",
+      "MORAL.SYN.LAW.MINOR_PROTECT",
+      "MORAL.SYN.NATION.UNITY"
+    ]
+  },
+  "items": [
+    {
+      "item_id": "synthetic-m3-01",
+      "node_id": "MORAL.SYN.CITIZEN.PARTICIPATE",
+      "format": "text",
+      "stem": "【合成题面·仅测试环境】参与公共事务 · 第 1 题",
+      "max_length": 4000
+    },
+    {
+      "item_id": "synthetic-m3-02",
+      "node_id": "MORAL.SYN.CITIZEN.PARTICIPATE",
+      "format": "text",
+      "stem": "【合成题面·仅测试环境】参与公共事务 · 第 2 题",
+      "max_length": 4000
+    },
+    {
+      "item_id": "synthetic-m3-03",
+      "node_id": "MORAL.SYN.CULTURE.HERITAGE",
+      "format": "text",
+      "stem": "【合成题面·仅测试环境】传承优秀传统文化 · 第 1 题",
+      "max_length": 4000
+    },
+    {
+      "item_id": "synthetic-m3-04",
+      "node_id": "MORAL.SYN.LAW.MINOR_PROTECT",
+      "format": "text",
+      "stem": "【合成题面·仅测试环境】未成年人保护 · 第 1 题",
+      "max_length": 4000
+    }
+  ]
+}

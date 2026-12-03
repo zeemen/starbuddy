@@ -150,11 +150,50 @@ async def test_choice_view_has_options_with_text_and_rich_content(source):
     assert set(v) == {"format", "stem", "options", "rich"}
 
 
-@pytest.mark.parametrize("mode", ["withheld", "restricted", "short"])
+@pytest.mark.parametrize("mode", ["withheld", "restricted"])
 async def test_not_presentable_items_give_none(source, mode):
-    """题干缺失、版权受限、诊断与再练不出的题型（简答）：没有题面（调用方回 501），平台不补写。"""
+    """题干缺失、版权受限：没有题面（调用方回 501），平台不补写。"""
     source.fake.mode["Q-SYN-X"] = mode
     assert await source.fetch("aya", "Q-SYN-X") is None
+
+
+async def test_short_answer_is_text_and_only_accepted_by_callers_that_ask(source):
+    """简答（specs/zhixing-diagnosis-session）：来源给出 text 题面（带 max_length）；present_view / present_cached 缺省只收
+    单选、多选、填空，再练、复测、阿鸦诊断照旧没有题面；道法诊断显式要 text 才拿到。"""
+    source.fake.mode["Q-SYN-X"] = "short"
+    v = await source.fetch("aya", "Q-SYN-X")
+    assert v["format"] == "text" and v["max_length"] == 4000 and "options" not in v
+    assert await P.present_view(source, "aya", "Q-SYN-X") is None
+    assert await P.present_cached(source, "aya", "Q-SYN-X") is None
+    assert await P.present_view(source, "aya", "Q-SYN-X", frozenset({"text"})) == v
+    assert await P.present_cached(source, "aya", "Q-SYN-X", frozenset({"text"})) == v
+
+
+@pytest.mark.parametrize("given,shown", [(1, 1), (2000, 2000), (4000, 4000), (4001, 4000), (20000, 4000)])
+async def test_short_answer_max_length_is_capped_at_platform_limit(source, given, shown):
+    """契约允许 max_length 到 20000；平台作答上限（与知行适配器相同）是 4000 字，题面给出的上限取两者较小者。"""
+    def body(b):
+        r = presented(b["item_ref"], item_type="short_answer")
+        r["result"]["answer_format"]["max_length"] = given
+        return r
+    source.fake.mode["Q-SYN-L"] = body
+    assert (await source.fetch("aya", "Q-SYN-L"))["max_length"] == shown
+
+
+async def test_short_answer_with_wrong_answer_kind_is_rejected(source):
+    """简答却不是文本作答：契约先拒（502），adapter_view 里的同一检查是第二道。"""
+    def body(b):
+        r = presented(b["item_ref"], item_type="short_answer")
+        r["result"]["answer_format"] = {"kind": "expression", "max_length": 200}
+        return r
+    source.fake.mode["Q-SYN-K"] = body
+    with pytest.raises(IngestError) as e:
+        await source.fetch("aya", "Q-SYN-K")
+    assert e.value.status == 502
+    projected = {"item_type": "short_answer", "content_state": "complete", "license_state": "original",
+                 "stem": [{"type": "paragraph", "runs": [{"type": "text", "text": "（合成）"}]}],
+                 "answer_format": {"kind": "expression", "max_length": 200}}
+    assert P.adapter_view(projected) is None
 
 
 async def test_withheld_is_not_shown_even_when_license_is_cleared(source):

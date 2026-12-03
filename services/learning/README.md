@@ -306,13 +306,18 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
   1.1.0，`learning/present_item.py`；只在 `STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1` 时允许，否则拒绝启动），题面过两道白名单后多带
   `rich`（受限富文本）；缺省 `synthetic`，与之前逐字节一致。判分版本与判分方式仍取合成登记（真实来源随契约另定）。
   请求用契约的 `PresentItemContext`：不带学生 ID、幂等键与计量 ID，数据级别 L1。只展示版权状态 `original`、`licensed`、`public`
-  的题面；`unverified`、`restricted`、withheld、简答，以及停在 1.0 的学科（`CONTRACT_VERSION_UNSUPPORTED`、404 `INVALID_REQUEST`、
-  任何 501）都按没有题面（501 `PRESENTER_UNAVAILABLE`）。题面按（学科, 题号, 内容版本）进程内缓存 10 分钟。取题面不在数据库事务与
+  的题面；`unverified`、`restricted`、withheld，以及停在 1.0 的学科（`CONTRACT_VERSION_UNSUPPORTED`、404 `INVALID_REQUEST`、
+  任何 501）都按没有题面（501 `PRESENTER_UNAVAILABLE`）；简答只给道法诊断（再练、复测、阿鸦诊断仍按没有题面）。题面按（学科, 题号, 内容版本）进程内缓存 10 分钟。取题面不在数据库事务与
   advisory 锁里：事务内只查缓存，没命中则回滚、在事务外取题面后重做（`ViewNotCached`，`learning/diagnosis/service.py` 的 `views_prefetched`）。
 - 年级（迁移 0045、0049，specs/policy-decisions-v0.9.1）：选题年级按会话建立时刻（服务时钟）与届别推算，建立时记在 `start_grade`；
   续做时按建立时刻、当前届别重算，不在 7–9 或与 `start_grade` 不同（会话中途届别被改）回 409 `SESSION_INCONSISTENT`，问题体带
   `session_id` 与 `reason = grade_changed`，会话不动；放弃这样的会话时记下 `abandon_reason = grade_changed`（BFF 据此退回额度）。
-- `make diagnosis-mutation`：38 个变异，断言诊断测试能发现。
+- 道法（specs/zhixing-diagnosis-session）：每个学科一份会话配置（`learning/diagnosis/profiles.py`：选题算法与参数、判分信封的
+  Rubric 版本与内容版本、题型）。道法选题 `zhixing-diag-cover@0.1.0`（`engine.trace_cover`）逐个覆盖目标观点节点、答错再出一道确认题、
+  不追溯前置，8 题、35 分钟、每题预留 240 秒，不出过程题与讲解题；题面只收 `text`（适配器的简答，带 `max_length`，最多 4000 字），
+  作答只收 `{text}`。合成夹具 `fixtures/daofa-synthetic.json`；knowledge 模式要另设 `LEARNING_DIAGNOSIS_TARGETS_ZHIXING` 与
+  `LEARNING_DIAGNOSIS_MAP_VERSION_ZHIXING`，不设时道法开始诊断回 400 `SUBJECT_NOT_SUPPORTED`。再练、复测取题面仍只收单选、多选、填空。
+- `make diagnosis-mutation`：73 个变异，断言诊断测试能发现。
 
 ## 模考限时整卷（`learning/mock_exam/`，specs/mock-exam-plt18，PLT-18 第一步）
 第一步只有纯函数与格式：不注册路由、不读写数据库、不计量、不写证据、零迁移、不改契约。
