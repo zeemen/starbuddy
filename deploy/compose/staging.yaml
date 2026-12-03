@@ -61,6 +61,8 @@ services:
       LEARNING_RETEST_CONFIG: /run/config/retest.signed.json
       LEARNING_TODAY_CONFIG: /run/config/today.signed.json
       LEARNING_TODAY_SNAPSHOT: "0"
+      # 道法过程诊断（specs/zhixing-process-diagnose-staging）：再练、复测道法判分后接着跑，失败不影响作答；回滚设回 "0"
+      LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE: "1"
       # 回环路由监听（LT-02 决定记录（续）第 5 条）：127.0.0.1:8785 只服务 /internal/v1/model/route，其他路径 404；
       # 共用网络命名空间的适配器经它调模型。模型供应商开通（model_provider 解开 pending）后才另设
       # LEARNING_ROUTE_CLIENT_ZHIXING_TOKEN / _WENLI_TOKEN 与 MODEL_*（都用 ${…:?} 从运行环境注入）

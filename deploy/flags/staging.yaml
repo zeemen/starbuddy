@@ -206,11 +206,14 @@ features:
       - {service: learning, var: LEARNING_MODEL_CALL_LOG, value: null, source: services/learning/learning/config.py}
   - id: process_diagnose_after_grade
     title: 再练、复测道法作答判分后接着跑过程诊断（只写观察，不另扣次，不新增学生可见内容）
-    state: "off"
-    notes: specs/zhixing-process-diagnose-trigger 第八节第 6 条：合并后视 starbuddy_learning_process_diagnose_total 的计数与作答延迟，另提只改本项的 PR 决定是否打开；
-      计量口径（搭判分那次的计次放行，meter.follows_counted_grade）待人确认
+    state: "on"
+    pending: [migration_0058, signed_content, model_provider]
+    notes: specs/zhixing-process-diagnose-staging：依附再练、复测与道法判分，随它们的 0058、签字配置与模型供应商一起生效（关着不产生计数，所以先标为开；
+      过程诊断本身不调模型，但道法判分要调，判分不成功就不会跑）；
+      计量口径（搭判分那次的计次放行，meter.follows_counted_grade）随 zeemen/starbuddy PR 79 合并确认；时间预算不设（缺省 3 秒）。
+      生效后看 starbuddy_learning_process_diagnose_total 与告警 StarbuddyProcessDiagnoseFailing；回滚：本变量设回关并重启学习服务（不涉及迁移与数据）
     switches:
-      - {service: learning, var: LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE, value: null, source: services/learning/learning/config.py}
+      - {service: learning, var: LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE, value: "1", source: services/learning/learning/config.py}
 
 # 开发开关与合成配置：staging 一律不设（服务启动校验拒绝；deploy/tests 核对这张清单里每个名字都真实存在）
 dev_only:

@@ -524,9 +524,9 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
 
 | pending | 涉及（矩阵 id） | 解除前提 | 解除前的预期 |
 |---|---|---|---|
-| `migration_0058` | `math`、`daofa`、`chinese_grading`、`today_plan`、`diagnosis`、`practice`、`retest`、`today_snapshot`、`lesson` | 第 3 节主实例执行 0058，学习服务就绪且执行权核对为 t | 学习服务拒绝启动；BFF 调学习服务的接口不可用（本手册的顺序保证 0058 先于学习服务） |
-| `signed_content` | `today_plan`、`diagnosis`、`practice`、`retest`、`star_map`、`today_snapshot`、`lesson` | **教研签字**：掌握配置（`mastery-aya`）、再练、复测、今日编排配置与题面来源放进 `starbuddy-signed-config` 后 `kubectl -n starbuddy-staging rollout restart deployment/learning` | 再练 501 `PRACTICE_UNAVAILABLE`、复测 501 `RETEST_UNAVAILABLE`、今日编排 501 `TODAY_UNAVAILABLE`、诊断题面 501；星图不展示未经签字的结论（规则 11） |
-| `model_provider` | `daofa`、`chinese_grading` | **模型供应商开通**：按 `deploy/config/README.md` 第 7 节由人完成开通、协议与登记、填写快照名与 `allowed_hosts`、批准后改 `approved`；建 `starbuddy-model-vendors` 并解开清单里的接线行；IaC 填 `model_egress_fqdns` 并完成第 1 节阶段 D；学习服务 Pod 加 443 出网策略（写法见清单注释） | 模型路由接口 503 `ROUTE_UNAVAILABLE`，道法判分推理与作文批改不可用；超限时 503 且 `detail` 为 `ROUTE_BUDGET_EXCEEDED` |
+| `migration_0058` | `math`、`daofa`、`chinese_grading`、`today_plan`、`diagnosis`、`practice`、`retest`、`today_snapshot`、`lesson`、`process_diagnose_after_grade` | 第 3 节主实例执行 0058，学习服务就绪且执行权核对为 t | 学习服务拒绝启动；BFF 调学习服务的接口不可用（本手册的顺序保证 0058 先于学习服务） |
+| `signed_content` | `today_plan`、`diagnosis`、`practice`、`retest`、`star_map`、`today_snapshot`、`lesson`、`process_diagnose_after_grade` | **教研签字**：掌握配置（`mastery-aya`）、再练、复测、今日编排配置与题面来源放进 `starbuddy-signed-config` 后 `kubectl -n starbuddy-staging rollout restart deployment/learning` | 再练 501 `PRACTICE_UNAVAILABLE`、复测 501 `RETEST_UNAVAILABLE`、今日编排 501 `TODAY_UNAVAILABLE`、诊断题面 501；星图不展示未经签字的结论（规则 11） |
+| `model_provider` | `daofa`、`chinese_grading`、`process_diagnose_after_grade` | **模型供应商开通**：按 `deploy/config/README.md` 第 7 节由人完成开通、协议与登记、填写快照名与 `allowed_hosts`、批准后改 `approved`；建 `starbuddy-model-vendors` 并解开清单里的接线行；IaC 填 `model_egress_fqdns` 并完成第 1 节阶段 D；学习服务 Pod 加 443 出网策略（写法见清单注释） | 模型路由接口 503 `ROUTE_UNAVAILABLE`，道法判分推理与作文批改不可用；超限时 503 且 `detail` 为 `ROUTE_BUDGET_EXCEEDED` |
 | `human` | `chinese_grading`、`lesson` | 语文：由人确认“只开批改”的口径（没有专门开关，靠选科与内容范围约束）；讲评课：页面与入口文案由人写人审（L9；staging 可带占位，pilot 之前须换掉） | 文砺的 diagnose / plan 照常可用；讲评课页面显示占位文案 |
 | `migration_0064` | `lesson` | 副本演练后在主实例执行 0064（讲评课会话表 `platform.lesson_session` 与提问计数函数，specs/stage-lesson-session ③b-4）；`starbuddy-learning` 里放好 `lesson-ticket-secret` | 学习服务拒绝启动（设了 `LEARNING_LESSON_TICKET_SECRET` 而 0064 不在）；签字的讲评课到位之前，0064 执行后讲评课目录也为空、按地址打开回“这节课打不开”（`signed_content`） |
 | `migration_0059` | `internal_test_ops` | 副本演练后在主实例执行 0059（LT-06 问题反馈表、退出记录表与库函数）；之后由人决定是否把 BFF、前端的 `STARBUDDY_INTERNAL_TEST` 与审核台后端的 `REVIEW_CONSOLE_INTERNAL_TEST` 一起设为 `internal_test`（步骤见 `docs/ops/internal-test-runbook.md`） | 三处都不设：没有问题反馈、退出测试入口与审核台的反馈、退出状态页（路由不注册，404）；BFF 不做退出判断 |
@@ -535,7 +535,7 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
 
 - `model_provider` 解除后的验证（由人在有凭据的 staging 执行环境，限次）：`make model-smoke SMOKE_ENV=staging MAX_CALLS=5`（只打印状态、耗时、token 与快照名是否一致）；
   点点人设回归按 `evals/persona/README.md` 的 staging 步骤（`compare.py` 必须显式给 `--max-calls`），并跑 `make eval-persona`。
-- 保持关、不解除：`english`、`mock_exam`、`monthly_plan`、`stage_whiteboard`、`knowledge_read_cache`、`knowledge_weknora_backend`（WeKnora 未部署、技术验证未做）、`family_goals`、`subject_gate`、`process_diagnose_after_grade`（合并后视计数与作答延迟，另提只改这一项的 PR 决定是否打开；计量口径待人确认，specs/zhixing-process-diagnose-trigger）；`dev_only` 一律不设。
+- 保持关、不解除：`english`、`mock_exam`、`monthly_plan`、`stage_whiteboard`、`knowledge_read_cache`、`knowledge_weknora_backend`（WeKnora 未部署、技术验证未做）、`family_goals`、`subject_gate`；`dev_only` 一律不设。
 - 公共知识层内容（地图、题库、页面快照）只经审核台由教研签字发布；个人层数据永不进入公共层（规则 13）。
 
 ---
@@ -553,6 +553,9 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
      `starbuddy_meter_reserve_total`、`starbuddy_meter_settle_total` 增加；学习服务写入前核对 `starbuddy_learning_meter_check_total` 有放行）；
    - 道法（知行）、语文批改（文砺）：模型供应商未开通时为 503 `ROUTE_UNAVAILABLE`（适配器按不可用处理，界面给可读提示），预留应回滚（`starbuddy_meter_release_total` 增加、不扣次）
      ——属预期；开通后重走一遍。
+   - 道法过程诊断（`process_diagnose_after_grade`，specs/zhixing-process-diagnose-staging）：再练（或复测）做一道道法题，判分成功后
+     `starbuddy_learning_process_diagnose_total{subject="zhixing", outcome="ok"}` 加一，同一张票据重试时 `outcome="dedup"` 加一；作答页面与开关关时没有区别，
+     不多扣次（这道作答的计次只有一次，学习服务的 `starbuddy_learning_meter_check_total` 多一次放行）；告警 `StarbuddyProcessDiagnoseFailing` 不响。三个 pending 未解除时没有道法再练可做，记为预期不可用。
 5. **星图**：只展示已在判断账本里“成立 / 假设”的陈述（规则 11）；掌握配置未签字时按第 5 节记录为预期不可用。
 6. **家长端**：周报、对账卡、为什么 / 我不同意、授权与删除——删除请求提交后按设计生效（上线测试通过条件：100% 生效）；家长只看到按档案授权的孩子（规则 5）。
 7. **审核台**：教研账号能登录、看到复核队列；`starbuddy_review_queue_backlog` 与界面一致。
@@ -576,4 +579,5 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
 | 第 3 节数据库 | 副本演练失败：主实例不动，释放副本，回到开发修迁移；主实例 up 中途失败：每个迁移单独一个事务，已执行的是前缀，先前向修复，必须回退时先在副本演练 `down --to <版本>`，再按 `rollback.md` 第 2 节在主实例执行（不要 down 0058，学习服务会拒绝启动）；数据被错误改写：`rollback.md` 第 3 节按时间点恢复 |
 | 第 4 节 k8s | 停服务用缩容（`kubectl -n starbuddy-staging scale deployment/<服务> --replicas=0`），不删命名空间与 PVC（存储类 Retain，盘与审计文件要保留）；换回上一版镜像或上一版部署副本按 `rollback.md` 第 1 节；凭据错误在 OOS 加密参数里改回上一个取值，等同步后 `rollout restart` |
 | 第 5 节开关与内容 | 用上一版部署副本把开关取值改回关（或撤回接线行、撤下供应商密钥），`kubectl apply` 后 `rollout status`；矩阵 PR 同步回退 |
+| 第 5 节：道法过程诊断 | 只把学习服务的 `LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE` 设为 `0`（或删掉这一行），`kubectl apply` 后 `rollout restart deployment/learning`；不涉及迁移与数据，已写入的观察保留；矩阵同步改回关 |
 | 第 6 节走查 | 走查中发现个人信息泄漏风险：先停对外入口（web 缩容到 0），再按事故流程处理；OTP 条目由管理员撤下 |
