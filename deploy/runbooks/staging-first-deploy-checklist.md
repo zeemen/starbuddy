@@ -13,7 +13,7 @@
 | # | 决定 | 为什么要先定 | 谁 | 状态 |
 |---|---|---|---|---|
 | D1 | 是否恢复阶段 C（建 ACK 集群） | 第 4 节所有部署都在集群上；11-24 重新 plan 为新增 2 / 删除 0，计划文件已删，恢复时重新 plan | 用户 | ⏸ 决定记录第 18 条（11-01 起暂缓） |
-| D2 | 首次在主实例上迁移到哪一版：只到 0058，还是一次到 0064 | 手册 3.2 写“首次应列出全部迁移（0001–0058）”，但仓库现已到 0064。清单给学习服务设了 `LEARNING_LESSON_TICKET_SECRET`，没有 0064 时学习服务拒绝启动；签字时间表里的 `partition-ensure`、`retention-purge` 依赖 0062、0063。只到 0058 就要同时去掉讲评课票据密钥、时间表里也去掉这两个任务 | 用户 + 运维 | ❓ |
+| D2 | 首次在主实例上迁移到哪一版 | **一次到 0064**（不带 `--to`）。讲评课票据密钥（需 0064）、时间表的 `partition-ensure` 与 `retention-purge`（需 0062、0063）都照原样保留；手册 3.2、3.3 与第 5 节已同步。注意 0059 执行后立即生效：学习服务只处理有有效同意的档案（见 3-11） | 用户 | ✅ 12-03 已定 |
 | D3 | 首次部署是否包含知识服务 | 11-01 用户决定“第 4 节部署时知识服务暂缓”（WeKnora 分工未定，LT-03 lessons 待人确认 20）；但手册 4.4 第 3 步与第 7 步的 readyz 都包含知识服务，学习服务也配了 `LEARNING_KNOWLEDGE_URL`。要确认：不部署时学习服务与星图、诊断的表现是否可接受 | 用户 | ❓ |
 | D4 | 签字前先部署哪些服务 | 手册 4.0（LT-03 决定记录第 9 条）：签字前只部署知识服务、BFF、前端、审核台后端；学习服务、洞察服务、调度器等签字后再部署。本表按这个顺序排 | 用户 | ✅ 10-24 已定 |
 | D5 | 填好的签字配置存在哪里 | 骨架在仓库里；签字后的文件放进 OOS 加密参数（4.1）。仓库里是否也留一份签字版（掌握配置草案写的是“改数值只能新增版本文件”），由人定 | 用户 + 教研 | ❓ |
@@ -86,11 +86,11 @@ tfvars 必填项（取值不写在这里）：
 | 3-4 | 主实例手动备份，恢复到新实例作副本 | 3.1 第 2 条 | 运维 | ⬜ |
 | 3-5 | 副本：`ssl = t`、`sslmode=disable` 必须失败 | 3.2 | 运维 | ⬜ |
 | 3-6 | 副本：BYPASSRLS 与 pgcrypto 实测（`--with-bootstrap` 演练）；任一不能做就停下，属必停 | 3.2 | 运维 + 用户 | ⬜ |
-| 3-7 | 副本：`plan` → `rehearse`（全部 up / down / up）→ 草稿段 `down --to 0009` 再 `up`；演练后核对两个 BYPASSRLS 角色、pgcrypto、0058 执行权。迁移范围见 D2 | 3.2 | 运维 + 复核人 | ⬜ |
+| 3-7 | 副本：`plan` → `rehearse`（全部 up / down / up）→ 草稿段 `down --to 0009` 再 `up`；演练后核对两个 BYPASSRLS 角色、pgcrypto、0058 执行权。范围 0001–0064（D2） | 3.2 | 运维 + 复核人 | ⬜ |
 | 3-8 | 释放副本、清 `PGPASSFILE` 行 | 3.2 收尾 | 运维 | ⬜ |
 | 3-9 | **批准在主实例执行迁移**（`[NEEDS-HUMAN]` 级） | 3.3 | 用户 | ❓ |
 | 3-10 | 主实例：`db/bootstrap/roles.sql` | 3.3 第 1 条 | 运维 + 复核人 | ⬜ |
-| 3-11 | 主实例：`migrate.py plan` / `up --confirm …`；核对标签、版本与演练一致、0058 执行权为 t | 3.3 第 2 条 | 运维 + 复核人 | ⬜ |
+| 3-11 | 主实例：`migrate.py plan` / `up --confirm …`（一次到 0064）；核对标签、最后版本 0064 且与演练一致、0058 执行权为 t。0059 执行后学习服务只处理有有效同意的档案：走查用的合成账号要先经家长端签好隐私政策（不满 14 周岁另签监护人同意书） | 3.3 第 2 条 | 运维 + 复核人 | ⬜ |
 | 3-12 | 分区水位：`platform.partition_horizon()` 都到“当月 + 6 个月”以后（需 0062） | 3.3 第 2 条 | 运维 | ⬜ |
 | 3-13 | 建 7 个登录角色（每个只继承一个组角色，口令用 `\password`），各服务连接串只存 OOS | 3.3 第 3 条 | 运维 | ⬜ |
 | 3-14 | **判断模板登记**：claims、sie03 配置引用的模板键必须在 `insight.claim_template` 里有 `approved` 的行，否则首份报告、对账卡生成不了判断。现在只有开发种子（合成）写这张表，staging 的登记方式与首批模板文案未定（SIE-02b lessons 待人确认 #3；判断模板属必停） | — | SIE 负责人 + 产品 + 教研 | ❓ 手册未写 |
@@ -110,7 +110,7 @@ tfvars 必填项（取值不写在这里）：
 
 | Secret | 键 | 何时 |
 |---|---|---|
-| `starbuddy-learning` | `database-url`、`service-token`、`session-token`、`insight-client-token`、`practice-ticket-secret`、`lesson-ticket-secret` | 学习服务部署前（`lesson-ticket-secret` 与 D2 有关） |
+| `starbuddy-learning` | `database-url`、`service-token`、`session-token`、`insight-client-token`、`practice-ticket-secret`、`lesson-ticket-secret` | 学习服务部署前 |
 | `starbuddy-adapters` | `aya-token`、`zhixing-token`、`wenli-token` | 同上 |
 | `starbuddy-knowledge` | `database-url`、`learning-token` | 知识服务部署前（D3） |
 | `starbuddy-insight` | `database-url`、`bff-token` | 洞察服务部署前 |
@@ -175,19 +175,19 @@ tfvars 必填项（取值不写在这里）：
 | `signed_content` | 第七节前四份 + 诊断题面来源；放好后 `rollout restart deployment/learning` | 教研 | ⬜ |
 | `model_provider` | 百炼 / 方舟开通、协议与登记、快照名与 `allowed_hosts`、批准；建 `starbuddy-model-vendors`；填 `model_egress_fqdns`、完成阶段 D；学习服务 Pod 加 443 出网策略；之后限次 `make model-smoke` 与人设回归 | 用户 + 合规 + 运维 | ⬜ |
 | `human` | 语文“只开批改”的口径；讲评课页面与入口文案人写人审（staging 可带占位） | 产品 + 教研 | ⬜ |
-| `migration_0064` | 主实例执行 0064（D2） | 运维 | ⬜ |
-| `migration_0059` | 主实例执行 0059；决定三处 `internal_test` 开关一起打开（`docs/ops/internal-test-runbook.md`） | 用户 | ⬜ |
+| `migration_0064` | 随首次迁移执行（D2）；执行后核对讲评课目录（签字课程到位前为空属预期） | 运维 | ⬜ |
+| `migration_0059` | 随首次迁移执行（D2）；三处 `internal_test` 开关是否一起打开另由人决定（`docs/ops/internal-test-runbook.md`），并受 `kms_instance` 约束 | 用户 | ⬜ |
 | `kms_instance` | **真实家庭数据进入前必须解除**：买 KMS 实例、加回自建密钥、RDS 换密钥、ACK 开 Secret 落盘加密，经用户另行确认 | 用户 | ⏸ 未买 |
-| `migration_0060` | 执行 0060；决定 `LEARNING_MODEL_CALL_LOG=1`；时间表加 `model-call-purge` | 用户 | ⬜ |
+| `migration_0060` | 随首次迁移执行（D2）；是否设 `LEARNING_MODEL_CALL_LOG=1`、时间表是否加 `model-call-purge` 另由人决定 | 用户 | ⬜ |
 
 走查（手册第 6 节，两人一组，记录通过 / 预期不可用 / 失败）：人要准备的是内部成员（成年员工）白名单号码、VPN 网段（`office_vpn_cidrs`）、
-私有 CA 证书、教研与审核台账号、ARMS 告警接收人与通知渠道、SLO 阈值签字（告警阈值现为占位缺省）、第一次恢复演练的执行人。
+私有 CA 证书、教研与审核台账号、ARMS 告警接收人与通知渠道、SLO 阈值签字（告警阈值现为占位缺省）、第一次恢复演练的执行人；合成学生档案要先由家长账号签好同意书（0059 的处理判据，见 3-11）。
 
 ## 九、发现的缺口（工程侧，待人确认后另起 PR 修）
 
 1. ~~周报在 staging 生成不了~~ **已修（2026-12-03）**：调度器的 k8s 清单与 compose 设了 `INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`
    （指向 `/run/config/weekly.signed.json`、`/run/config/weekly-check.signed.json`），手册 4.0、4.1 同步；`deploy/tests/test_static.py::test_scheduler_sets_job_env`
    核对时间表里每个任务声明的附加变量都在调度器容器里设好。周报文案签字前，任务照旧不生成。
-2. **手册 3.2 的迁移范围过时**：写的是“首次应列出全部迁移（0001–0058）”，仓库已到 0064；草稿段回滚演练的说明也写到 0058。按 D2 的决定更新。
+2. ~~手册 3.2 的迁移范围过时~~ **已改（2026-12-03）**：按 D2 改为一次到 0064，手册 3.2、3.3、第 5 节同步。
 3. **判断模板登记没有写进手册**（3-14）。
-4. **讲评课票据密钥与 0064 的顺序**：手册 4.1 要求放好 `lesson-ticket-secret`，而清单已接线；没有 0064 时学习服务拒绝启动。D2 选“只到 0058”时，要同时从清单去掉这一行。
+4. ~~讲评课票据密钥与 0064 的顺序~~ **已消解**：D2 定为一次到 0064，清单里的讲评课票据密钥照原样保留。
