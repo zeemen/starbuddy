@@ -352,7 +352,46 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    `starbuddy_insight`、知识服务 `starbuddy_kge_read`（首次部署不含知识服务，可以先不建，D3）、审核台两个（`starbuddy_kge`、`starbuddy_review`）、BFF `starbuddy_bff`、调度器 `starbuddy_scheduler`；
    各服务连接串按 `deploy/config/README.md` 第 8 节写成 `postgresql://<登录角色>@<RDS 内网主机名>:5432/<库名>?sslmode=verify-full&sslrootcert=/run/rds-ca/ca.pem`，
    只存 OOS 加密参数（4.1）。
-4. 收尾：`unset PRIMARY_DSN`，删除跳板上的 `PGPASSFILE` 行；变更记录写版本核对与执行结果。
+4. **判断模板登记**（必停项：模板文案、可见范围上限与有效期上限由 SIE 负责人与产品定稿、教研核对、用户批准；高权限账号执行，复核人在场）：
+   - **为什么要单独登记**：判断只能引用 `insight.claim_template` 里状态为 `approved` 的模板（0010 的写入守卫）。各服务角色对这张表只有读权限，
+     表开了 FORCE RLS 且没有写入策略，所以只有带 BYPASSRLS 的高权限账号（3.2 已核对）能写；没有别的登记途径，开发种子是合成占位、不能用。
+   - **不登记会怎样**：服务照常启动，但引用缺失模板的判断写不进账本——首份报告与周报没有知识节点判断，中圈指标不写，考前预测与对账卡生成不了；
+     洞察服务的定时任务在日志里用 `missing_templates` 列出缺的类别。
+   - **要登记哪些**：签字配置引用的每个“模板键@版本”各一行（`claims` 三个、`sie03` 两个），对象类型要对上：
+
+     | 签字配置里的引用 | 对象类型 `target_type` | 可见范围上限 `max_visibility` | 结论文本 `text_template` | 有效期上限 `max_ttl` |
+     |---|---|---|---|---|
+     | `claims` 的 `templates.node_mastery` | `node` | 含 `agent`；要对学生、家长展示（`visible_subjects` 里的科目）还要含 `student`、`guardian` | 对学生或家长可见时必填 | 实际有效期取 `ttl_days.node_mastery` 与它的较小值 |
+     | `claims` 的 `templates.node_transfer` | `node` | 同上 | 同上 | 同上（`ttl_days.node_transfer`） |
+     | `claims` 的 `templates.metric` | `metric` | 中圈指标只写给 `agent`，`{agent}` 即可 | 只给 `agent` 时可以空 | 同上（`ttl_days.metric`） |
+     | `sie03` 的 `exam.templates.prediction` | `exam` | 覆盖 `exam.prediction_visibility` | 同上 | 实际有效期另受 `exam.ttl_days_after_exam` 限制 |
+     | `sie03` 的 `exam.templates.reconcile` | `exam` | 覆盖 `exam.reconcile_visibility` | 同上 | 同上 |
+
+     模板键是小写点分键（如 `math.node_mastery`）；两个节点模板的键**最后一段必须就是 `node_mastery` / `node_transfer`**——BFF 按最后一段把句子分进首份报告的节，
+     对不上整份报告不出。`max_ttl` 在 1–365 天之间；可见范围只能缩小判断，不会扩大。
+   - **结论文本的写法**：只能用 `{node_id}`（或 `{target_id}`）与判断数值里的编码作变量；缺变量、出现别的花括号都不渲染；不超过 500 字。
+     渲染结果过禁用推断词表，命中就不显示，所以登记前先逐条检查（命中时退出码为 1）：
+     ```
+     python3 docs/design/sie/sie_lexicon.py "<结论文本>"
+     ```
+   - **登记**（文件放跳板的计划目录，存放位置与签字配置一起定，核对表 D5；文件里只有模板，不含任何学生数据）：
+     ```
+     INSERT INTO insight.claim_template (template_key, version, target_type, max_visibility, max_ttl, text_template, status, reviewed_by, reviewed_at)
+     VALUES ('<模板键>', <版本>, '<对象类型>', '{<可见范围>}', '<天数> days', '<结论文本>', 'approved', '<审核人工号或角色名>', now());
+     ```
+     ```
+     psql "$PRIMARY_DSN" -X -v ON_ERROR_STOP=1 -1 -f <计划目录>/claim-templates.sql
+     psql "$PRIMARY_DSN" -X -c "SELECT template_key, version, target_type, max_visibility, max_ttl, status, reviewed_by FROM insight.claim_template ORDER BY 1, 2"
+     ```
+     `reviewed_by` 写审核人工号或角色名，不写账号 ID。插入报 `new row violates row-level security policy`，说明执行账号没有 BYPASSRLS——那时 3.2 的核对本该已经停下。
+   - **核对**：签字配置引用的每个“模板键@版本”在上面的查询里都是 `approved`、对象类型对上；`report-check` 与 `weekly-check` 的 `template_degrees`、
+     `template_conclusions` 用的键与 `claims` 引用的键一致。
+   - **以后改模板**：已登记的版本不改文案和可见范围——新增一个版本、签字配置改引用新版本；旧版本等使用它的判断过期或撤下后再改为 `retired`
+     （同样由高权限账号执行）。模板一旦退役，引用它的判断前端立即看不到（0010 的 RLS）。
+   - **壳与星图另有白名单**：BFF 的 `services/bff/config/shell.json`（`external_claim_templates`、`rationale_templates`、`star_map` 两张表）决定哪些模板的判断能在
+     统一壳的推荐理由与星图上显示。这份文件随镜像发布，staging 不能换；现在都为空，所以壳内不显示任何判断陈述、星全部是中性底星。要显示就另起 PR 改这份文件
+     （画像可见范围，必停）并重建 BFF 镜像。首份报告、周报、对账卡不经这份白名单。
+5. 收尾：`unset PRIMARY_DSN`，删除跳板上的 `PGPASSFILE` 行；变更记录写版本核对与执行结果。
 
 ---
 
@@ -363,7 +402,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 |---|---|---|
 | 学习服务（含三科适配器） | 0058 已执行且有执行权；连库 verify-full + `/run/rds-ca/ca.pem`；`LEARNING_MASTERY_CONFIG_AYA` 指向**签字**配置（未签字或合成配置只允许 test） | 拒绝启动；再练 / 复测 / 今日配置未签字时只是对应模块回 501 |
 | 知识服务 | **首次部署不部署（D3，见本表下方）**。部署时：页面快照卷（`knowledge-snapshot`）、只读角色与时区 | 快照为空时以启动日志为准；快照写入方式待人确认（LT-03 待人确认 7） |
-| 洞察服务 | `INSIGHT_POLICY`、`INSIGHT_REPORT_CHECK`、`INSIGHT_SIE03` 不收合成占位；首份报告一致性词表未签字只允许 test | 拒绝启动 |
+| 洞察服务 | `INSIGHT_POLICY`、`INSIGHT_REPORT_CHECK`、`INSIGHT_SIE03` 不收合成占位；首份报告一致性词表未签字只允许 test；签字配置引用的判断模板已登记（3.3 第 4 步） | 拒绝启动；模板未登记时照常启动，但对应判断不生成 |
 | 调度器 | 签字时间表 `schedule.signed.yaml`；周报任务另需 `weekly.signed.json`、`weekly-check.signed.json`（`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`） | 时间表未签字拒绝启动；周报配置未签字时周报不生成，一致性词表未签字时周报任务失败（退出码记 alert） |
 | BFF | 同意书版本（真实登记）、白名单 OTP 条目与审计文件、`BFF_SHELL_ORIGIN` 为 https | 拒绝启动 |
 | 前端 | 两份同意书版本与 BFF 一致、`WEB_HOST` 为 Pod IP | 拒绝启动 |
@@ -576,8 +615,8 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
    - 道法过程诊断（`process_diagnose_after_grade`，specs/zhixing-process-diagnose-staging）：再练（或复测）做一道道法题，判分成功后
      `starbuddy_learning_process_diagnose_total{subject="zhixing", outcome="ok"}` 加一，同一张票据重试时 `outcome="dedup"` 加一；作答页面与开关关时没有区别，
      不多扣次（这道作答的计次只有一次，学习服务的 `starbuddy_learning_meter_check_total` 多一次放行）；告警 `StarbuddyProcessDiagnoseFailing` 不响。三个 pending 未解除时没有道法再练可做，记为预期不可用。
-5. **星图**：只展示已在判断账本里“成立 / 假设”的陈述（规则 11）；掌握配置未签字时按第 5 节记录为预期不可用。
-6. **家长端**：周报、对账卡、为什么 / 我不同意、授权与删除——删除请求提交后按设计生效（上线测试通过条件：100% 生效）；家长只看到按档案授权的孩子（规则 5）。
+5. **星图**：只展示已在判断账本里“成立 / 假设”的陈述（规则 11）；掌握配置未签字时按第 5 节记录为预期不可用。BFF 的 `shell.json` 星图两张表为空时（3.3 第 4 步最后一条），星全部是中性底星、不显示星数说明，也记为预期。
+6. **家长端**：首份报告、周报、对账卡（需要 3.3 第 4 步登记的模板；没登记时没有判断，记为失败）、为什么 / 我不同意、授权与删除——删除请求提交后按设计生效（上线测试通过条件：100% 生效）；家长只看到按档案授权的孩子（规则 5）。
 7. **审核台**：教研账号能登录、看到复核队列；`starbuddy_review_queue_backlog` 与界面一致。
 8. **指标与日志**：ARMS 里六个后端（首次部署不含知识服务时为五个，D3）的采集目标都在、`starbuddy_ready` 为 1；`starbuddy_http_requests_total` 有数；SLS `app` 日志库能按 `service`、`route`、
    `request_id` 查到，抽查若干行没有手机号、令牌、作答原文；适配器与前端日志不进 SLS（按设计）。
