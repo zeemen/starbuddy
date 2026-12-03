@@ -96,6 +96,9 @@ describe('分学科并发闸门（BFF 路由集成）', { skip: HAS_DB ? false :
     },
   };
   const diagUnknown = <T>(): DiagOutcome<T> => ({ kind: 'unknown', reason: '503 X' });
+  /** 会话上记的学科（假学习服务按它记账与回步骤；测试直接插的会话都在库里） */
+  const sessionSubject = async (session: string): Promise<string> =>
+    (await h.su.query('SELECT subject::text AS s FROM platform.diagnosis_session WHERE id = $1', [session])).rows[0]?.s ?? 'aya';
   const diagnosis: DiagnosisLearning = {
     async start(student, subject, usageId) {
       const o = await record('diagnosis.start', subject, student);
@@ -103,18 +106,19 @@ describe('分学科并发闸门（BFF 路由集成）', { skip: HAS_DB ? false :
       return { kind: 'ok', status: 201, replayed: false, body: { session_id: randomUUID(), usage_id: usageId, status: 'active', created: true } };
     },
     async current(student, session) {
-      await record('diagnosis.current', 'aya', student);
+      const subject = await sessionSubject(session);
+      await record('diagnosis.current', subject, student);
       return { kind: 'ok', status: 200, replayed: false, body: {
         session_id: session, status: 'active', state: 'synthetic', usage_id: randomUUID(), elapsed_sec: 0, time_budget_sec: 2100, item_count: 0,
         item_limit: 20, process_tasks: false,
-        step: { seq: 1, kind: 'adaptive', subject: 'aya', item_id: 'SYN-GATE-03', item: ITEM as never, probe_recorded: true, step_elapsed_sec: 0 } } };
+        step: { seq: 1, kind: 'adaptive', subject, item_id: 'SYN-GATE-03', item: ITEM as never, probe_recorded: true, step_elapsed_sec: 0 } } };
     },
-    async probe(student) {
-      await record('diagnosis.probe', 'aya', student);
+    async probe(student, session) {
+      await record('diagnosis.probe', await sessionSubject(session), student);
       return diagUnknown();
     },
-    async answer(student) {
-      await record('diagnosis.answer', 'aya', student);
+    async answer(student, session) {
+      await record('diagnosis.answer', await sessionSubject(session), student);
       return diagUnknown();
     },
     pause: async () => diagUnknown(),
@@ -270,6 +274,54 @@ describe('分学科并发闸门（BFF 路由集成）', { skip: HAS_DB ? false :
     assert.equal((await first).status, 200);
     const cur = await callAs(on.base, 'GET', `${DIAG(c.id)}/${sid}`, sc);
     assert.equal(cur.status, 200, cur.text);
+    idle();
+  });
+
+  test('道法诊断按会话的学科占名额（specs/zhixing-diagnosis-session PR 2）：数学占满时道法照常、数学拒；道法占着时数学照常', async () => {
+    const fam = await createFamily(h, { source: 'pilot_virtual', children: 2 });
+    const [x, y] = fam.students as [{ id: string; account: string }, { id: string; account: string }];
+    const sx = await on.sessionFor(x.account);
+    const sy = await on.sessionFor(y.account);
+    const insert = async (subject: string) => (await h.su.query(
+      `INSERT INTO platform.diagnosis_session (student_id, subject, algorithm_version, map_version, usage_id, idempotency_key)
+       VALUES ($1, $2::platform.subject, 'gate-synthetic@1', '0.1.0', gen_random_uuid(), gen_random_uuid()) RETURNING id`, [x.id, subject])).rows[0].id as string;
+    const sidZ = await insert('zhixing');
+    const sidA = await insert('aya');
+    // 数学占满（maxInflight 1、不排队）
+    const l = hold('practice.next', 'aya');
+    const first = callAs(on.base, 'POST', nPath('practice', S[0]!.id, 'math'), await on.sessionFor(S[0]!.account));
+    await l.entered.promise;
+    try {
+      busyOk(await callAs(on.base, 'GET', `${DIAG(x.id)}/${sidA}`, sx), '7', '数学会话取当前题');
+      busyOk(await callAs(on.base, 'POST', DIAG(y.id), sy, { subject: 'aya', idempotency_key: randomUUID() }), '7', '数学诊断开始');
+      const cur = await callAs(on.base, 'GET', `${DIAG(x.id)}/${sidZ}`, sx);
+      assert.equal(cur.status, 200, `道法会话不占数学的名额：${cur.text}`);
+      const ans = await callAs(on.base, 'POST', `${DIAG(x.id)}/${sidZ}/answer`, sx,
+                               { seq: 1, answer: { text: '合成作答：'.repeat(60) }, elapsed_sec: 5, idempotency_key: randomUUID() });
+      assert.equal(JSON.parse(ans.text).code, 'UPSTREAM_UNAVAILABLE', '道法作答到了学习服务（假学习服务回结果未知），没被数学的闸门拒');
+      const keyZ = randomUUID();
+      const st = await callAs(on.base, 'POST', DIAG(y.id), sy, { subject: 'zhixing', idempotency_key: keyZ });
+      assert.equal(st.status, 201, `道法诊断开始照常：${st.text}`);
+      assert.deepEqual((await reservationsByStudent(h, y.id)).map((r) => r.state), ['reserved']);
+      // 到了学习服务的都是道法（作答结果未知时 BFF 按同一请求重试，所以作答有多次）
+      assert.deepEqual([...new Set(sent.filter((s) => s.op.startsWith('diagnosis.') && (s.student === x.id || s.student === y.id))
+                                     .map((s) => `${s.op}:${s.subject}`))],
+                       ['diagnosis.current:zhixing', 'diagnosis.answer:zhixing', 'diagnosis.start:zhixing']);
+    } finally {
+      l.gate.resolve();
+    }
+    assert.equal((await first).status, 200);
+    // 道法占着名额时数学照常
+    const lz = hold('diagnosis.current', 'zhixing');
+    const held = callAs(on.base, 'GET', `${DIAG(x.id)}/${sidZ}`, sx);
+    await lz.entered.promise;
+    try {
+      assert.equal(gate.stats().zhixing.inflight, 1);
+      assert.equal((await callAs(on.base, 'GET', `${DIAG(x.id)}/${sidA}`, sx)).status, 200, '数学会话照常');
+    } finally {
+      lz.gate.resolve();
+    }
+    assert.equal((await held).status, 200);
     idle();
   });
 
