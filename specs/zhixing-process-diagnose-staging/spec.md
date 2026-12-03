@@ -1,6 +1,6 @@
 # 道法过程诊断在 staging 打开 · 规格草稿
 
-状态：**草稿，待确认**（第七节）。
+状态：**已确认（2026-12-03，用户“按建议，默认值都同意，开始实现”）**：第七节五条都按默认。实现记录见 lessons.md（pending 比第四节第 1 条多一项 `model_provider`，原因见 lessons 第二节第 1 条）。
 来源：`specs/zhixing-process-diagnose-trigger` 第八节第 6 条与 lessons 第四节第 2 条：合并后另提一个只改这一项开关的 PR。
 该任务的 PR（zeemen/starbuddy#79，首行 `[NEEDS-HUMAN]`：计量口径）已于 2026-12-03 由人合并。
 用户 2026-12-03 说“已合并，按建议起草下一步的规格”。

@@ -192,6 +192,19 @@ groups:
           summary: 调度任务长时间没有成功
           description: "{{ $labels.task }} 超过 48 小时没有一轮 ok（每周任务按需调大）。"
           threshold: 占位缺省（48 小时），待人签字
+  - name: starbuddy-learning
+    rules:
+      - alert: StarbuddyProcessDiagnoseFailing
+        expr: |
+          sum by (subject) (increase(starbuddy_learning_process_diagnose_total{outcome=~"error|timeout"}[30m]))
+            / sum by (subject) (increase(starbuddy_learning_process_diagnose_total[30m])) > 0.2
+          and sum by (subject) (increase(starbuddy_learning_process_diagnose_total[30m])) >= 20
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 判分后过程诊断失败多
+          description: "{{ $labels.subject }} 近 30 分钟再练、复测判分后的过程诊断有超过 20% 拒收、出错或超时（作答不受影响，只是少写观察）。看学习服务日志 event = process_diagnose_after_grade 的 code；需要时把 LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE 设回关并重启学习服务（specs/zhixing-process-diagnose-staging）。"
+          threshold: 占位缺省（30 分钟内占比 > 20% 且至少 20 次，for 5m），待人签字
   - name: starbuddy-internal-test
     rules:
       - alert: StarbuddyStagingOtpRevokeAuditFailed
