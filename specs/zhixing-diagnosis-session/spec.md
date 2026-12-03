@@ -1,6 +1,6 @@
 # 道法诊断会话：让道法学生有第一批作答 · 规格草稿
 
-状态：**草稿，待确认**（第八节）。
+状态：**已确认（2026-12-03，用户“按建议，默认值都同意，开始实现”）**：第八节七条都按默认。实现记录见 lessons.md（PR 1 与规格的出入见 lessons 第二节）。
 来源：`specs/zhixing-process-diagnose-trigger` lessons 第四节第 4 条（道法第一批错题从哪里来）；用户 2026-12-03 说“已合并，按建议起草下一步的规格”。
 依据：`specs/sie-02a-math-diagnosis`（诊断会话的状态机与选题）、`specs/diagnosis-student-entry`（学生端入口）、`specs/kge-daofa-slice-sprint4`（道法观点地图）、
 `specs/practice-loop-stage1`（错题再练）、CLAUDE.md 规则 3、4、11、12。

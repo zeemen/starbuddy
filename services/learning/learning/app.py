@@ -101,32 +101,48 @@ def _diagnosis(settings: Settings, pool, client: httpx.AsyncClient, ingest: Inge
                clock=None):
     """自适应诊断（SIE-02a）：合成题面只在 test 环境（配置层与构造函数各拦一道）；选题信息来自合成夹具或知识服务。"""
     from .diagnosis.presenter import SyntheticPresenter
-    from .diagnosis.service import CONTENT_VERSION, DiagnosisService
-    from .diagnosis.source import FixtureSource, KnowledgeServiceSource
+    from .diagnosis.profiles import PROFILES
+    from .diagnosis.service import DiagnosisService
+    from .diagnosis.source import DAOFA_FIXTURE, FixtureSource, KnowledgeServiceSource, load_fixture
 
-    presenter = SyntheticPresenter(settings.env)
+    # 道法（specs/zhixing-diagnosis-session）：合成题面带上道法夹具（只在 test）；选题 fixture 模式用道法合成夹具，
+    # knowledge 模式只在配了道法目标节点与地图版本时放行，没配的学科开始诊断回 400
+    daofa = load_fixture(str(DAOFA_FIXTURE))
+    presenter = SyntheticPresenter(settings.env, extra=(daofa,))
     if settings.present_item_source == "adapter":
-        # PLT-12：题面改经适配器 present_item（插件契约 1.1.0）。内容版本与诊断判分请求用的同一组六段（CONTENT_VERSION）
+        # PLT-12：题面改经适配器 present_item（插件契约 1.1.0）。内容版本与诊断判分请求用的同一组六段（按学科取 profile）
         from .present_item import AdapterItemSource
 
         async def diagnosis_content_version(subject: str, item_id: str) -> dict | None:
-            return dict(CONTENT_VERSION) if subject == CONTENT_VERSION["subject"] else None
+            p = PROFILES.get(subject)
+            return dict(p.content_version) if p is not None else None
 
         presenter = AdapterItemSource(client, settings.adapters, diagnosis_content_version)
-    if settings.diagnosis_source == "knowledge":
-        assert settings.knowledge is not None and settings.diagnosis_map_version is not None
-        ks = KnowledgeServiceSource(client, settings.knowledge.base_url, settings.knowledge.credential, "aya",
-                                    settings.diagnosis_targets, settings.diagnosis_map_version)
+
+    def fixed(src):
+        async def factory(grade):
+            return src
+        return factory
+
+    def from_knowledge(subject: str, targets, map_version):
+        assert settings.knowledge is not None
+        ks = KnowledgeServiceSource(client, settings.knowledge.base_url, settings.knowledge.credential, subject, targets, map_version)
 
         async def factory(grade):
             await ks.load(grade)
             return ks
-    else:
-        fixture = FixtureSource(settings.env)
+        return factory
 
-        async def factory(grade):
-            return fixture
-    svc = DiagnosisService(pool, ingest, factory, presenter, params or DiagnosisParams())
+    others: dict = {}
+    if settings.diagnosis_source == "knowledge":
+        assert settings.diagnosis_map_version is not None
+        factory = from_knowledge("aya", settings.diagnosis_targets, settings.diagnosis_map_version)
+        if settings.diagnosis_targets_zhixing is not None and settings.diagnosis_map_version_zhixing is not None:
+            others["zhixing"] = from_knowledge("zhixing", settings.diagnosis_targets_zhixing, settings.diagnosis_map_version_zhixing)
+    else:
+        factory = fixed(FixtureSource(settings.env))
+        others["zhixing"] = fixed(FixtureSource(settings.env, daofa))
+    svc = DiagnosisService(pool, ingest, factory, presenter, params or DiagnosisParams(), source_factories=others)
     if clock is not None:
         svc.clock = clock  # 测试注入：开始诊断时推算年级的时刻
     return svc
