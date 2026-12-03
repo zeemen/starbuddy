@@ -172,7 +172,8 @@ PRESENT: dict[str, list[tuple[str, str, str]]] = {
     "缓存不过期": [(PI, "if self.clock() >= hit[0]:", "if False:")],
     "事务内查缓存没命中也去调适配器": [(PI, "            raise ViewNotCached(subject, item_id)\n        return view",
                               "            return await self.fetch(subject, item_id)\n        return view")],
-    "合成路径也走异步取题面": [(PI, "    return presenter.present(subject, item_id)", "    return dict(presenter.present(subject, item_id) or {}, rich=None)")],
+    "合成路径也走异步取题面": [(PI, "    return _accept(presenter.present(subject, item_id), formats)",
+                     "    return dict(_accept(presenter.present(subject, item_id), formats) or {}, rich=None)")],
 }
 
 
