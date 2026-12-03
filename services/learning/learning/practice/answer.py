@@ -27,6 +27,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from .. import meter as METER
+from .. import process_after
 from ..errors import IngestError
 from ..present_item import present_view
 from . import queue as Q
@@ -169,6 +170,8 @@ async def answer(svc: PracticeService, *, student: str, subject: str, ticket: ob
                               rubric_version=rubric, content_version=cv)
         # 计量核对（LT-04）：BFF 按题库自练计次（meter_practice），只认 counted
         summary, replayed = await svc.ingest.ingest("grade", body, GRADE_VERSION, meter=METER.COUNTED)
+    # 道法：判分后接着跑过程诊断（锁外；开关关时不跑；失败只记计数，不影响作答，specs/zhixing-process-diagnose-trigger）
+    await process_after.after_grade(svc.ingest, body, summary)
     after = svc.clock()
     snap = await svc.snapshot(student, subject, after)
     cur = next((e for e in svc.entries(snap, after, capped=False) if e.unit == unit), None)
