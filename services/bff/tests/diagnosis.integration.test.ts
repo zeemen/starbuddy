@@ -13,7 +13,8 @@ import { createServer as netServer, type AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { P } from '../src/http/problems.ts';
-import { httpDiagnosisLearning, type DiagnosisLearning } from '../src/diagnosis/learning-client.ts';
+import { httpDiagnosisLearning, type AnswerBody, type DiagnosisLearning, type DiagOutcome } from '../src/diagnosis/learning-client.ts';
+import { usageIdFor } from '../src/metering/uuid.ts';
 import { fetchAs, startShell, type ShellHarness } from './shell-harness.ts';
 import { atBeijing, counters, createFamily, HAS_DB, ledgerConsistent, reservationsByStudent, setupHarness, type Harness } from './harness.ts';
 
@@ -216,12 +217,13 @@ describe('数学自适应诊断（BFF 学生端）', { skip: READY ? false : '�
     assert.equal((await call('GET', url(s2.id, `/${sid}`), s2.account)).raw, P.NOT_FOUND);
     assert.equal((await call('GET', url(s1.id, `/${randomUUID()}`), s1.account)).raw, P.NOT_FOUND);
     assert.equal((await call('GET', url(s1.id, `/${sid}`))).status, 401);
-    // 请求体：未知键、非阿鸦学科、坏键一律 422，不回显
+    // 请求体：未知键、不支持的学科（只收阿鸦、道法）、坏键一律 422，不回显
     for (const bad of [{ ...startBody(), extra: 1 }, { subject: 'wenli', idempotency_key: randomUUID() }, { subject: 'aya', idempotency_key: 'k' }]) {
       const r = await call('POST', url(s1.id), s1.account, bad);
       assert.equal(r.status, 422);
       assert.ok(!r.raw.includes('wenli'));
     }
+    assert.equal((await reservationsByStudent(h, s1.id)).length, 1, '请求体不合法：不预留（只有上面开始的那一笔）');
     const abandoned = await call('POST', url(s1.id, `/${sid}/abandon`), s1.account, { idempotency_key: randomUUID() });
     assert.equal(abandoned.status, 200);
     // 会话已结束（取题不再经过宵禁关卡，H3 的 meter_guard_status 也不再替它挡）：其他学生仍然 404，守住的是会话归属核对本身
@@ -479,6 +481,140 @@ describe('数学自适应诊断（BFF 学生端）', { skip: READY ? false : '�
     assert.equal((await call('POST', url(b.id, `/${sidB}/abandon`), b.account, { idempotency_key: randomUUID() })).status, 200);
     assert.deepEqual((await reservationsByStudent(h, b.id)).map((x) => x.state), ['released']);
     assert.deepEqual(await counters(h, b.id, 'diagnosis_full'), baseB);
+    assert.ok(await ledgerConsistent(h));
+  });
+
+  // ---------------- 道法（specs/zhixing-diagnosis-session PR 2）----------------
+  // 学习服务照常是真实进程（fixture 模式下道法用合成夹具选题、合成题面）。道法作答要真实知行适配器与模型路由，这里不起：
+  // 作答一步由测试替成“学习服务判分成功”的结果（只回会话的 usage_id），只验 BFF 的计量与转发；真实判分与证据见学习服务
+  // tests/test_diagnosis_zhixing.py（PR 1）。
+  const zhStart = (key = randomUUID()) => ({ subject: 'zhixing', idempotency_key: key });
+  const resState = async (key: string) =>
+    (await h.su.query('SELECT state::text AS s FROM platform.usage_reservation WHERE usage_id = $1', [usageIdFor(key)])).rows[0]?.s as string | undefined;
+  /** 作答替身：记下 BFF 转来的作答，回判分成功（usage_id = 会话开始时的预留） */
+  const fakeAnswer = (usageOf: Map<string, string>, seen: { session: string; body: unknown }[]): DiagnosisLearning['answer'] =>
+    async (_student, session, body): Promise<DiagOutcome<AnswerBody>> => {
+      seen.push({ session, body });
+      return { kind: 'ok', status: 200, replayed: false,
+               body: { attempt_id: randomUUID(), probe_id: null, status: 'active', usage_id: usageOf.get(session)! } };
+    };
+
+  test('道法：开始按 diagnosis_full 预留；与数学各一个未结束会话，互不续做；第一道题判分成功即结算；没答题放弃数学释放', async () => {
+    const fam = await createFamily(h, { source: 'pilot_virtual' });
+    const stu = fam.students[0]!;
+    const before = await counters(h, stu.id, 'diagnosis_full');
+    const [kA, kZ] = [randomUUID(), randomUUID()];
+    const a = await call('POST', url(stu.id), stu.account, startBody(kA));
+    const z = await call('POST', url(stu.id), stu.account, zhStart(kZ));
+    assert.equal(a.status, 201, a.raw);
+    assert.equal(z.status, 201, z.raw);
+    const [sidA, sidZ] = [a.body['session_id'] as string, z.body['session_id'] as string];
+    assert.notEqual(sidA, sidZ);
+    assert.equal((await counters(h, stu.id, 'diagnosis_full')).reserved, before.reserved + 2, '两科各预留一次（同一个额度桶）');
+    const subj = await h.su.query('SELECT id, subject::text AS s, usage_id::text AS u FROM platform.diagnosis_session WHERE student_id = $1', [stu.id]);
+    assert.deepEqual(Object.fromEntries(subj.rows.map((r) => [r.id, [r.s, r.u]])),
+                     { [sidA]: ['aya', usageIdFor(kA)], [sidZ]: ['zhixing', usageIdFor(kZ)] });
+    // 重放同一个键：同一个会话；换新键开始：续做本科的会话，不另预留，也不串到另一科
+    const zr = await call('POST', url(stu.id), stu.account, zhStart(kZ));
+    assert.deepEqual([zr.status, zr.replayed, zr.body['session_id']], [200, 'true', sidZ]);
+    for (const [body, sid] of [[zhStart(), sidZ], [startBody(), sidA]] as const) {
+      const r = await call('POST', url(stu.id), stu.account, body);
+      assert.deepEqual([r.status, r.body['session_id']], [200, sid], r.raw);
+    }
+    assert.equal((await reservationsByStudent(h, stu.id)).length, 2, '续做没有新预留');
+    // 道法的题面：简答，带作答字数上限；不带学科、题号、节点、选项
+    const v = await call('GET', url(stu.id, `/${sidZ}`), stu.account);
+    assert.equal(v.status, 200, v.raw);
+    assert.deepEqual(v.body['step'].item, { format: 'text', stem: v.body['step'].item.stem, max_length: 4000 });
+    assert.equal(v.body['item_limit'], 8);
+    assert.equal(v.body['process_tasks'], false);
+    assert.ok(!/zhixing|synthetic-m3|MORAL|item_id|node|usage/.test(v.raw), v.raw);
+    const seq = v.body['step'].seq as number;
+    // 作答：道法会话收 4000 字以内的文本；同一段文本放到数学会话（填空 200 字）回 422，不到学习服务
+    const seen: { session: string; body: unknown }[] = [];
+    learning.override = { ...learning.real!, answer: fakeAnswer(new Map([[sidZ, usageIdFor(kZ)], [sidA, usageIdFor(kA)]]), seen) };
+    const long = '合成作答：居民参与民主决策。'.repeat(20);  // 280 字
+    try {
+      const mathSeq = (await call('GET', url(stu.id, `/${sidA}`), stu.account)).body['step'].seq as number;
+      for (const [sid, s, text] of [[sidA, mathSeq, long], [sidZ, seq, '字'.repeat(4001)], [sidZ, seq, '   ']] as const) {
+        const bad = await call('POST', url(stu.id, `/${sid}/answer`), stu.account, { seq: s, answer: { text }, elapsed_sec: 30, idempotency_key: randomUUID() });
+        assert.equal(bad.status, 422, bad.raw);
+        assert.equal(bad.body['code'], 'INVALID');
+      }
+      assert.equal(seen.length, 0, '拒收的作答没到学习服务');
+      // 诊断不支持的学科的会话（只可能来自别处写库）：与不存在一样 404，不转学习服务
+      const other = (await h.su.query(
+        `INSERT INTO platform.diagnosis_session (student_id, subject, algorithm_version, map_version, usage_id, idempotency_key)
+         VALUES ($1, 'wenli', 'synthetic@1', '0.1.0', gen_random_uuid(), gen_random_uuid()) RETURNING id`, [stu.id])).rows[0].id as string;
+      assert.equal((await call('GET', url(stu.id, `/${other}`), stu.account)).raw, P.NOT_FOUND);
+      assert.equal((await call('POST', url(stu.id, `/${other}/answer`), stu.account,
+                               { seq: 1, answer: { text: '合成' }, elapsed_sec: 1, idempotency_key: randomUUID() })).raw, P.NOT_FOUND);
+      assert.equal(seen.length, 0);
+      assert.equal(await resState(kZ), 'reserved', '拒收的作答不结算');
+      const ok = await call('POST', url(stu.id, `/${sidZ}/answer`), stu.account, { seq, answer: { text: long }, elapsed_sec: 30, idempotency_key: randomUUID() });
+      assert.equal(ok.status, 200, ok.raw);
+      assert.deepEqual(ok.body, { status: 'active' });
+    } finally {
+      learning.override = null;
+    }
+    assert.deepEqual(seen.map((s) => [s.session, (s.body as { answer: unknown }).answer]), [[sidZ, { text: long }]], '原文照转');
+    assert.equal(await resState(kZ), 'settled', '道法第一道题判分成功即结算');
+    assert.equal(await resState(kA), 'reserved', '数学那一笔不受影响');
+    // 数学没答题就放弃：只释放数学那一笔
+    assert.equal((await call('POST', url(stu.id, `/${sidA}/abandon`), stu.account, { idempotency_key: randomUUID() })).status, 200);
+    assert.equal(await resState(kA), 'released');
+    assert.equal(await resState(kZ), 'settled');
+    assert.deepEqual(await counters(h, stu.id, 'diagnosis_full'),
+                     { granted: before.granted, reserved: before.reserved, settled: before.settled + 1 });
+    // 道法答过题再放弃：不退（再结算一次是幂等的）
+    assert.equal((await call('POST', url(stu.id, `/${sidZ}/abandon`), stu.account, { idempotency_key: randomUUID() })).status, 200);
+    assert.equal(await resState(kZ), 'settled');
+    assert.equal((await counters(h, stu.id, 'diagnosis_full')).settled, before.settled + 1);
+    assert.ok(await ledgerConsistent(h));
+  });
+
+  test('道法：没答题就放弃释放额度；学习服务确定拒绝时释放、结果未知时不释放；额度按学生计、两科共用（体验档一次）', async () => {
+    // 体验档：完整诊断 1 次（每户只能领一次体验，所以两户各一个学生）
+    const [a, b] = [(await createFamily(h, { source: 'trial' })).students[0]!, (await createFamily(h, { source: 'trial' })).students[0]!];
+    const base = await counters(h, a.id, 'diagnosis_full');
+    assert.equal(base.granted, 1);
+    // a：道法开始 → 没答题放弃 → 释放，额度回到原样
+    const k1 = randomUUID();
+    const z = await call('POST', url(a.id), a.account, zhStart(k1));
+    assert.equal(z.status, 201, z.raw);
+    assert.equal((await call('POST', url(a.id, `/${z.body['session_id']}/abandon`), a.account, { idempotency_key: randomUUID() })).status, 200);
+    assert.equal(await resState(k1), 'released');
+    assert.deepEqual(await counters(h, a.id, 'diagnosis_full'), base);
+    // a：学习服务确定拒绝道法开始 → 释放；结果未知 → 不释放，同一个键重试找回同一笔
+    learning.override = { ...learning.real!, start: async () => ({ kind: 'failure', status: 422, problem: { code: 'NO_TARGETS' } }) };
+    const k2 = randomUUID();
+    try {
+      const no = await call('POST', url(a.id), a.account, zhStart(k2));
+      assert.deepEqual([no.status, no.body['code']], [422, 'NO_TARGETS']);
+    } finally {
+      learning.override = null;
+    }
+    assert.equal(await resState(k2), 'released');
+    learning.override = { ...learning.real!, start: async () => ({ kind: 'unknown', reason: '503 BUSY' }) };
+    const k3 = randomUUID();
+    try {
+      assert.equal((await call('POST', url(a.id), a.account, zhStart(k3))).status, 503);
+    } finally {
+      learning.override = null;
+    }
+    assert.equal(await resState(k3), 'reserved');
+    const up = await call('POST', url(a.id), a.account, zhStart(k3));
+    assert.equal(up.status, 201, up.raw);
+    assert.equal((await reservationsByStudent(h, a.id)).length, 3, '重试没有另预留');
+    // 额度共用：a 的道法占着唯一一次，数学开不了（402 insufficient，不建会话）
+    const m = await call('POST', url(a.id), a.account, startBody());
+    assert.equal(m.status, 402, m.raw);
+    assert.deepEqual([m.body['code'], m.body['reason']], ['QUOTA_UNAVAILABLE', 'insufficient']);
+    assert.equal((await h.su.query(`SELECT count(*)::int AS n FROM platform.diagnosis_session WHERE student_id = $1 AND subject = 'aya'`, [a.id])).rows[0].n, 0);
+    // b：反过来，数学占着，道法开不了
+    assert.equal((await call('POST', url(b.id), b.account, startBody())).status, 201);
+    const zb = await call('POST', url(b.id), b.account, zhStart());
+    assert.deepEqual([zb.status, zb.body['reason']], [402, 'insufficient'], zb.raw);
     assert.ok(await ledgerConsistent(h));
   });
 

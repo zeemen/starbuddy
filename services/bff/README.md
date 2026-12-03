@@ -24,8 +24,10 @@
   - `POST /bff/v0/students/{id}/events`、`POST …/probes`、`POST …/probes/{probe_id}/attempt`；接口定义在 `openapi/events.v0.yaml`。
   - 只写不读，只回记录 ID；BFF 先校验请求体（未知键、自由文本一律 422），再调迁移 0025 的库函数（只认学生本人，家长、其他学生 403）。
   - 不消耗额度，不走计量预留；日志只记路由、状态码、耗时与学生 ID 的哈希，不记 payload。
-- 数学自适应诊断（SIE-02a，`specs/sie-02a-math-diagnosis/spec.md`）：`src/diagnosis/`，同一个服务、同一套身份，只认学生本人。
+- 自适应诊断（数学 SIE-02a，`specs/sie-02a-math-diagnosis/spec.md`；道法 `specs/zhixing-diagnosis-session`）：`src/diagnosis/`，同一个服务、同一套身份，只认学生本人。
   - `…/diagnosis/sessions`（开始 / 续做）、`…/sessions/{id}`（当前题）、`…/{id}/probe|answer|pause|abandon`；接口定义在 `openapi/diagnosis.v0.yaml`。
+  - 开始请求带 `subject`（`aya` 或 `zhixing`）；其余入口按会话上记的学科（闸门名额、作答文本上限：数学 200 字、道法简答 4000 字）。
+    未结束的会话按（学生、学科）各一个，两科互不续做；两科同一计量口径，`diagnosis_full` 额度按学生计、两科共用。
   - 开始预留 `diagnosis_full`、第一道题判分成功即结算、没答题就放弃或确定失败才释放、结果未知不释放；续做不另占额度。
     宵禁时段（计量只读函数 `platform.meter_guard_status` 的 `in_curfew`，迁移 0030，与 `meter_reserve` 同一口径、同一计量时钟；
     BFF 不自算宵禁）续做、取题、探针、作答回 402 `curfew` 并暂停会话。

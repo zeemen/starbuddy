@@ -1,4 +1,7 @@
-// 数学自适应诊断的学生端接口（SIE-02a，specs/sie-02a-math-diagnosis/spec.md 设计要点 1、5）。接口定义 openapi/diagnosis.v0.yaml。
+// 自适应诊断的学生端接口（SIE-02a，specs/sie-02a-math-diagnosis/spec.md 设计要点 1、5）。接口定义 openapi/diagnosis.v0.yaml。
+// 学科：数学（aya）与道法（zhixing，specs/zhixing-diagnosis-session PR 2）。开始请求带学科；其余入口按会话上记的学科（库里读，经 RLS）。
+// 两科同一套计量口径（diagnosis_full，额度按学生计、两科共用）、同一套宵禁、闸门与幂等；未结束会话按（学生、学科）各一个（迁移 0027）。
+// 作答文本上限按学科：数学填空 200 字，道法简答 4000 字（与学习服务、知行适配器同一上限）。
 //
 // 只认学生本人：家长、其他学生、学生不存在一律 403（与 2-L 事件接口同一套错误码）；未登录 401 在 server.ts。
 // 返回给前端的只有题面、步骤序号、题型、进度与会话状态：不含答案、题号、节点、选题理由、对错（规则 3、11）。
@@ -19,7 +22,7 @@
 // 探针：BFF 以学生身份调 2-L 的 insight.record_confidence_probe，幂等键由（会话、序号）派生（安全审查 S3：并发提交只写一行，
 //   后到的内容不同时 23505，按派生键请学习服务找回同一条），把探针记到步骤；
 // 作答落库后按 2-L 的 insight.link_probe_attempt 关联（尽力而为：时间窗外、已关联时不影响作答）。
-// 分学科并发闸门（PLT-16 第一步，src/gate/subject-gate.ts；开关关时 deps.gate 为空，直接执行原来的代码）：学科按 aya。
+// 分学科并发闸门（PLT-16 第一步，src/gate/subject-gate.ts；开关关时 deps.gate 为空，直接执行原来的代码）：学科按开始请求或会话的学科。
 //   开始：本人核对之后、续做与预留之前取名额；取当前题：会话归属核对之后包住转发；探针、作答：宵禁检查之后包住转发。
 //   排队与拒绝判断只在计量之前（被拒回 503 SUBJECT_BUSY：本次请求没有新增计量；之前已预留的用同一请求重试不再计），
 //   已入闸请求持有名额直到处理结束（含失败、抛错，在 finally 里释放）；同一幂等键已预留过的开始（重放）绕过闸门；暂停、放弃不经闸门。
@@ -72,7 +75,12 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
 const CHOICE_KEY = /^[A-Z]$/;
 export const PREDICTIONS = ['yes', 'no', 'unsure'] as const;
-const MAX_FILL = 200;
+/** 作答文本的上限：解析时按最宽的（道法简答 4000 字），核对会话归属后按会话的学科再收紧（数学填空 200 字） */
+export const DIAGNOSIS_SUBJECTS = ['aya', 'zhixing'] as const;
+export type DiagnosisSubject = (typeof DIAGNOSIS_SUBJECTS)[number];
+export const MAX_TEXT: Readonly<Record<DiagnosisSubject, number>> = { aya: 200, zhixing: 4000 };
+const MAX_ANY_TEXT = Math.max(...Object.values(MAX_TEXT));
+const isSubject = (v: unknown): v is DiagnosisSubject => (DIAGNOSIS_SUBJECTS as readonly unknown[]).includes(v);
 const MAX_WORK = 20000;
 
 const exactKeys = (o: Record<string, unknown>, required: readonly string[], optional: readonly string[] = []): boolean =>
@@ -81,15 +89,16 @@ const isKey = (v: unknown): v is string => typeof v === 'string' && UUID_V4.test
 const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 
 // ---------- 请求体 ----------
-export interface StartInput { subject: 'aya'; idempotency_key: string }
+export interface StartInput { subject: DiagnosisSubject; idempotency_key: string }
 export interface ProbeInput { seq: number; prediction: (typeof PREDICTIONS)[number]; asked_at: string; idempotency_key: string }
 export interface AnswerInput { seq: number; answer: { text: string } | { choice: string[] }; work?: string; elapsed_sec: number;
                                idempotency_key: string }
 export interface PauseInput { seq: number | null; step_elapsed_sec: number | null; idempotency_key: string }
 
 export function parseStart(b: Record<string, unknown>): StartInput | null {
-  if (!exactKeys(b, ['subject', 'idempotency_key']) || b['subject'] !== 'aya' || !isKey(b['idempotency_key'])) return null;
-  return { subject: 'aya', idempotency_key: b['idempotency_key'] };
+  const subject = b['subject'];
+  if (!exactKeys(b, ['subject', 'idempotency_key']) || !isSubject(subject) || !isKey(b['idempotency_key'])) return null;
+  return { subject, idempotency_key: b['idempotency_key'] };
 }
 
 export function parseProbe(b: Record<string, unknown>): ProbeInput | null {
@@ -105,7 +114,7 @@ function parseAnswerValue(a: unknown): AnswerInput['answer'] | null {
   const o = a as Record<string, unknown>;
   if (exactKeys(o, ['text'])) {
     const t = o['text'];
-    return typeof t === 'string' && t.trim() !== '' && t.length <= MAX_FILL ? { text: t } : null;
+    return typeof t === 'string' && t.trim() !== '' && t.length <= MAX_ANY_TEXT ? { text: t } : null;
   }
   if (exactKeys(o, ['choice'])) {
     const c = o['choice'];
@@ -144,19 +153,26 @@ async function isSelf(pool: Pool, account: string, student: string): Promise<boo
     (await c.query<{ ok: boolean }>('SELECT platform.is_self_student($1::uuid) AS ok', [student])).rows[0]!.ok === true);
 }
 
-/** 会话归属：经 0027 的 RLS（只有学生本人读得到自己的会话）；读不到与不存在一样处理 */
-async function ownsSession(pool: Pool, account: string, student: string, session: string): Promise<boolean> {
-  if (!isUuid(session) || !(await isSelf(pool, account, student))) return false;
-  return withAccount(pool, account, async (c) =>
-    (await c.query('SELECT 1 FROM platform.diagnosis_session WHERE id = $1::uuid AND student_id = $2::uuid', [session, student]))
-      .rowCount === 1);
+/**
+ * 会话归属与学科：经 0027 的 RLS（只有学生本人读得到自己的会话）；读不到与不存在一样处理（null）。
+ * 返回会话上记的学科（闸门槽位、作答上限按它）；不是诊断支持的学科也按不存在处理
+ */
+async function ownedSessionSubject(pool: Pool, account: string, student: string, session: string): Promise<DiagnosisSubject | null> {
+  if (!isUuid(session) || !(await isSelf(pool, account, student))) return null;
+  return withAccount(pool, account, async (c) => {
+    const { rows } = await c.query<{ subject: string }>(
+      'SELECT subject::text AS subject FROM platform.diagnosis_session WHERE id = $1::uuid AND student_id = $2::uuid', [session, student]);
+    const s = rows[0]?.subject;
+    return isSubject(s) ? s : null;
+  });
 }
 
-async function openSessionId(pool: Pool, account: string, student: string): Promise<string | null> {
+/** 这个学生这一科未结束的会话（迁移 0027：按学生、学科唯一）；另一科的未结束会话不影响 */
+async function openSessionId(pool: Pool, account: string, student: string, subject: DiagnosisSubject): Promise<string | null> {
   return withAccount(pool, account, async (c) => {
     const { rows } = await c.query<{ id: string }>(
-      `SELECT id FROM platform.diagnosis_session WHERE student_id = $1::uuid AND subject = 'aya' AND status IN ('active', 'paused')`,
-      [student]);
+      `SELECT id FROM platform.diagnosis_session WHERE student_id = $1::uuid AND subject = $2::platform.subject AND status IN ('active', 'paused')`,
+      [student, subject]);
     return rows[0]?.id ?? null;
   });
 }
@@ -248,7 +264,7 @@ export async function startDiagnosis(deps: DiagnosisDeps, account: string, stude
   if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;
   // 闸门：续做与预留之前（被拒的请求本次没有预留）；同一幂等键已经预留过（结果未知后的重放）绕过闸门，不再被拒
   const replay = deps.gate !== undefined && (await keyReserved(deps.pool, account, usageIdFor(input.idempotency_key)));
-  return withSubjectSlot(deps.gate, slot(deps, 'aya', student, replay), subjectBusy, () => startAdmitted(deps, account, student, input));
+  return withSubjectSlot(deps.gate, slot(deps, input.subject, student, replay), subjectBusy, () => startAdmitted(deps, account, student, input));
 }
 
 /** 闸门的请求描述（学生 ID 只作进程内每生上限的计数键） */
@@ -264,7 +280,7 @@ async function keyReserved(pool: Pool, account: string, usage: string): Promise<
 async function startAdmitted(deps: DiagnosisDeps, account: string, student: string, input: StartInput): Promise<Reply> {
   const key = input.idempotency_key;
   const usage = usageIdFor(key);
-  const open = await openSessionId(deps.pool, account, student);
+  const open = await openSessionId(deps.pool, account, student, input.subject);
   if (open !== null) {
     // 续做：宵禁中不续做（会话置为暂停）；同一个会话，不预留（之前开始时已占过额度）
     const blocked = await curfewGate(deps, account, student, open);  // 宵禁：续做
@@ -314,6 +330,8 @@ export function publicView(v: SessionView): Record<string, unknown> {
     seq: v.step.seq, kind: v.step.kind, probe_recorded: v.step.probe_recorded, step_elapsed_sec: v.step.step_elapsed_sec,
     item: { format: v.step.item.format, stem: v.step.item.stem,
             ...(v.step.item.options ? { options: v.step.item.options.map((o) => ({ key: o.key, text: o.text })) } : {}),
+            // 道法简答（format = text）：作答字数上限，前端据此限制输入
+            ...(v.step.item.format === 'text' && v.step.item.max_length !== undefined ? { max_length: v.step.item.max_length } : {}),
             ...(rich ? { rich } : {}) },
   };
   return { session_id: v.session_id, status: v.status, elapsed_sec: v.elapsed_sec, time_budget_sec: v.time_budget_sec,
@@ -341,9 +359,10 @@ async function settleIfDone(deps: DiagnosisDeps, account: string,
 }
 
 export async function currentStep(deps: DiagnosisDeps, account: string, student: string, session: string): Promise<Reply> {
-  if (!(await ownsSession(deps.pool, account, student, session))) return NOT_FOUND;
+  const subject = await ownedSessionSubject(deps.pool, account, student, session);
+  if (subject === null) return NOT_FOUND;
   // 闸门：包住转发（结算在名额内、闸门之后）
-  return withSubjectSlot(deps.gate, slot(deps, 'aya', student), subjectBusy, () => currentAdmitted(deps, account, student, session));
+  return withSubjectSlot(deps.gate, slot(deps, subject, student), subjectBusy, () => currentAdmitted(deps, account, student, session));
 }
 
 async function currentAdmitted(deps: DiagnosisDeps, account: string, student: string, session: string): Promise<Reply> {
@@ -364,11 +383,12 @@ export const DIAG_PROBE_NAMESPACE = '6c2f9d4e-1b7a-4e53-8f0c-2a9d5e7b3c61';
 export const probeKeyFor = (session: string, seq: number): string => uuidv5(DIAG_PROBE_NAMESPACE, `${session}|${seq}`);
 
 export async function submitProbe(deps: DiagnosisDeps, account: string, student: string, session: string, input: ProbeInput): Promise<Reply> {
-  if (!(await ownsSession(deps.pool, account, student, session))) return NOT_FOUND;
+  const subject = await ownedSessionSubject(deps.pool, account, student, session);
+  if (subject === null) return NOT_FOUND;
   const blocked = await curfewGate(deps, account, student, session);  // 宵禁：探针
   if (blocked) return blocked;
   // 闸门：宵禁检查之后包住转发
-  return withSubjectSlot(deps.gate, slot(deps, 'aya', student), subjectBusy, () => probeAdmitted(deps, account, student, session, input));
+  return withSubjectSlot(deps.gate, slot(deps, subject, student), subjectBusy, () => probeAdmitted(deps, account, student, session, input));
 }
 
 async function probeAdmitted(deps: DiagnosisDeps, account: string, student: string, session: string, input: ProbeInput): Promise<Reply> {
@@ -404,11 +424,14 @@ async function probeAdmitted(deps: DiagnosisDeps, account: string, student: stri
 
 // ---------- 作答 ----------
 export async function submitAnswer(deps: DiagnosisDeps, account: string, student: string, session: string, input: AnswerInput): Promise<Reply> {
-  if (!(await ownsSession(deps.pool, account, student, session))) return NOT_FOUND;
+  const subject = await ownedSessionSubject(deps.pool, account, student, session);
+  if (subject === null) return NOT_FOUND;
+  // 作答文本按会话的学科收紧（数学填空 200 字）：超了与请求体不合法一样回 422，不调学习服务、不经宵禁与闸门
+  if ('text' in input.answer && input.answer.text.length > MAX_TEXT[subject]) return INVALID;
   const blocked = await curfewGate(deps, account, student, session);  // 宵禁：作答
   if (blocked) return blocked;
   // 闸门：宵禁检查之后包住转发（判分后的结算在名额内、闸门之后）
-  return withSubjectSlot(deps.gate, slot(deps, 'aya', student), subjectBusy, () => answerAdmitted(deps, account, student, session, input));
+  return withSubjectSlot(deps.gate, slot(deps, subject, student), subjectBusy, () => answerAdmitted(deps, account, student, session, input));
 }
 
 async function answerAdmitted(deps: DiagnosisDeps, account: string, student: string, session: string, input: AnswerInput): Promise<Reply> {
@@ -434,7 +457,7 @@ async function answerAdmitted(deps: DiagnosisDeps, account: string, student: str
 
 // ---------- 暂停 / 放弃 ----------
 export async function pauseSession(deps: DiagnosisDeps, account: string, student: string, session: string, input: PauseInput): Promise<Reply> {
-  if (!(await ownsSession(deps.pool, account, student, session))) return NOT_FOUND;
+  if ((await ownedSessionSubject(deps.pool, account, student, session)) === null) return NOT_FOUND;
   const r = await withRetry(deps, () => deps.learning.pause(student, session, input.seq, input.step_elapsed_sec));
   if (r.kind === 'unknown') return UNAVAILABLE;
   if (r.kind === 'failure') return fromFailure(r, session);
@@ -442,7 +465,7 @@ export async function pauseSession(deps: DiagnosisDeps, account: string, student
 }
 
 export async function abandonSession(deps: DiagnosisDeps, account: string, student: string, session: string): Promise<Reply> {
-  if (!(await ownsSession(deps.pool, account, student, session))) return NOT_FOUND;
+  if ((await ownedSessionSubject(deps.pool, account, student, session)) === null) return NOT_FOUND;
   const r = await withRetry(deps, () => deps.learning.abandon(student, session));
   if (r.kind === 'unknown') return UNAVAILABLE;
   if (r.kind === 'failure') return fromFailure(r, session);

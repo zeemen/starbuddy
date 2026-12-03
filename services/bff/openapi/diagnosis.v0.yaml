@@ -1,16 +1,17 @@
-# BFF ↔ 统一壳前端的数学自适应诊断接口（SIE-02a，specs/sie-02a-math-diagnosis/spec.md 设计要点 5）。
+# BFF ↔ 统一壳前端的自适应诊断接口（SIE-02a，specs/sie-02a-math-diagnosis/spec.md 设计要点 5；道法见 specs/zhixing-diagnosis-session PR 2）。
 # 服务内部接口，不是学科插件契约，不放 packages/contracts（与 events.v0.yaml、onboarding.v0.yaml 同一做法）。
 openapi: 3.1.0
 info:
   title: StarBuddy BFF · adaptive math diagnosis (v0, prototype)
   version: 0.1.0
   description: >
-    学生本人做数学基线诊断：开始 / 续做、取当前题、提交“能做对吗”探针、提交作答、暂停、放弃。
+    学生本人做数学（aya）或道法（zhixing）基线诊断：开始 / 续做、取当前题、提交“能做对吗”探针、提交作答、暂停、放弃。
+    未结束的会话按（学生、学科）各一个：数学与道法各自开始、续做，互不影响；其余入口按会话上记的学科。
     只认学生本人：其他学生、学生或会话不存在、路径参数不合法一律同一个 404，与其他路由的“不存在”逐字节相同（specs/not-self-404，原来是 403）；
     家长会话在任何查询之前回 403（账号类型不对）；未登录 401。
     返回给前端的只有题面、步骤序号、题型与进度（已用秒数、上限、题数），不含答案、题号、知识节点、选题理由与对错；
-    诊断不产生任何对学生、家长可见的结论（CLAUDE.md 规则 3、11）。判分只来自阿鸦验证器，经学习服务落库。
-    计量（规则 4）：开始时以学生身份预留一次 diagnosis_full（幂等键即请求的 idempotency_key，usage_id 由键派生，迁移 0009），
+    诊断不产生任何对学生、家长可见的结论（CLAUDE.md 规则 3、11）。判分只来自学科验证器或 Rubric（数学：阿鸦验证器；道法：知行适配器按 Rubric），经学习服务落库。
+    计量（规则 4）：两科同一口径，额度按学生计、两科共用。开始时以学生身份预留一次 diagnosis_full（幂等键即请求的 idempotency_key，usage_id 由键派生，迁移 0009），
     第一道题判分成功即结算（之后放弃不退）；放弃时只有还没答过题才释放；学习服务确定拒绝时释放；
     已有未结束的会话时“开始”即续做同一个会话，不另占额度（续做当场结束也结算）；
     学习服务结果未知时回 503 且不释放，同一请求重试会找回同一笔预留与同一个会话。
@@ -229,7 +230,7 @@ components:
       additionalProperties: false
       required: [subject, idempotency_key]
       properties:
-        subject: { const: aya, description: 试点期只有数学（阿鸦）的二次函数主题（待人确认 #1）。 }
+        subject: { enum: [aya, zhixing], description: 数学（阿鸦，二次函数主题）或道法（知行，覆盖式选题）。其他学科 422。 }
         idempotency_key: { $ref: '#/components/schemas/Key' }
     ProbeInput:
       type: object
@@ -251,7 +252,8 @@ components:
             - type: object
               additionalProperties: false
               required: [text]
-              properties: { text: { type: string, minLength: 1, maxLength: 200 } }
+              description: 数学填空最多 200 字、道法简答最多 4000 字（按会话的学科；超过回 422）。
+              properties: { text: { type: string, minLength: 1, maxLength: 4000 } }
             - type: object
               additionalProperties: false
               required: [choice]
@@ -302,8 +304,9 @@ components:
                   additionalProperties: false
                   required: [format, stem]
                   properties:
-                    format: { enum: [single, multi, fill] }
+                    format: { enum: [single, multi, fill, text] }
                     stem: { type: string }
+                    max_length: { type: integer, minimum: 1, maximum: 4000, description: 只在 format = text（道法简答）时有：作答字数上限。 }
                     options:
                       type: array
                       items:

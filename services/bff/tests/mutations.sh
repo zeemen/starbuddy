@@ -77,7 +77,7 @@ SM=(
   # 数学自适应诊断（SIE-02a）：只认学生本人、计量（开始预留、结束结算、放弃与确定失败释放、结果未知不释放、续做不另占）、
   # 视图不带题号、日志只记哈希；这几条跑诊断集成测试（学习服务与阿鸦适配器进程）
   $'诊断：开始不核对学生本人\tsrc/diagnosis/service.ts\tif (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;\t'
-  $'诊断：取当前题不核对会话归属\tsrc/diagnosis/service.ts\tsession: string): Promise<Reply> {\\n  if (!(await ownsSession(deps.pool, account, student, session))) return NOT_FOUND;\\n  // 闸门：包住转发\tsession: string): Promise<Reply> {\\n  // 闸门：包住转发'
+  $'诊断：取当前题不核对会话归属\tsrc/diagnosis/service.ts\t  if (subject === null) return NOT_FOUND;\\n  // 闸门：包住转发（\t  // 闸门：包住转发（'
   $'诊断：学习服务确定拒绝时不释放\tsrc/diagnosis/service.ts\t    if (holding) await releaseQuietly(deps, account, usage, \'upstream_rejected\');\t'
   $'诊断：结果未知就释放\tsrc/diagnosis/service.ts\t  if (r.kind === \'unknown\') return UNAVAILABLE;  // 不释放\t  if (r.kind === \'unknown\') { await releaseQuietly(deps, account, usage, \'unknown\'); return UNAVAILABLE; }  // 不释放'
   $'诊断：续做也另占一笔额度\tsrc/diagnosis/service.ts\t  if (open !== null) {\t  if (open === \'never\') {'
@@ -92,6 +92,14 @@ SM=(
   $'诊断：宵禁不看计量只读函数的结果\tsrc/metering/curfew.ts\treturn rows[0]!.s.in_curfew === true;\treturn false;'
   $'诊断：探针幂等键不按步骤派生\tsrc/diagnosis/service.ts\t[student, step.subject, step.item_id, input.prediction, input.asked_at, probeKey]\t[student, step.subject, step.item_id, input.prediction, input.asked_at, input.idempotency_key]'
   $'诊断：视图带出题号\tsrc/diagnosis/service.ts\t    seq: v.step.seq, kind: v.step.kind,\t    seq: v.step.seq, item_id: v.step.item_id, kind: v.step.kind,'
+  # 道法（specs/zhixing-diagnosis-session PR 2）：开始只收阿鸦、道法；未结束会话按学科查；作答文本按会话学科收紧；简答带字数上限
+  $'诊断：开始收任意学科\tsrc/diagnosis/service.ts\t|| !isSubject(subject) ||\t|| typeof subject !== \'string\' ||'
+  $'诊断：开始不收道法\tsrc/diagnosis/service.ts\texport const DIAGNOSIS_SUBJECTS = [\'aya\', \'zhixing\'] as const;\texport const DIAGNOSIS_SUBJECTS = [\'aya\'] as const;'
+  $'诊断：未结束会话不分学科\tsrc/diagnosis/service.ts\tWHERE student_id = $1::uuid AND subject = $2::platform.subject AND status\tWHERE student_id = $1::uuid AND $2::text IS NOT NULL AND status'
+  $'诊断：数学会话收道法长度的作答\tsrc/diagnosis/service.ts\t  if (\'text\' in input.answer && input.answer.text.length > MAX_TEXT[subject]) return INVALID;\\n\t'
+  $'诊断：作答上限一律按数学\tsrc/diagnosis/service.ts\t  if (\'text\' in input.answer && input.answer.text.length > MAX_TEXT[subject]) return INVALID;\t  if (\'text\' in input.answer && input.answer.text.length > MAX_TEXT.aya) return INVALID;'
+  $'诊断：简答视图不带字数上限\tsrc/diagnosis/service.ts\t            ...(v.step.item.format === \'text\' && v.step.item.max_length !== undefined ? { max_length: v.step.item.max_length } : {}),\\n\t'
+  $'诊断：会话学科不核对\tsrc/diagnosis/service.ts\t    return isSubject(s) ? s : null;\t    return (s ?? null) as DiagnosisSubject | null;'
   $'诊断：日志记原始 student_id\tsrc/http/server.ts\trecord[\'student\'] = logHash(deps.keys, params[\'student_id\']);\trecord[\'student\'] = params[\'student_id\'];'
   # 统一壳 H2（specs/unified-shell-sprint4）：星图、建档、事件挂到路由表上，身份只来自会话；这几条跑星图、建档、事件的集成测试
   $'壳：身份改从 x-dev-account-id 读\tsrc/http/server.ts\tlet session: Session | null = null;\tlet session: Session | null = header(req, \'x-dev-account-id\') ? { token: \'\', accountId: header(req, \'x-dev-account-id\')!, kind: \'student\', origin: \'otp\' } : null;'
@@ -286,7 +294,7 @@ SM=(
   $'H6：响应可以缓存\tsrc/http/server.ts\t        \'cache-control\': \'no-store\',\t        \'cache-control\': \'private, max-age=60\','
   $'H6：响应带 CORS 放行头\tsrc/http/server.ts\t        \'x-content-type-options\': \'nosniff\',\t        \'x-content-type-options\': \'nosniff\', \'access-control-allow-origin\': \'*\','
   # 7.7 计量入口
-  $'H6：诊断开始收前端带来的字段\tsrc/diagnosis/service.ts\tif (!exactKeys(b, [\'subject\', \'idempotency_key\']) || b[\'subject\']\tif (b[\'subject\']'
+  $'H6：诊断开始收前端带来的字段\tsrc/diagnosis/service.ts\tif (!exactKeys(b, [\'subject\', \'idempotency_key\']) || !isSubject(subject)\tif (!isSubject(subject)'
   $'H6：诊断失败不释放预留\tsrc/diagnosis/service.ts\t    if (holding) await releaseQuietly(deps, account, usage, \'upstream_rejected\');\t'
   # 冲刺 4-I 第二部分 语音分钟计量辅助（src/voice/minutes.ts）：取整、封顶、只扣 voice_realtime、失败回滚、未知不释放、同 key 重放、结算余量；
   # 这几条跑 tests/voice-minutes*.test.ts
@@ -448,10 +456,10 @@ SM=(
   $'闸门：放行不记日志\tsrc/gate/subject-gate.ts\t  observe?.(\'gate_result\', g.ok ? g.result : \'rejected\');\\n\t'
   $'闸门：被拒不带 retry-after\tsrc/practice/service.ts\t({ ...fixed(P.SUBJECT_BUSY), headers: busyHeaders(retryAfterSec) })\t({ ...fixed(P.SUBJECT_BUSY) })'
   $'闸门：被拒与上游不可用同一个问题码\tsrc/http/problems.ts\tproblem(503, \'SUBJECT_BUSY\',\tproblem(503, \'UPSTREAM_UNAVAILABLE\','
-  $'闸门：诊断开始不经闸门\tsrc/diagnosis/service.ts\treturn withSubjectSlot(deps.gate, slot(deps, \'aya\', student, replay), subjectBusy, () => startAdmitted(deps, account, student, input));\treturn startAdmitted(deps, account, student, input);'
-  $'闸门：诊断取当前题不经闸门\tsrc/diagnosis/service.ts\treturn withSubjectSlot(deps.gate, slot(deps, \'aya\', student), subjectBusy, () => currentAdmitted(deps, account, student, session));\treturn currentAdmitted(deps, account, student, session);'
-  $'闸门：诊断探针不经闸门\tsrc/diagnosis/service.ts\treturn withSubjectSlot(deps.gate, slot(deps, \'aya\', student), subjectBusy, () => probeAdmitted(deps, account, student, session, input));\treturn probeAdmitted(deps, account, student, session, input);'
-  $'闸门：诊断作答不经闸门\tsrc/diagnosis/service.ts\treturn withSubjectSlot(deps.gate, slot(deps, \'aya\', student), subjectBusy, () => answerAdmitted(deps, account, student, session, input));\treturn answerAdmitted(deps, account, student, session, input);'
+  $'闸门：诊断开始不经闸门\tsrc/diagnosis/service.ts\treturn withSubjectSlot(deps.gate, slot(deps, input.subject, student, replay), subjectBusy, () => startAdmitted(deps, account, student, input));\treturn startAdmitted(deps, account, student, input);'
+  $'闸门：诊断取当前题不经闸门\tsrc/diagnosis/service.ts\treturn withSubjectSlot(deps.gate, slot(deps, subject, student), subjectBusy, () => currentAdmitted(deps, account, student, session));\treturn currentAdmitted(deps, account, student, session);'
+  $'闸门：诊断探针不经闸门\tsrc/diagnosis/service.ts\treturn withSubjectSlot(deps.gate, slot(deps, subject, student), subjectBusy, () => probeAdmitted(deps, account, student, session, input));\treturn probeAdmitted(deps, account, student, session, input);'
+  $'闸门：诊断作答不经闸门\tsrc/diagnosis/service.ts\treturn withSubjectSlot(deps.gate, slot(deps, subject, student), subjectBusy, () => answerAdmitted(deps, account, student, session, input));\treturn answerAdmitted(deps, account, student, session, input);'
   $'闸门：再练取题不经闸门\tsrc/practice/service.ts\treturn withSubjectSlot(deps.gate, gateSlot(deps, subject, student), subjectBusy, () => nextAdmitted(deps, student, subject, entry));\treturn nextAdmitted(deps, student, subject, entry);'
   $'闸门：再练作答不经闸门\tsrc/practice/service.ts\treturn withSubjectSlot(deps.gate, gateSlot(deps, subject, student, counted), subjectBusy,\\n                         () => answerAdmitted(deps, account, student, subject, t, key, input));\treturn answerAdmitted(deps, account, student, subject, t, key, input);'
   $'闸门：复测取题不经闸门\tsrc/retest/service.ts\treturn withSubjectSlot(deps.gate, gateSlot(deps, subject, student), subjectBusy, () => retestNextAdmitted(deps, student, subject, entry));\treturn retestNextAdmitted(deps, student, subject, entry);'
@@ -468,7 +476,10 @@ SM=(
   $'闸门：已计量的重试也不绕过\tsrc/gate/subject-gate.ts\t  if (req.bypass === true) {\t  if (false) {'
   $'闸门：再练已计次的重试不绕过\tsrc/practice/service.ts\tgateSlot(deps, subject, student, counted)\tgateSlot(deps, subject, student)'
   $'闸门：复测已计次的重试不绕过\tsrc/retest/service.ts\tgateSlot(deps, subject, student, counted)\tgateSlot(deps, subject, student)'
-  $'闸门：诊断开始同键重放不绕过\tsrc/diagnosis/service.ts\tslot(deps, \'aya\', student, replay)\tslot(deps, \'aya\', student)'
+  $'闸门：道法诊断开始按数学占名额\tsrc/diagnosis/service.ts\tslot(deps, input.subject, student, replay)\tslot(deps, \'aya\', student, replay)'
+  $'闸门：道法会话取当前题按数学占名额\tsrc/diagnosis/service.ts\tslot(deps, subject, student), subjectBusy, () => currentAdmitted(\tslot(deps, \'aya\', student), subjectBusy, () => currentAdmitted('
+  $'闸门：道法会话作答按数学占名额\tsrc/diagnosis/service.ts\tslot(deps, subject, student), subjectBusy, () => answerAdmitted(\tslot(deps, \'aya\', student), subjectBusy, () => answerAdmitted('
+  $'闸门：诊断开始同键重放不绕过\tsrc/diagnosis/service.ts\tslot(deps, input.subject, student, replay)\tslot(deps, input.subject, student)'
   $'闸门：诊断路由不限流\tsrc/http/feature-routes.ts\tconst DIAG_RL = [{ bucket: \'diagnosis.session.minute\', dim: \'session\' }] as const;\tconst DIAG_RL = [] as const;'
   $'闸门：非本地不要求声明单实例\tsrc/gate/subject-gate.ts\tif (!isLocalEnv(env) && config.singleInstance !== true) {\tif (false) {'
   $'闸门：诊断重试不设总时限\tsrc/diagnosis/service.ts\t    if (mono() - start + d >= budget) {\t    if (false) {'
