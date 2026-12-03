@@ -478,6 +478,9 @@ spec:
             - {name: INSIGHT_ENV, value: staging}
             - {name: INSIGHT_DATABASE_URL, valueFrom: {secretKeyRef: {name: starbuddy-insight, key: database-url}}}
             - {name: INSIGHT_POLICY, value: /run/config/claims.signed.json}
+            # 周报任务（insight.jobs weekly）的两份签字配置：不设时子命令退回合成配置，staging 拒绝加载，周报生成不了
+            - {name: INSIGHT_WEEKLY_POLICY, value: /run/config/weekly.signed.json}
+            - {name: INSIGHT_WEEKLY_CHECK, value: /run/config/weekly-check.signed.json}
             - {name: LEARNING_ENV, value: staging}
             - {name: LEARNING_DATABASE_URL, valueFrom: {secretKeyRef: {name: starbuddy-learning, key: database-url}}}
             - {name: LEARNING_MASTERY_CONFIG_AYA, value: /run/config/mastery-aya.signed.json}

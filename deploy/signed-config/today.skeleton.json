@@ -1,0 +1,13 @@
+{
+  "format": "starbuddy-today-config/1",
+  "synthetic": false,
+  "signed_by": null,
+  "signed_at": null,
+  "default_budget_minutes": null,
+  "source_priority": [],
+  "entry_minutes": {
+    "retest": null,
+    "verify": null,
+    "practice": null
+  }
+}

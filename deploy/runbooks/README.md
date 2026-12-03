@@ -8,6 +8,7 @@
 | 手册 | 什么时候用 |
 |---|---|
 | [staging-first-deploy.md](staging-first-deploy.md) | staging 第一次全量部署与上线前走查：LT-01 至 LT-05 串成一条顺序（Terraform 分阶段、镜像、副本演练与迁移、k8s 按依赖部署、开关解除、走查、回滚） |
+| [staging-first-deploy-checklist.md](staging-first-deploy-checklist.md) | 首次部署前：上面那份手册里要人填写、批准、拍板的地方逐条列表，带状态；签字配置的骨架在 `deploy/signed-config/` |
 | [rds-restore-and-migrate-rehearsal.md](rds-restore-and-migrate-rehearsal.md) | 每次执行迁移之前（含 0058）；每月一次备份可恢复性演练 |
 | [rollback.md](rollback.md) | 发布后出问题：应用回滚、迁移回滚（down）、按时间点恢复（PITR） |
 | [weekly-restore-verify.md](weekly-restore-verify.md) | 每周一次：恢复到副本、mark-replica，用 `restore_verify.py` 只读校验行数与校验和、迁移账本，并与上周报告比较（LT-05） |

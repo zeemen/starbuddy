@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from conftest import DEPLOY, ROOT
 
@@ -399,3 +400,42 @@ def test_image_relative_imports_check_catches_missing_package():
     # 拷了 package.json 却漏了 src，同样报出
     only_pkg = [(s, d) for s, d in aya if d != "packages/stage/src"]
     assert any("packages/stage/src/index.ts" in b for b in missing_relative_imports(only_pkg))
+
+
+# 调度器任务声明的附加变量（时间表 jobs.*.env）必须在调度器容器里设好：子进程只继承声明过且有值的变量，
+# 没设时周报等子命令退回仓库里的合成配置，而合成配置在 staging 被拒绝（2026-12-03 发现周报未接线）
+SCHEDULES = [ROOT / "services/scheduler/config/schedule.synthetic.yaml", DEPLOY / "signed-config/schedule.skeleton.yaml"]
+
+
+def _declared_job_env() -> set[str]:
+    out: set[str] = set()
+    for p in SCHEDULES:
+        for job in yaml.safe_load(p.read_text(encoding="utf-8"))["jobs"].values():
+            out.update(job.get("env", []))
+    return out
+
+
+def _missing_job_env(env: dict[str, str]) -> list[str]:
+    """声明了却没设（或没指向 /run/config 下签字文件）的变量；通配声明至少要有一个匹配的变量"""
+    bad = []
+    for name in sorted(_declared_job_env()):
+        if name.endswith("*"):
+            if not any(k.startswith(name[:-1]) and str(v).startswith("/run/config/") for k, v in env.items()):
+                bad.append(name)
+        elif not str(env.get(name, "")).startswith("/run/config/"):
+            bad.append(name)
+    return bad
+
+
+def test_scheduler_sets_job_env(k8s_docs, compose_staging):
+    sched = _deployments(k8s_docs)["scheduler"]["spec"]["template"]["spec"]["containers"][0]
+    k8s_env = {e["name"]: e.get("value") for e in sched["env"]}
+    compose_env = compose_staging["services"]["scheduler"]["environment"]
+    assert {"INSIGHT_WEEKLY_POLICY", "INSIGHT_WEEKLY_CHECK"} <= _declared_job_env()
+    assert _missing_job_env(k8s_env) == [], "k8s 调度器缺少任务声明的变量"
+    assert _missing_job_env(compose_env) == [], "compose 调度器缺少任务声明的变量"
+    assert {k: v for k, v in k8s_env.items() if k in _declared_job_env()} == \
+        {k: v for k, v in compose_env.items() if k in _declared_job_env()}, "k8s 与 compose 的签字配置路径不一致"
+    # 反例：去掉周报的两个变量要被报出来
+    cut = {k: v for k, v in k8s_env.items() if not k.startswith("INSIGHT_WEEKLY_")}
+    assert _missing_job_env(cut) == ["INSIGHT_WEEKLY_CHECK", "INSIGHT_WEEKLY_POLICY"]

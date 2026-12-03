@@ -1,0 +1,16 @@
+{
+  "format": "starbuddy-practice-config/1",
+  "synthetic": false,
+  "signed_by": null,
+  "signed_at": null,
+  "subjects_enabled": [],
+  "lookback_days": null,
+  "max_rounds": null,
+  "round_delay_hours": [],
+  "variants_per_round": null,
+  "exclude_window_days": null,
+  "queue_cap": null,
+  "ticket_ttl_minutes": null,
+  "prefer_new_family": null,
+  "include_diagnosis_attempts": null
+}

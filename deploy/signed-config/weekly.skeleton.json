@@ -1,0 +1,30 @@
+{
+  "$comment": "签字配置骨架（deploy/signed-config/README.md）：只有结构与键，取值留空，由人填写并签字；这里的空值不是建议值，合成配置里的数字也不是。填好后另存为 weekly.signed.json，先用 check.py 核对，再放进 starbuddy-signed-config。",
+  "schema_version": "sie-weekly-policy/0.1",
+  "config_version": "",
+  "synthetic": false,
+  "signed_by": "",
+  "signed_at": "",
+  "titles": {
+    "student": "",
+    "guardian": ""
+  },
+  "connectives": {
+    "lit": "",
+    "working_on": "",
+    "next": "",
+    "progress": "",
+    "stuck": "",
+    "suggestion": "",
+    "prediction": ""
+  },
+  "max_per_section": null,
+  "sample": {
+    "ratio": null,
+    "min": null
+  },
+  "excluded_terms": {
+    "student": [],
+    "guardian": []
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "$comment": "签字配置骨架（deploy/signed-config/README.md）：只有结构与键，取值留空，由人填写并签字；这里的空值不是建议值，合成配置里的数字也不是。填好后另存为 sie03.signed.json，先用 check.py 核对，再放进 starbuddy-signed-config。",
+  "schema_version": "sie-03-policy/0.1",
+  "config_version": "",
+  "synthetic": false,
+  "signed_by": "",
+  "signed_at": "",
+  "dispute": {
+    "verification_items": null,
+    "verify_within_hours": null,
+    "one_off_slip_observe_days": null
+  },
+  "exam": {
+    "templates": {
+      "prediction": {
+        "key": "",
+        "version": null
+      },
+      "reconcile": {
+        "key": "",
+        "version": null
+      }
+    },
+    "prediction_visibility": [],
+    "reconcile_visibility": [],
+    "card_audience": [],
+    "ttl_days_after_exam": null,
+    "response_max_score": null,
+    "scales": {},
+    "interval": {
+      "level": 0.8,
+      "z": null,
+      "prior_p": null,
+      "prior_strength": null,
+      "base_sd": null,
+      "gate_p": {
+        "unseen": null,
+        "understand": null,
+        "execute": null,
+        "stable": null,
+        "transfer": null,
+        "retain": null
+      }
+    }
+  },
+  "triggers": {
+    "params_version": "",
+    "dedup_days": null,
+    "review_due_within_days": null,
+    "encourage_lookback_days": null,
+    "break_days": null,
+    "exit_after_errors_window_days": null,
+    "exit_after_errors_min": null,
+    "reduce_load_metric_keys": []
+  },
+  "copy": {
+    "next_step": {
+      "verification_scheduled": "",
+      "observe_followups": "",
+      "open_fact_for_correction": ""
+    },
+    "direction": {
+      "item_type_transfer": "",
+      "time_shortage": "",
+      "calculation_slip": "",
+      "diagnosis_optimistic": ""
+    },
+    "adjustment": {
+      "claims_to_verify": "",
+      "retest_scheduled": "",
+      "interval_widened": "",
+      "model_parameter_adjusted": "",
+      "none": ""
+    },
+    "action": {
+      "plan_review_node": "",
+      "plan_verification_item": "",
+      "encourage_with_evidence": "",
+      "shorten_task": "",
+      "insert_familiar_item": "",
+      "ask_reason": ""
+    }
+  },
+  "erase_scopes": []
+}

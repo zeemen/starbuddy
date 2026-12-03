@@ -1,0 +1,88 @@
+$comment: >-
+  签字时间表骨架（deploy/signed-config/README.md）：任务名、身份、子命令与附加变量按 services/scheduler/config/schedule.synthetic.yaml
+  原样保留（身份与子命令由代码白名单限定，改不了）；频率、钟点、批量、抽检比例与回看窗口全部留空，由人填写并签字。
+  空值不是建议值，合成时间表里的数字也不是。只有 partition-ensure 与 retention-purge 两项照 PLT-23 的签字（2026-11-09）预填。
+  填好后另存为 schedule.signed.yaml，先用 check.py 核对，再放进 starbuddy-signed-config。
+  时间表写法见 services/scheduler/scheduler/schedule.py：every <n>m、hourly :<mm>、daily <HH:MM>、weekly <周几> <HH:MM>。
+schema_version: starbuddy-schedule/0.1
+synthetic: false
+signed_by: ""
+signed_at: ""
+timezone: Asia/Shanghai
+jobs:
+  meter-expire:
+    $comment: 计量预留过期释放（0009）。批量与频率属计量，必停
+    schedule: ""
+    identity: scheduler
+    args: [meter-expire, --batch, ""]
+  meter-renew:
+    $comment: 订阅续期与到期（0015）。属计量，必停
+    schedule: ""
+    identity: scheduler
+    args: [meter-renew, --batch, ""]
+  erasures:
+    $comment: 删除请求执行（0035）。频率须保证“冷静期满后 24 小时内执行”
+    schedule: ""
+    identity: scheduler
+    args: [erasures]
+  freeze:
+    $comment: 考前预测冻结（0034）
+    schedule: ""
+    identity: scheduler
+    args: [freeze]
+  sweep:
+    $comment: 判断到期扫描
+    schedule: ""
+    identity: insight
+    args: [sweep]
+    env: [INSIGHT_POLICY]
+  mastery-sweep:
+    $comment: 掌握对账。属掌握计算，必停
+    schedule: ""
+    identity: learning
+    args: [mastery-sweep]
+    env: [LEARNING_MASTERY_CONFIG_*]
+  expire-affairs:
+    $comment: 时政过期下架（0043）
+    schedule: ""
+    identity: kge
+    args: [expire-affairs]
+  spot-check:
+    $comment: >-
+      判分抽检进统一复核队列（0023）。每个要抽检的科目写一组 --subject <科目编码>（aya / zhixing / wenli；英语已搁置）；
+      抽检比例与回看小时由人定
+    schedule: ""
+    identity: scheduler
+    args: [spot-check, --subject, "", --ratio, "", --lookback-hours, ""]
+  partition-ensure:
+    $comment: 分区续建（0062）。PLT-23 签字：每日 03:10（staging-first-deploy.md 第 3 节）
+    schedule: daily 03:10
+    identity: scheduler
+    args: [partition-ensure]
+  retention-purge:
+    $comment: 过程数据保留期清理（0063）。PLT-23 签字：每日 03:40、--batch 1000
+    schedule: daily 03:40
+    identity: scheduler
+    args: [retention-purge, --batch, "1000"]
+  metrics:
+    $comment: >-
+      中圈指标静默重算（SIE-05）。是否在 staging 启用、频率、是否跳过 persistence 都待人确认
+      （specs/sie05-silent-metrics 待人确认 #1、#3）；不启用就整段删掉
+    schedule: ""
+    identity: insight
+    args: [metrics, --all]
+    env: [INSIGHT_POLICY]
+  weekly:
+    $comment: >-
+      家长周报与学生成长手记。需要另两份签字配置 weekly.signed.json、weekly-check.signed.json
+      （调度器清单经 INSIGHT_WEEKLY_POLICY、INSIGHT_WEEKLY_CHECK 指向它们）
+    schedule: ""
+    identity: insight
+    args: [weekly]
+    catch_up: true
+    env: [INSIGHT_POLICY, INSIGHT_WEEKLY_POLICY, INSIGHT_WEEKLY_CHECK]
+  # model-call-purge：模型调用记录留存删除（0060）。0060 由人执行、且决定启用模型调用记录之后才加；加时去掉下面的注释并填频率
+  # model-call-purge:
+  #   schedule: ""
+  #   identity: scheduler
+  #   args: [model-call-purge, --batch, ""]
