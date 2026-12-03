@@ -48,7 +48,22 @@
 9. **process_tasks**：道法会话视图里恒为 false（不出过程题与讲解题），前端据此不说“老师会看你的过程”。
 
 ## 三、检查
-（随 PR 填）
+`make check` 按分组全量跑完，严格模式（`CONTRACT_STRICT=1`），全部通过。因为单个后台任务有 2 小时上限，所以拆成几段分别跑：
+- `check-fast`：通过；`contract-test` 也通过。
+- 人设、契约、阿鸦、适配器组：通过。
+- 学习服务两组：
+  - `learning-test`：4237 个通过，2 个预期失败（xfail）；
+  - 诊断变异：73 个，全部被发现；
+  - 再练变异：纯函数 35 个、题面来源 24 个、库上 39 个，全部被发现。
+- BFF 与 web 组：
+  - `bff-test`：通过；
+  - `bff-mutation`：572 个变异，全部被发现；
+  - `web-test`：端到端 198 个通过、1 个跳过；
+  - `web-claims-mutation`：10 个变异，全部被发现；
+  - `stage-test`：通过；`stage-mutation`：115 个变异，全部被发现。
+  - 本机预装的 Chromium 与锁定的 Playwright 版本不配套，按 `playwright.config.ts` 的约定用 `PW_CHROMIUM_EXECUTABLE` 指向预装浏览器后跑的。
+- KGE 工具组、KGE 模型组、knowledge 组、insight 组：通过，其中的变异测试全部被发现。
+- `db-mutation`：分两片，每片 653 个变异，全部被发现。
 
 ## 四、待人确认
 1. ~~第二节第 1 条：道法错题如何进再练~~ 已决定采用 a（复核结案写替代判分），另起规格。
