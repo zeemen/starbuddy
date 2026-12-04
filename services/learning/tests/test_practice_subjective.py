@@ -430,6 +430,37 @@ async def test_retest_task_text_item_waits_for_review(zapp, zpools, student):
     assert d["status"] == "due" and "waiting_reason" not in d
 
 
+@pytest.mark.real_meter
+async def test_retest_text_answer_requires_ai_reservation(zapp, zpools, student, meter_provisioned):
+    """复测作答同再练：道法简答只认 AI 资源的预留（预留中），只有自练计次也 409。"""
+    _, admin, _ = zpools
+    meter_provisioned.on = True                                            # 准备数据时照常代建
+    api = await zapp(retest_config="synthetic")
+    await api.grade(student, "SYNP-0101", RIGHT)
+    assert (await uphold(zpools, student, "SYNP-0101"))["written"] == 1
+    async with admin.acquire() as c:
+        await c.execute("""INSERT INTO platform.retest_task (student_id, subject, node_id, cognitive_level, reason, due_at)
+                           VALUES ($1::uuid, 'zhixing', $2, $3, 'verify_in_platform', now() - interval '1 minute')""", student, ZN, LEVEL)
+    [e] = (await api.c.post("/internal/v1/retest/queue", json={"student_ref": student, "subject": "zhixing"})).json()["entries"]
+    n = (await api.c.post("/internal/v1/retest/next", json={"student_ref": student, "subject": "zhixing", "entry_id": e["entry_id"]})).json()
+    meter_provisioned.on = False
+
+    async def answer(state: str | None) -> httpx.Response:
+        usage, key = str(uuid.uuid4()), str(uuid.uuid4())
+        if state is not None:
+            await meter_row(admin, usage_id=usage, key=key, student=student, method="grade", state=state)
+        return await api.c.post("/internal/v1/retest/answer", json={"student_ref": student, "subject": "zhixing", "ticket": n["ticket"],
+                                                                   "answer": {"text": "（合成）复测作答"}, "idempotency_key": key,
+                                                                   "usage_id": usage})
+    before = await table_counts(admin, student)
+    assert (await answer(None)).status_code == 409
+    assert (await answer("counted")).status_code == 409
+    assert await table_counts(admin, student) == before
+    r = await answer("reserved")
+    assert r.status_code == 200, r.text
+    assert r.json()["pending_review"] is True
+
+
 def test_seed_matches_fixture():
     """种子里的题都在合成题面里登记为道法简答（model_rubric、text、max_length 300）。"""
     from learning.practice.presenter import load_items

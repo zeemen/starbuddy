@@ -45,6 +45,7 @@
      - real_meter：没有预留 409，只有自练计次 409，有预留 200；
      - 开关关着：`no_objective_candidate`，开着时签的简答票据到关着的服务上 501；
      - 复测：出简答、收文本、等复核、替代判分后回到 due。
+     - 复测 real_meter：没有预留 409，只有自练计次 409，有预留 200（第一次跑变异时漏检“复测作答计量写死自练计次”，补的这一条）。
 9. **变异**：
    - `scripts/practice_mutations.py` 纯函数组加 24 个、库上组加 6 个，库上组测试加 `test_practice_subjective.py`；
    - `scripts/retest_mutations.py` 纯函数组加 5 个、库上组加 7 个，同样加测试文件；
