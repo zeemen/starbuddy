@@ -93,7 +93,7 @@ tfvars 必填项（取值不写在这里）：
 | 3-11 | 主实例：`migrate.py plan` / `up --confirm …`（一次到 0064）；核对标签、最后版本 0064 且与演练一致、0058 执行权为 t。0059 执行后学习服务只处理有有效同意的档案：走查用的合成账号要先经家长端签好隐私政策（不满 14 周岁另签监护人同意书） | 3.3 第 2 条 | 运维 + 复核人 | ⬜ |
 | 3-12 | 分区水位：`platform.partition_horizon()` 都到“当月 + 6 个月”以后（需 0062） | 3.3 第 2 条 | 运维 | ⬜ |
 | 3-13 | 建登录角色（每个只继承一个组角色，口令用 `\password`），各服务连接串只存 OOS。共 7 个，首次部署建 6 个：知识服务的 `starbuddy_kge_read` 先不建（D3） | 3.3 第 3 条 | 运维 | ⬜ |
-| 3-14 | **判断模板登记**：`claims` 三个、`sie03` 两个模板引用，各登记一行 `approved`（对象类型、可见范围上限、结论文本、有效期上限按手册表格）；结论文本先过禁用推断词表；高权限账号用 psql 执行，复核人在场。不登记时服务照常启动但判断不生成，首份报告、周报、对账卡没有内容。**首批模板文案未定**（SIE-02b lessons 待人确认 #3；判断模板属必停） | 3.3 第 4 步 | SIE 负责人 + 产品（文案）、教研（核对）、用户（批准）、运维 + 复核人（执行） | ⬜ 文案未定 |
+| 3-14 | **判断模板登记**：`claims` 三个、`sie03` 两个模板引用，各登记一行 `approved`（`claims` 的 `metric` 模板首次可以先不登记：staging 不启用 `metrics` 任务）（对象类型、可见范围上限、结论文本、有效期上限按手册表格）；结论文本先过禁用推断词表；高权限账号用 psql 执行，复核人在场。不登记时服务照常启动但判断不生成，首份报告、周报、对账卡没有内容。**首批模板文案未定**（SIE-02b lessons 待人确认 #3；判断模板属必停） | 3.3 第 4 步 | SIE 负责人 + 产品（文案）、教研（核对）、用户（批准）、运维 + 复核人（执行） | ⬜ 文案未定 |
 | 3-15 | 统一壳推荐理由与星图的模板白名单：BFF `shell.json` 的 `external_claim_templates`、`rationale_templates`、`star_map` 两张表随镜像发布，现为空（壳内不显示判断陈述、星为中性底星）。要显示须另起 PR（`[NEEDS-HUMAN]`）并重建 BFF 镜像；不做时走查记为预期 | 3.3 第 4 步最后一条 | 产品 + SIE 负责人、用户（批准） | ❓ |
 
 ## 六、第 4 节 k8s
@@ -163,7 +163,7 @@ tfvars 必填项（取值不写在这里）：
 | `claims.signed.json` | `claims.skeleton.json` | SIE 负责人 + 教研（阈值）、产品（文案） | 合成拒绝启动；未签字能启动但判断最高到“假设”、异议核实挂起 | ⬜ |
 | `report-check.signed.json` | `report-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 洞察服务拒绝启动 | ⬜ |
 | `sie03.signed.json` | `sie03.skeleton.json` | SIE 负责人 + 产品 + 教研 | 合成拒绝启动；未签字能启动但干预建议不下发 | ⬜ |
-| `schedule.signed.yaml` | `schedule.skeleton.yaml` | 用户 + 各任务的负责人（计量、删除、掌握对账属必停） | 调度器拒绝启动 | ⬜ |
+| `schedule.signed.yaml` | `schedule.skeleton.yaml`（不含 `metrics`：staging 不启用，2026-12-04 决定） | 用户 + 各任务的负责人（计量、删除、掌握对账属必停） | 调度器拒绝启动 | ⬜ |
 | `weekly.signed.json` | `weekly.skeleton.json` | SIE 负责人 + 产品 | 周报不生成 | ⬜ |
 | `weekly-check.signed.json` | `weekly-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 周报任务失败 | ⬜ |
 

@@ -115,6 +115,8 @@ python3 deploy/signed-config/check.py <填好的文件> [<文件> ...]
 | `report.title.student` / `guardian` | 1–120 字 | 首份报告标题 |
 | `report.connectives.node_mastery` / `node_transfer` | 1–120 字 | 首份报告的固定衔接短语；**必须同时写进 `report-check` 的 `connective_phrases`** |
 
+staging 不启用中圈指标静默重算（`metrics` 任务，2026-12-04 决定），`metrics.*` 与 `templates.metric` 暂不生效；但加载器仍把它们当必填项，照样要填写并签字。
+
 文案会过禁用推断词表，命中即拒绝。
 
 ### 6. 首份报告一致性词表 `report-check.signed.json`（SIE 负责人 + 数学教研起草，产品审核）
@@ -162,7 +164,7 @@ python3 deploy/signed-config/check.py <填好的文件> [<文件> ...]
 任务名、身份、子命令、附加变量已按合成时间表填好（由代码白名单限定）；要填的是每个任务的 `schedule` 与参数里的数字。写法：
 `every <N>m`（N 整除 1440）、`hourly :MM`、`daily HH:MM`、`weekly <mon…sun> HH:MM`，时区固定 `Asia/Shanghai`。
 `partition-ensure`（每日 03:10）与 `retention-purge`（每日 03:40、`--batch 1000`）照 PLT-23 的签字预填。
-`metrics` 任务是否在 staging 启用待人确认；`model-call-purge` 在 0060 执行并决定启用后才加（骨架里是注释）。
+`metrics`（中圈指标静默重算）staging 不启用（2026-12-04 决定），`model-call-purge` 在 0060 执行并决定启用后才加——两者在骨架里都是注释。
 
 ### 9. 周报 `weekly.signed.json` 与 `weekly-check.signed.json`（SIE 负责人 + 产品；词表另需数学教研）
 
