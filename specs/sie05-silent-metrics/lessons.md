@@ -79,3 +79,7 @@
 
 ## 过程记录
 - 子代理受“不得 rm”约束，把两个撤下的未跟踪文件改成空模块；由主会话删除，未进提交。
+
+## 补记（2026-12-04）：staging 不启用
+- 用户决定 staging 不启用 `metrics` 作业：签字时间表骨架（`deploy/signed-config/schedule.skeleton.yaml`）里这一段改为注释，待人确认 #1（频率）与 #3（是否跳过 persistence）
+  留到启用时再定。合成时间表与开发、测试环境不变。详见 `specs/staging-first-deploy-checklist/lessons.md` 同日补记。

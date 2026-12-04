@@ -64,14 +64,6 @@ jobs:
     schedule: daily 03:40
     identity: scheduler
     args: [retention-purge, --batch, "1000"]
-  metrics:
-    $comment: >-
-      中圈指标静默重算（SIE-05）。是否在 staging 启用、频率、是否跳过 persistence 都待人确认
-      （specs/sie05-silent-metrics 待人确认 #1、#3）；不启用就整段删掉
-    schedule: ""
-    identity: insight
-    args: [metrics, --all]
-    env: [INSIGHT_POLICY]
   weekly:
     $comment: >-
       家长周报与学生成长手记。需要另两份签字配置 weekly.signed.json、weekly-check.signed.json
@@ -81,6 +73,13 @@ jobs:
     args: [weekly]
     catch_up: true
     env: [INSIGHT_POLICY, INSIGHT_WEEKLY_POLICY, INSIGHT_WEEKLY_CHECK]
+  # metrics：中圈指标静默重算（SIE-05）。staging 不启用（用户 2026-12-04 决定）：没有指标判断，SIE-03 的降负建议不会触发。
+  # 以后启用时去掉下面的注释、填频率，并定是否加 --skip persistence（specs/sie05-silent-metrics 待人确认 #1、#3），再签字
+  # metrics:
+  #   schedule: ""
+  #   identity: insight
+  #   args: [metrics, --all]
+  #   env: [INSIGHT_POLICY]
   # model-call-purge：模型调用记录留存删除（0060）。0060 由人执行、且决定启用模型调用记录之后才加；加时去掉下面的注释并填频率
   # model-call-purge:
   #   schedule: ""

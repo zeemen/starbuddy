@@ -344,7 +344,8 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    0059 执行后立即生效、不挂开关：学习服务的写入与模型处理入口、掌握对账、判分抽检只处理**档案存在、未删除、未退出测试、有有效同意**的学生（`platform.student_processing_allowed`），其余一律按“学生不存在”处理。第 6 节走查用的合成账号须先经家长端签好隐私政策（不满 14 周岁另签监护人同意书，版本即 4.2 登记的版本），否则学习服务接口回 404（与“学生不存在”同一个问题码）。0059、0060、0064 的数据库对象随这一批建好；内部测试入口（`STARBUDDY_INTERNAL_TEST`）与模型调用记录（`LEARNING_MODEL_CALL_LOG`）仍是第 5 节由人决定的开关。
    分区水位（0062，PLT-23）：四张按月分区表都要建到“当月 + 6 个月”以后，否则先以调度器身份跑一次 `python -m insight.scheduled partition-ensure`
    （或签字时间表里的 `partition-ensure` 任务）再核对；0062 的续建函数属主是本次执行迁移的高权限账号，迁移只能由同一个账号执行；
-   签字时间表 `schedule.signed.yaml` 须含 `partition-ensure`（每日 03:10）与 `retention-purge`（每日 03:40，`--batch 1000`）两个任务（PLT-23，2026-11-09 签字）：
+   签字时间表 `schedule.signed.yaml` 须含 `partition-ensure`（每日 03:10）与 `retention-purge`（每日 03:40，`--batch 1000`）两个任务（PLT-23，2026-11-09 签字），
+  不含中圈指标静默重算 `metrics`（staging 不启用，2026-12-04 决定；骨架里是注释）：
    ```
    psql "$PRIMARY_DSN" -X -c "SELECT parent, last_month FROM platform.partition_horizon()"
    ```
@@ -355,7 +356,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 4. **判断模板登记**（必停项：模板文案、可见范围上限与有效期上限由 SIE 负责人与产品定稿、教研核对、用户批准；高权限账号执行，复核人在场）：
    - **为什么要单独登记**：判断只能引用 `insight.claim_template` 里状态为 `approved` 的模板（0010 的写入守卫）。各服务角色对这张表只有读权限，
      表开了 FORCE RLS 且没有写入策略，所以只有带 BYPASSRLS 的高权限账号（3.2 已核对）能写；没有别的登记途径，开发种子是合成占位、不能用。
-   - **不登记会怎样**：服务照常启动，但引用缺失模板的判断写不进账本——首份报告与周报没有知识节点判断，中圈指标不写，考前预测与对账卡生成不了；
+   - **不登记会怎样**：服务照常启动，但引用缺失模板的判断写不进账本——首份报告与周报没有知识节点判断，考前预测与对账卡生成不了；
      洞察服务的定时任务在日志里用 `missing_templates` 列出缺的类别。
    - **要登记哪些**：签字配置引用的每个“模板键@版本”各一行（`claims` 三个、`sie03` 两个），对象类型要对上：
 
@@ -363,7 +364,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
      |---|---|---|---|---|
      | `claims` 的 `templates.node_mastery` | `node` | 含 `agent`；要对学生、家长展示（`visible_subjects` 里的科目）还要含 `student`、`guardian` | 对学生或家长可见时必填 | 实际有效期取 `ttl_days.node_mastery` 与它的较小值 |
      | `claims` 的 `templates.node_transfer` | `node` | 同上 | 同上 | 同上（`ttl_days.node_transfer`） |
-     | `claims` 的 `templates.metric` | `metric` | 中圈指标只写给 `agent`，`{agent}` 即可 | 只给 `agent` 时可以空 | 同上（`ttl_days.metric`） |
+     | `claims` 的 `templates.metric` | `metric` | 中圈指标只写给 `agent`，`{agent}` 即可 | 只给 `agent` 时可以空 | 同上（`ttl_days.metric`）。staging 不启用 `metrics` 任务（2026-12-04），没有指标判断要写，首次可以先不登记，启用前补上 |
      | `sie03` 的 `exam.templates.prediction` | `exam` | 覆盖 `exam.prediction_visibility` | 同上 | 实际有效期另受 `exam.ttl_days_after_exam` 限制 |
      | `sie03` 的 `exam.templates.reconcile` | `exam` | 覆盖 `exam.reconcile_visibility` | 同上 | 同上 |
 

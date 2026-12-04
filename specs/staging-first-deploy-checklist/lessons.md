@@ -16,7 +16,7 @@
 3. 签字版配置存放位置（D5）：只在 OOS，还是仓库里也留一份。
 4. ~~周报接线~~：用户 12-03 指示修掉，已修（见下节）。
 5. ~~判断模板在 staging 的登记方式~~：用户 12-03 指示写进手册，已写（见下节）。仍待人：首批模板文案、可见范围上限与有效期上限（SIE-02b lessons 待人确认 #3），以及 BFF `shell.json` 白名单是否在内测前放开（核对表 3-15）。
-6. 时间表里的 `metrics`（SIE-05 静默重算）是否在 staging 启用；骨架里去掉了合成时间表的 `--skip persistence`，是否跳过由人定。
+6. ~~时间表里的 `metrics` 是否在 staging 启用~~：用户 12-04 定为不启用（见下节）。以后启用时再定频率与是否 `--skip persistence`。
 
 ## 补记（2026-12-03）：周报接线
 - 原因：调度器子进程只继承任务声明过且有值的附加变量；k8s 与 compose 的调度器都没设 `INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`，
@@ -66,3 +66,13 @@
   现在为空。手册写成预期行为，放开要另起 PR（核对表 3-15）。
 - 测试：`deploy/tests/test_runbooks.py::test_first_deploy_claim_template_step`——手册登记语句的列名都在 0010 的建表语句里、必填列都写到了、
   `status` 写 `approved`、词表检查脚本存在、步骤在第 4 节部署之前。
+
+## 补记（2026-12-04）：staging 不启用 `metrics` 任务（用户决定）
+- 改动：时间表骨架里 `metrics` 整段改成注释（与 `model-call-purge` 同样写法），注释写明启用时要补的频率与 `--skip persistence` 决定；
+  签字配置 README、手册 3.3（第 2 步时间表要求、第 4 步 `metric` 模板一行）、核对表 3-14 与第七节时间表一行同步。
+- 影响（按代码核对）：中圈指标只由这个任务写（`insight.jobs_cli` 的 `metrics` → `store.recompute_metrics`），不跑就没有 `metric` 判断：
+  - 首份报告、周报、月度计划不读指标判断，不受影响（`report.py` 明写指标永远不进报告）；
+  - SIE-03 的降负建议（`reduce_load.break`、`reduce_load.exit_after_errors`）要引用指标判断，不会触发（`triggers.py`）；
+  - 洞察服务的指标类工具查询返回空。
+- `claims` 签字配置的 `metrics.*` 与 `templates.metric` 仍是加载器必填项，照填照签，只是不生效；`metric` 模板首次可以先不登记。
+- 没有改：调度器代码与合成时间表（测试与开发环境照旧跑 `metrics`）、k8s 清单（调度器的 `INSIGHT_POLICY` 还给 `sweep` 用）。
