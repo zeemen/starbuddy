@@ -18,7 +18,7 @@
   `no_visible_claims`（周报因此是 `empty`，不写快照）。`ReportResult` / `WeeklyResult` 新增 `skipped_names`，只进日志，不进报告正文与契约。
 - `insight.reconcile` 的陈述也接了取名，但对账判断对象是考试，`names_wanted` 永远为空——只是保持调用点一致。
 
-### 偏离默认 #5（待人确认）
+### 偏离默认 #5（已确认：2026-12-04 用户同意按备选实现）
 - spec 第八节 #5 的默认是“月度计划把名称算进 `inputs_digest`、`input_refs` 记录取名用的 `map_version_id`，重放按版本取名”。
   实现时核对迁移 0054：`insight.valid_monthly_refs` 用 `monthly_keys` 固定了 `input_refs` 的九个键，加一个键就被库里的 CHECK 拒收，
   只能改迁移（必停，且超出本任务）。
