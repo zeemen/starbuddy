@@ -10,9 +10,11 @@
 // 文案全部在 src/shell/copy.ts（占位 {{TODO_COPY:practice.*}}，过禁语与禁用推断词表检查）。
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { Answer } from '../lib/diagnosis.ts';
-import { LESSON, PRACTICE as C, PRACTICE_AFTER, PRACTICE_ERROR, PRACTICE_VERDICT } from '../shell/copy.ts';
+import { LESSON, PRACTICE as C, PRACTICE_AFTER, PRACTICE_ERROR, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_VERDICT } from '../shell/copy.ts';
 import { RichParagraphs, RichRuns } from '../shell/RichItem.tsx';
+import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';
+import { TextAnswer, TextStem } from './TextAnswer.tsx';
 import { answerPracticeAction, nextPracticeAction } from './actions.ts';
 import { cooldownMs } from '../lib/retry-after.ts';
 import { useCooldown } from './use-cooldown.ts';
@@ -25,7 +27,7 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
   /** 原题的讲评课页面地址（讲评课开关开着、原题有讲评课时才有）；只在判分结果之后显示 */
   lessonHref?: string | null;
 }) {
-  const ids = { heading: useId(), answer: useId() };
+  const ids = { heading: useId(), answer: useId(), count: useId() };
   const [phase, setPhase] = useState<Phase>('loading');
   const [ready, setReady] = useState<ReadyView | null>(null);
   const [result, setResult] = useState<AnswerView | null>(null);
@@ -72,7 +74,8 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
     e.preventDefault();
     if (!ready || busy || cooling) return;
     const answer: Answer | null = sent.current
-      ?? (ready.item.format === 'fill' ? (text.trim() ? { text: text.trim() } : null) : (choice.length ? { choice: [...choice] } : null));
+      ?? (ready.item.format === 'fill' || ready.item.format === 'text' ? (text.trim() ? { text: text.trim() } : null)
+        : (choice.length ? { choice: [...choice] } : null));
     if (!answer) return setMessage(C.needAnswer);
     sent.current = answer;
     setBusy(true);
@@ -110,10 +113,16 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
           <p className="muted"><span>{C.colRound}</span>{' '}<span data-value="round">{ready.round}</span></p>
           {item.rich ? (
             <div data-testid="practice-stem" data-item-text="stem" className="item-rich"><RichParagraphs stem={item.rich.stem} /></div>
+          ) : item.format === 'text' ? (
+            <TextStem stem={item.stem} testId="practice-stem" />
           ) : (
             <p data-testid="practice-stem" data-item-text="stem">{item.stem}</p>
           )}
-          {item.format === 'fill' ? (
+          {item.format === 'text' ? (
+            // 道法简答（specs/zhixing-practice-subjective）：多行输入，显示已写字数与上限；结果未知或限流后原样重发时同样锁住
+            <TextAnswer id={ids.answer} countId={ids.count} label={C.textLabel} countLabel={C.textCount} value={text}
+                        max={item.max_length ?? MAX_TEXT_ANSWER} disabled={locked} onChange={setText} />
+          ) : item.format === 'fill' ? (
             <p className="diagnosis-field">
               <label htmlFor={ids.answer}>{C.answerLabel}</label>
               <input id={ids.answer} type="text" value={text} maxLength={200} autoComplete="off" disabled={locked}
@@ -150,8 +159,9 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
           <h2 id={ids.heading} ref={heading} tabIndex={-1}>{C.resultHeading}</h2>
           <p data-testid="practice-verdict">{result.pending_review || !result.verdict ? C.pendingReview : PRACTICE_VERDICT[result.verdict]}</p>
           <p data-testid="practice-after">
-            <span>{PRACTICE_AFTER[result.entry.status]}</span>
-            {result.entry.status === 'waiting' && result.entry.next_round_at ? (
+            {/* 简答等复核（waiting / pending_review）：只说复核之后才能继续，不显示下一轮时间 */}
+            <span>{result.entry.waiting_reason === 'pending_review' ? PRACTICE_PENDING_REVIEW_WAIT.after : PRACTICE_AFTER[result.entry.status]}</span>
+            {result.entry.status === 'waiting' && result.entry.waiting_reason !== 'pending_review' && result.entry.next_round_at ? (
               <>{' '}<span data-value="next-round-at">{shanghaiMinute(result.entry.next_round_at)}</span></>
             ) : null}
           </p>

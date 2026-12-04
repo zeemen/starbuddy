@@ -11,7 +11,7 @@ import { notFound, redirect } from 'next/navigation';
 import { isLessonSubject, lessonEnabled } from '../lesson/features.ts';
 import { entryLessonRef, lessonHref } from '../lesson/view.ts';
 import { fetchPracticeQueue } from '../lib/practice-api.ts';
-import { PRACTICE, PRACTICE_LEVEL, PRACTICE_SOURCE, PRACTICE_STATUS, subjectLabel } from '../shell/copy.ts';
+import { PRACTICE, PRACTICE_LEVEL, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_SOURCE, PRACTICE_STATUS, subjectLabel } from '../shell/copy.ts';
 import { requireOwnStudent } from '../shell/guard.ts';
 import { isPracticeSubject, practiceEnabled } from './features.ts';
 import { PracticeItem } from './PracticeItem.tsx';
@@ -53,7 +53,8 @@ export async function PracticeListPage({ studentId, subject }: { studentId: stri
               </thead>
               <tbody role="rowgroup">
                 {entries.map((e) => (
-                  <tr key={e.entry_id} data-entry-id={e.entry_id} data-entry-status={e.status} role="row">
+                  <tr key={e.entry_id} data-entry-id={e.entry_id} data-entry-status={e.status} role="row"
+                      data-pending-review={e.waiting_reason === 'pending_review' ? 'true' : 'false'}>
                     <td role="cell" data-label={PRACTICE.colSource}>{PRACTICE_SOURCE[e.source]}</td>
                     <td role="cell" data-label={PRACTICE.colNode}>{e.node_name ? <span data-value="node-name">{e.node_name}</span>
                       : e.node_id ? <span data-value="node">{e.node_id}</span> : null}</td>
@@ -61,8 +62,8 @@ export async function PracticeListPage({ studentId, subject }: { studentId: stri
                     <td role="cell" data-label={PRACTICE.colStatus}>
                       {e.status === 'due' ? (
                         <a href={`${listPath(studentId, subject)}/${e.entry_id}`} data-testid="practice-start">{PRACTICE.start}</a>
-                      ) : <span>{PRACTICE_STATUS[e.status]}</span>}
-                      {e.status === 'waiting' && e.next_round_at ? (
+                      ) : <span>{e.waiting_reason === 'pending_review' ? PRACTICE_PENDING_REVIEW_WAIT.status : PRACTICE_STATUS[e.status]}</span>}
+                      {e.status === 'waiting' && e.waiting_reason !== 'pending_review' && e.next_round_at ? (
                         <>
                           <br /><span className="muted">{PRACTICE.nextRoundAt}</span>{' '}<span data-value="next-round-at">{shanghaiMinute(e.next_round_at)}</span>
                         </>

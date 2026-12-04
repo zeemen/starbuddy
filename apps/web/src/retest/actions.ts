@@ -4,6 +4,7 @@
 // 客户端只传学生、学科、条目、票据与作答；幂等键在 BFF 封装的票据里。结果只回视图与错误编码。
 import { redirect } from 'next/navigation';
 import type { Answer } from '../lib/diagnosis.ts';
+import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 import { answerRetest, nextRetestItem } from '../lib/retest-api.ts';
 import { actionSession } from '../lib/session.ts';
 import type { UiError } from '../practice/view.ts';
@@ -21,7 +22,8 @@ function isAnswer(a: unknown): a is Answer {
   const o = a as Record<string, unknown>;
   const keys = Object.keys(o);
   if (keys.length !== 1) return false;
-  if (keys[0] === 'text') return typeof o['text'] === 'string' && o['text'].trim().length > 0 && o['text'].length <= 200;
+  // 文本按最宽的简答上限（4000，UTF-16 码元）放行；按题型收紧（填空 200、简答按票据里的 max_length）由 BFF 打开票据之后核对
+  if (keys[0] === 'text') return typeof o['text'] === 'string' && o['text'].trim().length > 0 && o['text'].length <= MAX_TEXT_ANSWER;
   return keys[0] === 'choice' && Array.isArray(o['choice']) && o['choice'].length > 0 && o['choice'].length <= 8
     && new Set(o['choice']).size === o['choice'].length && o['choice'].every((k) => typeof k === 'string' && /^[A-Za-z0-9]{1,8}$/.test(k));
 }

@@ -101,7 +101,7 @@ class PracticeService:
     def meter_basis(self, subject: str, view: dict) -> METER.MeterBasis:
         """作答的计量核对：简答进再练的学科里的简答题按 AI 资源（BFF 预留 ai_active_time / grade，核对时是预留中）；
         其余照旧按题库自练计次（counted）。"""
-        return METER.DIRECT if self.cfg.subjective(subject) and view.get("format") == "text" else METER.COUNTED
+        return METER.SUBJECTIVE if self.cfg.subjective(subject) and view.get("format") == "text" else METER.COUNTED
 
     # ---------- 工具 ----------
     def check_subject(self, student: str, subject: str) -> None:

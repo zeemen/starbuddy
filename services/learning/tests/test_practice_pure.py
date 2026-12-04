@@ -474,7 +474,8 @@ def test_service_objective_formats_and_meter_per_subject():
     assert [i for i in "VDMX" if aya(i)] == ["V", "D"]               # 其余学科只留客观题
     assert (svc.no_objective("zhixing"), svc.no_objective("aya")) == (S.NO_CANDIDATE, S.NO_OBJECTIVE)
     assert svc.formats("zhixing") == CLASSIC | {"text"} and svc.formats("aya") == CLASSIC
-    assert svc.meter_basis("zhixing", {"format": "text"}) is METER.DIRECT
+    assert svc.meter_basis("zhixing", {"format": "text"}) is METER.SUBJECTIVE
+    assert METER.SUBJECTIVE.allowed == frozenset({"reserved"}) and METER.SUBJECTIVE.trusted_purpose  # 用途由服务端按票据写（衰减 → retest）
     assert svc.meter_basis("zhixing", {"format": "fill"}) is METER.COUNTED      # 打开的学科里的客观题照旧计次
     assert svc.meter_basis("aya", {"format": "text"}) is METER.COUNTED
     off = _svc(cfg=replace(CFG, subjective_subjects=()), presenter=svc.presenter)

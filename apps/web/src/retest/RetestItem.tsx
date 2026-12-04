@@ -9,7 +9,9 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import type { Answer } from '../lib/diagnosis.ts';
 import { LESSON, RETEST as C, RETEST_AFTER, RETEST_ERROR, RETEST_VERDICT } from '../shell/copy.ts';
 import { RichParagraphs, RichRuns } from '../shell/RichItem.tsx';
+import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';
+import { TextAnswer, TextStem } from '../practice/TextAnswer.tsx';
 import { cooldownMs } from '../lib/retry-after.ts';
 import { useCooldown } from '../practice/use-cooldown.ts';
 import { keepsTicket, needsNewItem, resubmitsSnapshot, type UiError } from '../practice/view.ts';
@@ -23,7 +25,7 @@ export function RetestItem({ csrf, student, subject, entry, listHref, lessonHref
   /** 原题的讲评课页面地址（讲评课开关开着、原题有讲评课时才有）；只在判分结果之后显示 */
   lessonHref?: string | null;
 }) {
-  const ids = { heading: useId(), answer: useId() };
+  const ids = { heading: useId(), answer: useId(), count: useId() };
   const [phase, setPhase] = useState<Phase>('loading');
   const [ready, setReady] = useState<RetestReadyView | null>(null);
   const [result, setResult] = useState<RetestAnswerView | null>(null);
@@ -69,7 +71,8 @@ export function RetestItem({ csrf, student, subject, entry, listHref, lessonHref
     e.preventDefault();
     if (!ready || busy || cooling) return;
     const answer: Answer | null = sent.current
-      ?? (ready.item.format === 'fill' ? (text.trim() ? { text: text.trim() } : null) : (choice.length ? { choice: [...choice] } : null));
+      ?? (ready.item.format === 'fill' || ready.item.format === 'text' ? (text.trim() ? { text: text.trim() } : null)
+        : (choice.length ? { choice: [...choice] } : null));
     if (!answer) return setMessage(C.needAnswer);
     sent.current = answer;
     setBusy(true);
@@ -105,10 +108,16 @@ export function RetestItem({ csrf, student, subject, entry, listHref, lessonHref
           <h2 id={ids.heading} ref={heading} tabIndex={-1}>{C.itemHeading}</h2>
           {item.rich ? (
             <div data-testid="retest-stem" data-item-text="stem" className="item-rich"><RichParagraphs stem={item.rich.stem} /></div>
+          ) : item.format === 'text' ? (
+            <TextStem stem={item.stem} testId="retest-stem" />
           ) : (
             <p data-testid="retest-stem" data-item-text="stem">{item.stem}</p>
           )}
-          {item.format === 'fill' ? (
+          {item.format === 'text' ? (
+            // 道法简答（specs/zhixing-practice-subjective）：多行输入，显示已写字数与上限；结果未知或限流后原样重发时同样锁住
+            <TextAnswer id={ids.answer} countId={ids.count} label={C.textLabel} countLabel={C.textCount} value={text}
+                        max={item.max_length ?? MAX_TEXT_ANSWER} disabled={locked} onChange={setText} />
+          ) : item.format === 'fill' ? (
             <p className="diagnosis-field">
               <label htmlFor={ids.answer}>{C.answerLabel}</label>
               <input id={ids.answer} type="text" value={text} maxLength={200} autoComplete="off" disabled={locked}

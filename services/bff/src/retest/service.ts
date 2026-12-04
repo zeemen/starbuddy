@@ -9,8 +9,11 @@
 //   - 宵禁：取题与作答在本人核对之后、计次之前挡（402 curfew）；列表不挡；已计过次的票据在宵禁中只找回原结果
 //     （/retest/replay：不执行、不封存），找不到仍回 402；
 //   - 学习服务调用：结果未知时同一请求重试，整体总时限同再练；确定性拒绝不重试。
+//   - 简答题（format = text，specs/zhixing-practice-subjective，计量 [NEEDS-HUMAN]）：与再练同一口径改走 AI 资源（ai_active_time，每次 1 分钟，
+//     预留、结算、释放的实现只在 src/practice/service.ts）；只读预检仍在预留之前；“这张票据已计量过”按预留表判断。
 // 票据：学习服务的复测票据（rt1）封进不透明的 sbr1 票据（与再练的 sbp1 同一把密钥，前缀与附加数据不同，互相解不开）。
-// 转给前端的只有：条目 ID、知识节点与层次、条目类别（复测 / 验证）、状态、题面、判分结论（与待复核标记）、条目新状态（due / done）。
+// 转给前端的只有：条目 ID、知识节点与层次、条目类别（复测 / 验证）、状态、题面、判分结论（与待复核标记）、条目新状态（due / waiting / done）。
+// 简答进再练的学科里条目可以是 waiting（有作答仍待复核），另带 waiting_reason = pending_review（specs/zhixing-practice-subjective）。
 // 不转：掌握、置信度、证据 ID、错因、任务原因、空原因编码、题目引用、学习服务票据（规则 3、11）。任务说明只用前端的固定文案占位。
 // 分学科并发闸门（PLT-16 第一步，src/gate/subject-gate.ts；开关关时 deps.gate 为空，直接执行原来的代码）：
 //   取题：宵禁检查之后包住转发；作答：宵禁检查（含宵禁中只找回原结果的那条路）之后、只读预检与计次之前取名额
@@ -20,14 +23,14 @@ import { withSubjectSlot, type GateObserve, type SubjectGate } from '../gate/sub
 import { P } from '../http/problems.ts';
 import type { Reply } from '../http/routes.ts';
 import { nodeNamesOrEmpty } from '../node-names.ts';
-import { pickRich, type RichItem } from '../item-rich.ts';
 import { parseLessonRef } from '../lesson/ref.ts';
 import { usageIdFor } from '../metering/uuid.ts';
 import {
-  alreadyCounted, answerFits, countPractice, curfewBlocked, EXPIRY_MARGIN_MS, isDeterministic, isSelf, SUBJECTS, gateSlot, subjectBusy, VERDICTS, withRetry,
-  type AnswerInput, type AnswerValue,
+  alreadyMetered, answerFits, answerTooLong, countPractice, curfewBlocked, EXPIRY_MARGIN_MS, isDeterministic, isSelf, pickWaitingReason, readItem,
+  releaseSubjective, reserveSubjective, settleSubjective, SUBJECTS, gateSlot, subjectBusy, subjectiveFingerprint, ticketShape, VERDICTS, withRetry,
+  type AnswerInput, type AnswerValue, type ReadyItem,
 } from '../practice/service.ts';
-import { MAX_SEALED, openTicket, RETEST_SEALED_PREFIX, sealTicket, type ItemFormat, type OpenedTicket } from '../practice/ticket.ts';
+import { MAX_SEALED, MAX_TEXT_LENGTH, openTicket, RETEST_SEALED_PREFIX, sealTicket, type OpenedTicket } from '../practice/ticket.ts';
 import type { Pool } from 'pg';
 import type { RetestLearning, RetestOutcome } from './learning-client.ts';
 
@@ -85,11 +88,12 @@ const quota = (reason: string) => problem(402, 'QUOTA_UNAVAILABLE', 'no practice
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
 const CHOICE_KEY = /^[A-Za-z0-9]{1,8}$/;
-const MAX_FILL = 200;
 const LEVELS = ['know', 'understand', 'apply', 'synthesize'];
 export const KINDS = ['retest', 'verify'] as const;
-export const ENTRY_STATUSES = ['due', 'unavailable'] as const;
-export const AFTER_STATUSES = ['due', 'done'] as const;
+export const ENTRY_STATUSES = ['due', 'waiting', 'unavailable'] as const;
+export const AFTER_STATUSES = ['due', 'waiting', 'done'] as const;
+/** 复测条目只会因为有作答仍待复核而等待（学习服务 retest-internal：const pending_review） */
+export const WAITING_REASONS = ['pending_review'] as const;
 
 const exactKeys = (o: Record<string, unknown>, keys: readonly string[]): boolean =>
   keys.every((k) => k in o) && Object.keys(o).every((k) => keys.includes(k));
@@ -102,7 +106,8 @@ function parseAnswerValue(a: unknown): AnswerValue | null {
   if (!isRecord(a)) return null;
   if (exactKeys(a, ['text'])) {
     const t = a['text'];
-    return typeof t === 'string' && t.trim() !== '' && t.length <= MAX_FILL ? { text: t } : null;
+    // 解析时按最宽的（简答 4000 字）；打开票据之后按题型再收紧（answerTooLong）
+    return typeof t === 'string' && t.trim() !== '' && t.length <= MAX_TEXT_LENGTH ? { text: t } : null;
   }
   if (exactKeys(a, ['choice'])) {
     const c = a['choice'];
@@ -155,14 +160,12 @@ export function pickRetestEntry(e: unknown, lessons = false): Record<string, unk
     return null;
   }
   const ref = lessons && e['lesson_ref'] !== undefined ? parseLessonRef(e['lesson_ref']) : undefined;
-  if (ref === null) return null;
-  return { entry_id, node_id, cognitive_level, kind, status, ...(ref ? { lesson_ref: ref } : {}) };
+  const wait = pickWaitingReason(e['waiting_reason'], status, WAITING_REASONS);
+  if (ref === null || wait === null) return null;
+  return { entry_id, node_id, cognitive_level, kind, status, ...wait, ...(ref ? { lesson_ref: ref } : {}) };
 }
 
-interface Ready {
-  entry_id: string; kind: string; item: { format: ItemFormat; stem: string; options?: { key: string; text: string }[]; rich?: RichItem };
-  ticket: string; expires_at: string;
-}
+interface Ready { entry_id: string; kind: string; item: ReadyItem; ticket: string; expires_at: string }
 
 export function readRetestReady(v: Record<string, unknown>, entry: string): Ready | null {
   const { entry_id, kind, item, ticket, expires_at } = v;
@@ -170,21 +173,8 @@ export function readRetestReady(v: Record<string, unknown>, entry: string): Read
       || !isTime(expires_at) || !isRecord(item)) {
     return null;
   }
-  const { format, stem, options } = item;
-  if ((format !== 'single' && format !== 'multi' && format !== 'fill') || typeof stem !== 'string' || stem === '') return null;
-  let opts: { key: string; text: string }[] | undefined;
-  if (options !== undefined) {
-    if (!Array.isArray(options) || !options.every((o) => isRecord(o) && typeof o['key'] === 'string' && CHOICE_KEY.test(o['key'])
-                                                      && typeof o['text'] === 'string')) return null;
-    opts = options.map((o) => ({ key: (o as { key: string }).key, text: (o as { text: string }).text }));
-  }
-  if ((format === 'fill') !== (opts === undefined || opts.length === 0)) return null;
-  let rich: RichItem | undefined;
-  if (item['rich'] !== undefined) {
-    rich = pickRich(item['rich'], (opts ?? []).map((o) => o.key)) ?? undefined;
-  }
-  return { entry_id: entry, kind, ticket, expires_at,
-           item: { format, stem, ...(opts && opts.length > 0 ? { options: opts } : {}), ...(rich ? { rich } : {}) } };
+  const it = readItem(item);  // 题面与再练同一份白名单（含简答的 max_length 与受限富文本）
+  return it ? { entry_id: entry, kind, ticket, expires_at, item: it } : null;
 }
 
 /** 作答结果：判分结论（契约枚举，来自验证器或 Rubric 的 grade 摘要）、待复核标记、条目新状态（due / done）；其余一律不转 */
@@ -193,7 +183,9 @@ export function pickRetestAnswer(v: unknown): Record<string, unknown> | null {
   const { entry_id, status } = v['entry'];
   if (typeof entry_id !== 'string' || !UUID.test(entry_id) || !oneOf(AFTER_STATUSES, status)) return null;
   if (v['pending_review'] !== undefined && v['pending_review'] !== true) return null;
-  return { verdict: v['verdict'], ...(v['pending_review'] === true ? { pending_review: true } : {}), entry: { entry_id, status } };
+  const wait = pickWaitingReason(v['entry']['waiting_reason'], status, WAITING_REASONS);
+  if (wait === null) return null;
+  return { verdict: v['verdict'], ...(v['pending_review'] === true ? { pending_review: true } : {}), entry: { entry_id, status, ...wait } };
 }
 
 // ---------- 三个操作 ----------
@@ -234,8 +226,7 @@ async function retestNextAdmitted(deps: RetestDeps, student: string, subject: st
   const ready = readRetestReady(body, entry);
   if (!ready) return UPSTREAM_UNAVAILABLE;
   const sealed = sealTicket(deps.key, student, {
-    ticket: ready.ticket, subject, entryId: ready.entry_id, expiresAt: ready.expires_at, format: ready.item.format,
-    optionKeys: (ready.item.options ?? []).map((o) => o.key),
+    ticket: ready.ticket, subject, entryId: ready.entry_id, expiresAt: ready.expires_at, ...ticketShape(ready.item),
   }, 'retest');
   // 题目引用（item_ref）、学习服务票据不转给前端
   return json(200, { status: 'ready', entry_id: ready.entry_id, kind: ready.kind, item: ready.item, ticket: sealed, expires_at: ready.expires_at });
@@ -248,9 +239,11 @@ export async function retestAnswer(deps: RetestDeps, account: string, student: s
   // 本地能判的拒绝都在计次之前（不扣冤枉次）
   const t = openTicket(deps.key, student, input.ticket, 'retest');
   if (!t || t.subject !== subject) return TICKET_INVALID;
+  if (answerTooLong(t, input.answer)) return INVALID;
   if (!answerFits(t.format, t.optionKeys, input.answer)) return INVALID_ANSWER;
-  const key = t.idempotencyKey;  // 一张票据一个键（BFF 封装时生成）：计次与学习服务都用它
-  const counted = await alreadyCounted(deps.pool, account, student, key);  // 这张票据已经计过次（上一次结果未知或要找回结果）
+  const key = t.idempotencyKey;  // 一张票据一个键（BFF 封装时生成）：计量与学习服务都用它
+  // 这张票据已经计量过（上一次结果未知或要找回结果）：客观题按自练计次，简答按 AI 资源预留
+  const counted = await alreadyMetered(deps.pool, account, student, t);
   if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS && !counted) {
     deps.note?.('ticket_expired_local');
     return TICKET_EXPIRED;
@@ -285,6 +278,7 @@ async function retestAnswerAdmitted(deps: RetestDeps, account: string, student: 
       return fromRetestFailure(pre, 'answer');
     }
   }
+  if (t.format === 'text') return retestSubjective(deps, account, student, subject, t, input);
   const usage = usageIdFor(key);
   const m = await countPractice(deps.pool, account, student, key);  // 默认沿用题库自练的计次口径（待人确认）
   if (m === 'forbidden') return NOT_FOUND;
@@ -307,5 +301,26 @@ async function retestAnswerAdmitted(deps: RetestDeps, account: string, student: 
   if (r.kind === 'failure') return fromRetestFailure(r, 'answer');
   const out = pickRetestAnswer(r.body);
   if (!out || (out['entry'] as { entry_id: string }).entry_id !== t.entryId) return UPSTREAM_UNAVAILABLE;
+  return json(200, out, replayHeader(r.replayed));
+}
+
+/** 简答作答（预检之后）：预留 ai_active_time，再调学习服务，成功结算、确定失败释放（与再练同一口径，实现在 src/practice/service.ts） */
+async function retestSubjective(deps: RetestDeps, account: string, student: string, subject: string, t: OpenedTicket,
+                                input: AnswerInput): Promise<Reply> {
+  const key = t.idempotencyKey;
+  const hold = await reserveSubjective(deps, account, student, key, subjectiveFingerprint('retest', subject, t, input.answer), 'retest');
+  if (hold.outcome === 'forbidden') return NOT_FOUND;
+  if (hold.outcome === 'conflict') return TICKET_USED;  // 同一张票据换作答：与客观题同一个 409
+  if (hold.outcome === 'quota') return quota(hold.reason);
+  const r = await withRetry(deps, (ms) => deps.learning.answer(student, subject, { ticket: t.ticket, answer: input.answer, idempotency_key: key,
+                                                                                    usage_id: hold.usage }, ms));
+  if (r.kind === 'unknown') return fromUnknown(r);  // 不结算、不释放
+  if (r.kind === 'failure') {
+    if (hold.holding) await releaseSubjective(deps, account, hold.usage, 'retest');
+    return fromRetestFailure(r, 'answer');
+  }
+  const out = pickRetestAnswer(r.body);
+  if (!out || (out['entry'] as { entry_id: string }).entry_id !== t.entryId) return UPSTREAM_UNAVAILABLE;  // 已执行：不释放、不结算
+  if (hold.holding) await settleSubjective(deps, account, hold, 'retest');
   return json(200, out, replayHeader(r.replayed));
 }

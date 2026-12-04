@@ -11,8 +11,13 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import pg from 'pg';
-import { ENTRY_STATUSES as BFF_PRACTICE_ENTRY, AFTER_STATUSES as BFF_PRACTICE_AFTER, SOURCES as BFF_PRACTICE_SOURCES, VERDICTS as BFF_VERDICTS } from '../src/practice/service.ts';
-import { AFTER_STATUSES as BFF_RETEST_AFTER, ENTRY_STATUSES as BFF_RETEST_ENTRY, KINDS as BFF_RETEST_KINDS } from '../src/retest/service.ts';
+import {
+  ENTRY_STATUSES as BFF_PRACTICE_ENTRY, AFTER_STATUSES as BFF_PRACTICE_AFTER, SOURCES as BFF_PRACTICE_SOURCES, VERDICTS as BFF_VERDICTS,
+  WAITING_REASONS as BFF_PRACTICE_WAITING,
+} from '../src/practice/service.ts';
+import {
+  AFTER_STATUSES as BFF_RETEST_AFTER, ENTRY_STATUSES as BFF_RETEST_ENTRY, KINDS as BFF_RETEST_KINDS, WAITING_REASONS as BFF_RETEST_WAITING,
+} from '../src/retest/service.ts';
 import { ADJUSTMENTS as BFF_ADJUSTMENTS, DIRECTIONS as BFF_DIRECTIONS, DISPUTE_KINDS as BFF_DISPUTE_KINDS, NEXT_STEPS as BFF_NEXT_STEPS } from '../src/trust/clients.ts';
 import { EVENT_KINDS as BFF_EVENT_KINDS } from '../src/events/query.ts';
 import { DISPLAY as BFF_STAR_DISPLAY } from '../src/star-map/display-state.ts';
@@ -114,12 +119,14 @@ export const ROWS: Row[] = [
   { name: '再练条目状态', values: () => web(P, 'ENTRY_STATUSES'), source: { bff: BFF_PRACTICE_ENTRY, where: 'services/bff/src/practice/service.ts' } },
   { name: '再练作答后状态', values: () => web(P, 'AFTER_STATUSES'), source: { bff: BFF_PRACTICE_AFTER, where: 'services/bff/src/practice/service.ts' } },
   { name: '再练条目来源', values: () => web(P, 'SOURCES'), source: { bff: BFF_PRACTICE_SOURCES, where: 'services/bff/src/practice/service.ts' } },
+  { name: '再练等待原因', values: () => web(P, 'WAITING_REASONS'), source: { bff: BFF_PRACTICE_WAITING, where: 'services/bff/src/practice/service.ts' } },
   { name: '认知层次', values: () => web(P, 'LEVELS'), source: { db: ['kge', 'knowledge_node', 'cognitive_levels'] } },
   { name: '判分结论', values: () => web(P, 'VERDICTS'), source: { db: ['platform', 'grade_result', 'verdict'] } },
   // ---- 复测与验证题
   { name: '复测任务种类', values: () => web(R, 'KINDS'), source: { bff: BFF_RETEST_KINDS, where: 'services/bff/src/retest/service.ts' } },
   { name: '复测条目状态', values: () => web(R, 'ENTRY_STATUSES'), source: { bff: BFF_RETEST_ENTRY, where: 'services/bff/src/retest/service.ts' } },
   { name: '复测作答后状态', values: () => web(R, 'AFTER_STATUSES'), source: { bff: BFF_RETEST_AFTER, where: 'services/bff/src/retest/service.ts' } },
+  { name: '复测等待原因', values: () => web(R, 'WAITING_REASONS'), source: { bff: BFF_RETEST_WAITING, where: 'services/bff/src/retest/service.ts' } },
   // ---- 其余页面（同一张表加行，specs/web-bff-enum-drift lessons“补记”）
   { name: '月度计划学科', values: () => web('monthly-plan/student-view.ts', 'PLAN_SUBJECTS'), source: { db: ['insight', 'exam_record', 'subject'] },
     subset: '英语（echo）搁置，不进月度计划' },

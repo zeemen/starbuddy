@@ -4,7 +4,8 @@ learning-internal v1 签字后的防护是“服务身份限定 + 计量核对�
 且请求的 usage_id + 幂等键必须与计量账本里这名学生、这个方法的记录对得上。学习服务对计量表没有读权限，只能经只读函数
 platform.learning_meter_check 拿到状态编码（不返回额度、数量与时间）。各路径放行的状态：
 - 直接经 HTTP 的 /internal/v1/grade、/diagnose（BFF meteredCall，一次作答一笔预留）：reserved；
-- 再练、复测作答（BFF 按题库自练计次 meter_practice）：counted；
+- 再练、复测作答（BFF 按题库自练计次 meter_practice）：counted；简答进再练的学科里的简答题（BFF 预留 ai_active_time）：reserved
+  （SUBJECTIVE，用途由学习服务按票据写入，可信）；
 - 再练、复测道法作答判分后紧接着的过程诊断（进程内，开关 LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE）：按那次判分的 usage_id、
   幂等键与方法 grade 核对，只放行 counted（不另扣次，follows_counted_grade）；
 - 诊断会话的步骤作答（一个会话一笔 diagnosis_full 预留，BFF 在第一道题判分成功后即结算）：按会话自己的 usage_id 与预留键、
@@ -43,6 +44,9 @@ class MeterBasis:
 DIRECT = MeterBasis(frozenset({"reserved"}))
 # 再练、复测作答：题库自练计次
 COUNTED = MeterBasis(frozenset({"counted"}), trusted_purpose=True)
+# 简答进再练的学科里的简答题（再练、复测作答；specs/zhixing-practice-subjective）：BFF 预留 ai_active_time / grade，只认预留中。
+# 与 DIRECT 的区别只在用途：用途由学习服务按票据（复测锚点，衰减 → retest）写入，是进程内可信的；直接经 HTTP 的写入仍是 DIRECT
+SUBJECTIVE = MeterBasis(frozenset({"reserved"}), trusted_purpose=True)
 
 
 def diagnosis_session(usage_id: str, reservation_key: str) -> MeterBasis:
