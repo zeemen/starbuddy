@@ -2,6 +2,12 @@
 
   python -m learning.jobs mastery-sweep [--subject aya ...] [--now 2026-11-02T08:00:00+00:00]
   python -m learning.jobs admission-recompute --since 2026-11-02T08:00:00+00:00 [--subject aya ...]
+  python -m learning.jobs review-replace [--since 2026-11-02T08:00:00+00:00] [--subject zhixing ...]
+
+review-replace（specs/review-upheld-replacement-grade；learning/review_replace.py）：复核任务以 upheld（维持原判）结案后，为仍是当前判分的
+原判分写一条内容照抄、不需复核的替代判分并取代原判分；跳过 needs_review、学生申诉、已被取代、原本不需复核的。--since 按结案时间筛，
+缺省扫全部。不需要掌握配置；应在 mastery-sweep 之前跑（替代判分的 created_at 是新的，会被对账的回看窗口选中）。
+输出一行 JSON 计数（written、各 skipped_*、failed、candidates）；有 failed（库拒绝，事务已回滚）退出码 1。
 
 admission-recompute（4-G 第二部分 PR D）：审核台执行题目准入变化（platform.change_admission）后，读 platform.admission_change_log(since)
 逐题调 recompute_item（KGE-04 已有的按题重算，不改算法）；since 取审核台返回的 recompute_since。
@@ -32,6 +38,10 @@ from .config import SERVICE_ENVS, mastery_config_paths
 from .mastery import load_config
 from .mastery.jobs import admission_recompute, mastery_sweep
 from .mastery.recompute import MasteryEngine
+from .review_replace import review_replace
+
+
+JOBS = ("mastery-sweep", "admission-recompute", "review-replace")
 
 
 class JobError(Exception):
@@ -48,6 +58,9 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     a.add_argument("--since", required=True, help="起点（带时区的 ISO 8601；审核台执行准入后返回的 recompute_since）")
     a.add_argument("--subject", action="append", choices=("aya", "zhixing", "wenli", "echo"))
     a.add_argument("--now", help="注入时钟（带时区的 ISO 8601；只允许 LEARNING_ENV=test）")
+    r = sub.add_parser("review-replace", help="复核维持原判结案后写替代判分：照抄原判分、不需复核，并取代原判分")
+    r.add_argument("--since", help="只看这之后结案的复核任务（带时区的 ISO 8601）；缺省扫全部")
+    r.add_argument("--subject", action="append", choices=("aya", "zhixing", "wenli", "echo"))
     return p.parse_args(argv)
 
 
@@ -81,20 +94,22 @@ async def run(argv: list[str], environ: Mapping[str, str] | None = None, *, pool
     if mode == "staging" and pool is None:
         check_staging_db_url(e.get("LEARNING_DATABASE_URL", ""))  # 连接前先核对主机（不读配置、不连库）
     now = None
-    if args.now:
+    if getattr(args, "now", None):
         if mode != "test":
             raise JobError("--now 只允许 LEARNING_ENV=test")
         now = datetime.fromisoformat(args.now)
         if now.tzinfo is None:
             raise JobError("--now 必须带时区")
     since = None
-    if args.job == "admission-recompute":
+    if args.job == "admission-recompute" or (args.job == "review-replace" and args.since):
         try:
             since = datetime.fromisoformat(args.since)
         except ValueError:
             raise JobError("--since 必须是带时区的 ISO 8601 时间") from None
         if since.tzinfo is None:
             raise JobError("--since 必须带时区")
+    if args.job == "review-replace":
+        return await _with_pool(e, mode, pool, lambda p: _review_replace(p, since, args.subject))
     configs = {}
     for subject, path in sorted(mastery_config_paths(e).items()):
         cfg = load_config(path, env=mode)
@@ -125,18 +140,41 @@ async def run(argv: list[str], environ: Mapping[str, str] | None = None, *, pool
             await pool.close()
 
 
+async def _with_pool(e: Mapping[str, str], mode: str, pool: asyncpg.Pool | None, job):
+    own = pool is None
+    if own:
+        if not e.get("LEARNING_DATABASE_URL"):
+            raise JobError("缺少 LEARNING_DATABASE_URL")
+        pool = await asyncpg.create_pool(e["LEARNING_DATABASE_URL"], min_size=1, max_size=2)
+    assert pool is not None
+    try:
+        if own and mode == "staging":
+            async with pool.acquire() as conn:
+                await check_staging_db_server(conn)
+        return await job(pool)
+    finally:
+        if own:
+            await pool.close()
+
+
+async def _review_replace(pool: asyncpg.Pool, since: datetime | None, subjects: list[str] | None) -> dict:
+    return {"job": "review-replace", **await review_replace(pool, since=since, subjects=subjects)}
+
+
 def exit_code(out: dict) -> int:
-    return 1 if out["failed_units"] or out.get("stale_estimate") else 0
+    return 1 if out.get("failed_units") or out.get("failed") or out.get("stale_estimate") else 0
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    job = argv[0] if argv and argv[0] in JOBS else "mastery-sweep"
     try:
-        out = asyncio.run(run(sys.argv[1:] if argv is None else argv))
+        out = asyncio.run(run(argv))
     except JobError as e:
-        print(f"mastery-sweep: {e}", file=sys.stderr)
+        print(f"{job}: {e}", file=sys.stderr)
         return 2
     except Exception as e:  # noqa: BLE001 — 只输出错误类名，不输出消息（可能带出数据）
-        print(json.dumps({"job": "mastery-sweep", "error_class": type(e).__name__[:48]}), file=sys.stderr)
+        print(json.dumps({"job": job, "error_class": type(e).__name__[:48]}), file=sys.stderr)
         return 2
     print(json.dumps(out, ensure_ascii=False, sort_keys=True))
     return exit_code(out)
