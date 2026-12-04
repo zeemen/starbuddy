@@ -26,12 +26,14 @@ from conftest import CREDENTIAL, settings
 from learning.app import create_app
 from learning.contract import internal_contract
 from learning.mastery import profile as PF
-from test_mastery_db import (V1, engine, invariants, mpg, mpools, normal_path, student)  # noqa: F401
+from learning.mastery.node_names import fetch_node_names
+from test_mastery_db import (N1, V1, engine, invariants, mpg, mpools, normal_path, student)  # noqa: F401
 
 INSIGHT_TOKEN = "synthetic-insight-to-learning-credential-0001"
 ORCH_TOKEN = "synthetic-orchestrator-to-learning-credential-01"
 TEXT = "（合成模板）{node_id}｜{gate}"
 TEMPLATES = ("syn.mastery.stable", "syn.mastery.unstable", "syn.mastery.weak", "syn.progress.recent", "syn.mastery.node")
+NAMED_TEXT = "「{node_name}」：（合成模板）掌握情况已更新。"   # specs/statement-node-names：合成模板第 2 版用节点名
 
 
 @pytest.fixture(scope="module")
@@ -44,6 +46,11 @@ async def templates(mpools):
                                                        reviewed_by, reviewed_at)
                    VALUES ($1, 1, 'node', '{agent,student,guardian}', '60 days', $2, 'approved', 'test-reviewer', now())
                    ON CONFLICT DO NOTHING""", key, TEXT)
+        await c.execute(
+            """INSERT INTO insight.claim_template (template_key, version, target_type, max_visibility, max_ttl, text_template, status,
+                                                   reviewed_by, reviewed_at)
+               VALUES ('syn.mastery.stable', 2, 'node', '{agent,student,guardian}', '60 days', $1, 'approved', 'test-reviewer', now())
+               ON CONFLICT DO NOTHING""", NAMED_TEXT)
     return TEMPLATES
 
 
@@ -57,7 +64,8 @@ async def pages(mpools, templates):
 
 
 async def put_claim(admin, student: str, key: str = "syn.mastery.stable", status: str = "established", *, gate: str = "stable",
-                    node: str = "MATH.SYN.T1.N1", visibility: tuple[str, ...] = ("agent", "student", "guardian"), subject: str = "aya") -> str:
+                    node: str = "MATH.SYN.T1.N1", visibility: tuple[str, ...] = ("agent", "student", "guardian"), subject: str = "aya",
+                    version: int = 1) -> str:
     """以洞察服务身份写一条合成判断（只在测试库）；待验证经“成立 → 待验证（异议）”流转"""
     cid = str(uuid.uuid4())
     first = "hypothesis" if status == "hypothesis" else "established"
@@ -67,9 +75,9 @@ async def put_claim(admin, student: str, key: str = "syn.mastery.stable", status
             await c.execute(
                 """INSERT INTO insight.claim (id, student_id, subject, target_type, target_id, template_key, template_version, value, confidence,
                                               source_type, status, change_reason, visibility, expires_at)
-                   VALUES ($1::uuid, $2::uuid, $3::platform.subject, 'node', $4, $5, 1, $6::jsonb, 0.8, 'objective', $7::insight.claim_status,
+                   VALUES ($1::uuid, $2::uuid, $3::platform.subject, 'node', $4, $5, $9, $6::jsonb, 0.8, 'objective', $7::insight.claim_status,
                            'created', $8::text[], now() + interval '30 days')""",
-                cid, student, subject, node, key, json.dumps({"level": "apply", "gate": gate}), first, list(visibility))
+                cid, student, subject, node, key, json.dumps({"level": "apply", "gate": gate}), first, list(visibility), version)
             if status == "to_verify":
                 await c.execute("UPDATE insight.claim SET status = 'to_verify', change_reason = 'dispute' WHERE id = $1::uuid", cid)
     return cid
@@ -345,3 +353,56 @@ async def test_endpoints_unavailable_without_config(mpools, student):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://learning.test") as cl:
             r = await _post(cl, "/internal/v1/profile-page/ensure", _ensure(student), ORCH_TOKEN)
     assert r.status_code == 409 and r.json()["code"] == "PROFILE_UNAVAILABLE"
+
+
+# ---------- 节点名（specs/statement-node-names） ----------
+async def test_fetch_node_names_published_active_same_subject(mpools):
+    """取名口径：已发布地图、节点 active、学科与判断一致；学习服务与洞察服务两个身份都能读（0011 的授权与 RLS，不需要新迁移）"""
+    _, admin = mpools
+    async with admin.acquire() as c:
+        tr = c.transaction()
+        await tr.start()
+        try:
+            await c.execute("SET LOCAL session_replication_role = replica")
+            await c.execute("""INSERT INTO kge.knowledge_node (map_version_id, id, level, parent_id, kind, name, cognitive_levels, status)
+                               VALUES ($1::uuid, 'MATH.SYN.T1.NDEP', 'node', 'MATH.SYN.T1', 'kp', '（合成）停用节点', '{apply}', 'deprecated')""", V1)
+            await c.execute("SET LOCAL session_replication_role = origin")
+            wanted = [("aya", N1), ("aya", "MATH.SYN.T1.NDEP"), ("zhixing", "MORAL.SYN.T1.N3"), ("zhixing", "MORAL.SYN.T1.N3R"),
+                      ("aya", "MORAL.SYN.T1.N4"), ("aya", "MATH.SYN.T1.N9")]
+            for role in ("starbuddy_learning", "starbuddy_insight"):
+                await c.execute(f"SET LOCAL ROLE {role}")
+                got = await fetch_node_names(c, wanted)
+                # 停用节点、草稿版本（Z2 的 N3R）、学科对不上（道法节点按数学要）、不存在的节点：都查不到
+                assert got == {N1: "（合成）节点一", "MORAL.SYN.T1.N3": "（合成）N3"}, role
+                await c.execute("RESET ROLE")
+        finally:
+            await tr.rollback()
+
+
+def _texts(page: dict) -> list[str]:
+    return [x["text"] for s in page["sections"] for x in s["statements"]]
+
+
+async def test_profile_page_renders_node_names(mpools, pages, student):
+    """用了 {node_name} 的模板：档案页编译与读取都显示节点名、不显示编码；查不到名称的判断不作陈述；名称变了会重编"""
+    _, admin = mpools
+    named = await put_claim(admin, student, version=2)
+    nameless = await put_claim(admin, student, version=2, node="MATH.SYN.T1.N9")
+    r = await pages.ensure(student, "aya", "session_start")
+    assert r.outcome == "compiled" and r.check_status == "passed"
+    page = await pages.read(student, "aya")
+    assert page["variant"] == "compiled"
+    assert _texts(page) == ["「（合成）节点一」：（合成模板）掌握情况已更新。"]
+    ids = [x["claim_id"] for s in page["sections"] for x in s["statements"]]
+    assert named in ids and nameless not in ids
+    assert all("MATH.SYN" not in t for t in _texts(page))
+    assert (await pages.ensure(student, "aya", "session_start")).outcome == "unchanged"
+    async with admin.acquire() as c:
+        await c.execute("SET session_replication_role = replica")
+        try:
+            await c.execute("UPDATE kge.knowledge_node SET name = '（合成）节点一改' WHERE map_version_id = $1::uuid AND id = $2", V1, N1)
+            assert (await pages.ensure(student, "aya", "session_start")).outcome == "compiled"     # 名称变了：重编
+            assert _texts(await pages.read(student, "aya")) == ["「（合成）节点一改」：（合成模板）掌握情况已更新。"]
+        finally:
+            await c.execute("UPDATE kge.knowledge_node SET name = '（合成）节点一' WHERE map_version_id = $1::uuid AND id = $2", V1, N1)
+            await c.execute("SET session_replication_role = origin")

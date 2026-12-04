@@ -27,6 +27,7 @@ CFG, EV, G, BKT, W, CON = ("learning/mastery/config.py", "learning/mastery/evide
 ST, R, SV, JB = "learning/mastery/store.py", "learning/mastery/recompute.py", "learning/service.py", "learning/jobs.py"
 API, ROUTES, APP = "learning/mastery/api.py", "learning/mastery_routes.py", "learning/app.py"
 PF, RD, QT = "learning/mastery/profile.py", "learning/mastery/render.py", "learning/mastery/quotes.py"
+NN = "learning/mastery/node_names.py"
 DB_TESTS = ["tests/test_mastery_store.py", "tests/test_mastery_db.py", "tests/test_mastery_api.py", "tests/test_mastery_profile_db.py",
             "tests/test_mastery_star_map.py", "tests/test_mastery_quotes_db.py"]
 PURE_EXCLUDE = {"test_mastery_db.py", "test_mastery_api.py", "test_mastery_profile_db.py", "test_mastery_star_map.py",
@@ -155,6 +156,23 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "渲染不限长度": [(RD, "if not text or len(text) > MAX_TEXT or forbidden(text):", "if not text or forbidden(text):")],
     "渲染不过滤非有限浮点数": [(RD, 'return f"{v:.2f}" if math.isfinite(v) else None', 'return f"{v:.2f}"')],
     "衔接短语不过禁用推断词表": [(PF, "_need(not forbidden(phrase),", "_need(True,")],
+    # 判断陈述显示节点名（specs/statement-node-names）
+    "节点名不过禁用推断词表": [(NN, "    if forbidden(name):\n        return None\n    return name", "    return name")],
+    "节点名收花括号": [(NN, ' or "{" in name or "}" in name:', ":")],
+    "节点名收控制与零宽字符": [(NN, "if any(unicodedata.category(ch) in _BAD_CATEGORIES for ch in name):", "if False:")],
+    "节点名不限长度": [(NN, "if not name or len(name) > MAX_NAME or", "if not name or")],
+    "查不到节点名退回编码": [(RD, '            if name is None:\n                missing = True\n                return ""\n            return name',
+                         "            return name or target_id")],
+    "节点名可取自判断 value 的同名键": [(RD, "            name = display_name((names or {}).get(target_id), forbidden)",
+                                "            name = display_name(value.get(NODE_NAME_VAR) or (names or {}).get(target_id), forbidden)")],
+    "缺名判定不过名称校验": [(RD, "return uses_node_name(text_template) and display_name((names or {}).get(target_id), forbidden) is None",
+                          "return uses_node_name(text_template) and (names or {}).get(target_id) is None")],
+    "取名不核对学科": [(NN, 'if len(hits) == 1 and hits[0]["subject"] == want and', "if len(hits) == 1 and")],
+    "取名同一 ID 多行取第一行": [(NN, 'if len(hits) == 1 and hits[0]["subject"] == want', 'if hits and hits[0]["subject"] == want')],
+    "取名收学科为空": [(NN, "if len(s) == 1 and None not in s", "if len(s) == 1")],
+    "档案页摘要不含节点名": [(PF, 'lines += sorted(f"name|', 'lines += [] and sorted(f"name|')],
+    "档案页编译不传节点名": [(PF, "text = render_text(r.text_template, r.target_id, r.value, forbidden, names)\n        if text is not None and len(stmts",
+                          "text = render_text(r.text_template, r.target_id, r.value, forbidden)\n        if text is not None and len(stmts")],
     "档案页配置指纹含注释字段": [(PF, 'if not (isinstance(k, str) and k.startswith("$"))}', "if True}")],
     "重算路径引用档案页编译（作答触发编译）": [(R, "from .write import InvariantViolation, precommit_check, write_decision\n",
                                   "from .write import InvariantViolation, precommit_check, write_decision\n"
@@ -230,7 +248,11 @@ DB_MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     # PR 4：学情档案页（惰性编译、读取重核、阻断记录、接口鉴权）
     "档案页去掉摘要比较（每次 ensure 都重编）": [(PF, 'if page is not None and page["claims_digest"] == digest:', "if False:")],
     "档案页读取不按现状判断是否过时（过时页仍当已编译版本）": [
-        (PF, 'if page is not None and page["claims_digest"] == claims_digest(cands, self.cfg):', "if page is not None:")],
+        (PF, 'if page is not None and page["claims_digest"] == claims_digest(cands, self.cfg, names):', "if page is not None:")],
+    "取名不限已发布地图": [(NN, "WHERE v.status = 'published' AND n.status = 'active'", "WHERE n.status = 'active'")],
+    "取名不限 active 节点": [(NN, "WHERE v.status = 'published' AND n.status = 'active'", "WHERE v.status = 'published'")],
+    "档案页读取不按节点名渲染": [(PF, "sections = render_sections(json.loads(page[\"sections\"]), current, self.cfg, self.forbidden, names)",
+                            "sections = render_sections(json.loads(page[\"sections\"]), current, self.cfg, self.forbidden)")],
     "档案页阻断不写阻断记录": [(PF, "            if compiled.violations:\n                await conn.execute(",
                          "            if False:\n                await conn.execute(")],
     "档案页去掉 advisory lock": [(PF, 'await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"platform.profile_page:',
