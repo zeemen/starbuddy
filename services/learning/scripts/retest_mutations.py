@@ -18,7 +18,7 @@ import practice_mutations as PM  # noqa: E402
 
 HERE = PM.HERE
 PURE_TESTS = ["tests/test_retest_pure.py"]
-DB_TESTS = ["tests/test_retest_service.py"]
+DB_TESTS = ["tests/test_retest_service.py", "tests/test_practice_subjective.py"]
 K, C, SV, ST, API, APP, PSV = ("learning/retest/tasks.py", "learning/retest/config.py", "learning/retest/service.py",
                                "learning/retest/store.py", "learning/retest/api.py", "learning/app.py", "learning/practice/service.py")
 TK = "learning/practice/ticket.py"
@@ -39,8 +39,9 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
     "自述验证不认票据锚点（同单元任何作答都算）": [(K, "if a.unit == unit and a.has_grade and a.attempt_id in mine)", "if a.unit == unit and a.has_grade)")],
     "自述验证算上没判分的作答": [(K, "if a.unit == unit and a.has_grade and a.attempt_id in mine)", "if a.unit == unit and a.attempt_id in mine)")],
     "作答 ID 不含锚点": [(K, 'f"{key}|{anchor}|attempt"', 'f"{key}|attempt"')],
-    "做完的自述验证仍在列表": [(K, 'return [e for e in entries if e.status == "due"][:cfg.queue_cap]', "return entries[:cfg.queue_cap]")],
-    "列表不截断": [(K, 'return [e for e in entries if e.status == "due"][:cfg.queue_cap]', 'return [e for e in entries if e.status == "due"]')],
+    "做完的自述验证仍在列表": [(K, 'return [e for e in entries if e.status in ("due", "waiting")][:cfg.queue_cap]', "return entries[:cfg.queue_cap]")],
+    "列表不截断": [(K, 'return [e for e in entries if e.status in ("due", "waiting")][:cfg.queue_cap]',
+               'return [e for e in entries if e.status in ("due", "waiting")]')],
     "参照题取最早一次作答": [(K, "return xs[-1].item_id if xs else None", "return xs[0].item_id if xs else None")],
     "条目 ID 不含学生": [(K, 'f"{student}|{subject}|{anchor}"', 'f"{subject}|{anchor}"')],
     "锚点用途不校验": [(K, 'ANCHOR_RE = re.compile(r"^(practice|retest):', 'ANCHOR_RE = re.compile(r"^([a-z_]+):')],
@@ -52,6 +53,13 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
     "开关打开不要求天数": [(C, '_need(not doc["followup_enabled"] or days is not None,', "_need(True,")],
     "合成配置在 pilot 也能用": [(C, "if env not in ALLOWED_ENVS and not cfg.signed:", "if False:")],
     "票据前缀不进签名": [(TK, 'head = f"{parts[0]}.{parts[1]}"', 'head = f"pt1.{parts[1]}"')],
+    # 简答进再练（specs/zhixing-practice-subjective）：复测条目等复核
+    "复测条目不等复核": [(K, "    elif hold_pending and any(a.unit == t.unit", "    elif False and any(a.unit == t.unit")],
+    "复测到期前的待复核也算": [(K, "a.unit == t.unit and a.recorded_at >= t.due_at and awaiting_review(", "a.unit == t.unit and awaiting_review(")],
+    "复测等复核不看诊断开关": [(K, "awaiting_review(a, include_diagnosis)", "awaiting_review(a, True)")],
+    "复测等复核压过做完": [(K, "    elif hold_pending and any(a.unit == t.unit", "    if hold_pending and any(a.unit == t.unit")],
+    "复测列表丢掉等复核": [(K, 'return [e for e in entries if e.status in ("due", "waiting")][:cfg.queue_cap]',
+                    'return [e for e in entries if e.status == "due"][:cfg.queue_cap]')],
 }
 
 DB: dict[str, list[tuple[str, str, str]]] = {
@@ -63,8 +71,8 @@ DB: dict[str, list[tuple[str, str, str]]] = {
                                'body["ingest"] = {"channel": INGEST_CHANNEL, "purpose": "practice"}')],
     "作答 ID 不按锚点派生": [(SV, 'body["request"]["attempt"]["attempt_id"] = K.attempt_id_for(key, t.anchor)', "pass")],
     # 审查意见 3：本模块只经 grade 写；作答之后直接改任务必须被对拍发现
-    "作答后直接 UPDATE retest_task": [(SV, 'summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=METER.COUNTED)',
-                                     'summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=METER.COUNTED)\n'
+    "作答后直接 UPDATE retest_task": [(SV, 'summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=svc.meter_basis(subject, view))',
+                                     'summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=svc.meter_basis(subject, view))\n'
                                      '            async with P.tx(svc.pool) as _c:\n'
                                      '                await _c.execute("UPDATE platform.retest_task SET status = \'cancelled\' '
                                      'WHERE id = $1::uuid AND status = \'open\'", t.anchor.split(":", 1)[1])')],
@@ -85,9 +93,9 @@ DB: dict[str, list[tuple[str, str, str]]] = {
                                   '_keys(b, {"student_ref", "subject", "ticket", "answer", "idempotency_key", "usage_id"}, '
                                   '{"purpose", "channel", "hint_level_used", "evidence_level"})')],
     # LT-04 计量核对：复测作答只认题库自练计次（counted）
-    "复测作答按预留核对（不认自练计次）": [(SV, 'PA.GRADE_VERSION, meter=METER.COUNTED)', 'PA.GRADE_VERSION, meter=METER.DIRECT)')],
-    "复测作答不核对计量": [(SV, 'PA.GRADE_VERSION, meter=METER.COUNTED)',
-                     'PA.GRADE_VERSION, meter=METER.MeterBasis(frozenset(METER.STATES), trusted_purpose=True))')],
+    "复测作答按预留核对（不认自练计次）": [(SV, 'PA.GRADE_VERSION, meter=svc.meter_basis(subject, view))', 'PA.GRADE_VERSION, meter=PA.METER.DIRECT)')],
+    "复测作答不核对计量": [(SV, 'PA.GRADE_VERSION, meter=svc.meter_basis(subject, view))',
+                     'PA.GRADE_VERSION, meter=PA.METER.MeterBasis(frozenset(PA.METER.STATES), trusted_purpose=True))')],
     "不核对票据的学生": [(SV, "if t.student != student or t.subject != subject:", "if t.subject != subject:")],
     "不核对票据的学科": [(SV, "if t.student != student or t.subject != subject:", "if t.student != student:")],
     "复测票据与再练票据同前缀": [(SV, 'PREFIX = "rt1"', 'PREFIX = "pt1"')],
@@ -120,6 +128,14 @@ DB: dict[str, list[tuple[str, str, str]]] = {
                     '    retest_api.register(app, lambda r: session_ok(r) or '
                     '_bearer_ok(r.headers.get("authorization"), settings.orchestrator_client_credential or "-"), state)')],
     "未配置也启动复测": [(APP, "            if retest_cfg is not None:\n", "            if True:\n")],
+    # 简答进再练（specs/zhixing-practice-subjective）：接线
+    "复测条目不按学科等复核": [(SV, "hold_pending=pc.subjective(subject)", "hold_pending=False")],
+    "复测列表把等复核当到期": [(SV, '            if e.status == "waiting":\n                status = "waiting"', '            if False:\n                status = "waiting"')],
+    "复测作答结果把等复核报成做完": [(SV, 'cur.status in ("due", "waiting") else "done"', 'cur.status in ("due",) else "done"')],
+    "复测作答取题面不按学科给题型": [(SV, "present_view(presenter, subject, t.item_id, svc.formats(subject))", "present_view(presenter, subject, t.item_id)")],
+    "复测作答计量写死自练计次": [(SV, "meter=svc.meter_basis(subject, view))", "meter=PA.METER.COUNTED)")],
+    "复测视图不给 waiting_reason": [(SV, '            out["waiting_reason"] = e.waiting_reason', "            pass")],
+    "复测作答结果不给 waiting_reason": [(SV, '            entry["waiting_reason"] = cur.waiting_reason', "            pass")],
 }
 
 

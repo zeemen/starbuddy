@@ -53,7 +53,7 @@ python3 deploy/signed-config/check.py <填好的文件> [<文件> ...]
 
 ### 2. 再练 `practice.signed.json`（数学、道法教研）
 
-加载器要求键恰好是下面这些，**不能加 `$comment`**。
+加载器要求键恰好是下面这些（`subjective_subjects` 可以不写），**不能加 `$comment`**。
 
 | 键 | 类型与范围 | 含义 |
 |---|---|---|
@@ -67,6 +67,7 @@ python3 deploy/signed-config/check.py <填好的文件> [<文件> ...]
 | `ticket_ttl_minutes` | 整数 1–1440 | 作答票据有效期 |
 | `prefer_new_family` | 布尔 | 是否优先换题目族 |
 | `include_diagnosis_attempts` | 布尔 | 诊断里的错题是否进再练 |
+| `subjective_subjects` | **可选**；列表，只能取 `zhixing`，必须在 `subjects_enabled` 里；不写或 `[]` 为关（骨架里是 `[]`） | 简答（模型按 Rubric 判分）进再练与复测的科目：打开后作答一律待复核、条目等复核、按 AI 资源计量（specs/zhixing-practice-subjective） |
 | `signed_by` / `signed_at` | 字符串（骨架里为 `null`，签字时填） | |
 
 ### 3. 复测 `retest.signed.json`（数学、道法教研）

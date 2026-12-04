@@ -4,8 +4,8 @@
 本任务只提供测试环境的合成题面实现：题面是占位文字，题号借用阿鸦已登记的题目（只作验证器判分的槽位）。
 
 返回给 BFF 的题面只有：题型、题面文字、选项（键与文字）、文本作答的字数上限。不含答案、解析、节点、选题理由（规则 3、11）。
-题型 text（道法简答，specs/zhixing-diagnosis-session）只给道法诊断：再练、复测仍只取 CLASSIC 三种（取题面时按题型过滤，
-present_item.present_view 的 formats），它们的作答校验还不认文本作答。
+题型 text（道法简答，specs/zhixing-diagnosis-session）给道法诊断；再练、复测缺省只取 CLASSIC 三种（取题面时按题型过滤，
+present_item.present_view 的 formats），只有再练配置 subjective_subjects 里的学科另收 text（specs/zhixing-practice-subjective）。
 合成夹具本身不带答案；合成学生与验证器的答案来自阿鸦内容包（验证器自己的数据），不经过本模块。
 """
 from __future__ import annotations

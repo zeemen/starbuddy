@@ -10,6 +10,10 @@
 - 闭环之后再出现错题，另开一个条目（同一单元只返回最近的那个）。新增做对的证据永远不会把已闭环的条目重新打开。
 - hint_followup：开着的 retest_task(reason = hint_followup)（KGE-04 建，只读）作为同一类条目出现；
   它之后同单元另一道题独立做对，条目即闭环（与 KGE-04 关闭这个任务的口径一致，任务本身仍由重算关闭）。
+- 等复核（hold_pending，只对配置 subjective_subjects 里的学科打开，specs/zhixing-practice-subjective）：开着的条目在本单元
+  最近一次错题（hint_followup 为任务到期）之后有一次仍待复核的作答（awaiting_review）时，条目 waiting、不定开放时间、
+  waiting_reason = pending_review，不出新题。复核以 upheld 结案并写出替代判分后，那次作答按替代判分照常算错题或闭环。
+  waiting_reason 只在 hold_pending 打开时给（关着时 waiting 只有 round_delay 一种，条目与原来逐字段相同）。
 时间一律按服务器记录时间（recorded_at）。
 """
 from __future__ import annotations
@@ -27,6 +31,8 @@ LEVELS = frozenset({"A", "B"})
 APPEAL = "student_appeal"
 STATUSES = ("due", "waiting", "closed", "exhausted", "unavailable")
 SOURCES = ("wrong", "hint_followup")
+WAITING_REASONS = ("round_delay", "pending_review")
+ROUND_DELAY, PENDING = WAITING_REASONS
 ENTRY_NS = uuid.UUID("7c1f0b4e-5a2d-4e8b-9c3f-1d2e3f4a5b6c")
 
 # 不成为错题的原因（观测与测试用；不对学生展示）
@@ -90,6 +96,12 @@ def wrong_reason(a: AttemptFact, cfg: PracticeConfig, now: datetime) -> str | No
     return None
 
 
+def awaiting_review(a: AttemptFact, include_diagnosis: bool) -> bool:
+    """仍待复核的作答（等复核用）：有判分且待人工复核、输入通道 keypad 或 canvas；诊断里的按 include_diagnosis_attempts。"""
+    return (a.has_grade and a.human_review_required and a.channel in CHANNELS and a.unit is not None
+            and (not a.in_diagnosis or include_diagnosis))
+
+
 def independent_correct(a: AttemptFact) -> bool:
     """独立做对：correct、不待复核、不在申诉中、证据等级 A 或 B、没用提示（hint_level_used = 0）、自报不是“猜的”。"""
     return (a.has_grade and a.verdict == "correct" and not a.human_review_required and APPEAL not in a.review_reasons
@@ -108,6 +120,7 @@ class Episode:
     last_wrong_at: datetime
     closed_at: datetime | None = None
     closing_attempt_id: str | None = None
+    pending_review: bool = False         # 最近一次错题之后有仍待复核的作答（只在 hold_pending 时记）
 
     @property
     def rounds_done(self) -> int:
@@ -118,8 +131,9 @@ def closes(a: AttemptFact, wrong_items: Iterable[str], after: datetime) -> bool:
     return independent_correct(a) and a.item_id not in set(wrong_items) and a.recorded_at >= after
 
 
-def episodes(attempts: Iterable[AttemptFact], cfg: PracticeConfig, now: datetime) -> dict[Unit, Episode]:
-    """每个单元最近的一个条目经过。与输入顺序无关（按记录时间、attempt_id 排序后逐条处理）。"""
+def episodes(attempts: Iterable[AttemptFact], cfg: PracticeConfig, now: datetime, *, hold_pending: bool = False) -> dict[Unit, Episode]:
+    """每个单元最近的一个条目经过。与输入顺序无关（按记录时间、attempt_id 排序后逐条处理）。
+    hold_pending：记下最近一次错题之后有没有仍待复核的作答（新错题清掉这个标记）。"""
     latest: dict[Unit, Episode] = {}
     for a in sorted(attempts, key=order_key):
         u = a.unit
@@ -131,9 +145,11 @@ def episodes(attempts: Iterable[AttemptFact], cfg: PracticeConfig, now: datetime
                 latest[u] = Episode(u, a.attempt_id, a.item_id, (a.attempt_id,), frozenset({a.item_id}), a.recorded_at, a.recorded_at)
             else:
                 latest[u] = replace(ep, wrong_attempt_ids=ep.wrong_attempt_ids + (a.attempt_id,),
-                                    wrong_item_ids=ep.wrong_item_ids | {a.item_id}, last_wrong_at=a.recorded_at)
+                                    wrong_item_ids=ep.wrong_item_ids | {a.item_id}, last_wrong_at=a.recorded_at, pending_review=False)
         elif ep is not None and ep.closed_at is None and closes(a, ep.wrong_item_ids, ep.last_wrong_at):
             latest[u] = replace(ep, closed_at=a.recorded_at, closing_attempt_id=a.attempt_id)
+        elif hold_pending and ep is not None and ep.closed_at is None and awaiting_review(a, cfg.include_diagnosis_attempts):
+            latest[u] = replace(ep, pending_review=True)
     return latest
 
 
@@ -159,50 +175,61 @@ class Entry:
     retest_due: bool = False
     empty_reason: str | None = None
     same_family_only: bool = False
+    waiting_reason: str | None = None    # 只在 hold_pending 打开、status = waiting 时有值：round_delay / pending_review
 
     @property
     def open(self) -> bool:
         return self.status in ("due", "waiting", "unavailable")
 
 
-def entry_of(ep: Episode, cfg: PracticeConfig, now: datetime) -> Entry:
+def entry_of(ep: Episode, cfg: PracticeConfig, now: datetime, *, hold_pending: bool = False) -> Entry:
     done = ep.rounds_done
     last = ep.closed_at or ep.last_wrong_at
     if ep.closed_at is not None:
         return Entry(ep.unit, "wrong", "closed", max(done, 1), done, ep.anchor, ep.source_item_id, None, last)
     if done >= cfg.max_rounds:
         return Entry(ep.unit, "wrong", "exhausted", cfg.max_rounds, done, ep.anchor, ep.source_item_id, None, last)
+    if hold_pending and ep.pending_review:
+        return Entry(ep.unit, "wrong", "waiting", done + 1, done, ep.anchor, ep.source_item_id, None, last, waiting_reason=PENDING)
     opens = ep.last_wrong_at + timedelta(hours=cfg.round_delay_hours[done])
     if now >= opens:
         return Entry(ep.unit, "wrong", "due", done + 1, done, ep.anchor, ep.source_item_id, None, last)
-    return Entry(ep.unit, "wrong", "waiting", done + 1, done, ep.anchor, ep.source_item_id, opens, last)
+    return Entry(ep.unit, "wrong", "waiting", done + 1, done, ep.anchor, ep.source_item_id, opens, last,
+                 waiting_reason=ROUND_DELAY if hold_pending else None)
 
 
-def hint_entry(task: HintTask, attempts: Sequence[AttemptFact], now: datetime) -> Entry:
-    """提示后做对 → 无提示变式。原题取到期时刻之前最近一次提示后做对的题（与它不同的题独立做对才闭环）。"""
+def hint_entry(task: HintTask, attempts: Sequence[AttemptFact], now: datetime, cfg: PracticeConfig | None = None, *,
+               hold_pending: bool = False) -> Entry:
+    """提示后做对 → 无提示变式。原题取到期时刻之前最近一次提示后做对的题（与它不同的题独立做对才闭环）。
+    hold_pending（要给 cfg）：到期之后有仍待复核的作答时 waiting / pending_review。"""
     unit_attempts = sorted((a for a in attempts if a.unit == task.unit), key=order_key)
     hinted = [a for a in unit_attempts if a.verdict == "correct" and (a.hint_level or 0) > 0 and a.recorded_at <= task.due_at]
     src = hinted[-1].item_id if hinted else None
     for a in unit_attempts:
         if closes(a, {src} if src else set(), task.due_at):
             return Entry(task.unit, "hint_followup", "closed", 1, 0, task.task_id, src, None, a.recorded_at)
+    if hold_pending and cfg is not None and any(a.recorded_at >= task.due_at and awaiting_review(a, cfg.include_diagnosis_attempts) for a in unit_attempts):
+        return Entry(task.unit, "hint_followup", "waiting", 1, 0, task.task_id, src, None, task.due_at, waiting_reason=PENDING)
     status = "due" if now >= task.due_at else "waiting"
-    return Entry(task.unit, "hint_followup", status, 1, 0, task.task_id, src, None if status == "due" else task.due_at, task.due_at)
+    reason = ROUND_DELAY if hold_pending and status == "waiting" else None
+    return Entry(task.unit, "hint_followup", status, 1, 0, task.task_id, src, None if status == "due" else task.due_at, task.due_at,
+                 waiting_reason=reason)
 
 
 def build(attempts: Sequence[AttemptFact], hint_tasks: Iterable[HintTask], retest_due_units: Iterable[Unit], cfg: PracticeConfig,
-          now: datetime, *, capped: bool = True) -> list[Entry]:
+          now: datetime, *, capped: bool = True, hold_pending: bool = False) -> list[Entry]:
     """全部条目：每个单元一条（开着的错题条目优先；否则开着的 hint_followup 任务；否则最近一个已闭环或做满的错题条目）。
-    按最近活动时间从新到旧；capped 时最多 queue_cap 条（列表接口用；按 ID 找条目时不截断）。"""
-    eps = episodes(attempts, cfg, now)
-    out: dict[Unit, Entry] = {u: entry_of(ep, cfg, now) for u, ep in eps.items()}
+    按最近活动时间从新到旧；capped 时最多 queue_cap 条（列表接口用；按 ID 找条目时不截断）。
+    hold_pending：这一科打开了简答进再练（PracticeConfig.subjective），条目在待复核期间等复核。"""
+    eps = episodes(attempts, cfg, now, hold_pending=hold_pending)
+    out: dict[Unit, Entry] = {u: entry_of(ep, cfg, now, hold_pending=hold_pending) for u, ep in eps.items()}
     for t in sorted(hint_tasks, key=lambda t: (t.due_at, t.task_id)):
         cur = out.get(t.unit)
         if cur is not None and cur.source == "wrong" and cur.open:
             continue
         if cur is not None and cur.source == "hint_followup" and cur.open:
             continue
-        h = hint_entry(t, attempts, now)
+        h = hint_entry(t, attempts, now, cfg, hold_pending=hold_pending)
         if cur is None or h.open or h.last_activity_at >= cur.last_activity_at:
             out[t.unit] = h
     due = set(retest_due_units)

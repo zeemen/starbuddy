@@ -18,9 +18,10 @@ from ..diagnosis.presenter import ItemView, _clean
 from ..diagnosis.source import require_test_env
 
 FIXTURE = Path(__file__).with_name("fixtures") / "synthetic-items.json"
-ITEM_KEYS = frozenset({"subject", "item_id", "format", "stem", "options", "rubric_version", "grading"})
+ITEM_KEYS = frozenset({"subject", "item_id", "format", "stem", "options", "max_length", "rubric_version", "grading"})
 VERSIONED = re.compile(r"^[a-z0-9][a-z0-9\-]{0,47}@\d+\.\d+\.\d+$")
-# 判分方式（审查 S7）：validator = 验证器；deterministic_rubric = 确定性 Rubric；model_rubric = 模型按 Rubric 判（主观题，不进再练）
+# 判分方式（审查 S7）：validator = 验证器；deterministic_rubric = 确定性 Rubric；model_rubric = 模型按 Rubric 判
+# （主观题：只在配置 subjective_subjects 里的学科进再练与复测，specs/zhixing-practice-subjective）
 GRADING = frozenset({"validator", "deterministic_rubric", "model_rubric"})
 
 
@@ -41,7 +42,7 @@ def load_items(path: str = str(FIXTURE)) -> dict:
         raise RuntimeError("再练合成题面格式不对")
     for it in doc["items"]:
         if set(it) - ITEM_KEYS or not VERSIONED.fullmatch(it.get("rubric_version", "")) or it.get("grading") not in GRADING:
-            raise RuntimeError("再练合成题面只能有学科、题号、题型、题面、选项、判分版本、判分方式（不能带答案；判分方式必填）")
+            raise RuntimeError("再练合成题面只能有学科、题号、题型、题面、选项、字数上限、判分版本、判分方式（不能带答案；判分方式必填）")
     return doc
 
 
@@ -58,8 +59,9 @@ class SyntheticPracticePresenter:
         if it is None:
             return None
         view = {"format": it["format"], "stem": it["stem"]}
-        if "options" in it:
-            view["options"] = it["options"]
+        for k in ("options", "max_length"):      # max_length 只有简答（text）有，_clean 核对
+            if k in it:
+                view[k] = it[k]
         return _clean(view)
 
     def rubric_version(self, subject: str, item_id: str) -> str | None:

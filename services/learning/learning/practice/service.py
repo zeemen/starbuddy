@@ -3,7 +3,7 @@
 - 不写任何表：条目与再练状态每次读时算出；票据不落库。对 BFF 只回单元、状态、轮次、时间与题面，
   不回掌握、置信度、证据 ID、错因（规则 3、11）。
 - 选题：知识服务 item.similar（必要时 item.search 补足）→ 平台过滤（同节点同层次、未做过、未受限、已登记已准入）→
-  客观题（验证器或确定性 Rubric 判分）→ 不同题目族优先 → generate_variation（插件 API v1.0，非消耗类，候选版开关签字前只在测试里开）→ 核对每道题都在交给它的那一档里、
+  客观题（验证器或确定性 Rubric 判分；配置 subjective_subjects 里的学科另收模型按 Rubric 判分的简答）→ 不同题目族优先 → generate_variation（插件 API v1.0，非消耗类，候选版开关签字前只在测试里开）→ 核对每道题都在交给它的那一档里、
   已登记、已准入，否则这一轮不可用（unavailable，不外露）→ 签发票据。
 - 日志与计数只有状态、原因编码与耗时，不记学生 ID、作答与题面（规则 8）。
 """
@@ -21,9 +21,11 @@ from typing import Any, Callable
 import asyncpg
 import httpx
 
+from .. import meter as METER
 from ..adapter_client import call_adapter
 from ..config import AdapterTarget
 from ..contract import UnsupportedContractVersion, plugin_contract
+from ..diagnosis.presenter import CLASSIC
 from ..diagnosis.source import SourceError
 from ..errors import IngestError
 from ..present_item import present_view
@@ -39,6 +41,7 @@ from .sources import KnowledgeCandidates, RequestMismatch
 log = logging.getLogger("starbuddy.learning.practice")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 CONTRACT = "1.0.0"
+SUBJECTIVE_FORMATS = CLASSIC | {"text"}   # 简答进再练的学科（配置 subjective_subjects）另收简答题面（specs/zhixing-practice-subjective）
 VARIATION_TIMEOUT = 5.0
 
 
@@ -79,11 +82,26 @@ class PracticeService:
             self.lock_pool = self.pool
 
     def objective(self, subject: str) -> Callable[[str], bool] | None:
-        """选题只留客观题（审查 S7）：题面提供者登记的判分方式是验证器或确定性 Rubric。没有题面提供者时不按判分方式过滤。"""
+        """选题只留客观题（审查 S7）：题面提供者登记的判分方式是验证器或确定性 Rubric。没有题面提供者时不按判分方式过滤。
+        简答进再练的学科（配置 subjective_subjects）另收模型按 Rubric 判分的题；判分方式未登记的题仍不出。"""
         p = self.presenter
         if p is None:
             return None
-        return lambda item_id: p.grading(subject, item_id) in S.OBJECTIVE_GRADING
+        allowed = S.SUBJECTIVE_GRADING if self.cfg.subjective(subject) else S.OBJECTIVE_GRADING
+        return lambda item_id: p.grading(subject, item_id) in allowed
+
+    def no_objective(self, subject: str) -> str:
+        """判分方式过滤后没有候选时的原因：简答进再练的学科不再有“没有客观题”一说，报 no_candidate。"""
+        return S.NO_CANDIDATE if self.cfg.subjective(subject) else S.NO_OBJECTIVE
+
+    def formats(self, subject: str) -> frozenset[str]:
+        """取题面时收的题型：简答进再练的学科另收 text（带 max_length），其余只收单选、多选、填空。"""
+        return SUBJECTIVE_FORMATS if self.cfg.subjective(subject) else CLASSIC
+
+    def meter_basis(self, subject: str, view: dict) -> METER.MeterBasis:
+        """作答的计量核对：简答进再练的学科里的简答题按 AI 资源（BFF 预留 ai_active_time / grade，核对时是预留中）；
+        其余照旧按题库自练计次（counted）。"""
+        return METER.DIRECT if self.cfg.subjective(subject) and view.get("format") == "text" else METER.COUNTED
 
     # ---------- 工具 ----------
     def check_subject(self, student: str, subject: str) -> None:
@@ -96,8 +114,9 @@ class PracticeService:
         async with store.tx(self.pool) as conn:
             return await store.load(conn, student, subject, self.cfg, now)
 
-    def entries(self, snap: store.Snapshot, now: datetime, *, capped: bool = True) -> list[Q.Entry]:
-        return Q.build(snap.attempts, snap.hint_tasks, snap.retest_due, self.cfg, now, capped=capped)
+    def entries(self, subject: str, snap: store.Snapshot, now: datetime, *, capped: bool = True) -> list[Q.Entry]:
+        return Q.build(snap.attempts, snap.hint_tasks, snap.retest_due, self.cfg, now, capped=capped,
+                       hold_pending=self.cfg.subjective(subject))
 
     def view(self, student: str, subject: str, e: Q.Entry, lessons: dict[str, dict] | None = None) -> dict:
         """对 BFF 的条目视图：只有单元、来源、状态、轮次、时间与原题引用；原题有讲评课时另带那节课的引用（lesson_ref）。"""
@@ -107,6 +126,8 @@ class PracticeService:
                "source_item_ref": source_ref,
                "next_round_at": iso(e.next_round_at), "retest_due": e.retest_due, "same_family_only": e.same_family_only,
                "empty_reason": e.empty_reason}
+        if e.waiting_reason is not None:
+            out["waiting_reason"] = e.waiting_reason    # 只在简答进再练的学科里给（specs/zhixing-practice-subjective）
         if source_ref is not None and lessons and source_ref in lessons:
             out["lesson_ref"] = dict(lessons[source_ref])
         return out
@@ -122,7 +143,7 @@ class PracticeService:
         now = self.clock()
         async with store.tx(self.pool) as conn:
             snap = await store.load(conn, student, subject, self.cfg, now)
-            entries = self.entries(snap, now)
+            entries = self.entries(subject, snap, now)
             due = [e for e in entries if e.status == "due"]
             cands, admission = await store.unit_candidates(conn, subject, snap.map_id, {e.unit for e in due})
         objective = self.objective(subject)
@@ -133,7 +154,7 @@ class PracticeService:
                 e = replace(e, status="unavailable", empty_reason=S.NO_SOURCE_ITEM)
             elif e.status == "due":
                 f = S.filter_candidates(cands, e.unit, source_item_id=e.source_item_id, exclude_item_ids=snap.recent_items,
-                                        admission=admission, objective=objective)
+                                        admission=admission, objective=objective, no_objective=self.no_objective(subject))
                 if f.empty_reason is not None:
                     e = replace(e, status="unavailable", empty_reason=f.empty_reason)
                 else:
@@ -167,7 +188,7 @@ class PracticeService:
             raise err(404, "ENTRY_NOT_FOUND", "practice entry not found")
         now = self.clock()
         snap = await self.snapshot(student, subject, now)
-        entry = Q.find(self.entries(snap, now, capped=False), student, subject, eid)
+        entry = Q.find(self.entries(subject, snap, now, capped=False), student, subject, eid)
         if entry is None:
             raise err(404, "ENTRY_NOT_FOUND", "practice entry not found")
         if entry.status != "due":
@@ -204,7 +225,7 @@ class PracticeService:
 
         def filtered(cs: list[S.Candidate], adm: dict[str, str]) -> S.Filtered:
             return S.filter_candidates(cs, unit, source_item_id=source_item_id, exclude_item_ids=snap.recent_items, admission=adm,
-                                       objective=objective)
+                                       objective=objective, no_objective=self.no_objective(subject))
         try:
             cands = await self.knowledge.similar(subject, source_item_id, snap.map_version)
             admission = await admitted(cands)
@@ -234,7 +255,7 @@ class PracticeService:
             return self._unavailable(picks)
         chosen = None
         for c in picks:
-            if (v := await present_view(presenter, subject, c.item_id)) is not None:
+            if (v := await present_view(presenter, subject, c.item_id, self.formats(subject))) is not None:
                 chosen = (c, v)
                 break
         if chosen is None or presenter.rubric_version(subject, chosen[0].item_id) is None:
