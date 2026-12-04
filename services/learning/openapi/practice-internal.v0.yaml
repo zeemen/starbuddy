@@ -112,7 +112,7 @@ paths:
                 student_ref: { type: string, format: uuid }
                 subject: { enum: [aya, zhixing, wenli] }
                 ticket: { type: string, maxLength: 1024, description: next 返回的票据 }
-                answer: { type: object, description: '{text} 或 {choice}，按题型核对（不合格 422 INVALID_ANSWER，不送判分）' }
+                answer: { type: object, description: '{text} 或 {choice}，按题型核对（不合格 422 INVALID_ANSWER，不送判分）；简答 {text} 去掉首尾空白后非空、不超过题面 max_length' }
                 idempotency_key: { type: string, description: 小写 UUIDv4；也是判分请求的键（重放查询用它） }
                 usage_id: { type: string, format: uuid, description: BFF 计量返回的 usage_id（PR 3：题库自练 meter_practice） }
       responses:
@@ -200,6 +200,11 @@ components:
         retest_due: { type: boolean, description: 单元有到期的复测轮：这时的再练作答同时就是复测（KGE-04 既有规则，前端照常显示“再练”） }
         same_family_only: { type: boolean, description: 只有同族候选（做对能闭环，但不计入掌握）；只对 due 条目计算 }
         empty_reason: { type: [string, 'null'], description: 只在 unavailable 时有值 }
+        waiting_reason:
+          enum: [round_delay, pending_review]
+          description: >
+            可选，只在简答进再练的学科（配置 subjective_subjects，specs/zhixing-practice-subjective）里、status = waiting 时出现：
+            round_delay = 等下一轮开放（next_round_at 有值）；pending_review = 最近一次错题之后有作答仍待复核，next_round_at 为空，不出新题。
         lesson_ref:
           type: object
           additionalProperties: false
@@ -222,8 +227,9 @@ components:
           additionalProperties: false
           required: [format, stem]
           properties:
-            format: { enum: [single, multi, fill] }
+            format: { enum: [single, multi, fill, text], description: text（简答）只在简答进再练的学科里出现，带 max_length }
             stem: { type: string }
+            max_length: { type: integer, minimum: 1, maximum: 4000, description: 只在 text 时有：作答字数上限（present_item 给的上限与 4000 中的较小者） }
             options:
               type: array
               items: { type: object, additionalProperties: false, required: [key, text], properties: { key: { type: string }, text: { type: string } } }
@@ -241,7 +247,7 @@ components:
           enum: [no_candidate, no_admitted_candidate, all_excluded, skill_node_unknown, subject_not_supported, adapter_result_rejected,
                  adapter_unavailable, no_objective_candidate, no_source_item]
           description: >
-            no_objective_candidate：有已准入候选，但没有验证器或确定性 Rubric 判分的客观题（首发只覆盖客观题）；
+            no_objective_candidate：有已准入候选，但没有验证器或确定性 Rubric 判分的客观题（首发只覆盖客观题；简答进再练的学科不报这一条，报 no_candidate）；
             no_source_item：hint_followup 找不到提示后做对的那道题，不调适配器。
     AnswerResult:
       type: object
@@ -261,6 +267,7 @@ components:
             status: { enum: [due, waiting, closed, exhausted] }
             round: { type: integer, minimum: 1 }
             next_round_at: { type: [string, 'null'], format: date-time }
+            waiting_reason: { enum: [round_delay, pending_review], description: 同条目的 waiting_reason（可选，只在简答进再练的学科里出现） }
     Problem:
       type: object
       required: [type, title, status, code, retryable]

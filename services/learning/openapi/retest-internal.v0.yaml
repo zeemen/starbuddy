@@ -114,7 +114,7 @@ paths:
                 student_ref: { type: string, format: uuid }
                 subject: { enum: [aya, zhixing, wenli] }
                 ticket: { type: string, maxLength: 1024, description: next 返回的票据（rt1） }
-                answer: { type: object, description: '{text} 或 {choice}，按题型核对（不合格 422 INVALID_ANSWER，不送判分）' }
+                answer: { type: object, description: '{text} 或 {choice}，按题型核对（不合格 422 INVALID_ANSWER，不送判分）；简答 {text} 去掉首尾空白后非空、不超过题面 max_length' }
                 idempotency_key: { type: string, description: 小写 UUIDv4；也是判分请求的键（重放查询用它） }
                 usage_id: { type: string, format: uuid, description: BFF 计量返回的 usage_id（题库自练 meter_practice） }
       responses:
@@ -213,8 +213,9 @@ components:
         node_id: { type: string }
         cognitive_level: { enum: [know, understand, apply, synthesize] }
         kind: { enum: [retest, verify], description: 复测（复测轮、衰减、8 周复测点）或验证（平台内验证、自述验证）；不给任务原因 }
-        status: { enum: [due, unavailable] }
+        status: { enum: [due, waiting, unavailable], description: waiting 只在简答进再练的学科（配置 subjective_subjects）里出现：作答仍待复核，不出新题 }
         empty_reason: { type: [string, 'null'], description: 只在 unavailable 时有值 }
+        waiting_reason: { const: pending_review, description: 可选，只在 waiting 时出现（specs/zhixing-practice-subjective） }
         lesson_ref:
           type: object
           additionalProperties: false
@@ -237,8 +238,9 @@ components:
           additionalProperties: false
           required: [format, stem]
           properties:
-            format: { enum: [single, multi, fill] }
+            format: { enum: [single, multi, fill, text], description: text（简答）只在简答进再练的学科里出现，带 max_length }
             stem: { type: string }
+            max_length: { type: integer, minimum: 1, maximum: 4000, description: 只在 text 时有：作答字数上限 }
             options:
               type: array
               items: { type: object, additionalProperties: false, required: [key, text], properties: { key: { type: string }, text: { type: string } } }
@@ -272,7 +274,10 @@ components:
           required: [entry_id, status]
           properties:
             entry_id: { type: string, format: uuid }
-            status: { enum: [due, done], description: due = 任务仍开着（例如这次作答不计入），可以再取一道；done = 这一条不再出题 }
+            status:
+              enum: [due, waiting, done]
+              description: due = 任务仍开着（例如这次作答不计入），可以再取一道；waiting = 作答待复核，复核写出替代判分前不出新题（只在简答进再练的学科里）；done = 这一条不再出题
+            waiting_reason: { const: pending_review, description: 可选，只在 waiting 时出现 }
     Problem:
       type: object
       required: [type, title, status, code, retryable]

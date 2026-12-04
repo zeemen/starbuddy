@@ -13,8 +13,8 @@ adapter 不再要求候选契约开关；本模块构造时仍核对共享库放
 不带学生 ID、不带幂等键，数据级别 L1（审查阻断 2）。题面与学生无关，按（学科, 题号, 内容版本）在进程内缓存，不同学生共用；
 缓存条目 10 分钟过期（时钟可注入），过期后重新取。
 只放行版权状态为 original、licensed、public 的题面；unverified 与 restricted 都按没有题面（审查建议 5）。
-简答（short_answer）转成题型 text（带字数上限 max_length），只给道法诊断（specs/zhixing-diagnosis-session）：present_view /
-present_cached 按调用方给的题型集合过滤，缺省只认 CLASSIC（单选、多选、填空），再练、复测与阿鸦诊断的行为不变。
+简答（short_answer）转成题型 text（带字数上限 max_length），给道法诊断（specs/zhixing-diagnosis-session）与打开了简答进再练的
+学科（specs/zhixing-practice-subjective）：present_view / present_cached 按调用方给的题型集合过滤，缺省只认 CLASSIC（单选、多选、填空）。
 题库里没有可展示的题干（content_state = withheld）、版权未核或受限、调用方不收的题型、或适配器没有这个方法
 （停在 1.0 的学科：CONTRACT_VERSION_UNSUPPORTED、404 INVALID_REQUEST、任何 501）时返回 None：调用方回 501
 PRESENTER_UNAVAILABLE，平台不自行补写题面。
@@ -237,7 +237,7 @@ class AdapterItemSource:
 
 
 def _accept(view: ItemView | None, formats: frozenset[str]) -> ItemView | None:
-    """调用方不收的题型按没有题面处理（再练、复测不收 text：它们的作答校验还不认文本作答）。"""
+    """调用方不收的题型按没有题面处理（再练、复测只在简答进再练的学科里收 text）。"""
     return view if view is not None and view["format"] in formats else None
 
 

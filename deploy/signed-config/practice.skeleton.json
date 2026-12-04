@@ -12,5 +12,6 @@
   "queue_cap": null,
   "ticket_ttl_minutes": null,
   "prefer_new_family": null,
-  "include_diagnosis_attempts": null
+  "include_diagnosis_attempts": null,
+  "subjective_subjects": []
 }

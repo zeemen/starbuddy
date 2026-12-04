@@ -23,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]          # services/learning
 REPO = HERE.parents[1]
 PURE_TESTS = ["tests/test_practice_pure.py", "tests/test_practice_properties.py"]
-DB_TESTS = ["tests/test_practice_service.py"]
+DB_TESTS = ["tests/test_practice_service.py", "tests/test_practice_subjective.py"]
 Q, S, T, C = ("learning/practice/queue.py", "learning/practice/select.py", "learning/practice/ticket.py", "learning/practice/config.py")
 SV, AN, ST, API, APP, PR, SR = ("learning/practice/service.py", "learning/practice/answer.py", "learning/practice/store.py",
                                 "learning/practice/api.py", "learning/app.py", "learning/practice/presenter.py",
@@ -70,6 +70,40 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
     "不验签": [(T, "if not hmac.compare_digest(_sign(secret, head).encode(), parts[2].encode()):", "if False:")],
     "不看过期": [(T, "if now > at + timedelta(minutes=ttl_minutes):", "if False:")],
     "未来签发的票据也收": [(T, "if at > now + CLOCK_SKEW:", "if False:")],
+    # 简答进再练（specs/zhixing-practice-subjective）：开关、选题、作答校验、等复核
+    "开关可以开阿鸦": [(C, "set(subjective) <= set(SUBJECTIVE_SUBJECTS)", "True")],
+    "开关不要求在 subjects_enabled 里": [(C, '_need(set(subjective) <= set(subjects), "subjective_subjects 必须在 subjects_enabled 里")', "pass")],
+    "开关缺省为开": [(C, 'subjective = doc.get("subjective_subjects", [])', 'subjective = doc.get("subjective_subjects", list(SUBJECTIVE_SUBJECTS))')],
+    "打开的学科不收模型判分": [(S, 'SUBJECTIVE_GRADING = OBJECTIVE_GRADING | {"model_rubric"}', "SUBJECTIVE_GRADING = OBJECTIVE_GRADING")],
+    "判分方式过滤后的原因写死": [(S, "            return Filtered((), no_objective)", "            return Filtered((), NO_OBJECTIVE)")],
+    "开关不分学科（都收模型判分）": [(SV, "allowed = S.SUBJECTIVE_GRADING if self.cfg.subjective(subject) else S.OBJECTIVE_GRADING",
+                               "allowed = S.SUBJECTIVE_GRADING")],
+    "打开的学科判分方式不知道的也出": [(SV, "return lambda item_id: p.grading(subject, item_id) in allowed",
+                                "return lambda item_id: p.grading(subject, item_id) in allowed | {None}")],
+    "原因不分学科": [(SV, "return S.NO_CANDIDATE if self.cfg.subjective(subject) else S.NO_OBJECTIVE", "return S.NO_CANDIDATE")],
+    "题型不分学科（都收 text）": [(SV, "return SUBJECTIVE_FORMATS if self.cfg.subjective(subject) else CLASSIC", "return SUBJECTIVE_FORMATS")],
+    "计量不看题型": [(SV, 'METER.DIRECT if self.cfg.subjective(subject) and view.get("format") == "text" else',
+                 "METER.DIRECT if self.cfg.subjective(subject) else")],
+    "计量不看学科": [(SV, 'METER.DIRECT if self.cfg.subjective(subject) and view.get("format") == "text" else',
+                 'METER.DIRECT if view.get("format") == "text" else')],
+    "简答不看字数上限": [(AN, 'if not isinstance(t, str) or not t.strip() or len(t) > view["max_length"]:',
+                   "if not isinstance(t, str) or not t.strip():")],
+    "简答收空白": [(AN, 'if not isinstance(t, str) or not t.strip() or len(t) > view["max_length"]:',
+                'if not isinstance(t, str) or not t or len(t) > view["max_length"]:')],
+    "简答按填空上限": [(AN, 'len(t) > view["max_length"]:', "len(t) > MAX_FILL:")],
+    "等复核不由新错题清掉": [(Q, "last_wrong_at=a.recorded_at, pending_review=False)", "last_wrong_at=a.recorded_at)")],
+    "等复核不看通道": [(Q, "return (a.has_grade and a.human_review_required and a.channel in CHANNELS and a.unit is not None",
+                   "return (a.has_grade and a.human_review_required and a.unit is not None")],
+    "等复核不看判分": [(Q, "return (a.has_grade and a.human_review_required and a.channel in CHANNELS",
+                   "return (a.human_review_required and a.channel in CHANNELS")],
+    "等复核不看诊断开关": [(Q, "            and (not a.in_diagnosis or include_diagnosis))", "            )")],
+    "错题条目不等复核": [(Q, "    if hold_pending and ep.pending_review:", "    if False:")],
+    "等复核给了开放时间": [(Q, '"waiting", done + 1, done, ep.anchor, ep.source_item_id, None, last, waiting_reason=PENDING)',
+                     '"waiting", done + 1, done, ep.anchor, ep.source_item_id, now, last, waiting_reason=PENDING)')],
+    "关着开关也给 round_delay": [(Q, "waiting_reason=ROUND_DELAY if hold_pending else None)", "waiting_reason=ROUND_DELAY)")],
+    "hint_followup 不等复核": [(Q, "if hold_pending and cfg is not None and any(", "if False and any(")],
+    "hint_followup 到期前的待复核也算": [(Q, "any(a.recorded_at >= task.due_at and awaiting_review(", "any(awaiting_review(")],
+    "build 不把开关传给 hint_followup": [(Q, "h = hint_entry(t, attempts, now, cfg, hold_pending=hold_pending)", "h = hint_entry(t, attempts, now, cfg)")],
 }
 
 DB: dict[str, list[tuple[str, str, str]]] = {
@@ -79,8 +113,9 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     "不核对票据的学科": [(AN, "if t.student != student or t.subject != subject:", "if t.student != student:")],
     "用途写成复测": [(AN, 'INGEST = {"channel": "keypad", "purpose": "practice"}', 'INGEST = {"channel": "keypad", "purpose": "retest"}')],
     # LT-04 计量核对：再练作答只认题库自练计次（counted）
-    "再练作答按预留核对（不认自练计次）": [(AN, 'GRADE_VERSION, meter=METER.COUNTED)', 'GRADE_VERSION, meter=METER.DIRECT)')],
-    "再练作答不核对计量": [(AN, 'GRADE_VERSION, meter=METER.COUNTED)',
+    "再练作答按预留核对（不认自练计次）": [(SV, 'return METER.DIRECT if self.cfg.subjective(subject) and view.get("format") == "text" else METER.COUNTED',
+                                  "return METER.DIRECT")],
+    "再练作答不核对计量": [(AN, 'GRADE_VERSION, meter=svc.meter_basis(subject, view))',
                      'GRADE_VERSION, meter=METER.MeterBasis(frozenset(METER.STATES), trusted_purpose=True))')],
     "自练计次也认预留": [("learning/meter.py", 'COUNTED = MeterBasis(frozenset({"counted"}), trusted_purpose=True)',
                     'COUNTED = MeterBasis(frozenset({"counted", "reserved", "settled"}), trusted_purpose=True)')],
@@ -99,7 +134,7 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     "出题时无原题也调适配器（S5）": [(SV, "if source_item_id is None:\n            # hint_followup", "if False:\n            # hint_followup")],
     "列表上无原题不标不可用（S5）": [(SV, 'if e.status == "due" and e.source_item_id is None:', "if False:")],
     "待复核不标明（S6）": [(AN, 'if summary.get("human_review_required") is True:', "if False:")],
-    "出题不按判分方式过滤（S7）": [(SV, "return lambda item_id: p.grading(subject, item_id) in S.OBJECTIVE_GRADING",
+    "出题不按判分方式过滤（S7）": [(SV, "return lambda item_id: p.grading(subject, item_id) in allowed",
                                "return lambda item_id: True")],
     "知识服务请求不自检（S8）": [(SR, "if knowledge_contract().validate(REQUESTS[tool], req):\n            raise RequestMismatch(tool)",
                               "if False:\n            raise RequestMismatch(tool)")],
@@ -131,8 +166,15 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     # PLT-12：题面来源开关（LEARNING_PRESENT_ITEM_SOURCE=adapter 时题面经适配器 present_item）
     "开关打开再练仍用合成题面": [(APP, 'if presenter is not None and settings.present_item_source == "adapter":', "if False:")],
     "再练题面取不到题目登记的内容版本": [(APP, "return await practice_store.content_version(conn, subject, item_id)", "return None")],
-    "再练题面不经 present_view（开关打开也同步取合成）": [(SV, "if (v := await present_view(presenter, subject, c.item_id)) is not None:",
+    "再练题面不经 present_view（开关打开也同步取合成）": [(SV, "if (v := await present_view(presenter, subject, c.item_id, self.formats(subject))) is not None:",
                                                 "if (v := presenter.present(subject, c.item_id)) is not None:")],
+    # 简答进再练（specs/zhixing-practice-subjective）：接线
+    "出题取题面不按学科给题型": [(SV, "present_view(presenter, subject, c.item_id, self.formats(subject))", "present_view(presenter, subject, c.item_id)")],
+    "作答取题面不按学科给题型": [(AN, "present_view(presenter, subject, t.item_id, svc.formats(subject))", "present_view(presenter, subject, t.item_id)")],
+    "作答计量写死自练计次": [(AN, "meter=svc.meter_basis(subject, view))", "meter=METER.COUNTED)")],
+    "条目不按学科等复核": [(SV, "hold_pending=self.cfg.subjective(subject))", "hold_pending=False)")],
+    "条目视图不给 waiting_reason": [(SV, '            out["waiting_reason"] = e.waiting_reason', "            pass")],
+    "作答结果不给 waiting_reason": [(AN, '        entry["waiting_reason"] = cur.waiting_reason', "        pass")],
 }
 
 # PLT-12 题面来源（learning/present_item.py、配置与 create_app 的开关）：不连库，只跑 tests/test_present_item.py

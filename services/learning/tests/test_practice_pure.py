@@ -412,3 +412,169 @@ def test_ticket_forgery_rejected():
         assert e.value.code == "TICKET_INVALID", f
     with pytest.raises(ValueError):
         T.issue("short", ticket())
+
+
+# ---------- 简答进再练（specs/zhixing-practice-subjective）：开关、选题、作答校验、等复核 ----------
+def test_subjective_switch_config():
+    assert CFG.subjective_subjects == ("zhixing",) and CFG.subjective("zhixing") and not CFG.subjective("aya")
+    # 可选键：缺省为空（签字配置不写就是关）
+    d = {k: v for k, v in C.SYNTHETIC.items() if k != "subjective_subjects"}
+    off = C.parse(d, env="test")
+    assert off.subjective_subjects == () and not off.subjective("zhixing")
+    assert C.parse(dict(C.SYNTHETIC, subjective_subjects=[]), env="test").subjective_subjects == ()
+
+
+@pytest.mark.parametrize("value", [
+    ["aya"],                     # 只允许道法
+    ["zhixing", "zhixing"],      # 不能重复
+    "zhixing",                   # 必须是列表
+    ["wenli"],
+])
+def test_subjective_switch_rejects_bad_values(value):
+    with pytest.raises(C.PracticeConfigError):
+        C.parse(dict(C.SYNTHETIC, subjective_subjects=value), env="test")
+
+
+def test_subjective_switch_must_be_enabled_subject():
+    with pytest.raises(C.PracticeConfigError):
+        C.parse(dict(C.SYNTHETIC, subjects_enabled=["aya"], subjective_subjects=["zhixing"]), env="test")
+    assert C.parse(dict(C.SYNTHETIC, subjects_enabled=["aya"], subjective_subjects=[]), env="test").subjects_enabled == ("aya",)
+
+
+def test_filter_reports_given_reason_when_grading_filters_everything():
+    adm = {"C1": "admitted"}
+    f = S.filter_candidates([cand("C1")], U1, source_item_id="SRC", exclude_item_ids=(), admission=adm, objective=lambda i: False,
+                            no_objective=S.NO_CANDIDATE)
+    assert f == S.Filtered((), S.NO_CANDIDATE)
+    f = S.filter_candidates([cand("C1")], U1, source_item_id="SRC", exclude_item_ids=(), admission=adm, objective=lambda i: False)
+    assert f == S.Filtered((), S.NO_OBJECTIVE)
+    assert S.SUBJECTIVE_GRADING == {"validator", "deterministic_rubric", "model_rubric"}
+
+
+class _Reg:
+    """只登记判分方式的假题面提供者。"""
+    def __init__(self, grading: dict[str, str | None]) -> None:
+        self.g = grading
+
+    def grading(self, subject: str, item_id: str) -> str | None:
+        return self.g.get(item_id)
+
+
+def _svc(cfg=CFG, presenter=None):
+    from learning.practice.service import PracticeService
+    return PracticeService(pool=None, ingest=None, client=None, cfg=cfg, adapters={}, ticket_secret=SECRET, presenter=presenter)
+
+
+def test_service_objective_formats_and_meter_per_subject():
+    from learning import meter as METER
+    from learning.diagnosis.presenter import CLASSIC
+    svc = _svc(presenter=_Reg({"V": "validator", "D": "deterministic_rubric", "M": "model_rubric", "X": None}))
+    zx, aya = svc.objective("zhixing"), svc.objective("aya")
+    assert [i for i in "VDMX" if zx(i)] == ["V", "D", "M"]           # 打开的学科另收模型判分；判分方式不知道的仍不出
+    assert [i for i in "VDMX" if aya(i)] == ["V", "D"]               # 其余学科只留客观题
+    assert (svc.no_objective("zhixing"), svc.no_objective("aya")) == (S.NO_CANDIDATE, S.NO_OBJECTIVE)
+    assert svc.formats("zhixing") == CLASSIC | {"text"} and svc.formats("aya") == CLASSIC
+    assert svc.meter_basis("zhixing", {"format": "text"}) is METER.DIRECT
+    assert svc.meter_basis("zhixing", {"format": "fill"}) is METER.COUNTED      # 打开的学科里的客观题照旧计次
+    assert svc.meter_basis("aya", {"format": "text"}) is METER.COUNTED
+    off = _svc(cfg=replace(CFG, subjective_subjects=()), presenter=svc.presenter)
+    assert not off.objective("zhixing")("M") and off.formats("zhixing") == CLASSIC and off.no_objective("zhixing") == S.NO_OBJECTIVE
+    assert off.meter_basis("zhixing", {"format": "text"}) is METER.COUNTED
+    assert _svc().objective("zhixing") is None                          # 没有题面提供者时不按判分方式过滤（列表页）
+
+
+TEXT_VIEW = {"format": "text", "stem": "（合成）", "max_length": 10}
+
+
+@pytest.mark.parametrize("answer", [
+    {"text": ""}, {"text": "   \n"}, {"text": "x" * 11}, {"text": 42}, {"choice": ["A"]}, {"text": "ok", "extra": 1}, {}, "ok", None,
+])
+def test_text_answer_rejected(answer):
+    from learning.errors import IngestError
+    from learning.practice.answer import validate_answer
+    with pytest.raises(IngestError) as e:
+        validate_answer(dict(TEXT_VIEW), answer)
+    assert (e.value.status, e.value.code) == (422, "INVALID_ANSWER")
+
+
+def test_text_answer_accepted_up_to_max_length():
+    from learning.practice.answer import MAX_FILL, validate_answer
+    assert validate_answer(dict(TEXT_VIEW), {"text": "x" * 10}) == {"text": "x" * 10}
+    assert validate_answer(dict(TEXT_VIEW), {"text": " 答 "}) == {"text": " 答 "}      # 原样送判分，不改写
+    # 填空的上限不变（200），与简答的 max_length 无关
+    assert validate_answer({"format": "fill", "stem": "x"}, {"text": "x" * MAX_FILL})
+    from learning.errors import IngestError
+    with pytest.raises(IngestError):
+        validate_answer({"format": "fill", "stem": "x"}, {"text": "x" * (MAX_FILL + 1)})
+
+
+def test_pending_review_holds_entry_only_when_switched_on():
+    w0 = att(T0, "I1")
+    p = att(T0 + H, "I2", "incorrect", review=True)                   # 再练作答，判分待复核
+    off = one(build([w0, p], T0 + 2 * H))
+    assert (off.status, off.round, off.next_round_at, off.waiting_reason) == ("due", 1, None, None)   # 关着：口径不变
+    on = one(build([w0, p], T0 + 2 * H, hold_pending=True))
+    assert (on.status, on.round, on.rounds_done, on.next_round_at, on.waiting_reason) == ("waiting", 1, 0, None, "pending_review")
+    assert on.anchor == w0.attempt_id and on.open
+    # 不设超时：错题仍在回看窗口内时一直等复核
+    assert one(build([w0, p], T0 + (CFG.lookback_days - 1) * D, hold_pending=True)).status == "waiting"
+    # 待复核的是做对的作答也一样等（结论未定）
+    assert one(build([w0, att(T0 + H, "I2", "correct", review=True)], T0 + 2 * H, hold_pending=True)).waiting_reason == "pending_review"
+
+
+def test_pending_review_resolution_counts_replacement_verdict():
+    w0 = att(T0, "I1")
+    replaced_wrong = att(T0 + H, "I2", "incorrect")                     # 替代判分：不再待复核，按 incorrect 算一轮
+    e = one(build([w0, replaced_wrong], T0 + 2 * H, hold_pending=True))
+    assert (e.status, e.round, e.rounds_done, e.waiting_reason, e.next_round_at) == ("waiting", 2, 1, "round_delay", T0 + 49 * H)
+    e = one(build([w0, replaced_wrong], T0 + 49 * H, hold_pending=True))
+    assert (e.status, e.round, e.waiting_reason) == ("due", 2, None)
+    assert one(build([w0, ok(T0 + H, "I2")], T0 + 2 * H, hold_pending=True)).status == "closed"     # 替代判分 correct：闭环
+
+
+def test_pending_review_what_does_not_hold():
+    w0 = att(T0, "I1")
+    cases = [
+        att(T0 - H, "I0", review=True),                                 # 错题之前的待复核作答
+        att(T0 + H, "I2", review=True, channel="photo"),                # 拍照通道不算
+        att(T0 + H, "I2", review=True, graded=False),                   # 没有判分
+        att(T0 + H, "I2", review=True, unit=U2),                        # 别的单元
+    ]
+    for c in cases:
+        assert one(build([w0, c], T0 + 2 * H, hold_pending=True)).status == "due", c
+    # 诊断里的待复核作答按 include_diagnosis_attempts
+    d = att(T0 + H, "I2", review=True, diag=True)
+    assert one(build([w0, d], T0 + 2 * H, hold_pending=True)).status == "waiting"
+    no_diag = replace(CFG, include_diagnosis_attempts=False)
+    assert one(build([w0, d], T0 + 2 * H, cfg=no_diag, hold_pending=True)).status == "due"
+    # 新的错题清掉等复核：之后按轮次
+    w1 = att(T0 + 2 * H, "I3")
+    e = one(build([w0, att(T0 + H, "I2", review=True), w1], T0 + 3 * H, hold_pending=True))
+    assert (e.status, e.round, e.waiting_reason) == ("waiting", 2, "round_delay")
+    # 已闭环、已做满的条目不受影响
+    closed = [w0, ok(T0 + H, "I2"), att(T0 + 2 * H, "I3", review=True)]
+    assert one(build(closed, T0 + 3 * H, hold_pending=True)).status == "closed"
+    full = [att(T0 + i * 200 * H, f"I{i}") for i in range(4)] + [att(T0 + 700 * H, "I9", review=True)]
+    assert one(build(full, T0 + 701 * H, hold_pending=True)).status == "exhausted"
+
+
+def test_round_delay_reason_only_when_switched_on():
+    w0, w1 = att(T0, "I1"), att(T0 + H, "I2")
+    assert one(build([w0, w1], T0 + 2 * H)).waiting_reason is None
+    assert one(build([w0, w1], T0 + 2 * H, hold_pending=True)).waiting_reason == "round_delay"
+
+
+def test_hint_followup_holds_on_pending_review():
+    hinted = ok(T0, "I1", hint=3)
+    task = Q.HintTask("t-1", U1, T0 + H)
+    p = att(T0 + 2 * H, "I2", "correct", review=True)
+    assert one(build([hinted, p], T0 + 3 * H, hint_tasks=[task])).status == "due"
+    e = one(build([hinted, p], T0 + 3 * H, hint_tasks=[task], hold_pending=True))
+    assert (e.source, e.status, e.waiting_reason, e.next_round_at) == ("hint_followup", "waiting", "pending_review", None)
+    # 到期之前的待复核作答不算
+    early = att(T0 + H / 2, "I2", "correct", review=True)
+    assert one(build([hinted, early], T0 + 3 * H, hint_tasks=[task], hold_pending=True)).status == "due"
+    # 没到期：round_delay（只在打开时给原因）
+    e = one(build([hinted], T0 + H / 2, hint_tasks=[task], hold_pending=True))
+    assert (e.status, e.waiting_reason, e.next_round_at) == ("waiting", "round_delay", T0 + H)
+    assert one(build([hinted], T0 + H / 2, hint_tasks=[task])).waiting_reason is None

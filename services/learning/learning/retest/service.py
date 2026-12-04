@@ -22,7 +22,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable
 
-from .. import meter as METER
 from .. import process_after
 from ..errors import IngestError
 from ..present_item import present_view
@@ -58,14 +57,18 @@ class RetestService:
         async with P.tx(self.practice.pool) as conn:
             return await RS.load(conn, student, subject, self.practice.cfg, now, with_estimates=self.cfg.followup_enabled)
 
-    def entries(self, rs: RS.RetestSnapshot, now: datetime, *, capped: bool = True) -> list[K.Entry]:
-        return K.build(rs.tasks, rs.practice.attempts, rs.keys, rs.estimated, self.cfg, now, capped=capped)
+    def entries(self, subject: str, rs: RS.RetestSnapshot, now: datetime, *, capped: bool = True) -> list[K.Entry]:
+        pc = self.practice.cfg
+        return K.build(rs.tasks, rs.practice.attempts, rs.keys, rs.estimated, self.cfg, now, capped=capped,
+                       hold_pending=pc.subjective(subject), include_diagnosis=pc.include_diagnosis_attempts)
 
     def view(self, student: str, subject: str, e: K.Entry, status: str, empty_reason: str | None,
              lessons: dict[str, dict] | None = None) -> dict:
         """对 BFF 的条目视图：只有条目 ID、单元、类别（复测 / 验证）、状态与空原因编码；原题有讲评课时另带那节课的引用（lesson_ref）。"""
         out = {"entry_id": K.entry_id(student, subject, e.anchor), "node_id": e.unit.node_id, "cognitive_level": e.unit.cognitive_level,
                "kind": e.kind, "status": status, "empty_reason": empty_reason}
+        if status == "waiting" and e.waiting_reason is not None:
+            out["waiting_reason"] = e.waiting_reason    # 只在简答进再练的学科里出现（specs/zhixing-practice-subjective）
         source_ref = f"{subject}:{e.source_item_id}" if e.source_item_id else None
         if source_ref is not None and lessons and source_ref in lessons:
             out["lesson_ref"] = dict(lessons[source_ref])
@@ -78,13 +81,15 @@ class RetestService:
         now = self.clock()
         async with P.tx(self.practice.pool) as conn:
             rs = await RS.load(conn, student, subject, self.practice.cfg, now, with_estimates=self.cfg.followup_enabled)
-            entries = self.entries(rs, now)
+            entries = self.entries(subject, rs, now)
             cands, admission = await P.unit_candidates(conn, subject, rs.practice.map_id, {e.unit for e in entries})
         objective = self.practice.objective(subject)
         out = []
         for e in entries:
             status, reason = "due", None
-            if e.source_item_id is None:
+            if e.status == "waiting":
+                status = "waiting"                     # 等复核：不选题（specs/zhixing-practice-subjective）
+            elif e.source_item_id is None:
                 status, reason = "unavailable", S.NO_SOURCE_ITEM
             else:
                 f = S.filter_candidates(cands, e.unit, source_item_id=e.source_item_id, exclude_item_ids=rs.practice.recent_items,
@@ -112,7 +117,7 @@ class RetestService:
             raise err(404, "ENTRY_NOT_FOUND", "retest entry not found")
         now = self.clock()
         rs = await self.snapshot(student, subject, now)
-        e = K.find(self.entries(rs, now, capped=False), student, subject, eid)
+        e = K.find(self.entries(subject, rs, now, capped=False), student, subject, eid)
         if e is None:
             raise err(404, "ENTRY_NOT_FOUND", "retest entry not found")
         if e.status != "due":
@@ -152,7 +157,7 @@ class RetestService:
     async def _check_open(self, t: T.Ticket, student: str, subject: str, unit: Q.Unit, now: datetime) -> None:
         """（锁内、键未提交过）票据的条目仍是到期未做完的同一条，且这张票据的题签发后还没有被作答过（审查 B1）。"""
         rs = await self.snapshot(student, subject, now)
-        cur = next((e for e in self.entries(rs, now, capped=False) if e.anchor == t.anchor), None)
+        cur = next((e for e in self.entries(subject, rs, now, capped=False) if e.anchor == t.anchor), None)
         if cur is None or cur.status != "due" or cur.unit != unit:
             self.stats["answer_not_due"] += 1
             raise err(409, "RETEST_NOT_DUE", "this retest entry is no longer open")
@@ -179,7 +184,7 @@ class RetestService:
             self.stats["ticket_invalid"] += 1
             raise err(403, "TICKET_INVALID", "retest ticket is not valid")
         purpose = K.purpose_of_anchor(t.anchor)
-        view = await present_view(presenter, subject, t.item_id)
+        view = await present_view(presenter, subject, t.item_id, svc.formats(subject))
         rubric = presenter.rubric_version(subject, t.item_id)
         if view is None or rubric is None:
             raise err(501, "PRESENTER_UNAVAILABLE", "no item view for the ticket item")
@@ -202,8 +207,9 @@ class RetestService:
             body["ingest"] = {"channel": INGEST_CHANNEL, "purpose": purpose}
             # 作答 ID 由幂等键与锚点派生：读时据此认出“用本任务票据作答的题”（自述验证题道数），重试不变
             body["request"]["attempt"]["attempt_id"] = K.attempt_id_for(key, t.anchor)
-            # 计量核对（LT-04）：同再练，BFF 按题库自练计次，只认 counted；用途是服务端按票据写的，可信
-            summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=METER.COUNTED)
+            # 计量核对（LT-04）：同再练，BFF 按题库自练计次，只认 counted；简答进再练的学科里的简答题按 AI 资源（只认预留中）。
+            # 用途是服务端按票据写的，可信
+            summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=svc.meter_basis(subject, view))
         # 道法：判分后接着跑过程诊断（同再练：锁外、开关关时不跑、失败不影响作答）
         await process_after.after_grade(svc.ingest, body, summary)
         out = await self._result(summary, student, subject, t)
@@ -219,8 +225,11 @@ class RetestService:
         """对 BFF 的作答结果：判分结论（grade 摘要的 verdict）、待复核标记、条目新状态（due / done）。没有掌握、置信度、证据 ID。"""
         after = self.clock()
         rs = await self.snapshot(student, subject, after)
-        still = any(e.anchor == t.anchor and e.status == "due" for e in self.entries(rs, after, capped=False))
-        entry = {"entry_id": K.entry_id(student, subject, t.anchor), "status": "due" if still else "done"}
+        cur = next((e for e in self.entries(subject, rs, after, capped=False) if e.anchor == t.anchor), None)
+        status = cur.status if cur is not None and cur.status in ("due", "waiting") else "done"
+        entry = {"entry_id": K.entry_id(student, subject, t.anchor), "status": status}
+        if cur is not None and cur.waiting_reason is not None:
+            entry["waiting_reason"] = cur.waiting_reason
         verdict = summary.get("verdict")
         if not isinstance(verdict, str):
             raise IngestError(500, "INTERNAL", "grade summary without verdict", retryable=True)

@@ -308,3 +308,37 @@ def test_done_self_report_stays_done_when_more_attempts_arrive():
 def _case_args(seed: int):
     seq, keys, tasks, est, c, now = random_case(random.Random(seed))
     return tasks, seq, keys, est, c, now
+
+
+# ---------- 简答进再练（specs/zhixing-practice-subjective）：复测条目等复核 ----------
+def test_retest_entry_holds_on_pending_review_only_when_switched_on():
+    t = task("scheduled", T0)
+    p = att(T0 + H, "I2", review=True)
+    assert K.task_entry(t, [p], {}, CFG, T0 + 2 * H).status == "due"
+    e = K.task_entry(t, [p], {}, CFG, T0 + 2 * H, hold_pending=True)
+    assert (e.status, e.waiting_reason) == ("waiting", "pending_review")
+    # 不算的：到期之前的、别的单元的、没有判分的、拍照的；诊断里的按 include_diagnosis
+    for other in (att(T0 - H, "I2", review=True), att(T0 + H, "I2", review=True, unit=U2), att(T0 + H, "I2", review=True, graded=False),
+                  att(T0 + H, "I2", review=True, channel="photo")):
+        assert K.task_entry(t, [other], {}, CFG, T0 + 2 * H, hold_pending=True).status == "due", other
+    d = att(T0 + H, "I2", review=True, diag=True)
+    assert K.task_entry(t, [d], {}, CFG, T0 + 2 * H, hold_pending=True).status == "due"
+    assert K.task_entry(t, [d], {}, CFG, T0 + 2 * H, hold_pending=True, include_diagnosis=True).status == "waiting"
+    # 写出替代判分之后不再待复核：回到 due（任务关不关由 KGE-04 决定）
+    assert K.task_entry(t, [att(T0 + H, "I2")], {}, CFG, T0 + 2 * H, hold_pending=True).status == "due"
+
+
+def test_retest_list_keeps_waiting_entries_and_done_wins():
+    t = task("scheduled", T0)
+    p = att(T0 + H, "I2", review=True)
+    listed = K.build([t], [p], {}, (), CFG, T0 + 2 * H, hold_pending=True)
+    assert [(e.status, e.waiting_reason) for e in listed] == [("waiting", "pending_review")]
+    assert [e.status for e in K.build([t], [p], {}, (), CFG, T0 + 2 * H)] == ["due"]
+    # 自述验证做满：done 优先于等复核
+    v = task("verify_self_report", T0)
+    anchor = K.anchor_of("verify_self_report", v.task_id)
+    k1, k2 = str(uuid.uuid4()), str(uuid.uuid4())
+    a1 = replace(att(T0 + H, "I2", review=True), attempt_id=K.attempt_id_for(k1, anchor))
+    a2 = replace(att(T0 + 2 * H, "I3", review=True), attempt_id=K.attempt_id_for(k2, anchor))
+    assert K.task_entry(v, [a1, a2], [k1, k2], CFG, T0 + 3 * H, hold_pending=True).status == "done"
+    assert K.task_entry(v, [a1], [k1], CFG, T0 + 3 * H, hold_pending=True).status == "waiting"

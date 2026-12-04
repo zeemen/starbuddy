@@ -38,6 +38,8 @@ EMPTY_REASONS = (NO_CANDIDATE, NO_ADMITTED, ALL_EXCLUDED, "skill_node_unknown", 
                  ADAPTER_UNAVAILABLE, NO_OBJECTIVE, NO_SOURCE_ITEM, NO_NEW_FAMILY)
 # 首发只覆盖客观题（spec 设计要点 0、待人确认 #7）：验证器判分或确定性 Rubric 判分；模型判分的主观题一律待复核，闭不了环
 OBJECTIVE_GRADING = frozenset({"validator", "deterministic_rubric"})
+# 简答进再练的学科（配置 subjective_subjects，specs/zhixing-practice-subjective）另收模型按 Rubric 判分的题；判分一律待复核，条目等复核
+SUBJECTIVE_GRADING = OBJECTIVE_GRADING | {"model_rubric"}
 
 
 @dataclass(frozen=True)
@@ -101,10 +103,12 @@ class Filtered:
 
 
 def filter_candidates(cands: Sequence[Candidate], unit: Unit, *, source_item_id: str | None, exclude_item_ids: Iterable[str],
-                      admission: Mapping[str, str], objective: Callable[[str], bool] | None = None) -> Filtered:
+                      admission: Mapping[str, str], objective: Callable[[str], bool] | None = None,
+                      no_objective: str = NO_OBJECTIVE) -> Filtered:
     """只留：同主节点同层次、不是原题、版权不受限、平台已登记且已准入、客观题、不在排除窗口里。
     admission：平台题目表的准入（item_id → 状态；不在里面 = 未登记）。
-    objective：题目是否由验证器或确定性 Rubric 判分（按题面提供者登记的判分方式）；None = 不按判分方式过滤（列表页没有题面提供者时）。"""
+    objective：题目是否由验证器或确定性 Rubric 判分（按题面提供者登记的判分方式）；None = 不按判分方式过滤（列表页没有题面提供者时）。
+    no_objective：判分方式过滤后一道不剩时报的原因（简答进再练的学科报 no_candidate）。"""
     excluded = set(exclude_item_ids)
     same = [c for c in cands if in_unit(c, unit) and c.item_id != source_item_id]
     if not same:
@@ -115,7 +119,7 @@ def filter_candidates(cands: Sequence[Candidate], unit: Unit, *, source_item_id:
     if objective is not None:
         ok = [c for c in ok if objective(c.item_id)]
         if not ok:
-            return Filtered((), NO_OBJECTIVE)
+            return Filtered((), no_objective)
     kept = [c for c in ok if c.item_id not in excluded]
     if not kept:
         return Filtered((), ALL_EXCLUDED)

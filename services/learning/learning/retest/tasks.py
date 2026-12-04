@@ -11,6 +11,9 @@
 唯一的例外是 verify_self_report：KGE-04 不经重放管理它（重算从不关它），所以这里读时判断“验证题做满没有”：只统计用本任务票据锚点
 作答的题（作答 ID 由幂等键与锚点确定地派生，见 attempt_id_for；读时用学生已成功的判分键反推，不新增表），做满
 verify_items_per_task 道有判分的作答即算做完（不再出题；任务本身仍开着，由洞察服务按掌握结案）。
+等复核（hold_pending，只对再练配置 subjective_subjects 里的学科打开，specs/zhixing-practice-subjective）：任务到期之后本单元有一次
+仍待复核的作答（practice.queue.awaiting_review）时，条目 waiting、waiting_reason = pending_review，不出新题；复核以 upheld 结案并写出
+替代判分后回到 due（任务关不关仍由 KGE-04 决定）。8 周复测点不需要：作答之后它自然消失。
 8 周复测点（followup，默认关）：同单元有当前掌握记录、没有开着的本模块任务、最近一次作答距今满 followup_after_days 天，
 读时算出一条复测条目（不建任务、不加原因、不改调度）。时间一律按服务器记录时间（recorded_at）与服务时钟。
 """
@@ -22,7 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Iterable, Sequence
 
-from ..practice.queue import AttemptFact, Unit, order_key
+from ..practice.queue import PENDING, AttemptFact, Unit, awaiting_review, order_key
 from .config import RetestConfig
 
 RETEST_REASONS = ("scheduled", "early", "decay", "verify_in_platform", "verify_self_report")
@@ -37,7 +40,7 @@ ENTRY_NS = uuid.UUID("0b5e7c2a-9d14-4f63-8a2e-6c1d3e5f7a90")
 FOLLOWUP_NS = uuid.UUID("4d2a9e61-7b3c-4f08-9e15-2a6c8b0d1f37")
 ATTEMPT_NS = uuid.UUID("6a3f2c18-4e7b-4d95-b1c0-8e2d7f5a9c34")
 ANCHOR_RE = re.compile(r"^(practice|retest):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
-STATUSES = ("due", "done")
+STATUSES = ("due", "waiting", "done")
 
 
 @dataclass(frozen=True)
@@ -56,7 +59,8 @@ class Entry:
     anchor: str                      # "<用途>:<任务 ID 或 8 周复测点 ID>"：票据绑定它
     due_at: datetime
     source_item_id: str | None       # 选题的参照题：这个单元最近一次作答的题；没有作答为空（这一轮不可用）
-    status: str                      # due / done
+    status: str                      # due / waiting / done（waiting 只在 hold_pending 时出现）
+    waiting_reason: str | None = None   # 只在 waiting 时有值：pending_review
 
     @property
     def purpose(self) -> str:
@@ -97,15 +101,20 @@ def verify_answers(attempts: Iterable[AttemptFact], keys: Iterable[str], anchor:
     return sum(1 for a in attempts if a.unit == unit and a.has_grade and a.attempt_id in mine)
 
 
-def task_entry(t: TaskRow, attempts: Sequence[AttemptFact], keys: Sequence[str], cfg: RetestConfig, now: datetime) -> Entry | None:
-    """到期的任务 → 条目；没到期、或原因不归本模块的返回空。"""
+def task_entry(t: TaskRow, attempts: Sequence[AttemptFact], keys: Sequence[str], cfg: RetestConfig, now: datetime, *,
+               hold_pending: bool = False, include_diagnosis: bool = False) -> Entry | None:
+    """到期的任务 → 条目；没到期、或原因不归本模块的返回空。
+    hold_pending：到期之后本单元有仍待复核的作答时 waiting / pending_review（include_diagnosis 同再练配置 include_diagnosis_attempts）。"""
     if t.reason not in RETEST_REASONS or t.due_at > now:
         return None
     anchor = anchor_of(t.reason, t.task_id)
-    status = "due"
+    status, reason = "due", None
     if t.reason == "verify_self_report" and verify_answers(attempts, keys, anchor, t.unit) >= cfg.verify_items_per_task:
         status = "done"
-    return Entry(t.unit, t.reason, anchor, t.due_at, source_item(attempts, t.unit, now), status)
+    elif hold_pending and any(a.unit == t.unit and a.recorded_at >= t.due_at and awaiting_review(a, include_diagnosis)
+                              for a in attempts):
+        status, reason = "waiting", PENDING
+    return Entry(t.unit, t.reason, anchor, t.due_at, source_item(attempts, t.unit, now), status, reason)
 
 
 def followup_entries(attempts: Sequence[AttemptFact], estimated: Iterable[Unit], taken: Iterable[Unit], cfg: RetestConfig,
@@ -127,15 +136,17 @@ def followup_entries(attempts: Sequence[AttemptFact], estimated: Iterable[Unit],
 
 
 def build(tasks: Iterable[TaskRow], attempts: Sequence[AttemptFact], keys: Sequence[str], estimated: Iterable[Unit],
-          cfg: RetestConfig, now: datetime, *, capped: bool = True) -> list[Entry]:
-    """全部条目（到期的任务 + 8 周复测点）。按到期时间从早到晚；capped 时只留 queue_cap 条 due（列表用；按 ID 找时不截断）。"""
+          cfg: RetestConfig, now: datetime, *, capped: bool = True, hold_pending: bool = False,
+          include_diagnosis: bool = False) -> list[Entry]:
+    """全部条目（到期的任务 + 8 周复测点）。按到期时间从早到晚；capped 时只留 queue_cap 条 due 与等复核的（列表用；按 ID 找时不截断）。"""
     ts = [t for t in tasks if t.reason in RETEST_REASONS]
-    entries = [e for e in (task_entry(t, attempts, keys, cfg, now) for t in ts) if e is not None]
+    entries = [e for e in (task_entry(t, attempts, keys, cfg, now, hold_pending=hold_pending, include_diagnosis=include_diagnosis)
+                           for t in ts) if e is not None]
     entries += followup_entries(attempts, estimated, {t.unit for t in ts}, cfg, now)
     entries.sort(key=lambda e: (e.due_at, e.unit.node_id, e.unit.cognitive_level, e.anchor))
     if not capped:
         return entries
-    return [e for e in entries if e.status == "due"][:cfg.queue_cap]
+    return [e for e in entries if e.status in ("due", "waiting")][:cfg.queue_cap]
 
 
 def entry_id(student: str, subject: str, anchor: str) -> str:

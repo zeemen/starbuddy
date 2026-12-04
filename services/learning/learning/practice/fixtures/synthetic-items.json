@@ -1,6 +1,6 @@
 {
  "format": "starbuddy-practice-items/1",
- "note": "合成题面（错题再练 PR 2）：题号在 SYNP-* 命名空间，题面是占位文字，不含答案、解析、节点与错因。grading 是合成标注的判分方式（validator / deterministic_rubric / model_rubric；选题只出前两种客观题）。只在 LEARNING_ENV=test 时可加载；present_item 契约签字后接真实题面（SIE-02a 待人确认 #2）。",
+ "note": "合成题面（错题再练 PR 2）：题号在 SYNP-* 命名空间，题面是占位文字，不含答案、解析、节点与错因。grading 是合成标注的判分方式（validator / deterministic_rubric / model_rubric；选题只出前两种客观题，再练配置 subjective_subjects 里的学科另收 model_rubric）。SYNP-01xx 是道法简答（text，带 max_length，specs/zhixing-practice-subjective）。只在 LEARNING_ENV=test 时可加载；present_item 契约签字后接真实题面（SIE-02a 待人确认 #2）。",
  "items": [
   {"subject": "aya", "item_id": "SYNP-0001", "format": "fill", "stem": "（合成题面 1）请填写结果。", "rubric_version": "aya-symbolic-ts@0.1.0", "grading": "validator"},
   {"subject": "aya", "item_id": "SYNP-0002", "format": "fill", "stem": "（合成题面 2）请填写结果。", "rubric_version": "aya-symbolic-ts@0.1.0", "grading": "validator"},
@@ -15,6 +15,11 @@
   {"subject": "aya", "item_id": "SYNP-0011", "format": "single", "stem": "（合成题面 11）请选择一项。",
    "options": [{"key": "A", "text": "（选项甲）"}, {"key": "B", "text": "（选项乙）"}], "rubric_version": "aya-symbolic-ts@0.1.0", "grading": "validator"},
   {"subject": "aya", "item_id": "SYNP-0012", "format": "fill", "stem": "（合成题面 12）请填写结果。", "rubric_version": "aya-symbolic-ts@0.1.0", "grading": "validator"},
-  {"subject": "aya", "item_id": "SYNP-0013", "format": "fill", "stem": "（合成题面 13）请简述理由。", "rubric_version": "aya-open-rubric@0.1.0", "grading": "model_rubric"}
+  {"subject": "aya", "item_id": "SYNP-0013", "format": "fill", "stem": "（合成题面 13）请简述理由。", "rubric_version": "aya-open-rubric@0.1.0", "grading": "model_rubric"},
+  {"subject": "zhixing", "item_id": "SYNP-0101", "format": "text", "max_length": 300, "stem": "（合成道法题面 101）请简要作答。", "rubric_version": "zhixing-syn-rubric@0.1.0", "grading": "model_rubric"},
+  {"subject": "zhixing", "item_id": "SYNP-0102", "format": "text", "max_length": 300, "stem": "（合成道法题面 102）请简要作答。", "rubric_version": "zhixing-syn-rubric@0.1.0", "grading": "model_rubric"},
+  {"subject": "zhixing", "item_id": "SYNP-0103", "format": "text", "max_length": 300, "stem": "（合成道法题面 103）请简要作答。", "rubric_version": "zhixing-syn-rubric@0.1.0", "grading": "model_rubric"},
+  {"subject": "zhixing", "item_id": "SYNP-0104", "format": "text", "max_length": 300, "stem": "（合成道法题面 104）请简要作答。", "rubric_version": "zhixing-syn-rubric@0.1.0", "grading": "model_rubric"},
+  {"subject": "zhixing", "item_id": "SYNP-0105", "format": "text", "max_length": 300, "stem": "（合成道法题面 105）请简要作答。", "rubric_version": "zhixing-syn-rubric@0.1.0", "grading": "model_rubric"}
  ]
 }
