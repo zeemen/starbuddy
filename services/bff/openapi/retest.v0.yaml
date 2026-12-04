@@ -10,7 +10,7 @@ info:
     挂在功能开关 retest 上，默认关闭：关闭时三条路由都不注册，与表外路径同一个 404（STARBUDDY_RETEST_UI=retest，只在 dev / test）。
     只认学生本人（x-sb-auth: student）：家长会话在任何查询之前 403；兄妹、另一户学生、不存在的学生、路径参数不合法一律同一个 404
     （x-sb-not-self: 404），越权请求不到达学习服务、不计次。学科码 {subject} 同错题再练：math、politics、chinese（学习服务默认不开，404）。
-    返回给前端的只有条目 ID、知识节点与认知层次、条目类别（kind：retest 复测 / verify 验证）、状态、题面、判分结论与条目新状态（due / done）；
+    返回给前端的只有条目 ID、知识节点与认知层次、条目类别（kind：retest 复测 / verify 验证）、状态、题面、判分结论与条目新状态（due / waiting / done）；
     不含掌握、置信度、证据 ID、错因、任务原因、空原因编码、题目引用、答案与解析，也不含任何对学生的结论（CLAUDE.md 规则 3、11）。
     条目说明只用前端的固定文案占位；“做完”只表示这一条不再出题，不是掌握结论。
     票据：BFF 加密封装的不透明串（sbr1.），绑定当前学生；与错题再练的 sbp1 票据互相不通用。票据里有 BFF 生成的幂等键（每张票据一个）。
@@ -24,6 +24,10 @@ info:
     宵禁中，已计过次的票据只找回原结果（学习服务只读接口，不执行、不封存，响应头 idempotent-replayed: true），找不到仍 402 curfew。
     同一张票据重试不再计次，学习服务按幂等返回原结果（响应头 idempotent-replayed: true）。
     宵禁同错题再练：取题与作答 402 QUOTA_UNAVAILABLE reason = curfew；列表不挡。学习服务调用在结果未知时由 BFF 重试，整体总时限 45 秒。
+    简答题（format = text，只在学习服务配置 subjective_subjects 打开的学科；specs/zhixing-practice-subjective，计量 [NEEDS-HUMAN]）：与错题再练
+    同一口径改走 AI 资源（ai_active_time 每次 1 分钟，method = grade；预检之后预留，成功结算、确定失败释放、结果未知不动），不按题库自练计次；
+    “已计量过”（同一张票据重试不再预检、宵禁中只找回原结果）按预留判断。作答字数上限按题面的 max_length，超了 422 INVALID。
+    简答判分待复核期间，条目 status = waiting、waiting_reason = pending_review（不出新题）。
     身份只来自会话（请求头 x-sb-session）；改变状态的请求另要 Origin 等于壳的来源、带与会话绑定的 x-csrf-token（见 shell.v0.yaml）。
     限流：三条路由与错题再练共用每会话桶 practice.session.minute（config/auth.json，每分钟 60 次，两类合计）。请求体上限 16 KB。
 servers:
@@ -177,7 +181,10 @@ components:
         node_name: { type: [string, 'null'], description: 已发布地图的知识节点名（与今日计划同一口径）；拿不到时为空，界面显示编号。2026-11-16 新增：本版 BFF 一定带这个键（可为空），更早的 BFF 不带——客户端须把缺键当作空处理，不要按本定义严格校验旧响应（specs/practice-retest-list-polish） }
         cognitive_level: { enum: [know, understand, apply, synthesize] }
         kind: { enum: [retest, verify], description: 条目类别（复测 / 验证），只用来选固定文案占位；不给任务原因 }
-        status: { enum: [due, unavailable], description: unavailable = 这一条暂时没有可出的题（原因编码不转） }
+        status:
+          enum: [due, waiting, unavailable]
+          description: unavailable = 这一条暂时没有可出的题（原因编码不转）；waiting = 有简答作答仍待人工复核（只在简答进再练的学科里）
+        waiting_reason: { const: pending_review, description: 可选，只在 waiting 时出现（specs/zhixing-practice-subjective）；不是对学生的结论 }
         lesson_ref:
           type: object
           additionalProperties: false
@@ -199,8 +206,9 @@ components:
           additionalProperties: false
           required: [format, stem]
           properties:
-            format: { enum: [single, multi, fill] }
+            format: { enum: [single, multi, fill, text], description: text = 简答（只在简答进再练的学科里） }
             stem: { type: string }
+            max_length: { type: integer, minimum: 1, maximum: 4000, description: 简答的作答字数上限（format = text 时必有，其余题型没有） }
             options:
               type: array
               items: { type: object, additionalProperties: false, required: [key, text], properties: { key: { type: string, pattern: '^[A-Za-z0-9]{1,8}$' }, text: { type: string } } }
@@ -232,7 +240,8 @@ components:
             - type: object
               additionalProperties: false
               required: [text]
-              properties: { text: { type: string, minLength: 1, maxLength: 200 } }
+              description: 填空 ≤ 200 字；简答 ≤ 题面的 max_length（≤ 4000）。按题型的上限在打开票据之后校验，超了 422 INVALID
+              properties: { text: { type: string, minLength: 1, maxLength: 4000 } }
             - type: object
               additionalProperties: false
               required: [choice]
@@ -253,7 +262,8 @@ components:
           required: [entry_id, status]
           properties:
             entry_id: { type: string, format: uuid }
-            status: { enum: [due, done], description: due = 这一条还可以再取一道；done = 不再出题（不是掌握结论） }
+            status: { enum: [due, waiting, done], description: due = 这一条还可以再取一道；waiting = 有作答仍待复核；done = 不再出题（不是掌握结论） }
+            waiting_reason: { const: pending_review, description: 可选，只在 waiting 时出现 }
     Problem:
       type: object
       required: [type, title, status, code]
@@ -275,7 +285,9 @@ components:
         - type: object
           required: [reason]
           properties:
-            reason: { enum: [curfew, no_entitlement, daily_limit_reached] }
+            reason:
+              enum: [curfew, no_entitlement, daily_limit_reached, insufficient, daily_cap_reached, curfew_soon, retained_no_ai, dedup_in_progress]
+              description: 后五种只在简答作答（AI 资源预留，meter_reserve 的结果编码）时出现
   responses:
     Problem:
       description: 错误（problem+json；只有错误码，不回显作答、票据与内部细节）

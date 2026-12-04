@@ -136,6 +136,10 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     "复测作答计量写死自练计次": [(SV, "meter=svc.meter_basis(subject, view))", "meter=PA.METER.COUNTED)")],
     "复测视图不给 waiting_reason": [(SV, '            out["waiting_reason"] = e.waiting_reason', "            pass")],
     "复测作答结果不给 waiting_reason": [(SV, '            entry["waiting_reason"] = cur.waiting_reason', "            pass")],
+    # PR 2 安全审查：衰减任务的用途是 retest，简答的计量依据必须信任服务端写的用途，否则有预留也 400
+    "简答计量依据不信任服务端写的用途": [("learning/meter.py", 'SUBJECTIVE = MeterBasis(frozenset({"reserved"}), trusted_purpose=True)',
+                              'SUBJECTIVE = MeterBasis(frozenset({"reserved"}))')],
+    "简答计量用直接写入的依据": [(PSV, 'return METER.SUBJECTIVE if self.cfg.subjective(subject)', 'return METER.DIRECT if self.cfg.subjective(subject)')],
 }
 
 

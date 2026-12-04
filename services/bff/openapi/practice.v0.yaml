@@ -24,6 +24,11 @@ info:
     学习服务拒绝已计一次（自练没有释放）：409 PRACTICE_NOT_DUE、409 TICKET_USED、409 KEY_SEALED、410、422 INVALID_ANSWER、503。
     同一张票据重试不再计次，学习服务按幂等返回原结果（响应头 idempotent-replayed: true）；同一张票据换一个作答 409 TICKET_USED，不再计次；
     票据过期后用已计过次的同一张票据重试，照样找回原结果。
+    简答题（format = text，只在学习服务配置 subjective_subjects 打开的学科，目前只有道法；specs/zhixing-practice-subjective，计量 [NEEDS-HUMAN]）
+    不按题库自练计次，改走 AI 资源：BFF 以学生本人身份预留 ai_active_time 1 分钟（method = grade），判分确定成功后结算、确定失败后释放、
+    结果未知不动（同一张票据重试找回同一笔预留）；同一张票据重试不再预留，换作答 409 TICKET_USED（不调学习服务）。
+    额度不足、单日上限、留存态、宵禁回 402 QUOTA_UNAVAILABLE（reason 见 QuotaProblem）。作答字数上限按题面的 max_length（≤ 4000），
+    BFF 按票据里记下的上限再校验，超了 422 INVALID（与填空超过 200 字同一个），都在预留之前。
     宵禁（platform.meter_guard_status 的 in_curfew，与诊断同一口径）：取题与作答 402 QUOTA_UNAVAILABLE reason = curfew，不计次、不调学习服务；列表不挡。
     学习服务调用在结果未知时由 BFF 重试，整体总时限 45 秒；确定性拒绝不重试，回 503 PRACTICE_UNAVAILABLE。
     身份只来自会话（请求头 x-sb-session）；改变状态的请求另要 Origin 等于壳的来源、带与会话绑定的 x-csrf-token（见 shell.v0.yaml）。
@@ -109,8 +114,9 @@ paths:
       x-sb-not-self: 404
       operationId: answerPractice
       description: >
-        提交再练作答（按题库自练计次一次；幂等键在票据里，同一张票据重试不再计次，换作答 409 TICKET_USED 也不再计次）。
-        判分只来自验证器或确定性 Rubric，经学习服务落库，掌握由 KGE-04 重算；这里只回判分结论与条目新状态。
+        提交再练作答（客观题按题库自练计次一次，简答按 AI 资源预留一分钟、成功后结算；幂等键在票据里，同一张票据重试不再计量，
+        换作答 409 TICKET_USED 也不再计量）。
+        判分只来自验证器或 Rubric，经学习服务落库，掌握由 KGE-04 重算；这里只回判分结论与条目新状态。简答由模型 Rubric 判分，待人工复核（pending_review）。
       requestBody:
         required: true
         content:
@@ -184,6 +190,11 @@ components:
         max_rounds: { type: integer, minimum: 1 }
         next_round_at: { type: [string, 'null'], format: date-time }
         empty_reason: { type: [string, 'null'] }
+        waiting_reason:
+          enum: [round_delay, pending_review]
+          description: >
+            可选，只在简答进再练的学科里、status = waiting 时出现（specs/zhixing-practice-subjective）：round_delay = 等下一轮开放（next_round_at 有值）；
+            pending_review = 有作答仍待人工复核，复核结案前不出新题（next_round_at 为空）。不是对学生的结论
         lesson_ref:
           type: object
           additionalProperties: false
@@ -205,8 +216,9 @@ components:
           additionalProperties: false
           required: [format, stem]
           properties:
-            format: { enum: [single, multi, fill] }
+            format: { enum: [single, multi, fill, text], description: text = 简答（只在简答进再练的学科里） }
             stem: { type: string }
+            max_length: { type: integer, minimum: 1, maximum: 4000, description: 简答的作答字数上限（format = text 时必有，其余题型没有） }
             options:
               type: array
               items: { type: object, additionalProperties: false, required: [key, text], properties: { key: { type: string, pattern: '^[A-Za-z0-9]{1,8}$', description: 与插件契约 PresentedOption.key 同一规则 }, text: { type: string } } }
@@ -243,7 +255,8 @@ components:
             - type: object
               additionalProperties: false
               required: [text]
-              properties: { text: { type: string, minLength: 1, maxLength: 200 } }
+              description: 填空 ≤ 200 字；简答 ≤ 题面的 max_length（≤ 4000）。按题型的上限在打开票据之后校验，超了 422 INVALID
+              properties: { text: { type: string, minLength: 1, maxLength: 4000 } }
             - type: object
               additionalProperties: false
               required: [choice]
@@ -267,6 +280,7 @@ components:
             status: { enum: [due, waiting, closed, exhausted] }
             round: { type: integer, minimum: 1 }
             next_round_at: { type: [string, 'null'], format: date-time }
+            waiting_reason: { enum: [round_delay, pending_review], description: 同条目的 waiting_reason（可选，只在简答进再练的学科里出现） }
     Problem:
       type: object
       required: [type, title, status, code]
@@ -288,7 +302,9 @@ components:
         - type: object
           required: [reason]
           properties:
-            reason: { enum: [curfew, no_entitlement, daily_limit_reached] }
+            reason:
+              enum: [curfew, no_entitlement, daily_limit_reached, insufficient, daily_cap_reached, curfew_soon, retained_no_ai, dedup_in_progress]
+              description: 后五种只在简答作答（AI 资源预留，meter_reserve 的结果编码）时出现
   responses:
     Problem:
       description: 错误（problem+json；只有错误码，不回显作答、票据与内部细节）

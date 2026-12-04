@@ -431,8 +431,10 @@ async def test_retest_task_text_item_waits_for_review(zapp, zpools, student):
 
 
 @pytest.mark.real_meter
-async def test_retest_text_answer_requires_ai_reservation(zapp, zpools, student, meter_provisioned):
-    """复测作答同再练：道法简答只认 AI 资源的预留（预留中），只有自练计次也 409。"""
+@pytest.mark.parametrize("reason", ["verify_in_platform", "decay"])
+async def test_retest_text_answer_requires_ai_reservation(zapp, zpools, student, meter_provisioned, reason):
+    """复测作答同再练：道法简答只认 AI 资源的预留（预留中），只有自练计次也 409。
+    衰减任务的用途是 retest（服务端按票据锚点写）：简答的计量依据要信任这个用途，否则有预留也 400（PR 2 安全审查发现）。"""
     _, admin, _ = zpools
     meter_provisioned.on = True                                            # 准备数据时照常代建
     api = await zapp(retest_config="synthetic")
@@ -440,7 +442,7 @@ async def test_retest_text_answer_requires_ai_reservation(zapp, zpools, student,
     assert (await uphold(zpools, student, "SYNP-0101"))["written"] == 1
     async with admin.acquire() as c:
         await c.execute("""INSERT INTO platform.retest_task (student_id, subject, node_id, cognitive_level, reason, due_at)
-                           VALUES ($1::uuid, 'zhixing', $2, $3, 'verify_in_platform', now() - interval '1 minute')""", student, ZN, LEVEL)
+                           VALUES ($1::uuid, 'zhixing', $2, $3, $4, now() - interval '1 minute')""", student, ZN, LEVEL, reason)
     [e] = (await api.c.post("/internal/v1/retest/queue", json={"student_ref": student, "subject": "zhixing"})).json()["entries"]
     n = (await api.c.post("/internal/v1/retest/next", json={"student_ref": student, "subject": "zhixing", "entry_id": e["entry_id"]})).json()
     meter_provisioned.on = False
