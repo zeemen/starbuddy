@@ -103,8 +103,8 @@ SIE-03 lessons 第 6 条（预测只给 agent）。四条结论文本都过了 `
 
 | 模板键（建议） | 对象类型 | 可见范围上限 | 有效期上限 | 结论文本 |
 |---|---|---|---|---|
-| `math.node_mastery` @1 | `node` | `{agent}`（首次，用户 12-04 定） | 30 days | 「{node_id}」：根据最近的练习记录，掌握情况已更新，之后会安排复测再确认。 |
-| `math.node_transfer` @1 | `node` | `{agent}`（首次，用户 12-04 定） | 30 days | 「{node_id}」：在换了情境的题目里也做对了，之后会安排复测再确认。 |
+| `math.node_mastery` @1 | `node` | `{agent,student,guardian}`（用户 12-04 改定，见本节末） | 30 days | 「{node_name}」：根据最近的练习记录，掌握情况已更新，之后会安排复测再确认。 |
+| `math.node_transfer` @1 | `node` | `{agent,student,guardian}`（同上） | 30 days | 「{node_name}」：在换了情境的题目里也做对了，之后会安排复测再确认。 |
 | `math.exam_prediction` @1 | `exam` | `{agent}` | 90 days | 按目前的练习记录估计，这次考试的得分大约在 {low}–{high} 分之间（满分 {full_score} 分），只供参考。 |
 | `math.exam_reconcile` @1 | `exam` | `{agent,guardian}`（用户 12-04 定） | 90 days | 这次考试的结果和考前估计有出入的地方已经记下，接下来的练习会按这些地方调整。 |
 | `metric` 模板 | — | — | — | staging 不启用 `metrics`，首次不登记 |
@@ -123,3 +123,23 @@ SIE-03 lessons 第 6 条（预测只给 agent）。四条结论文本都过了 `
   渲染时把节点编码换成节点名的工程改动另起任务（`specs/sie-node-name-render`：模板新增 `{node_name}` 变量），做完后新增模板版本放开可见范围（必停）。
 - 第 4 条（对账可见范围）：**agent + 家长**，不直接给学生。签字配置 `sie03` 的 `exam.reconcile_visibility` 与 `card_audience` 相应只写 agent / guardian
   （可见范围是配置与模板上限的交集，两边都要对上）。
+
+### 节点模板改用 `{node_name}`（2026-12-04；**仍是草稿，未审、未批、未登记**）
+`{node_name}` 已随 `specs/sie-node-name-render` 合并（PR #97）。用户本日定了两项，上表两行已按此改写（原写法是 `{node_id}`、只给 agent）：
+- **版本**：节点模板还没在任何环境登记过，所以**首次直接登记 @1，文字用 `{node_name}`**；不再登记显示编码、只给 agent 的那一版，也不用以后退役它。
+  `math.exam_prediction`、`math.exam_reconcile` 不变（对象是考试，不用节点名）。
+- **可见范围上限**：两个节点模板恢复为 `{agent,student,guardian}`。实际可见范围仍是模板上限与签字配置 `claims` 的 `visible_subjects` 的交集。
+
+核对（合成值，`render_text` + 禁用推断词表）：
+- 两条文本过 `docs/design/sie/sie_lexicon.py`，退出码都是 0。
+- 合成节点名“（合成）一元一次方程”：渲染为 42、38 字；名字取上限 64 字时 96、92 字，都在 300 字以内；模板本身 43、39 字（0010 限 500 字）。
+- 取不到名字、名字 65 字：整句不渲染（返回 None）。首份报告与周报只去掉这一句（spec 第七节第 4 条），学情档案页同样只去掉这一句。
+
+随之变化（都在登记、批准之后才生效）：
+- 首份报告：有对学生或家长可见的节点判断时照常生成，**不再记为预期不可用**；周报出现节点句。手册第 6 节第 6 项、核对表 3-14 已同步。
+- 名字来自已发布地图里 active 的节点（`NODE_NAMES_SQL`，与 BFF 星图节点名同一口径）。判断的节点不在已发布地图里，节点句全部不出、首份报告按
+  `no_visible_claims` 不生成。手册与核对表原先都没写 staging 怎样得到已发布的地图（公共层只经审核台由教研签字发布，手册第 6 节开头）。
+  **用户 12-04 定：部署前发布一份**——核对表新增 4-21（教研经审核台发布数学 `aya` 地图，依赖审核台后端 4-12），走查第 6 项按正常项核对。
+- 签字配置 `claims` 的 `templates.node_mastery` / `node_transfer` 引用 `math.node_mastery@1` / `math.node_transfer@1`，`visible_subjects` 含 `math` 才对学生、家长展示。
+
+仍待人：产品定稿文案、教研核对、用户批准，运维与复核人按手册 3.3 第 4 步登记（必停）。
