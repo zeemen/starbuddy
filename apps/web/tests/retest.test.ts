@@ -85,8 +85,8 @@ test('列表白名单：只取条目 ID、节点、层次、类别与状态；�
                                                        reason: 'scheduled', empty_reason: null, p_mastery: 0.5, ...o });
   // wire() 不带 node_name 这个键（更早的 BFF 就是这样）：缺键当作空
   const out = pickRetestQueue({ subject: 'math', entries: [wire(), wire({ kind: 'verify', status: 'unavailable', node_id: 'bad node' })] })!;
-  assert.deepEqual(out, [{ entry_id: E1, node_id: 'MATH.SYN.N1', node_name: null, cognitive_level: 'apply', kind: 'retest', status: 'due' },
-                         { entry_id: E1, node_id: null, node_name: null, cognitive_level: 'apply', kind: 'verify', status: 'unavailable' }]);
+  assert.deepEqual(out, [{ entry_id: E1, node_id: 'MATH.SYN.N1', node_name: null, cognitive_level: 'apply', kind: 'retest', status: 'due', waiting_reason: null },
+                         { entry_id: E1, node_id: null, node_name: null, cognitive_level: 'apply', kind: 'verify', status: 'unavailable', waiting_reason: null }]);
   // 知识点名（specs/practice-retest-list-polish）：有名称用名称；编号不合口径时名称也不显示；名称不合格当作没有
   const named = pickRetestQueue({ entries: [wire({ node_name: '（合成）名称' }), wire({ node_id: 'bad node', node_name: '（合成）名称' }),
                                             wire({ node_name: 'x'.repeat(101) })] })!;
@@ -107,9 +107,9 @@ test('取题：只认 sbr1 票据（再练票据不认）、类别与题面；�
   assert.equal(pickRetestNext({ ...ready, kind: 'transfer_check' }, E1), null);
   assert.deepEqual(pickRetestNext({ status: 'unavailable', empty_reason: 'no_new_family' }, E1), { kind: 'empty' });
   assert.deepEqual(pickRetestAnswer({ verdict: 'correct', entry: { entry_id: E1, status: 'done' } }, E1),
-                   { verdict: 'correct', pending_review: false, entry: { entry_id: E1, status: 'done' } });
+                   { verdict: 'correct', pending_review: false, entry: { entry_id: E1, status: 'done', waiting_reason: null } });
   assert.deepEqual(pickRetestAnswer({ verdict: 'incorrect', pending_review: true, entry: { entry_id: E1, status: 'due' } }, E1),
-                   { verdict: null, pending_review: true, entry: { entry_id: E1, status: 'due' } });
+                   { verdict: null, pending_review: true, entry: { entry_id: E1, status: 'due', waiting_reason: null } });
   for (const bad of [{ verdict: 'correct', entry: { entry_id: E1, status: 'closed' } }, { verdict: 'mastered', entry: { entry_id: E1, status: 'done' } }]) {
     assert.equal(pickRetestAnswer(bad, E1), null);
   }

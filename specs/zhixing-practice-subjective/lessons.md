@@ -161,3 +161,30 @@ BFF 原来没有现成的 `ai_active_time` 判分预留口径（只有诊断、�
    - 简答作答是预留而不是计次，开关 `LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE` 打开时，这一步会被 409 拒收。
      只记一次 `error` 计数，不影响作答返回；
    - 要不要让过程诊断也认简答的预留（`reserved` / `settled`），需要人定。计量口径属于必停项。
+
+## 八、PR 3（前端）做了什么
+1. **题面**（`src/practice/view.ts` 的 `pickItem`，再练与复测共用一份）：
+   - 收 `format = text`，必须带 1–4000 的 `max_length`、没有选项；客观题的 `max_length` 不转；与 BFF 的 `readItem` 同一口径；
+   - 复测原来抄了一份题面挑选，现在改用同一个 `pickItem`。
+2. **简答输入框**（`src/practice/TextAnswer.tsx`，再练与复测共用）：
+   - 写法同道法诊断：原生 textarea、有 label、`maxLength` 取题面的 `max_length`，下方显示已写字数与上限（`aria-describedby` 关联）；
+   - “字数 / 上限”整段放在 `data-value` 里，文案只是一条中性标签；结果未知或限流后原样重发时输入框锁住；
+   - 纯文字题面按换行分段（材料与设问）。
+3. **等复核**（`waiting_reason`）：
+   - 再练条目与作答结果收可选的 `waiting_reason`（`round_delay / pending_review`），复测只有 `pending_review`；只在 `status = waiting` 时认，不合格整条不给；
+   - 复测条目与作答后状态加 `waiting`；
+   - 等复核时列表显示 `{{TODO_COPY:practice.pending_review_wait.status}}`，作答后显示 `{{TODO_COPY:practice.pending_review_wait.after}}`，
+     不显示下一轮时间、不给“再练一道”；复测用 `retest.pending_review_wait.*`。都是占位，人写人审，已并入壳文案的禁语扫描。
+4. **server action**：作答文本的上限从 200 放宽到 4000（最宽的简答上限）；按题型收紧仍由 BFF 打开票据之后核对。
+5. **枚举对照**（`services/bff/tests/enum-drift.integration.test.ts`）：去掉复测两行的 subset，另加再练、复测的“等待原因”两行。
+6. **测试**：
+   - 新增 `tests/practice-subjective.test.ts`（7 个）；原有单测只把期望值补上 `waiting_reason: null`、组件文件数 2 → 3；
+   - e2e：合成学习服务桩给 P1 的道法加两条再练条目（一条 due 简答、一条等复核）和一条复测简答；
+     `practice.spec.ts`、`retest.spec.ts` 各加一条“简答作答 → 等待复核 → 条目变等复核”的用例；原来“道法列表为空”的断言相应改掉；
+   - `dom-leak.ts` 的 `data-format` 登记 `text`。
+
+## 九、PR 3 与规格的出入、待人确认
+1. **AI 资源的 402 原因没有专门文案**。PR 2 起简答作答的 402 可能是 `insufficient`、`daily_cap_reached`、`curfew_soon`、`retained_no_ai` 等；
+   前端照旧只认 `curfew`、`no_entitlement`、`daily_limit_reached`，其余都显示“暂时无法完成，请稍后再试”。
+   要不要为留存态、AI 时长用完各写一条提示，属于面向学生的话术，人写人审，这里不加占位。
+2. **复测等复核的条目在列表里没有入口**，与再练一致：复核结案前不出新题（学习服务侧）。
