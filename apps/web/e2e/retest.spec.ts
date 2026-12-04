@@ -37,7 +37,7 @@ async function onlyCopy(page: Page): Promise<void> {
     for (let n = w.nextNode(); n; n = w.nextNode()) {
       const t = (n.textContent ?? '').trim();
       const el = n.parentElement;
-      if (t === '' || !el || el.closest('[data-value], [data-item-text], script, style')) continue;
+      if (t === '' || !el || el.closest('[data-value], [data-item-text], textarea, script, style')) continue;
       if (!known.has(t)) out.push(t);
     }
     return out;
@@ -169,6 +169,8 @@ test('授权：家长端没有入口，打开学生地址转到家长那一侧�
   const r = await fetch(`${PRACTICE_BFF}/bff/v0/students/${P2}/retest/math`, { headers: { 'x-sb-session': s.token } });
   expect(r.status).toBe(404);
   expect((await page.goto(list(P1, 'chinese')))?.status()).toBe(404);
+  await page.goto(list(P1, 'politics'));  // 道法有复测列表（简答条目，作答流程见下一条用例）
+  await expect(page.getByTestId('retest-entries')).toBeVisible();
   await onlyCopy(page);
   await axe(page);
 });

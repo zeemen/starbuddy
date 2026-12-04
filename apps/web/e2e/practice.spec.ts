@@ -31,7 +31,7 @@ const axe = async (page: Page) => {
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 };
 
-/** 再练区域的每个文本节点：文案、data-value（数字、日期、节点编号）或 data-item-text（题面），别的一律算违规；没有内部字段与评价词 */
+/** 再练区域的每个文本节点：文案、data-value（数字、日期、节点编号）、data-item-text（题面）或学生自己在简答框里写的字（textarea），别的一律算违规；没有内部字段与评价词 */
 async function onlyCopy(page: Page): Promise<void> {
   const offenders = await page.evaluate((copy) => {
     const known = new Set(copy);
@@ -42,7 +42,7 @@ async function onlyCopy(page: Page): Promise<void> {
     for (let n = w.nextNode(); n; n = w.nextNode()) {
       const t = (n.textContent ?? '').trim();
       const el = n.parentElement;
-      if (t === '' || !el || el.closest('[data-value], [data-item-text], script, style')) continue;
+      if (t === '' || !el || el.closest('[data-value], [data-item-text], textarea, script, style')) continue;
       if (!known.has(t)) out.push(t);
     }
     return out;
