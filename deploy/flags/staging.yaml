@@ -90,7 +90,8 @@ features:
     title: 再练（错题再练）
     state: "on"
     pending: [migration_0058, signed_content]
-    notes: 待教研签字内容（签字的再练配置）；learning-internal v1 已签字（LT-04），再练作答按题库自练计次核对计量，待人执行 0058
+    notes: 待教研签字内容（签字的再练配置）；learning-internal v1 已签字（LT-04），再练作答按题库自练计次核对计量，待人执行 0058；
+      道法简答（practice_subjective 打开时）改按 AI 资源计量（ai_active_time，每次 1 分钟，specs/zhixing-practice-subjective）
     switches:
       - {service: bff, var: STARBUDDY_PRACTICE, value: practice, source: services/bff/src/practice/features.ts}
       - {service: web, var: STARBUDDY_PRACTICE, value: practice, source: apps/web/src/practice/features.ts}
@@ -99,7 +100,8 @@ features:
     title: 复测（复测与验证题）
     state: "on"
     pending: [migration_0058, signed_content]
-    notes: 待教研签字内容（签字的复测配置；复测依赖再练）；learning-internal v1 已签字（LT-04），复测作答按题库自练计次核对计量，待人执行 0058
+    notes: 待教研签字内容（签字的复测配置；复测依赖再练）；learning-internal v1 已签字（LT-04），复测作答按题库自练计次核对计量，待人执行 0058；
+      道法简答（practice_subjective 打开时）改按 AI 资源计量，与再练同一口径
     switches:
       - {service: bff, var: STARBUDDY_RETEST_UI, value: retest, source: services/bff/src/retest/features.ts}
       - {service: web, var: STARBUDDY_RETEST_UI, value: retest, source: apps/web/src/retest/features.ts}
@@ -210,10 +212,21 @@ features:
     pending: [migration_0058, signed_content, model_provider]
     notes: specs/zhixing-process-diagnose-staging：依附再练、复测与道法判分，随它们的 0058、签字配置与模型供应商一起生效（关着不产生计数，所以先标为开；
       过程诊断本身不调模型，但道法判分要调，判分不成功就不会跑）；
-      计量口径（搭判分那次的计次放行，meter.follows_counted_grade）随 zeemen/starbuddy PR 79 合并确认；时间预算不设（缺省 3 秒）。
+      计量口径：搭判分那次的计量放行，跟着判分口径走（meter.follows_grade）——客观题认计次（zeemen/starbuddy PR 79 合并确认），
+      道法简答认这道作答的 AI 预留 reserved / settled（PR 98 合并确认，specs/zhixing-process-diagnose-subjective-meter）；时间预算不设（缺省 3 秒）。
       生效后看 starbuddy_learning_process_diagnose_total 与告警 StarbuddyProcessDiagnoseFailing；回滚：本变量设回关并重启学习服务（不涉及迁移与数据）
     switches:
       - {service: learning, var: LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE, value: "1", source: services/learning/learning/config.py}
+  - id: practice_subjective
+    title: 道法简答进再练与复测（模型按 Rubric 判分，一律待复核；按 AI 资源计量）
+    state: "on"
+    pending: [migration_0058, signed_content, model_provider, human]
+    notes: specs/zhixing-practice-subjective-staging。没有环境变量开关：开关是签字的再练配置 practice.signed.json 里的键 subjective_subjects，
+      staging 打开时由道法教研在签字时填 ["zhixing"]（复测跟随这个键；签字版只在 OOS，仓库不留）；BFF 与前端没有单独开关，学习服务给出简答题面即按 AI 资源计量、显示简答输入框。
+      依附 practice、retest 与 daofa（pending 是它们的并集）；计量走 ai_active_time（每次 1 分钟，PR 95、96），判分后的过程诊断认这道作答的预留（PR 98）；
+      每道作答进统一复核队列，看 StarbuddyReviewQueueBacklog。human：简答与等复核的文案、AI 资源 402 原因的文案仍是占位，staging 可带占位，pilot 之前须人写人审。
+      回滚：从签字配置的 subjective_subjects 去掉 zhixing（重新签字、放回 OOS）后 rollout restart deployment/learning；已写入的判分、复核任务与观察保留
+    switches: []
 
 # 开发开关与合成配置：staging 一律不设（服务启动校验拒绝；deploy/tests 核对这张清单里每个名字都真实存在）
 dev_only:

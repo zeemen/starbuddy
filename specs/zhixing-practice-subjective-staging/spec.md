@@ -1,6 +1,6 @@
 # 道法简答进再练在 staging 打开 · 规格草稿
 
-状态：**草稿，等人确认**（第八节各条的默认值都要你点头；未确认前不实现）。
+状态：**已确认（2026-12-04，用户“按默认”）**：第八节四条都按默认。实现记录见 lessons.md。
 来源：
 - `specs/zhixing-practice-subjective/spec.md` 第五节：staging 打开另起；
 - `specs/zhixing-process-diagnose-subjective-meter`（zeemen/starbuddy PR 98，已合并）：过程诊断已能认简答作答的 AI 预留；
