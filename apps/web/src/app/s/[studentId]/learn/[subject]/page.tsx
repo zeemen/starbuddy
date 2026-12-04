@@ -2,7 +2,7 @@
 // 每个科目页都能一步回到星图（顶栏常驻“星图”，页内另有一个）。只调 BFF，不调原产品，不用 iframe。
 // 错题再练入口（specs/practice-loop-stage1 PR 4）：PracticeLink 在开关关、学科不在再练范围时返回 null（与开关打开前零差异）。
 // 复测入口（specs/retest-delivery-kge05）：RetestLink 同理，开关 STARBUDDY_RETEST_UI 关时返回 null。
-// 诊断入口（specs/diagnosis-student-entry）：DiagnosisLink 只在数学、开关 STARBUDDY_DIAGNOSIS_UI 开时渲染，关时返回 null。
+// 诊断入口（数学 specs/diagnosis-student-entry、道法 specs/zhixing-diagnosis-session）：DiagnosisLink 只在数学、道法且开关 STARBUDDY_DIAGNOSIS_UI 开时渲染，关时返回 null。
 // 讲评课列表（specs/lesson-catalog PR D）：LessonList 只在数学、开关 STARBUDDY_LESSON 开时渲染（并取一次目录），关时返回 null。
 import { notFound, redirect } from 'next/navigation';
 import { fetchToday } from '../../../../../lib/shell-api.ts';
