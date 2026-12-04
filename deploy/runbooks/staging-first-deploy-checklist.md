@@ -158,7 +158,7 @@ tfvars 必填项（取值不写在这里）：
 | 文件 | 骨架 | 签字人（建议） | 未签字时 | 状态 |
 |---|---|---|---|---|
 | `mastery-aya.signed.json` | `services/learning/config/mastery/aya.draft.json` | 数学教研 | 学习服务拒绝启动 | ⬜ |
-| `practice.signed.json` | `practice.skeleton.json` | 数学、道法教研 | 再练 501 | ⬜ |
+| `practice.signed.json` | `practice.skeleton.json` | 数学、道法教研（`subjective_subjects` 由道法教研决定：staging 打开道法简答时填 `["zhixing"]`，矩阵 `practice_subjective`） | 再练 501 | ⬜ |
 | `retest.signed.json` | `retest.skeleton.json` | 数学、道法教研 | 复测 501 | ⬜ |
 | `today.signed.json` | `today.skeleton.json` | 产品 + 教研 | 今日编排 501 | ⬜ |
 | `claims.signed.json` | `claims.skeleton.json` | SIE 负责人 + 教研（阈值）、产品（文案） | 合成拒绝启动；未签字能启动但判断最高到“假设”、异议核实挂起 | ⬜ |

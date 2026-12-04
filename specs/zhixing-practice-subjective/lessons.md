@@ -161,6 +161,7 @@ BFF 原来没有现成的 `ai_active_time` 判分预留口径（只有诊断、�
    - 简答作答是预留而不是计次，开关 `LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE` 打开时，这一步会被 409 拒收。
      只记一次 `error` 计数，不影响作答返回；
    - 要不要让过程诊断也认简答的预留（`reserved` / `settled`），需要人定。计量口径属于必停项。
+   - **已另起**：`specs/zhixing-process-diagnose-subjective-meter`（2026-12-04 用户确认按默认：认 `reserved` 与 `settled`，不另扣次，过期不补）。
 
 ## 八、PR 3（前端）做了什么
 1. **题面**（`src/practice/view.ts` 的 `pickItem`，再练与复测共用一份）：

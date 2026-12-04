@@ -697,8 +697,11 @@ async def test_answer_runs_process_diagnose_after_grade_and_its_failure_does_not
     seen: list[tuple] = []
     real = process_after.after_grade
 
-    async def spy(ingest, body, summary):
-        out = await real(ingest, body, summary)
+    async def spy(ingest, body, summary, *, grade_basis):
+        # 客观题：过程诊断的放行口径由判分口径（题库自练计次）派生（specs/zhixing-process-diagnose-subjective-meter）
+        from learning import meter as METER_
+        assert grade_basis is METER_.COUNTED
+        out = await real(ingest, body, summary, grade_basis=grade_basis)
         seen.append((body, out))
         return out
     monkeypatch.setattr(process_after, "after_grade", spy)

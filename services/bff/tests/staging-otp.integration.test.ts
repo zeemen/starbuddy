@@ -77,8 +77,31 @@ async function post(path: string, body: unknown): Promise<{ status: number; text
   const r = await fetch(`${base}${path}`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { status: r.status, text: await r.text(), headers: r.headers };
 }
+// 审计与日志里有随机的十六进制值（审计行的 mac / prev、phone_hmac / account_hmac、日志的 request_id），
+// 碰巧含有某个 6 位码的数字（实测约每 2000 次运行一次）。只把“整个值就是这种形状”的换成占位符，
+// 其余文本仍按子串查：码与号码以任何形式（加引号、拼在别的字符旁、号码的前缀）写进去都会被查到。
+const RANDOM_HEX = /(?<![0-9A-Za-z-])(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{64}|[0-9a-f]{16})(?![0-9A-Za-z-])/g;
+const leaked = (text: string, needles: readonly string[]): string[] => {
+  const masked = text.replace(RANDOM_HEX, '<hex>');
+  return needles.filter((s) => masked.includes(s));
+};
+
 const request = (phone: string) => post('/auth/otp/request', { phone });
 const verify = (phone: string, code: string) => post('/auth/otp/verify', { phone, code });
+
+test('泄露检查只放过整个是随机十六进制的值，码与号码的其他写法都查得到', () => {
+  const needles = [CODE.a, PH.a, '99900004'];
+  const hex64 = `00ab${CODE.a}${'0'.repeat(54)}`;
+  // 随机值碰巧含码的数字：不算泄露
+  assert.deepEqual(leaked(JSON.stringify({ mac: hex64, prev: hex64, phone_hmac: `ab${CODE.a}99900004`,
+                                           request_id: `${CODE.a}00-0000-4000-8000-${CODE.a}999000` }), needles), []);
+  // 码与号码原文：无论怎么拼都算泄露
+  for (const [text, hit] of [[`{"code":"${CODE.a}"}`, CODE.a], [`otp=${CODE.a}`, CODE.a], [`x${CODE.a}y`, CODE.a],
+                             [`9${CODE.a}0`, CODE.a], [`${CODE.a}-${hex64}`, CODE.a], [`{"phone":"${PH.a}"}`, PH.a],
+                             [`tail 99900004***`, '99900004'], [`${hex64}${CODE.a}`, CODE.a]] as const) {
+    assert.ok(leaked(text, needles).includes(hit), text);
+  }
+});
 
 test('白名单号码用下发的码登录成功；同一个码不能再用', { skip: !HAS_DB }, async () => {
   assert.equal((await request(PH.a)).status, 202);
@@ -108,8 +131,7 @@ test(`失败 ${MAX_FAILURES} 次锁定条目，之后正确的码也不再签发
 
 test('审计文件与访问日志不含码与号码原文', { skip: !HAS_DB }, async () => {
   const audit = readFileSync(auditFile, 'utf8');
-  const all = audit + JSON.stringify(logs);
-  for (const s of [...Object.values(CODE), ...Object.values(PH), '99900004']) assert.ok(!all.includes(s), s);
+  assert.deepEqual(leaked(audit + JSON.stringify(logs), [...Object.values(CODE), ...Object.values(PH), '99900004']), []);
   const events = audit.trim().split('\n').map((l) => JSON.parse(l).event);
   assert.ok(events.includes('issued') && events.includes('consumed') && events.includes('not_whitelisted') && events.includes('verify_failed'));
   assert.ok(events.includes('verify_other') && events.includes('locked'));

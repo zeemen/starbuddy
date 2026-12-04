@@ -71,8 +71,8 @@ DB: dict[str, list[tuple[str, str, str]]] = {
                                'body["ingest"] = {"channel": INGEST_CHANNEL, "purpose": "practice"}')],
     "作答 ID 不按锚点派生": [(SV, 'body["request"]["attempt"]["attempt_id"] = K.attempt_id_for(key, t.anchor)', "pass")],
     # 审查意见 3：本模块只经 grade 写；作答之后直接改任务必须被对拍发现
-    "作答后直接 UPDATE retest_task": [(SV, 'summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=svc.meter_basis(subject, view))',
-                                     'summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=svc.meter_basis(subject, view))\n'
+    "作答后直接 UPDATE retest_task": [(SV, 'summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=basis)',
+                                     'summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=basis)\n'
                                      '            async with P.tx(svc.pool) as _c:\n'
                                      '                await _c.execute("UPDATE platform.retest_task SET status = \'cancelled\' '
                                      'WHERE id = $1::uuid AND status = \'open\'", t.anchor.split(":", 1)[1])')],
@@ -93,8 +93,8 @@ DB: dict[str, list[tuple[str, str, str]]] = {
                                   '_keys(b, {"student_ref", "subject", "ticket", "answer", "idempotency_key", "usage_id"}, '
                                   '{"purpose", "channel", "hint_level_used", "evidence_level"})')],
     # LT-04 计量核对：复测作答只认题库自练计次（counted）
-    "复测作答按预留核对（不认自练计次）": [(SV, 'PA.GRADE_VERSION, meter=svc.meter_basis(subject, view))', 'PA.GRADE_VERSION, meter=PA.METER.DIRECT)')],
-    "复测作答不核对计量": [(SV, 'PA.GRADE_VERSION, meter=svc.meter_basis(subject, view))',
+    "复测作答按预留核对（不认自练计次）": [(SV, 'PA.GRADE_VERSION, meter=basis)', 'PA.GRADE_VERSION, meter=PA.METER.DIRECT)')],
+    "复测作答不核对计量": [(SV, 'PA.GRADE_VERSION, meter=basis)',
                      'PA.GRADE_VERSION, meter=PA.METER.MeterBasis(frozenset(PA.METER.STATES), trusted_purpose=True))')],
     "不核对票据的学生": [(SV, "if t.student != student or t.subject != subject:", "if t.subject != subject:")],
     "不核对票据的学科": [(SV, "if t.student != student or t.subject != subject:", "if t.student != student:")],
@@ -133,7 +133,7 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     "复测列表把等复核当到期": [(SV, '            if e.status == "waiting":\n                status = "waiting"', '            if False:\n                status = "waiting"')],
     "复测作答结果把等复核报成做完": [(SV, 'cur.status in ("due", "waiting") else "done"', 'cur.status in ("due",) else "done"')],
     "复测作答取题面不按学科给题型": [(SV, "present_view(presenter, subject, t.item_id, svc.formats(subject))", "present_view(presenter, subject, t.item_id)")],
-    "复测作答计量写死自练计次": [(SV, "meter=svc.meter_basis(subject, view))", "meter=PA.METER.COUNTED)")],
+    "复测作答计量写死自练计次": [(SV, "meter=basis)", "meter=PA.METER.COUNTED)")],
     "复测视图不给 waiting_reason": [(SV, '            out["waiting_reason"] = e.waiting_reason', "            pass")],
     "复测作答结果不给 waiting_reason": [(SV, '            entry["waiting_reason"] = cur.waiting_reason', "            pass")],
     # PR 2 安全审查：衰减任务的用途是 retest，简答的计量依据必须信任服务端写的用途，否则有预留也 400
