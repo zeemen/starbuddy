@@ -7,3 +7,8 @@ __pycache__/
 build/
 .venv-contracts/
 node_modules/
+
+# 签字配置只存 OOS 加密参数，仓库不留签字版（核对表 D5，2026-12-04）；骨架是 *.skeleton.*
+*.signed.json
+*.signed.yaml
+*.signed.yml
