@@ -64,6 +64,13 @@ def test_structure(flags):
         set(by_id["practice"]["pending"]) | set(by_id["retest"]["pending"]) | set(by_id["daofa"]["pending"])
     assert [(s["service"], s["var"], s["value"]) for s in by_id["process_diagnose_after_grade"]["switches"]] == \
         [("learning", "LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE", "1")]
+    # 道法简答进再练与复测（specs/zhixing-practice-subjective-staging）：依附再练、复测与道法判分，另待文案人写人审；
+    # 开关是签字再练配置里的键 subjective_subjects，不是环境变量（不得为它编一个并不存在的变量）
+    sub = by_id["practice_subjective"]
+    assert sub["state"] == "on" and sub["switches"] == []
+    assert set(sub["pending"]) == set(by_id["practice"]["pending"]) | set(by_id["retest"]["pending"]) | set(by_id["daofa"]["pending"]) | {"human"}
+    assert "subjective_subjects" in sub["notes"] and "practice.signed.json" in sub["notes"]
+    assert "follows_counted_grade" not in by_id["process_diagnose_after_grade"]["notes"], "PR 98 之后已改为 follows_grade"
     # LT-04：learning-internal v1 已签字、开关删除；诊断、再练、复测（以及依赖它们的今日计划）待教研签字内容，
     # 且依赖 v1 写入的各项都标“待人执行 0058”（决定记录（再续）第 4 条：缺 0058 学习服务拒绝启动）
     for i in ("diagnosis", "practice", "retest", "today_plan", "today_snapshot"):
