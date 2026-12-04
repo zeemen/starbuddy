@@ -11,10 +11,14 @@
 #   COSIGN_PUB_REF 验签公钥文件（与 ACK 验签策略用同一把；推送签名后立即用它验签，验不过即失败）
 # 签名只有 cosign 一种（安全审查 B3）：原来的 acr 模式靠 ACR 加签规则在推送时签名，本脚本离线无法核实签名真的存在，
 # 所以取消；ACR 企业版加签可以另外开启（控制台），但流水线的通过与否只看这里的 cosign verify。
+# SIGN_MODE=none：首次 staging 不加签（核对表 D7，2026-12-04 用户定）——必须显式设置，缺省仍是 cosign；SBOM 与扫描照常，
+# 只跳过签名、证明与验签，不要求 COSIGN_KEY_REF / COSIGN_PUB_REF 与 cosign；产物里写 dist/UNSIGNED 标记。
+# 真实家庭数据进入前必须改回 cosign 并补签、配 ACK 验签策略（核对表 D7 与第八节 kms_instance）。
 # 签名与证明都不上传公共透明日志（--tlog-upload=false；验签用 --insecure-ignore-tlog=true 只认本地公钥），签名信息不出境。
 # cosign 的 TUF 根（公共 Sigstore 信任根）在只用本地公钥时是否仍会联网初始化：待人确认（构建机出网只放行 ACR，联网会失败而不是放行）。
 # syft / trivy：关闭版本检查与遥测（不连上游）。结束时（含失败）登出 ACR。
 # 产物：dist/sbom/<镜像>.spdx.json、dist/scan/<镜像>.txt、dist/image-digests.txt（镜像短名 + 仓库@sha256 摘要，供人填写 deploy/k8s）。
+# 产物（SIGN_MODE=none 时）：另有 dist/UNSIGNED 标记。
 # 退出码：0 成功；1 任一步失败（构建、核对、高危漏洞、推送、签名、验签）；2 参数不对。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -36,10 +40,17 @@ for v in TRIVY_DB_REPOSITORY TRIVY_JAVA_DB_REPOSITORY; do
   [[ "$val" == "$REGISTRY_HOST/"* ]] || die "$v 必须是 ACR 里的漏洞库镜像（不从公网拉）" 2
 done
 SIGN_MODE="${SIGN_MODE:-cosign}"
-[ "$SIGN_MODE" = "cosign" ] || die "SIGN_MODE 只能是 cosign（acr 模式离线无法验签，已取消）" 2
-[ -f "${COSIGN_KEY_REF:-}" ] || die "COSIGN_KEY_REF 必须指向挂载的签名私钥文件" 2
-[ -f "${COSIGN_PUB_REF:-}" ] || die "COSIGN_PUB_REF 必须指向验签公钥文件" 2
-for tool in docker syft trivy cosign; do command -v "$tool" >/dev/null 2>&1 || die "构建机缺 $tool（流水线不跳过 SBOM、扫描与签名）"; done
+case "$SIGN_MODE" in
+  cosign)
+    [ -f "${COSIGN_KEY_REF:-}" ] || die "COSIGN_KEY_REF 必须指向挂载的签名私钥文件" 2
+    [ -f "${COSIGN_PUB_REF:-}" ] || die "COSIGN_PUB_REF 必须指向验签公钥文件" 2
+    tools=(docker syft trivy cosign) ;;
+  none)
+    echo "pipeline: 警告：SIGN_MODE=none，本次镜像不签名、不验签（首次 staging，核对表 D7；真实数据进入前必须改回 cosign）"
+    tools=(docker syft trivy) ;;
+  *) die "SIGN_MODE 只能是 cosign 或 none（acr 模式离线无法验签，已取消）" 2 ;;
+esac
+for tool in "${tools[@]}"; do command -v "$tool" >/dev/null 2>&1 || die "构建机缺 $tool（流水线不跳过 SBOM 与扫描）"; done
 TAG="${IMAGE_TAG:-$(git rev-parse --short HEAD)}"
 [[ "$TAG" =~ ^[0-9a-z][0-9a-z.-]{3,40}$ ]] && [ "$TAG" != "latest" ] || die "IMAGE_TAG 不合法（不收 latest）" 2
 
@@ -51,6 +62,8 @@ trap 'docker logout "$REGISTRY_HOST" >/dev/null 2>&1 || true' EXIT
 
 mkdir -p dist/sbom dist/scan
 : > dist/image-digests.txt
+rm -f dist/UNSIGNED
+[ "$SIGN_MODE" = "cosign" ] || echo "本批镜像未签名（SIGN_MODE=none，核对表 D7）；真实家庭数据进入前必须改回 cosign 重新构建" > dist/UNSIGNED
 export DOCKER_BUILDKIT=1
 while read -r name file base extra; do
   case "$name" in ''|'#'*) continue;; esac
@@ -73,14 +86,20 @@ while read -r name file base extra; do
     || die "取不到推送后的摘要（$name）"
   [[ "$ref" =~ $DIGEST ]] || die "推送后的摘要格式不对（$name）"
   # 签名与 SBOM 证明（存进同一个 ACR 仓库），随后用公钥验签：验不过就不记录摘要、整条流水线失败
-  cosign sign --yes --tlog-upload=false --key "$COSIGN_KEY_REF" "$ref" >/dev/null || die "签名失败（$name）"
-  cosign attest --yes --tlog-upload=false --key "$COSIGN_KEY_REF" --type spdxjson --predicate "dist/sbom/$name.spdx.json" "$ref" >/dev/null \
-    || die "SBOM 证明失败（$name）"
-  cosign verify --insecure-ignore-tlog=true --key "$COSIGN_PUB_REF" "$ref" >/dev/null || die "验签失败（$name）"
-  cosign verify-attestation --insecure-ignore-tlog=true --key "$COSIGN_PUB_REF" --type spdxjson "$ref" >/dev/null \
-    || die "SBOM 证明验签失败（$name）"
+  if [ "$SIGN_MODE" = "cosign" ]; then
+    cosign sign --yes --tlog-upload=false --key "$COSIGN_KEY_REF" "$ref" >/dev/null || die "签名失败（$name）"
+    cosign attest --yes --tlog-upload=false --key "$COSIGN_KEY_REF" --type spdxjson --predicate "dist/sbom/$name.spdx.json" "$ref" >/dev/null \
+      || die "SBOM 证明失败（$name）"
+    cosign verify --insecure-ignore-tlog=true --key "$COSIGN_PUB_REF" "$ref" >/dev/null || die "验签失败（$name）"
+    cosign verify-attestation --insecure-ignore-tlog=true --key "$COSIGN_PUB_REF" --type spdxjson "$ref" >/dev/null \
+      || die "SBOM 证明验签失败（$name）"
+  fi
   echo "$name $ref" >> dist/image-digests.txt
 done < deploy/ci/images.txt
 n="$(wc -l < dist/image-digests.txt)"
 [ "$n" -eq 10 ] || die "应有 10 个镜像，实际 $n 个"
-echo "pipeline: 通过（$n 个镜像，均已签名并验签；摘要见 dist/image-digests.txt，由人填进 deploy/k8s/staging.yaml）"
+if [ "$SIGN_MODE" = "cosign" ]; then
+  echo "pipeline: 通过（$n 个镜像，均已签名并验签；摘要见 dist/image-digests.txt，由人填进 deploy/k8s/staging.yaml）"
+else
+  echo "pipeline: 通过（$n 个镜像，**未签名**，见 dist/UNSIGNED；摘要见 dist/image-digests.txt，由人填进 deploy/k8s/staging.yaml）"
+fi

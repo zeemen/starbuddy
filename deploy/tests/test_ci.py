@@ -4,6 +4,8 @@
 - SBOM、扫描（高危即失败、漏洞库从 ACR 拉）、签名与推送后验签（不上传公共透明日志）都在；不处理口令、不写死仓库地址；
   仓库地址按锚定正则核对；syft / trivy 不连上游；结束登出 ACR；
 - 参数不对时在构建之前以退出码 2 拒绝（只跑参数核对分支，不调 docker）；
+- SIGN_MODE=none（首次 staging 不加签，核对表 D7）须显式设置：用假工具在临时目录跑完整流水线，不调 cosign、留下 dist/UNSIGNED；
+  cosign 模式照旧签名、验签；
 - 云效模板只手动触发、调用 pipeline.sh、取值全是占位。"""
 from __future__ import annotations
 
@@ -67,13 +69,16 @@ def test_pipeline_rules():
     cosign = [ln for ln in c.splitlines() if re.search(r"\bcosign (sign|attest)\b", ln)]
     assert cosign and all("--tlog-upload=false" in ln for ln in cosign), "签名信息不上传公共透明日志"
     assert "docker push" in c and "@sha256:" in c and "dist/image-digests.txt" in c
-    # 安全审查 B3：推送签名后立即验签（只认本地公钥），验不过整条失败；没有不验签的模式
+    # 安全审查 B3：推送签名后立即验签（只认本地公钥），验不过整条失败；
+    # 不验签只有显式的 SIGN_MODE=none（核对表 D7），缺省仍是 cosign，且留下 dist/UNSIGNED 标记
     verify = [ln for ln in c.splitlines() if re.search(r"\bcosign verify(-attestation)?\b", ln)]
     assert len(verify) == 2 and all('--key "$COSIGN_PUB_REF"' in ln and "--insecure-ignore-tlog=true" in ln for ln in verify)
     assert '|| die "验签失败（$name）"' in c and '|| die "SBOM 证明验签失败（$name）"' in c
     order = [c.index(s) for s in ("docker push", "cosign sign", "cosign verify --", 'echo "$name $ref" >> dist/image-digests.txt')]
     assert order == sorted(order), "推送 → 签名 → 验签 → 记录摘要"
     assert 'SIGN_MODE="${SIGN_MODE:-cosign}"' in c and "acr|cosign" not in c
+    assert re.search(r"^\s*cosign\)$", c, re.M) and re.search(r"^\s*none\)$", c, re.M) and re.search(r"^\s*\*\) die .*SIGN_MODE", c, re.M)
+    assert "> dist/UNSIGNED" in c and "rm -f dist/UNSIGNED" in c
     # 锚定的仓库正则、不连上游、结束登出
     assert "REGISTRY_RE='^" in c and "\\.cn-beijing\\.cr\\.aliyuncs\\.com/" in c and '[[ "$ACR_REGISTRY" =~ $REGISTRY_RE ]]' in c
     assert "SYFT_CHECK_FOR_APP_UPDATE=false" in c and "TRIVY_SKIP_VERSION_CHECK=true" in c and "TRIVY_DISABLE_TELEMETRY=true" in c
@@ -134,3 +139,59 @@ def test_flow_template_manual_and_placeholders():
     assert any(s.get("with", {}).get("run") == "bash deploy/ci/pipeline.sh" for s in steps.values())
     text = (CI / "flow.yaml").read_text(encoding="utf-8")
     assert not re.search(r"password|accessKey|secret", text, re.I)
+
+
+STUB_DOCKER = r"""#!/bin/bash
+# 假 docker：只回应流水线用到的子命令
+case "$1" in
+  build|push|logout) exit 0 ;;
+  image)
+    img="${@: -1}"
+    case "$4" in
+      *Config.User*) echo "10001:10001" ;;
+      *Healthcheck*) echo yes ;;
+      *RepoDigests*) echo "${img%:*}@sha256:$(printf 'a%.0s' {1..64})" ;;
+    esac ;;
+  *) exit 9 ;;
+esac
+"""
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="没有 bash")
+@pytest.mark.parametrize("mode", ["none", "cosign"])
+def test_pipeline_sign_modes_end_to_end(tmp_path, mode):
+    """在临时目录里用假的 docker / syft / trivy / cosign 跑完整流水线：none 模式不调 cosign、写 UNSIGNED；cosign 模式签名并验签。"""
+    work = tmp_path / "repo"
+    (work / "deploy/ci").mkdir(parents=True)
+    shutil.copy(PIPE, work / "deploy/ci/pipeline.sh")
+    shutil.copy(CI / "images.txt", work / "deploy/ci/images.txt")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    calls = tmp_path / "cosign-calls"
+    stubs = {"docker": STUB_DOCKER, "syft": "#!/bin/bash\nexit 0\n", "trivy": "#!/bin/bash\nexit 0\n",
+             "cosign": f"#!/bin/bash\necho \"$1\" >> {calls}\nexit 0\n"}
+    for name, body in stubs.items():
+        (bin_ / name).write_text(body)
+        (bin_ / name).chmod(0o755)
+    reg = "syn-registry-vpc.cn-beijing.cr.aliyuncs.com/starbuddy"
+    env = {"PATH": f"{bin_}:/usr/bin:/bin", "ACR_REGISTRY": reg, "IMAGE_TAG": "syn-0001",
+           "PYTHON_IMAGE": f"{reg}/starbuddy-base-python@sha256:" + "a" * 64,
+           "NODE_IMAGE": f"{reg}/starbuddy-base-node@sha256:" + "b" * 64,
+           "TRIVY_DB_REPOSITORY": "syn-registry-vpc.cn-beijing.cr.aliyuncs.com/mirror/trivy-db",
+           "TRIVY_JAVA_DB_REPOSITORY": "syn-registry-vpc.cn-beijing.cr.aliyuncs.com/mirror/trivy-java-db",
+           "SIGN_MODE": mode}
+    if mode == "cosign":
+        for k in ("COSIGN_KEY_REF", "COSIGN_PUB_REF"):
+            f = tmp_path / f"{k}.syn"
+            f.write_text("synthetic")
+            env[k] = str(f)
+    r = subprocess.run(["bash", str(work / "deploy/ci/pipeline.sh")], capture_output=True, text=True, env=env, cwd=work, timeout=60)
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    digests = (work / "dist/image-digests.txt").read_text().splitlines()
+    assert len(digests) == 10 and all(re.search(r"@sha256:[0-9a-f]{64}$", d) for d in digests)
+    if mode == "none":
+        assert not calls.exists(), "不加签时不应调用 cosign"
+        assert (work / "dist/UNSIGNED").exists() and "未签名" in r.stdout and "警告" in r.stdout
+    else:
+        assert calls.read_text().split() == ["sign", "attest", "verify", "verify-attestation"] * 10
+        assert not (work / "dist/UNSIGNED").exists() and "均已签名并验签" in r.stdout

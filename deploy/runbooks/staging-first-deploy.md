@@ -261,12 +261,16 @@ tofu -chdir=deploy/iac/alicloud plan -input=false -lock=true -out=<计划目录>
 
 ## 2. 镜像（云效 Flow 私有构建机，由人触发；`deploy/ci/README.md`）
 1. 由人把上游基础镜像同步到 ACR 的 `starbuddy-base-python` / `starbuddy-base-node` 并记下摘要；把 trivy 漏洞库同步到 ACR。
-2. 由人生成 cosign 密钥对：私钥文件存凭据管家（不买 KMS 实例期间凭据管家不可用，私钥存放方式待人确认，LT-03 lessons；构建时挂载为 `COSIGN_KEY_REF`，口令经 `COSIGN_PASSWORD` 注入），公钥文件为 `COSIGN_PUB_REF`，同一把公钥配进
-   ACK 容器安全策略（staging 命名空间只运行本 ACR 实例、带有效签名的镜像）。
+2. **首次部署不加签（核对表 D7，2026-12-04 用户定）**：触发时由人把 `SIGN_MODE` 设为 `none`，`COSIGN_KEY_REF`、`COSIGN_PUB_REF`、`COSIGN_PASSWORD` 不填，
+   不生成密钥对；ACK 容器安全策略只限定“staging 命名空间只运行本 ACR 实例的镜像”，**不配验签**（否则未签名镜像起不来）。
+   **真实家庭数据进入前必须补上**（与 `kms_instance` 同时解除）：由人生成 cosign 密钥对，定私钥存放（不买 KMS 实例期间凭据管家不可用；构建时挂载为 `COSIGN_KEY_REF`，
+   口令经 `COSIGN_PASSWORD` 注入），公钥文件为 `COSIGN_PUB_REF`，同一把公钥配进 ACK 容器安全策略（只运行本 ACR 实例、带有效签名的镜像），
+   以 `SIGN_MODE=cosign` 重新构建并按新摘要重新部署。
 3. 在云效导入 `deploy/ci/flow.yaml`（字段以云效文档为准），填变量（0.5 表），**只手动触发**；流水线执行 `bash deploy/ci/pipeline.sh`：
-   构建 → 运行用户 10001 与健康检查核对 → SBOM（syft）→ 扫描（trivy，高危 / 严重或密钥即失败）→ 推送 → cosign 签名与 SBOM 证明 → 本地公钥验签。
+   构建 → 运行用户 10001 与健康检查核对 → SBOM（syft）→ 扫描（trivy，高危 / 严重或密钥即失败）→ 推送 → cosign 签名与 SBOM 证明 → 本地公钥验签
+   （`SIGN_MODE=none` 时跳过最后两步，日志有警告，制品多一个 `dist/UNSIGNED`）。
 4. 验收：流水线通过；制品 `dist/image-digests.txt` 恰好 10 行（`deploy/ci/images.txt` 的 10 个短名），`dist/sbom/`、`dist/scan/` 齐全；
-   由第二人在跳板上对每个摘要复验：
+   首次部署（不加签）另核对 `dist/UNSIGNED` 存在，第二人核对摘要与流水线日志一致即可；改回加签后由第二人在跳板上对每个摘要复验：
    ```
    cosign verify --insecure-ignore-tlog=true --key <验签公钥文件> <ACR_REGISTRY>/starbuddy-<短名>@sha256:<摘要>
    cosign verify-attestation --insecure-ignore-tlog=true --key <验签公钥文件> --type spdxjson <ACR_REGISTRY>/starbuddy-<短名>@sha256:<摘要>
@@ -428,7 +432,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 ### 4.1 应用凭据同步（OOS 加密参数 → ack-secret-manager；LT-03 决定记录第 15 条）
 - 在 OOS 控制台（cn-beijing）建加密参数，名字 `starbuddy-staging/<Secret 名>`（`kms.tf` 的 `app_secrets` 名单；取值只在控制台输入，不进仓库与命令历史）；
   签字配置**只存在 OOS 加密参数里，仓库不留签字版**（核对表 D5；填写、核对与改版本的做法见 `deploy/signed-config/README.md`）；
-  文件类条目（签字配置、`otp.json`）先核对加密参数的取值长度上限，超限时由人另定办法（lessons 待人确认）；在 ACK 里建
+  文件类条目（签字配置、`otp.json`）先核对加密参数的取值长度上限；超限时把一份文件拆成多个加密参数（核对表 D6，2026-12-04 用户定）——同步组件只会把每个参数同步成 Secret 的一个键，拼回原文件要在清单里加 init 容器按顺序拼接并核对 SHA-256，**查出超限才另起 PR 做**，没超限就不改清单；在 ACK 里建
   ack-secret-manager 的同步规则（`SecretStore` 用 `OOS.OOSAuth` 经 RRSA 扮演阶段 R 的角色，`ExternalSecret` 的 provider 写 `oos`）；应用的 ServiceAccount 不挂令牌（清单里 7 个 Deployment 都是 `automountServiceAccountToken: false`）。
 - **集群权限（补偿控制：ACK Secret 落盘不做信封加密，LT-03 决定记录第 15 条 6a；由人在 ACK 授权管理配置）**：
   - 只有 `<部署者 RAM 身份>` 有集群“管理员”预置角色；其他身份（运维、开发、值守）不授“管理员 / 运维人员 / 开发人员”预置角色（都能读 Secret 或建 Pod），
@@ -636,7 +640,7 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
 |---|---|
 | 第 0 节准备 | 撤销 RAM 策略挂载、停用子账号凭据；状态桶与锁表保留（不删） |
 | 第 1 节 Terraform | 某阶段 apply 失败：状态已在远程后端，修正后重新 plan、逐次确认、再 apply（失败的资源会在下一次 plan 里出现）；变更有误：回到上一版 IaC 提交再 plan / apply（`rollback.md` 第 4 节），plan 里出现删除或替换就停下；**不执行 destroy**——要撤掉某个资源，另行写明理由、范围与计费影响，经用户单独确认（包年包月资源下单后不可按量退订）；锁表残留锁只在确认没有进行中的 apply 后由人处理 |
-| 第 2 节镜像 | 不部署未验签的摘要；有问题的版本不填进部署副本，重新从上一版提交触发流水线；已部署的按 `rollback.md` 第 1 节换回上一版摘要 |
+| 第 2 节镜像 | 不部署未验签的摘要（首次部署按 D7 不加签，只部署本次流水线记录的摘要）；有问题的版本不填进部署副本，重新从上一版提交触发流水线；已部署的按 `rollback.md` 第 1 节换回上一版摘要 |
 | 第 3 节数据库 | 副本演练失败：主实例不动，释放副本，回到开发修迁移；主实例 up 中途失败：每个迁移单独一个事务，已执行的是前缀，先前向修复，必须回退时先在副本演练 `down --to <版本>`，再按 `rollback.md` 第 2 节在主实例执行（不要 down 0058，学习服务会拒绝启动）；数据被错误改写：`rollback.md` 第 3 节按时间点恢复 |
 | 第 4 节 k8s | 停服务用缩容（`kubectl -n starbuddy-staging scale deployment/<服务> --replicas=0`），不删命名空间与 PVC（存储类 Retain，盘与审计文件要保留）；换回上一版镜像或上一版部署副本按 `rollback.md` 第 1 节；凭据错误在 OOS 加密参数里改回上一个取值，等同步后 `rollout restart` |
 | 第 5 节开关与内容 | 用上一版部署副本把开关取值改回关（或撤回接线行、撤下供应商密钥），`kubectl apply` 后 `rollout status`；矩阵 PR 同步回退 |
