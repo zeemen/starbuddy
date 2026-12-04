@@ -122,9 +122,18 @@ SELECT t.ok(NOT EXISTS (SELECT 1 FROM platform.personal_table_registry g
                          WHERE (g.strategy = 'delete') <> has_table_privilege('starbuddy_eraser', format('%I.%I', g.nspname, g.relname), 'DELETE')),
             '删除执行身份 eraser 恰好能删清单里的 delete 表，豁免表（含计量）一张都删不了');
 SELECT t.ok(NOT has_column_privilege('starbuddy_eraser', 'platform.evidence_event', 'payload', 'SELECT')
-            AND NOT has_column_privilege('starbuddy_eraser', 'insight.self_report', 'value', 'SELECT')
-            AND NOT has_column_privilege('starbuddy_authz', 'platform.evidence_event', 'payload', 'SELECT'),
+            AND NOT has_column_privilege('starbuddy_eraser', 'insight.self_report', 'value', 'SELECT'),
             '删除执行身份只读学生键列，读不到证据原文与自述内容');
+-- 0065（specs/review-answer-view，用户 2026-12-04 选定放宽 authz）起，函数属主 authz 能读证据原文，只为复核人查看作答原文这一个函数：
+-- 只授五列；authz 拥有的函数里，读证据 payload 的只有 platform.review_task_answer
+SELECT t.ok((SELECT array_agg(a.attname::text ORDER BY a.attname) FROM pg_attribute a
+              WHERE a.attrelid = 'platform.evidence_event'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+                AND has_column_privilege('starbuddy_authz', 'platform.evidence_event', a.attname, 'SELECT'))
+            = ARRAY['evidence_id', 'kind', 'occurred_at', 'payload', 'student_id']
+            AND (SELECT array_agg(p.oid::regprocedure::text) FROM pg_proc p
+                  WHERE p.proowner = 'starbuddy_authz'::regrole AND p.prosrc ~ 'evidence_event' AND p.prosrc ~ 'payload')
+                = ARRAY['platform.review_task_answer(uuid)'],
+            '函数属主 authz 只读证据的五列（0065），authz 的函数里只有查看作答原文读证据原文');
 SELECT t.ok((SELECT array_agg(p.oid::regprocedure::text) FROM pg_proc p WHERE p.proowner = 'starbuddy_eraser'::regrole)
             = ARRAY['platform.execute_due_erasures(timestamp with time zone)'], 'eraser 只拥有删除执行函数一个对象');
 

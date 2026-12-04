@@ -253,6 +253,15 @@ BEGIN
   SELECT id INTO v_task FROM platform.review_task WHERE student_id = s AND source_kind = 'claim';
   PERFORM t.m_as('starbuddy_review', '5f000000-0000-4000-8000-00000000005f'::uuid, format('SELECT platform.take_review_task(%L)::text', v_task));
   PERFORM t.m_as('starbuddy_review', '5f000000-0000-4000-8000-00000000005f'::uuid, format('SELECT platform.resolve_review_task(%L, ''dispute_forwarded'')::text', v_task));
+  -- 判分复核与查看作答原文（0065）：这条判分不要求复核，学习服务没有入口进队，以超级用户放一条抽检任务；staff 领取后查看一次原文
+  -- （写一行查看审计，不存原文；覆盖靠 ID 标记与逐表计数），再放回
+  INSERT INTO platform.review_task (id, subject, student_id, source_kind, source_id, reasons)
+  VALUES (t.q_id(s, 'review.grade'), 'aya', s, 'grade_result', v_gr, '{spot_check}');
+  PERFORM t.m_as('starbuddy_review', '5f000000-0000-4000-8000-00000000005f'::uuid, format('SELECT platform.take_review_task(%L)::text', t.q_id(s, 'review.grade')));
+  PERFORM t.ok(t.m_as('starbuddy_review', '5f000000-0000-4000-8000-00000000005f'::uuid,
+                      format('SELECT platform.review_task_answer(%L) ->> ''text''', t.q_id(s, 'review.grade'))) = '合成作答-' || p_token,
+               format('学生 %s：staff 领取判分复核任务后查看作答原文（写一行查看审计）', p_n));
+  PERFORM t.m_as('starbuddy_review', '5f000000-0000-4000-8000-00000000005f'::uuid, format('SELECT platform.release_review_task(%L)::text', t.q_id(s, 'review.grade')));
   PERFORM t.p_bff(g, format($f$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}')::text$f$, s));
   -- ---- 考试安排 → 预测 → 冻结 → 成绩 → 对账卡
   v_plan := t.p_bff(acct, format($f$SELECT insight.submit_exam_plan(%L, 'aya', 'midterm', %L, 100, ARRAY['MATH.FUNC.QUAD.GRAPH'])::text$f$,

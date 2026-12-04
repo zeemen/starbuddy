@@ -235,13 +235,18 @@ col|platform.error_attribution.superseded_by|starbuddy_insight|SELECT|SUPERUSER
 col|platform.error_attribution.superseded_by|starbuddy_learning|UPDATE|SUPERUSER
 col|platform.evidence_event.admission|starbuddy_insight|SELECT|SUPERUSER
 col|platform.evidence_event.channel|starbuddy_insight|SELECT|SUPERUSER
+col|platform.evidence_event.evidence_id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.evidence_event.evidence_id|starbuddy_insight|SELECT|SUPERUSER
 col|platform.evidence_event.evidence_kind|starbuddy_insight|SELECT|SUPERUSER
 col|platform.evidence_event.evidence_level|starbuddy_insight|SELECT|SUPERUSER
 col|platform.evidence_event.item_id|starbuddy_insight|SELECT|SUPERUSER
+col|platform.evidence_event.kind|starbuddy_authz|SELECT|SUPERUSER
 col|platform.evidence_event.kind|starbuddy_insight|SELECT|SUPERUSER
+col|platform.evidence_event.occurred_at|starbuddy_authz|SELECT|SUPERUSER
 col|platform.evidence_event.occurred_at|starbuddy_insight|SELECT|SUPERUSER
+col|platform.evidence_event.payload|starbuddy_authz|SELECT|SUPERUSER
 col|platform.evidence_event.source_type|starbuddy_insight|SELECT|SUPERUSER
+col|platform.evidence_event.student_id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.evidence_event.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.evidence_event.student_id|starbuddy_insight|SELECT|SUPERUSER
 col|platform.evidence_event.subject|starbuddy_insight|SELECT|SUPERUSER
@@ -373,8 +378,10 @@ col|platform.retest_task.status|starbuddy_learning|UPDATE|SUPERUSER
 col|platform.retest_task.student_id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.retest_task.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.retest_task.subject|starbuddy_authz|SELECT|SUPERUSER
+col|platform.review_answer_view.review_task_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.review_task.assigned_at|starbuddy_authz|UPDATE|SUPERUSER
 col|platform.review_task.assigned_to|starbuddy_authz|UPDATE|SUPERUSER
+col|platform.review_task.id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.review_task.reasons|starbuddy_learning|INSERT|SUPERUSER
 col|platform.review_task.resolution_code|starbuddy_authz|UPDATE|SUPERUSER
 col|platform.review_task.resolved_at|starbuddy_authz|UPDATE|SUPERUSER
@@ -912,6 +919,8 @@ func|platform.review_sample_spot_checks(platform.subject,timestamp with time zon
 func|platform.review_sample_weekly_reports(date,numeric,integer)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.review_sample_weekly_reports(date,numeric,integer)|starbuddy_insight|EXECUTE|starbuddy_authz
 func|platform.review_student_ref(uuid)|starbuddy_authz|EXECUTE|SUPERUSER
+func|platform.review_task_answer(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.review_task_answer(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.review_task_detail(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.review_task_detail(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.set_subject_textbook(uuid,platform.subject,text)|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1113,6 +1122,7 @@ owner|platform.review_internal_test_exits(integer)|starbuddy_authz
 owner|platform.review_queue(platform.subject,text,text,integer,timestamp with time zone,uuid)|starbuddy_authz
 owner|platform.review_sample_spot_checks(platform.subject,timestamp with time zone,numeric)|starbuddy_authz
 owner|platform.review_sample_weekly_reports(date,numeric,integer)|starbuddy_authz
+owner|platform.review_task_answer(uuid)|starbuddy_authz
 owner|platform.review_task_detail(uuid)|starbuddy_authz
 owner|platform.set_subject_textbook(uuid,platform.subject,text)|starbuddy_authz
 owner|platform.set_time_guard(uuid,integer,time without time zone,time without time zone)|starbuddy_authz
@@ -1451,6 +1461,8 @@ rel|platform.retest_task|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.retest_task|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.retest_task|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.retest_task|starbuddy_learning|SELECT|SUPERUSER
+rel|platform.review_answer_view|starbuddy_authz|INSERT|SUPERUSER
+rel|platform.review_answer_view|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.review_resolution_code|starbuddy_authz|SELECT|SUPERUSER
 rel|platform.review_resolution_code|starbuddy_review|SELECT|SUPERUSER
 rel|platform.review_task|starbuddy_authz|INSERT|SUPERUSER
@@ -1724,6 +1736,7 @@ secdef|platform.review_internal_test_exits(integer)
 secdef|platform.review_queue(platform.subject,text,text,integer,timestamp with time zone,uuid)
 secdef|platform.review_sample_spot_checks(platform.subject,timestamp with time zone,numeric)
 secdef|platform.review_sample_weekly_reports(date,numeric,integer)
+secdef|platform.review_task_answer(uuid)
 secdef|platform.review_task_detail(uuid)
 secdef|platform.set_subject_textbook(uuid,platform.subject,text)
 secdef|platform.set_time_guard(uuid,integer,time without time zone,time without time zone)
