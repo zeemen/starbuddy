@@ -4,6 +4,8 @@
 //   - 密钥由 BFF_AUTH_SECRET 派生（keys.practice），与 CSRF、限流、日志各用途分开；
 //   - 附加数据（AAD）是会话所认的学生 ID：换一个学生（兄妹、另一户）拿去用，解不开，与伪造同一个 TICKET_INVALID；
 //   - 里面带学习服务票据的过期时间、学科、条目、题型与选项键，BFF 在计次之前就能拦下过期、换学科、作答形状不对的请求（不扣次）；
+//   - 简答题（format = text，specs/zhixing-practice-subjective 第三节第 7 条）另带作答字数上限 max_length（1–4000）：
+//     BFF 不信任前端，按票据里记下的上限再校验一次；其余题型不带这一项（封装内容与原来相同）；
 //   - 里面带 BFF 封装时生成的 per-ticket 幂等键（UUIDv4，PR 3 审查 H2）：作答计次（meter_practice）与转学习服务都用它，
 //     前端不再自带幂等键。一张票据最多扣一次：同一张票据重试是同一个键（不再计次），换作答是学习服务的 IDEMPOTENCY_CONFLICT（409，不再扣）。
 // 密钥与轮换：票据里没有密钥标识（kid），只认当前的 keys.practice；轮换 BFF_AUTH_SECRET（或改派生标签）会让所有已下发、
@@ -27,7 +29,10 @@ const B64URL = /^[A-Za-z0-9_-]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const OPTION_KEY = /^[A-Z]$/;
 
-export type ItemFormat = 'single' | 'multi' | 'fill';
+export type ItemFormat = 'single' | 'multi' | 'fill' | 'text';
+/** 简答作答字数上限的最大值（与学习服务 clean_adapter_view、道法诊断同一上限） */
+export const MAX_TEXT_LENGTH = 4000;
+const isMaxLength = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_TEXT_LENGTH;
 
 export interface TicketContent {
   /** 学习服务签发的原票据（只转回学习服务） */
@@ -38,8 +43,10 @@ export interface TicketContent {
   /** 学习服务票据的过期时间（RFC 3339） */
   expiresAt: string;
   format: ItemFormat;
-  /** 选择题的选项键（填空题为空）：BFF 在计次前按它核对作答形状 */
+  /** 选择题的选项键（填空、简答为空）：BFF 在计次前按它核对作答形状 */
   optionKeys: string[];
+  /** 简答题（format = text）的作答字数上限（1–4000）；其余题型没有 */
+  maxLength?: number;
 }
 
 /** 解开后的票据：多一个封装时生成的幂等键（小写 UUIDv4） */
@@ -55,7 +62,11 @@ export function sealTicket(key: Buffer, student: string, t: TicketContent, domai
   const iv = randomBytes(IV_LEN);
   const c = createCipheriv('aes-256-gcm', key, iv);
   c.setAAD(aad(student, domain));
-  const plain = JSON.stringify({ t: t.ticket, s: t.subject, e: t.entryId, x: t.expiresAt, f: t.format, k: t.optionKeys, i: randomUUID() });
+  if ((t.format === 'text') !== isMaxLength(t.maxLength) || (t.format === 'text' && t.optionKeys.length > 0)) {
+    throw new TypeError('a text item carries max_length (1-4000) and no option keys; other formats carry no max_length');
+  }
+  const plain = JSON.stringify({ t: t.ticket, s: t.subject, e: t.entryId, x: t.expiresAt, f: t.format, k: t.optionKeys,
+                                 ...(t.format === 'text' ? { m: t.maxLength } : {}), i: randomUUID() });
   const ct = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
   return prefixOf(domain) + Buffer.concat([iv, ct, c.getAuthTag()]).toString('base64url');
 }
@@ -83,11 +94,14 @@ export function openTicket(key: Buffer, student: string, sealed: string, domain:
   } catch {
     return null;
   }
-  const { t, s, e, x, f, k, i } = v;
+  const { t, s, e, x, f, k, m, i } = v;
   if (typeof t !== 'string' || t === '' || t.length > 1024 || typeof s !== 'string' || typeof e !== 'string' || !UUID.test(e)
-      || typeof x !== 'string' || !Number.isFinite(Date.parse(x)) || (f !== 'single' && f !== 'multi' && f !== 'fill')
+      || typeof x !== 'string' || !Number.isFinite(Date.parse(x)) || (f !== 'single' && f !== 'multi' && f !== 'fill' && f !== 'text')
       || !Array.isArray(k) || !k.every((o) => typeof o === 'string' && OPTION_KEY.test(o)) || typeof i !== 'string' || !isUuidV4(i)) {
     return null;
   }
-  return { ticket: t, subject: s, entryId: e, expiresAt: x, format: f, optionKeys: k as string[], idempotencyKey: i };
+  // 简答：必须带合格的上限、没有选项键；其余题型不能带上限
+  if (f === 'text' ? !isMaxLength(m) || k.length > 0 : m !== undefined) return null;
+  return { ticket: t, subject: s, entryId: e, expiresAt: x, format: f, optionKeys: k as string[], ...(f === 'text' ? { maxLength: m as number } : {}),
+           idempotencyKey: i };
 }

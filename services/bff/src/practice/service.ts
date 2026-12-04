@@ -19,6 +19,14 @@
 //     票据过期（按票据里的过期时间，留 30 秒余量）、宵禁。
 //   - 票据已过期但它的键已经计过次（上一次结果未知），照样转给学习服务找回原结果（学习服务对已提交的键放行过期票据）。
 //   - no_entitlement、daily_limit_reached（留存态每天 5 次）回 402 QUOTA_UNAVAILABLE，不调学习服务。
+//   - 简答题（format = text，specs/zhixing-practice-subjective 第三节第 6 条，计量 [NEEDS-HUMAN]）不走题库自练计次，改走 AI 资源：
+//     以学生本人身份预留 ai_active_time（method = grade，每次作答 1 分钟：2026-12-04 用户定），幂等键仍是票据里的那个，usage_id 由它派生；
+//     用同一个 usage_id 与幂等键调学习服务（学习服务按 METER.DIRECT 只认“预留中”）。确定成功 → 结算预留的量；确定失败 → 释放；
+//     结果未知 → 不结算、不释放（同一张票据重试找回同一笔预留；仍不确定就留给过期任务）。同一张票据重试：预留已在（任何状态）就不再预留，
+//     照样转学习服务（已成功的键在核对计量之前按幂等返回原结果；没成功过、预留又不在“预留中”的，学习服务 409 IDEMPOTENCY_KEY_SEALED，
+//     不会出现一次没有预留的判分）。计量指纹含作答：同一张票据换作答 → 预留冲突 → 409 TICKET_USED（不调学习服务、不释放原预留）。
+//     额度不足、单日上限、留存态不调 AI、宵禁（含快到宵禁）回 402 QUOTA_UNAVAILABLE（reason 为 meter_reserve 的结果编码）。
+//     本地能判的拒绝同样都在预留之前；“这张票据已计量过”按预留表判断（客观题仍按自练计次表）。
 // 宵禁（审查 B1）：取题与作答在本人核对之后、计次之前查 meter_guard_status 的 in_curfew（src/metering/curfew.ts，与诊断共用），
 //   宵禁中回 402 QUOTA_UNAVAILABLE reason = curfew，不计次、不调学习服务；列表不挡（只读、不出题）。
 // 学习服务调用：结果未知时同一请求重试，整体总时限 45 秒（含每次调用的超时）；确定性拒绝（501、502 ADAPTER_RESULT_REJECTED）不重试。
@@ -30,6 +38,8 @@ import type { Pool } from 'pg';
 import { busyHeaders, withSubjectSlot, type GateObserve, type SubjectGate } from '../gate/subject-gate.ts';
 import { inCurfew } from '../metering/curfew.ts';
 import { withAccount } from '../metering/db.ts';
+import { meteringFingerprint } from '../metering/fingerprint.ts';
+import { release, reserve, settle } from '../metering/meter.ts';
 import { parseLessonRef } from '../lesson/ref.ts';
 import { usageIdFor } from '../metering/uuid.ts';
 import { P } from '../http/problems.ts';
@@ -37,7 +47,7 @@ import type { Reply } from '../http/routes.ts';
 import { nodeNamesOrEmpty } from '../node-names.ts';
 import { pickRich, type RichItem } from '../item-rich.ts';
 import type { PracticeLearning, PracticeOutcome } from './learning-client.ts';
-import { MAX_SEALED, openTicket, sealTicket, SEALED_PREFIX, type ItemFormat, type OpenedTicket } from './ticket.ts';
+import { MAX_SEALED, MAX_TEXT_LENGTH, openTicket, sealTicket, SEALED_PREFIX, type ItemFormat, type OpenedTicket, type TicketDomain } from './ticket.ts';
 
 export interface PracticeOptions {
   /** 功能开关 practice（缺省关闭：路由不注册） */
@@ -105,7 +115,8 @@ export const SUBJECTS: Readonly<Record<string, string>> = { math: 'aya', politic
 export const EXPIRY_MARGIN_MS = 30_000;
 /** 学习服务调用（含重试与每次调用的超时）的整体总时限 */
 export const RETRY_BUDGET_MS = 45_000;
-const MAX_FILL = 200;
+/** 填空作答的字数上限（客观题，不变）；简答的上限按票据里的 max_length（≤ MAX_TEXT_LENGTH） */
+export const MAX_FILL = 200;
 /** 选项键：与插件契约 PresentedOption.key 同一规则（PLT-12 审查建议 10；适配器题面的选项键原样转到这里） */
 const CHOICE_KEY = /^[A-Za-z0-9]{1,8}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -128,7 +139,8 @@ function parseAnswerValue(a: unknown): AnswerValue | null {
   if (!isRecord(a)) return null;
   if (exactKeys(a, ['text'])) {
     const t = a['text'];
-    return typeof t === 'string' && t.trim() !== '' && t.length <= MAX_FILL ? { text: t } : null;
+    // 解析时按最宽的（简答 4000 字）；打开票据之后按题型再收紧（填空 200 字、简答按票据的 max_length），见 answerTooLong
+    return typeof t === 'string' && t.trim() !== '' && t.length <= MAX_TEXT_LENGTH ? { text: t } : null;
   }
   if (exactKeys(a, ['choice'])) {
     const c = a['choice'];
@@ -147,9 +159,16 @@ export function parseAnswer(b: Record<string, unknown>): AnswerInput | null {
   return { ticket, answer };
 }
 
+/** 文本作答超过这道题的上限（填空 200 字；简答按票据里的 max_length）：与请求体不合法同一个 422 INVALID（原来填空超长在解析时就是它），
+ *  在计量之前拒绝。长度按 UTF-16 码元计，不比学习服务按字符计宽（与前端 maxLength、道法诊断同一口径） */
+export function answerTooLong(t: Pick<OpenedTicket, 'format' | 'maxLength'>, a: AnswerValue): boolean {
+  if (!('text' in a)) return false;
+  return a.text.length > (t.format === 'text' ? (t.maxLength ?? 0) : MAX_FILL);
+}
+
 /** 作答形状是否合这道题（与学习服务 validate_answer 同一口径）：不合的在计次之前就拒绝 */
 export function answerFits(format: ItemFormat, optionKeys: readonly string[], a: AnswerValue): boolean {
-  if (format === 'fill') return 'text' in a;
+  if (format === 'fill' || format === 'text') return 'text' in a;
   if (!('choice' in a)) return false;
   if (format === 'single' && a.choice.length !== 1) return false;
   return a.choice.every((k) => optionKeys.includes(k));
@@ -197,6 +216,77 @@ export async function countPractice(pool: Pool, account: string, student: string
 export async function alreadyCounted(pool: Pool, account: string, student: string, key: string): Promise<boolean> {
   return withAccount(pool, account, async (c) =>
     (await c.query('SELECT 1 FROM platform.practice_log WHERE idempotency_key = $1 AND student_id = $2::uuid', [key, student])).rowCount === 1);
+}
+
+/** 这个键是否已经有过 AI 资源预留（任何状态；RLS：本人读得到自己的记录）：简答票据的“已计量过”，用途同 alreadyCounted。
+ *  预留表的幂等键列不给 BFF 读（0008 只开放展示所需的列），按由键派生的 usage_id 查（与 meter_reserve 同一算法，一一对应） */
+export async function alreadyReserved(pool: Pool, account: string, student: string, key: string): Promise<boolean> {
+  return withAccount(pool, account, async (c) =>
+    (await c.query('SELECT 1 FROM platform.usage_reservation WHERE usage_id = $1::uuid AND student_id = $2::uuid',
+                   [usageIdFor(key), student])).rowCount === 1);
+}
+
+/** 这张票据的键是否已计量过：简答按 AI 资源预留，其余按题库自练计次 */
+export const alreadyMetered = (pool: Pool, account: string, student: string, t: Pick<OpenedTicket, 'format' | 'idempotencyKey'>): Promise<boolean> =>
+  (t.format === 'text' ? alreadyReserved : alreadyCounted)(pool, account, student, t.idempotencyKey);
+
+// ---------- 简答作答的 AI 资源计量（specs/zhixing-practice-subjective 第三节第 6 条；计量 [NEEDS-HUMAN]） ----------
+// 再练与复测共用这一份（预留、结算、释放只在本文件调用，H6 的 METER_CALLERS 不变）
+/** 资源与数量由 BFF 决定，请求体不收：ai_active_time，每次作答 1 分钟（2026-12-04 用户定），方法 grade（0009 的资源—方法表允许） */
+export const SUBJECTIVE_RESOURCE = 'ai_active_time';
+export const SUBJECTIVE_MINUTES = 1;
+
+/** 计量指纹：用途、学科、条目、学习服务票据与作答。同一张票据（同一个键）换作答 → 预留冲突（不调学习服务、不动原预留） */
+export function subjectiveFingerprint(domain: TicketDomain, subject: string, t: Pick<OpenedTicket, 'entryId' | 'ticket'>, answer: AnswerValue): string {
+  return meteringFingerprint('grade', { domain, subject, entry_id: t.entryId, ticket: t.ticket, answer });
+}
+
+export type SubjectiveHold =
+  /** 可以调学习服务；holding：这笔预留仍在“预留中”（成功后结算 qty、确定失败后释放），否则只转学习服务（找回原结果或被拒） */
+  | { outcome: 'go'; usage: string; holding: boolean; qty: number }
+  | { outcome: 'conflict' } | { outcome: 'forbidden' }
+  | { outcome: 'quota'; reason: string };
+
+/** 预留（以学生本人身份）。返回的 reason 是 meter_reserve 的结果编码（insufficient、daily_cap_reached、retained_no_ai、curfew、curfew_soon、
+ *  no_entitlement、dedup_in_progress），调用方回 402 */
+export async function reserveSubjective(deps: Pick<PracticeDeps, 'pool' | 'note'>, account: string, student: string, key: string,
+                                        fingerprint: string, domain: TicketDomain): Promise<SubjectiveHold> {
+  const usage = usageIdFor(key);
+  let r;
+  try {
+    r = await reserve(deps.pool, account, { studentId: student, resourceType: SUBJECTIVE_RESOURCE, idempotencyKey: key,
+                                            requestFingerprint: fingerprint, quantity: SUBJECTIVE_MINUTES, sourceMethod: 'grade' });
+  } catch (e) {
+    if ((e as { code?: string }).code === '42501') return { outcome: 'forbidden' };  // 调用前已核对本人；账号状态刚变时同一个 404
+    throw e;
+  }
+  switch (r.outcome) {
+    case 'conflict':
+      return { outcome: 'conflict' };
+    case 'insufficient': case 'daily_cap_reached': case 'curfew_soon': case 'no_entitlement': case 'retained_no_ai': case 'curfew':
+    case 'dedup_in_progress':
+      return { outcome: 'quota', reason: r.outcome };
+    case 'reserved': case 'dedup': case 'existing':
+      break;
+    default:
+      throw new Error('unexpected meter_reserve outcome');
+  }
+  if (r.usage_id !== usage) throw new Error('usage_id derived by the database does not match the BFF');
+  deps.note?.(r.outcome === 'existing' ? `${domain}_ai_existing_${r.state}` : `${domain}_ai_reserved`);
+  return { outcome: 'go', usage, holding: r.state === 'reserved', qty: r.reserved_qty };
+}
+
+/** 学习服务确定成功：结算预留的量（预留已过期或已释放时不结算：宁可少扣，同诊断） */
+export async function settleSubjective(deps: Pick<PracticeDeps, 'pool' | 'note'>, account: string, hold: { usage: string; qty: number },
+                                       domain: TicketDomain): Promise<void> {
+  const s = await settle(deps.pool, account, hold.usage, hold.qty);
+  deps.note?.(s.outcome === 'settled' ? `${domain}_ai_settled${s.idempotent ? '_replayed' : ''}` : `${domain}_ai_settle_${s.state}`);
+}
+
+/** 学习服务确定失败（没有执行）：释放 */
+export async function releaseSubjective(deps: Pick<PracticeDeps, 'pool' | 'note'>, account: string, usage: string, domain: TicketDomain): Promise<void> {
+  const r = await release(deps.pool, account, usage, 'upstream_rejected');
+  deps.note?.(r.outcome === 'released' ? `${domain}_ai_released${r.idempotent ? '_replayed' : ''}` : `${domain}_ai_release_${r.state}`);
 }
 
 // ---------- 学习服务调用：结果未知时同一请求重试（整体总时限；确定性拒绝不重试） ----------
@@ -256,6 +346,13 @@ export const ENTRY_STATUSES = ['due', 'waiting', 'closed', 'exhausted', 'unavail
 /** 作答后的条目状态（不会是 unavailable） */
 export const AFTER_STATUSES = ['due', 'waiting', 'closed', 'exhausted'] as const;
 export const SOURCES = ['wrong', 'hint_followup'] as const;
+/** 等待的原因（可选，只在简答进再练的学科里、status = waiting 时出现，specs/zhixing-practice-subjective）：等下一轮开放 / 有作答仍待复核 */
+export const WAITING_REASONS = ['round_delay', 'pending_review'] as const;
+/** waiting_reason：缺省（undefined）合格；有值时必须是枚举、且条目是 waiting。返回 null 表示不合格 */
+export function pickWaitingReason(v: unknown, status: unknown, allowed: readonly string[]): { waiting_reason?: string } | null {
+  if (v === undefined) return {};
+  return status === 'waiting' && typeof v === 'string' && allowed.includes(v) ? { waiting_reason: v } : null;
+}
 const LEVELS = ['know', 'understand', 'apply', 'synthesize'];
 const oneOf = (xs: readonly string[], v: unknown): boolean => typeof v === 'string' && xs.includes(v);
 
@@ -273,14 +370,43 @@ export function pickEntry(e: unknown, lessons = false): Record<string, unknown> 
     return null;
   }
   const ref = lessons && e['lesson_ref'] !== undefined ? parseLessonRef(e['lesson_ref']) : undefined;
-  if (ref === null) return null;
-  return { entry_id, node_id, cognitive_level, source, status, round, max_rounds, next_round_at, empty_reason, ...(ref ? { lesson_ref: ref } : {}) };
+  const wait = pickWaitingReason(e['waiting_reason'], status, WAITING_REASONS);
+  if (ref === null || wait === null) return null;
+  return { entry_id, node_id, cognitive_level, source, status, round, max_rounds, next_round_at, empty_reason, ...wait, ...(ref ? { lesson_ref: ref } : {}) };
 }
 
-interface Ready {
-  entry_id: string; round: number; item: { format: ItemFormat; stem: string; options?: { key: string; text: string }[]; rich?: RichItem };
-  ticket: string; expires_at: string;
+export interface ReadyItem {
+  format: ItemFormat; stem: string; options?: { key: string; text: string }[]; max_length?: number; rich?: RichItem;
 }
+interface Ready { entry_id: string; round: number; item: ReadyItem; ticket: string; expires_at: string }
+
+/** 题面（再练与复测共用）：题型、题干、选项（选择题才有）、简答的作答字数上限（简答才有，1–4000）、受限富文本。不合格整道题不给 */
+export function readItem(item: Record<string, unknown>): ReadyItem | null {
+  const { format, stem, options, max_length } = item;
+  if ((format !== 'single' && format !== 'multi' && format !== 'fill' && format !== 'text') || typeof stem !== 'string' || stem === '') return null;
+  let opts: { key: string; text: string }[] | undefined;
+  if (options !== undefined) {
+    if (!Array.isArray(options) || !options.every((o) => isRecord(o) && typeof o['key'] === 'string' && CHOICE_KEY.test(o['key'])
+                                                      && typeof o['text'] === 'string')) return null;
+    opts = options.map((o) => ({ key: (o as { key: string }).key, text: (o as { text: string }).text }));
+  }
+  const open = format === 'fill' || format === 'text';
+  if (open !== (opts === undefined || opts.length === 0)) return null;
+  // 简答必须带上限（BFF 封进票据、作答时再校验）；其余题型不转这一项
+  if (format === 'text' && !isInt(max_length, 1, MAX_TEXT_LENGTH)) return null;
+  // PLT-12：受限富文本题面（学习服务开了 LEARNING_PRESENT_ITEM_SOURCE=adapter 时才有）。按白名单重建；不合格就丢掉 rich，
+  // 退回纯文字题面照常出题（与诊断同一口径，审查建议 10；纯文字题面由 React 按文本转义）
+  let rich: RichItem | undefined;
+  if (item['rich'] !== undefined) {
+    rich = pickRich(item['rich'], (opts ?? []).map((o) => o.key)) ?? undefined;
+  }
+  return { format, stem, ...(opts && opts.length > 0 ? { options: opts } : {}), ...(format === 'text' ? { max_length: max_length as number } : {}),
+           ...(rich ? { rich } : {}) };
+}
+
+/** 封进票据的题型信息：选项键、简答的上限 */
+export const ticketShape = (item: ReadyItem): { format: ItemFormat; optionKeys: string[]; maxLength?: number } =>
+  ({ format: item.format, optionKeys: (item.options ?? []).map((o) => o.key), ...(item.max_length !== undefined ? { maxLength: item.max_length } : {}) });
 
 export function readReady(v: Record<string, unknown>, entry: string): Ready | null {
   const { entry_id, round, item, ticket, expires_at } = v;
@@ -288,23 +414,8 @@ export function readReady(v: Record<string, unknown>, entry: string): Ready | nu
       || !isTime(expires_at) || !isRecord(item)) {
     return null;
   }
-  const { format, stem, options } = item;
-  if ((format !== 'single' && format !== 'multi' && format !== 'fill') || typeof stem !== 'string' || stem === '') return null;
-  let opts: { key: string; text: string }[] | undefined;
-  if (options !== undefined) {
-    if (!Array.isArray(options) || !options.every((o) => isRecord(o) && typeof o['key'] === 'string' && CHOICE_KEY.test(o['key'])
-                                                      && typeof o['text'] === 'string')) return null;
-    opts = options.map((o) => ({ key: (o as { key: string }).key, text: (o as { text: string }).text }));
-  }
-  if ((format === 'fill') !== (opts === undefined || opts.length === 0)) return null;
-  // PLT-12：受限富文本题面（学习服务开了 LEARNING_PRESENT_ITEM_SOURCE=adapter 时才有）。按白名单重建；不合格就丢掉 rich，
-  // 退回纯文字题面照常出题（与诊断同一口径，审查建议 10；纯文字题面由 React 按文本转义）
-  let rich: RichItem | undefined;
-  if (item['rich'] !== undefined) {
-    rich = pickRich(item['rich'], (opts ?? []).map((o) => o.key)) ?? undefined;
-  }
-  return { entry_id: entry, round, ticket, expires_at,
-           item: { format, stem, ...(opts && opts.length > 0 ? { options: opts } : {}), ...(rich ? { rich } : {}) } };
+  const it = readItem(item);
+  return it ? { entry_id: entry, round, ticket, expires_at, item: it } : null;
 }
 
 /** 作答结果：判分结论（契约枚举，来自验证器或 Rubric 的 grade 摘要）、待复核标记、条目新状态；其余一律不转 */
@@ -317,8 +428,10 @@ export function pickAnswer(v: unknown): Record<string, unknown> | null {
     return null;
   }
   if (v['pending_review'] !== undefined && v['pending_review'] !== true) return null;
+  const wait = pickWaitingReason(e['waiting_reason'], status, WAITING_REASONS);
+  if (wait === null) return null;
   return { verdict: v['verdict'], ...(v['pending_review'] === true ? { pending_review: true } : {}),
-           entry: { entry_id, status, round, next_round_at } };
+           entry: { entry_id, status, round, next_round_at, ...wait } };
 }
 
 // ---------- 三个操作 ----------
@@ -362,8 +475,7 @@ async function nextAdmitted(deps: PracticeDeps, student: string, subject: string
   const ready = readReady(body, entry);
   if (!ready) return UPSTREAM_UNAVAILABLE;
   const sealed = sealTicket(deps.key, student, {
-    ticket: ready.ticket, subject, entryId: ready.entry_id, expiresAt: ready.expires_at, format: ready.item.format,
-    optionKeys: (ready.item.options ?? []).map((o) => o.key),
+    ticket: ready.ticket, subject, entryId: ready.entry_id, expiresAt: ready.expires_at, ...ticketShape(ready.item),
   });
   // 题目引用（item_ref）、学习服务票据、同族限定标记不转给前端
   return json(200, { status: 'ready', entry_id: ready.entry_id, round: ready.round, item: ready.item, ticket: sealed,
@@ -377,18 +489,42 @@ export async function practiceAnswer(deps: PracticeDeps, account: string, studen
   // 本地能判的拒绝都在计次之前（不扣冤枉次）
   const t = openTicket(deps.key, student, input.ticket);
   if (!t || t.subject !== subject) return TICKET_INVALID;
+  if (answerTooLong(t, input.answer)) return INVALID;
   if (!answerFits(t.format, t.optionKeys, input.answer)) return INVALID_ANSWER;
-  const key = t.idempotencyKey;  // 一张票据一个键（BFF 封装时生成）：计次与学习服务都用它
-  if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS && !(await alreadyCounted(deps.pool, account, student, key))) {
+  const key = t.idempotencyKey;  // 一张票据一个键（BFF 封装时生成）：计量与学习服务都用它
+  if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS && !(await alreadyMetered(deps.pool, account, student, t))) {
     deps.note?.('ticket_expired_local');
     return TICKET_EXPIRED;
   }
-  const blocked = await curfewBlocked(deps, account, student);  // 宵禁：作答（计次之前）
+  const blocked = await curfewBlocked(deps, account, student);  // 宵禁：作答（计量之前）
   if (blocked) return blocked;
-  // 闸门（PLT-16）：宵禁检查之后、计次之前（被拒的请求本次不计次）；同一张票据已经计过次（上一次结果未知或被拒后重试）绕过闸门，不再被拒
-  const counted = deps.gate !== undefined && (await alreadyCounted(deps.pool, account, student, key));
+  // 闸门（PLT-16）：宵禁检查之后、计量之前（被拒的请求本次不计量）；同一张票据已经计量过（上一次结果未知或被拒后重试）绕过闸门，不再被拒
+  const counted = deps.gate !== undefined && (await alreadyMetered(deps.pool, account, student, t));
   return withSubjectSlot(deps.gate, gateSlot(deps, subject, student, counted), subjectBusy,
-                         () => answerAdmitted(deps, account, student, subject, t, key, input));
+                         () => (t.format === 'text' ? subjectiveAdmitted(deps, account, student, subject, t, input)
+                           : answerAdmitted(deps, account, student, subject, t, key, input)));
+}
+
+/** 已入闸的简答作答：预留 ai_active_time，再调学习服务，成功结算、确定失败释放（名额由 withSubjectSlot 在 finally 里释放） */
+async function subjectiveAdmitted(deps: PracticeDeps, account: string, student: string, subject: string, t: OpenedTicket,
+                                  input: AnswerInput): Promise<Reply> {
+  const key = t.idempotencyKey;
+  const hold = await reserveSubjective(deps, account, student, key, subjectiveFingerprint('practice', subject, t, input.answer), 'practice');
+  if (hold.outcome === 'forbidden') return NOT_FOUND;
+  if (hold.outcome === 'conflict') return TICKET_USED;  // 同一张票据换作答：与客观题同一个 409（这里在预留时就挡住，不调学习服务）
+  if (hold.outcome === 'quota') return quota(hold.reason);
+  const r = await withRetry(deps, (ms) => deps.learning.answer(student, subject, { ticket: t.ticket, answer: input.answer, idempotency_key: key,
+                                                                                    usage_id: hold.usage }, ms));
+  if (r.kind === 'unknown') return fromUnknown(r);  // 不结算、不释放：同一张票据重试找回同一笔预留，学习服务按幂等找回
+  if (r.kind === 'failure') {
+    if (hold.holding) await releaseSubjective(deps, account, hold.usage, 'practice');
+    return fromFailure(r, 'answer');
+  }
+  const out = pickAnswer(r.body);
+  // 形状不对：学习服务已经执行（判分落库），不释放；按结果未知处理，不结算（同一张票据重试拿回原结果时再结算）
+  if (!out || (out['entry'] as { entry_id: string }).entry_id !== t.entryId) return UPSTREAM_UNAVAILABLE;
+  if (hold.holding) await settleSubjective(deps, account, hold, 'practice');
+  return json(200, out, replayHeader(r.replayed));
 }
 
 /** 已入闸的作答：计次，再调学习服务（名额由 withSubjectSlot 在 finally 里释放） */

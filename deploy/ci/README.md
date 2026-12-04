@@ -32,6 +32,10 @@
   验签公钥（`COSIGN_PUB_REF`）与 ACK 容器安全策略（验签组件）用同一把，staging 命名空间只允许带有效签名、来自本 ACR 实例的镜像运行（由人配置）。
   阿里云 KMS 不是 cosign 内置的 KMS 提供方，所以私钥以文件形式存在凭据管家里；改用 KMS 托管私钥（不出 KMS）的做法待人确认。
 - 待人确认：cosign 只用本地公钥验签时是否仍会联网初始化 Sigstore 的 TUF 信任根（构建机出网只放行 ACR，联网会失败而不是放行）。
+- **首次 staging 不加签（核对表 D7，2026-12-04 用户定）**：由人在触发时把 `SIGN_MODE` 设为 `none`（必须显式设置，缺省仍是 cosign）。
+  构建、核对、SBOM、扫描、推送、只按摘要记录都照常，只跳过签名、证明与验签，`COSIGN_KEY_REF` / `COSIGN_PUB_REF` 与 cosign 都不要求；
+  日志打印警告，产物里多一个 `dist/UNSIGNED` 标记。此时不配 ACK 验签策略（否则未签名镜像起不来），只保留“只运行本 ACR 实例的镜像”。
+  **真实家庭数据进入前必须改回 cosign**：定私钥存放、生成密钥对、重新构建并验签、配 ACK 验签策略，按新摘要重新部署（与 `kms_instance` 同时解除）。
 
 ## 4a. 不连上游
 - syft 关闭新版本检查（`SYFT_CHECK_FOR_APP_UPDATE=false`），trivy 关闭版本检查与遥测（`TRIVY_SKIP_VERSION_CHECK`、`TRIVY_DISABLE_TELEMETRY`）；
