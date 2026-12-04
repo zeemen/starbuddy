@@ -63,7 +63,7 @@
 - **检查结果**：见 PR 描述（`make learning-test`、`make review-replace-mutation`、`practice-mutation`、`mastery-mutation`、`check-fast`）。
 
 ## 四、待人确认
-1. **验证器边界、但有结论的判分**，以 `upheld` 结案后怎么办（默认：跳过并计数，即现在的实现）。
+1. **验证器边界、但有结论的判分**，以 `upheld` 结案后怎么办——**已定（2026-12-04，用户“验证器边界按默认跳过，先这样”）：跳过并计数**，即现在的实现；做法 a、b 留作以后再议。
    - 现状：原因码照抄就违反 `grade_verifier_boundary`，所以写不进去；
    - 做法 a：替代判分清空 `verifier_reason_codes`（复核人已确认结论）。这会改判分记录内容，属于判分口径，需要教研拍板；
    - 做法 b：迁移放宽约束，例如“被复核确认的替代判分”可以带原因码。属于迁移，必停。
