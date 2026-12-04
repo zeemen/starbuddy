@@ -474,8 +474,13 @@ def _claim_live(c: PlanClaim, as_of: datetime) -> bool:
     return c.status in LIVE and c.expires_at > as_of
 
 
+# 月度计划不输出判断文字，只看判断有没有可渲染的陈述；{node_name} 用中性替身判断，不查库，按快照重放时结果不随节点改名而变
+# （specs/sie-node-name-render）。真正显示的地方（报告、周报、档案页、explain）缺名时只去掉这一句。
+NODE_NAME_STANDIN = "知识点"
+
+
 def _renders(c: PlanClaim, forbidden: Forbidden) -> bool:
-    return render_text(c.text_template, c.target_id, c.value, forbidden) is not None
+    return render_text(c.text_template, c.target_id, c.value, forbidden, node_names={c.target_id: NODE_NAME_STANDIN}) is not None
 
 
 def _pending_claims(inp: MonthlyInputs, policy: Policy, forbidden: Forbidden) -> dict[tuple[str, str, str], PlanClaim]:

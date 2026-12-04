@@ -38,7 +38,7 @@ from typing import Any, Callable, Mapping, Sequence
 from ..store import learning_tx
 from . import consistency
 from .config import CONFIG_DIR, TEST_ENV, ConfigError
-from .render import render_text
+from .render import fetch_node_names, render_text, wants_node_name
 
 log = logging.getLogger("starbuddy.learning")
 
@@ -220,7 +220,7 @@ class Compiled:
 
 
 def compile_page(cands: Sequence[ClaimRow], cfg: ProfileConfig, forbidden: consistency.Forbidden,
-                 connective: ConnectiveSource | None = None) -> Compiled:
+                 connective: ConnectiveSource | None = None, *, node_names: Mapping[str, str] | None = None) -> Compiled:
     """编译：归节、模板渲染、固定衔接短语、一致性检查；不过即降级为纯模板版本。connective 只供测试注入（默认固定短语表）"""
     source = connective or (lambda key, stmts: cfg.connectives[key])
     stmts: dict[str, list[tuple[ClaimRow, str]]] = {k: [] for k in SECTION_KEYS}
@@ -233,7 +233,7 @@ def compile_page(cands: Sequence[ClaimRow], cfg: ProfileConfig, forbidden: consi
             if len(todo[sec]) < cfg.max_per_section:
                 todo[sec].append(r)
             continue
-        text = render_text(r.text_template, r.target_id, r.value, forbidden)
+        text = render_text(r.text_template, r.target_id, r.value, forbidden, node_names=node_names)
         if text is not None and len(stmts[sec]) < cfg.max_per_section:
             stmts[sec].append((r, text))
     check_secs = []
@@ -252,7 +252,7 @@ def compile_page(cands: Sequence[ClaimRow], cfg: ProfileConfig, forbidden: consi
 
 
 def render_sections(stored: Sequence[Mapping[str, Any]], current: Mapping[str, ClaimRow], cfg: ProfileConfig,
-                    forbidden: consistency.Forbidden) -> list[dict[str, Any]]:
+                    forbidden: consistency.Forbidden, *, node_names: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
     """读取时按判断现状重核后渲染（只用现状，不信页里存的状态）：
     陈述要求判断仍可读、仍是成立或假设、模板键与版本没变、模板仍在归节配置里、渲染得出来；待办要求仍是待验证。
     一节里有任何陈述消失（或该节已没有陈述）就不显示这一节的衔接语；最后再跑一遍一致性检查，不过就去掉全部衔接语（纯模板）。"""
@@ -266,7 +266,7 @@ def render_sections(stored: Sequence[Mapping[str, Any]], current: Mapping[str, C
             text = None
             if (r is not None and r.status in STATEMENT_STATUSES and r.template_key == ref.get("template_key")
                     and r.template_version == ref.get("template_version") and r.template_key in cfg.sections):
-                text = render_text(r.text_template, r.target_id, r.value, forbidden)
+                text = render_text(r.text_template, r.target_id, r.value, forbidden, node_names=node_names)
             if text is None:
                 dropped = True
                 continue
@@ -295,6 +295,11 @@ def _value(v: Any) -> Mapping[str, Any]:
     if isinstance(v, str):
         v = json.loads(v)
     return v if isinstance(v, dict) else {}
+
+
+async def _names(conn, cands: Sequence[ClaimRow]) -> dict[str, str]:
+    """档案页要用的节点名：只为模板里有 {node_name} 的判断查（specs/sie-node-name-render）"""
+    return await fetch_node_names(conn, [r.target_id for r in cands if wants_node_name(r.text_template)])
 
 
 async def load_claims(conn, student: str, subject: str) -> list[ClaimRow]:
@@ -379,7 +384,7 @@ class ProfilePages:
                 "SELECT id::text FROM kge.map_version WHERE subject = $1::platform.subject AND status = 'published'", subject)
             if map_version is None:
                 raise ProfileUnavailable("no published map for this subject")
-            compiled = compile_page(cands, self.cfg, self.forbidden, connective)
+            compiled = compile_page(cands, self.cfg, self.forbidden, connective, node_names=await _names(conn, cands))
             self.stats["compiled"] += 1
             row = await conn.fetchrow(
                 """INSERT INTO platform.profile_page (student_id, subject, map_version_id, sections, claims_digest, compiler_version,
@@ -408,13 +413,14 @@ class ProfilePages:
             page = await conn.fetchrow(
                 """SELECT id::text AS id, sections::text AS sections, claims_digest, check_status, compiled_at, compiler_version::text AS cv
                      FROM platform.profile_page WHERE student_id = $1::uuid AND subject = $2::platform.subject""", student, subject)
+            names = await _names(conn, cands)
         current = {r.claim_id: r for r in cands}
         if page is not None and page["claims_digest"] == claims_digest(cands, self.cfg):
-            sections = render_sections(json.loads(page["sections"]), current, self.cfg, self.forbidden)
+            sections = render_sections(json.loads(page["sections"]), current, self.cfg, self.forbidden, node_names=names)
             return {"subject": subject, "variant": "compiled", "profile_page_id": page["id"], "check_status": page["check_status"],
                     "compiled_at": page["compiled_at"].isoformat(), "compiler_version": page["cv"], "sections": sections}
         # 没有页或判断已变（还没重编）：由现有判断直接渲染纯模板版本（不写库）
-        bare = compile_page(cands, self.cfg, self.forbidden, lambda key, stmts: "")
-        sections = render_sections(bare.sections, current, self.cfg, self.forbidden)
+        bare = compile_page(cands, self.cfg, self.forbidden, lambda key, stmts: "", node_names=names)
+        sections = render_sections(bare.sections, current, self.cfg, self.forbidden, node_names=names)
         return {"subject": subject, "variant": "template_only", "profile_page_id": None, "check_status": None, "compiled_at": None,
                 "compiler_version": COMPILER_VERSION, "sections": sections}

@@ -120,6 +120,6 @@ SIE-03 lessons 第 6 条（预测只给 agent）。四条结论文本都过了 `
 ### 用户对草稿中两个问题的决定（2026-12-04）
 - 第 1 条（节点编码）：**首次两个节点模板只给 agent**。后果（已核对 `services/insight/insight/report.py`）：首份报告只收对学生或家长可见的节点判断，
   一条都没有时整份不生成（`no_visible_claims`），周报的节点句同理没有；签字配置 `claims` 的 `visible_subjects` 不影响这一点。走查记为预期。
-  渲染时把节点编码换成节点名的工程改动另起任务，做完后新增模板版本放开可见范围（必停）。
+  渲染时把节点编码换成节点名的工程改动另起任务（`specs/sie-node-name-render`：模板新增 `{node_name}` 变量），做完后新增模板版本放开可见范围（必停）。
 - 第 4 条（对账可见范围）：**agent + 家长**，不直接给学生。签字配置 `sie03` 的 `exam.reconcile_visibility` 与 `card_audience` 相应只写 agent / guardian
   （可见范围是配置与模板上限的交集，两边都要对上）。

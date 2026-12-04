@@ -11,10 +11,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 
 from .shared import Forbidden  # noqa: F401  先导入 shared：把 services/learning 加进 sys.path
-from learning.mastery.render import MAX_TEXT, render_text  # noqa: E402,F401  渲染规则的唯一实现
+from learning.mastery.render import (MAX_TEXT, fetch_node_names, node_name_missing, render_text,  # noqa: E402,F401  渲染规则的唯一实现
+                                     wants_node_name)
 
 VISIBLE = ("hypothesis", "established", "to_verify")
 
@@ -31,11 +32,12 @@ class ClaimForRender:
     confidence: float
 
 
-def render_statement(c: ClaimForRender, band: str, forbidden: Forbidden) -> dict[str, Any] | None:
-    """返回契约 RenderedStatement；不可渲染（状态不对、没有文本模板、缺变量、命中禁用推断）时返回 None"""
+def render_statement(c: ClaimForRender, band: str, forbidden: Forbidden, *,
+                     node_names: Optional[Mapping[str, str]] = None) -> dict[str, Any] | None:
+    """返回契约 RenderedStatement；不可渲染（状态不对、没有文本模板、缺变量、缺节点名、命中禁用推断）时返回 None"""
     if c.status not in VISIBLE:
         return None
-    text = render_text(c.text_template, c.target_id, c.value, forbidden)
+    text = render_text(c.text_template, c.target_id, c.value, forbidden, node_names=node_names)
     if text is None:
         return None
     return {"claim_id": c.claim_id, "template_key": c.template_key, "template_version": c.template_version,
