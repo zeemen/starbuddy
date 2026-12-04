@@ -118,8 +118,10 @@ export const ROWS: Row[] = [
   { name: '判分结论', values: () => web(P, 'VERDICTS'), source: { db: ['platform', 'grade_result', 'verdict'] } },
   // ---- 复测与验证题
   { name: '复测任务种类', values: () => web(R, 'KINDS'), source: { bff: BFF_RETEST_KINDS, where: 'services/bff/src/retest/service.ts' } },
-  { name: '复测条目状态', values: () => web(R, 'ENTRY_STATUSES'), source: { bff: BFF_RETEST_ENTRY, where: 'services/bff/src/retest/service.ts' } },
-  { name: '复测作答后状态', values: () => web(R, 'AFTER_STATUSES'), source: { bff: BFF_RETEST_AFTER, where: 'services/bff/src/retest/service.ts' } },
+  { name: '复测条目状态', values: () => web(R, 'ENTRY_STATUSES'), source: { bff: BFF_RETEST_ENTRY, where: 'services/bff/src/retest/service.ts' },
+    subset: 'waiting（简答等复核）只在简答进再练打开的学科出现，前端随 specs/zhixing-practice-subjective PR 3 补' },
+  { name: '复测作答后状态', values: () => web(R, 'AFTER_STATUSES'), source: { bff: BFF_RETEST_AFTER, where: 'services/bff/src/retest/service.ts' },
+    subset: 'waiting（简答等复核）只在简答进再练打开的学科出现，前端随 specs/zhixing-practice-subjective PR 3 补' },
   // ---- 其余页面（同一张表加行，specs/web-bff-enum-drift lessons“补记”）
   { name: '月度计划学科', values: () => web('monthly-plan/student-view.ts', 'PLAN_SUBJECTS'), source: { db: ['insight', 'exam_record', 'subject'] },
     subset: '英语（echo）搁置，不进月度计划' },

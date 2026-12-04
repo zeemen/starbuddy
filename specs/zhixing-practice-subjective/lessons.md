@@ -78,3 +78,71 @@
 2. 给 PR 2（BFF）的提示：
    - 简答作答的 `ai_active_time` 预留量按规格第九节 #2 的默认，沿用 BFF 现有判分预留的取值；没有现成口径就停下问人。
    - 学习服务这边只认“预留中”，不看预留量。
+
+## 五、PR 2（BFF）做了什么
+用户决定（2026-12-04，计量必停项）：简答作答按 `ai_active_time` **每次 1 分钟**预留、结算（“每次 1 分钟 (Recommended)”）。
+BFF 原来没有现成的 `ai_active_time` 判分预留口径（只有诊断、讲评课、语音各自的资源），所以 PR 2 按第九节 #2 停下问人，得到这个答复。
+
+1. **票据**（`src/practice/ticket.ts`）：
+   - `ItemFormat` 加 `text`；简答票据另封 `max_length`（键 `m`，1–4000），没有选项键；
+   - 其余题型不带这一项，封装内容与原来相同；
+   - 封装时不合格就抛错，解开时同样核对（缺上限、越界、带选项键、客观题带上限都解不开）。
+2. **题面**（`readItem`，再练与复测共用一份白名单）：
+   - 收 `format = text`，必须带 1–4000 的 `max_length`、不能有选项，转给前端；
+   - 客观题即使上游带了 `max_length` 也不转。
+3. **作答校验**（都在计量之前）：
+   - 解析时文本上限放宽到 4000（最宽的）；打开票据之后按题型收紧：填空仍是 200，简答按票据里的 `max_length`。
+     超了回 `422 INVALID`，与原来填空超 200 字同一个编码；
+   - 长度按 UTF-16 码元计，与前端 `maxLength`、道法诊断同口径，不会比学习服务按字符计更宽；
+   - 简答只收 `{text}`，给 `choice` 回 `422 INVALID_ANSWER`。
+4. **计量**（`reserveSubjective / settleSubjective / releaseSubjective`，只在 `src/practice/service.ts`，H6 的 `METER_CALLERS` 不变）：
+   - **预留**：以学生本人身份调 `meter_reserve(ai_active_time, 1, method = grade)`；
+     - 幂等键仍是票据里的那个，`usage_id` 由它派生；同一个 `usage_id` 与键转学习服务（学习服务按 `METER.DIRECT` 只认预留中）；
+     - 计量指纹含用途（practice / retest）、学科、条目、学习服务票据与作答。同一张票据换作答，在预留时就冲突，回 `409 TICKET_USED`（与客观题同一个），不调学习服务、不动原预留；
+   - **结算与释放**：
+     - 确定成功：结算预留的量；
+     - 确定失败：释放；
+     - 结果未知、或返回形状不对（学习服务已执行）：不结算、不释放，同一张票据重试会找回同一笔预留；
+     - 预留不在“预留中”（已结算、已释放、已过期）：只转学习服务，不再结算或释放。已成功的键由学习服务在核对计量之前按幂等回放；
+       没成功过的键，学习服务回 `409 IDEMPOTENCY_KEY_SEALED` → `409 KEY_SEALED`。不会出现一次没有预留的判分。
+       这里与 `meteredCall` 不同：`meteredCall` 对已过期的键只查重放接口，不发原请求。现在学习服务写入前有 0058 的计量核对，所以直接发原请求也安全，再练接口也没有单独的重放接口；
+   - **402 拒绝**：`insufficient`、`daily_cap_reached`、`curfew`、`curfew_soon`、`retained_no_ai`、`no_entitlement`、`dedup_in_progress` 都回 402，`reason` 是原编码；
+   - **“这张票据已计量过”**：简答按预留表查（`alreadyReserved`），客观题照旧按自练计次表；
+     - 用在过期票据放行、闸门绕过、复测的宵禁找回与免预检；
+     - 预留表的幂等键列不给 BFF 读，所以按派生的 `usage_id` 查。
+   - **复测**：同一口径。只读预检仍在预留之前，预检不过不预留。
+5. **`waiting_reason`**：
+   - 条目与作答结果转出可选的 `waiting_reason`。再练是 `round_delay / pending_review`，复测只有 `pending_review`；
+   - 只在 `status = waiting` 时认，其余不合格整页不给；
+   - 复测的条目与作答后状态加 `waiting`。
+6. **OpenAPI**：`openapi/practice.v0.yaml`、`retest.v0.yaml` 只增不改：
+   - 题面 `text`、`max_length`；
+   - 作答文本上限 4000（按题型再收紧）；
+   - `waiting_reason`、复测 `waiting`；
+   - 402 的 `reason` 加了 AI 资源预留的结果编码。
+7. **测试**：
+   - 新增 `tests/practice-subjective-units.test.ts`（7 个）与 `tests/practice-subjective.integration.test.ts`（11 个，真库）；
+   - 原有单测只改了一行：解析时的超长样例从 201 改成 4001。
+8. **变异**：`tests/mutations.sh` 新增“简答：”一组 27 条，并按代码改动重新指向 5 条旧变异：
+   - 再练：作答在计次之后才查宵禁；
+   - 再练：已计次的键过期后不放行；
+   - 闸门：再练作答不经闸门；
+   - 再练 / 复测：讲评课引用不合格照样给。
+
+## 六、PR 2 与规格的出入
+1. **填空超 200 字的拒绝挪到了打开票据之后**。
+   - 编码没变，仍是 `422 INVALID`；
+   - 解析时还不知道题型，所以对“不是本人”或“票据不合格”的请求，现在先回 404 或 `TICKET_INVALID`。客观题其余行为不变。
+2. **复测 `waiting` 与 `text` 题面，前端随 PR 3 补**。
+   - 枚举对照测试里，复测的两行登记为“有意更窄”（subset）；
+   - 只有学习服务打开 `subjective_subjects` 的学科才会出现，签字骨架是空的。
+
+## 七、待人确认（PR 2 新增）
+1. **简答每次预留 1 分钟（用户已定）**。
+   - 留存态不能用（`retained_no_ai`），也就是留存态学生在道法再练里遇到简答会 402；
+   - 简答占 `ai_active_time` 的单日上限（180 分钟）。
+2. **过程诊断搭车的计量口径与简答不兼容**（学习服务侧，PR 1 遗留）。
+   - `learning/process_after.py` 在道法判分之后接着跑过程诊断，计量按 `follows_counted_grade`，只认 `counted`；
+   - 简答作答是预留而不是计次，开关 `LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE` 打开时，这一步会被 409 拒收。
+     只记一次 `error` 计数，不影响作答返回；
+   - 要不要让过程诊断也认简答的预留（`reserved` / `settled`），需要人定。计量口径属于必停项。

@@ -77,7 +77,7 @@ test('作答请求体：只收票据与作答（幂等键在票据里，前端�
     ['usage_id', { ...ok, usage_id: randomUUID() }], ['quantity', { ...ok, quantity: 1 }], ['purpose', { ...ok, purpose: 'practice' }],
     ['channel', { ...ok, channel: 'keypad' }], ['student_ref', { ...ok, student_ref: S }], ['缺票据', { answer: ok.answer }], ['缺作答', { ticket: ok.ticket }],
     ['票据前缀', { ...ok, ticket: `pt1.${'A'.repeat(64)}` }], ['票据超长', { ...ok, ticket: `sbp1.${'A'.repeat(MAX_SEALED)}` }],
-    ['空填空', { ...ok, answer: { text: '  ' } }], ['填空超长', { ...ok, answer: { text: 'x'.repeat(201) } }], ['空选择', { ...ok, answer: { choice: [] } }],
+    ['空填空', { ...ok, answer: { text: '  ' } }], ['文本超过最宽上限（简答 4000）', { ...ok, answer: { text: 'x'.repeat(4001) } }], ['空选择', { ...ok, answer: { choice: [] } }],
     // 选项键与插件契约 PresentedOption.key 同一规则 [A-Za-z0-9]{1,8}（PLT-12 审查建议 10）：小写、数字可以，带空格、标点或超长不行
     ['重复选项', { ...ok, answer: { choice: ['A', 'A'] } }], ['选项键带空格', { ...ok, answer: { choice: ['A 正确'] } }],
     ['选项键带标点', { ...ok, answer: { choice: ['A.'] } }], ['选项键超长', { ...ok, answer: { choice: ['ABCDEFGHI'] } }],
