@@ -823,6 +823,18 @@ class InternalTestExitList(_M):
 
 # ---------------------------------------------------------------- 路由 → 响应模型（app.py 按这张表挂；导出与覆盖核对也用它）
 
+class TaskAnswer(_M):
+    """platform.review_task_answer 的 JSON（迁移 0065，specs/review-answer-view）：本人领取、尚未结案的判分任务的这一道作答。
+    不含学生 ID 与学生指针。text 只在文本、拍照转写、语音转写时有；choice 只在选择题时有（契约 EvidencePayloadChoice：字符串数组）"""
+    task_id: str
+    subject: str
+    item_id: str
+    answered_at: str
+    kind: Literal["response_text", "response_choice", "ocr_transcription", "asr_transcription"]
+    text: str | None
+    choice: list[str] | None
+
+
 ROUTES: dict[str, type[_M]] = {
     "POST /review/v0/auth/login": LoginOut,
     "POST /review/v0/auth/logout": LogoutOut,
@@ -837,6 +849,7 @@ ROUTES: dict[str, type[_M]] = {
     "GET /review/v0/queue": QueueList,
     "GET /review/v0/queue/resolution-codes": ResolutionCodeList,
     "GET /review/v0/queue/{task_id}": QueueTask,
+    "GET /review/v0/queue/{task_id}/answer": TaskAnswer,
     "POST /review/v0/queue/{task_id}/take": TaskStatusOut,
     "POST /review/v0/queue/{task_id}/release": TaskStatusOut,
     "POST /review/v0/queue/{task_id}/resolve": TaskStatusOut,

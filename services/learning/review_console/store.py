@@ -557,6 +557,16 @@ class ReviewStore:
         raw = await self._as_staff(staff, lambda c: c.fetchval("SELECT platform.review_task_detail($1)::text", task_id))
         return json.loads(raw)
 
+    async def task_answer(self, staff: uuid.UUID, task_id: uuid.UUID) -> dict[str, Any]:
+        """查看作答原文（迁移 0065，specs/review-answer-view）：只对本人领取、尚未结案的判分任务给原文，库函数同一事务写查看审计。
+        迁移 0065 未执行（函数不存在）时回 503 ANSWER_VIEW_UNAVAILABLE，审核台其余功能不受影响。原文只回给页面，不进日志"""
+        async def run(c):
+            try:
+                return await c.fetchval("SELECT platform.review_task_answer($1)::text", task_id)
+            except asyncpg.UndefinedFunctionError:
+                raise ReviewError(503, "ANSWER_VIEW_UNAVAILABLE", "查看作答原文还没有开通（迁移 0065 未执行）") from None
+        return json.loads(await self._as_staff(staff, run))
+
     async def resolution_codes(self, staff: uuid.UUID) -> list[dict[str, Any]]:
         rows = await self._as_staff(staff, lambda c: c.fetch(
             "SELECT code, label, applies_to FROM platform.review_resolution_code ORDER BY code"))

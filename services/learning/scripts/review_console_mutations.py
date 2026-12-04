@@ -8,6 +8,7 @@ tests/test_review_revision.py 能发现。
 - 库上：整个 tests/test_review_revision.py，一次性 Postgres（每个变异起一个库）；没有本机 Postgres 时退出码 3（Makefile 决定是否算失败）。
 另两组是 LT-06（specs/launch-lt06-internal-test-ops）：反馈列表、改状态、退出状态与开关，断言 tests/test_review_internal_test.py 能发现。
 响应模型两组（specs/review-console-responses）：导出过期（纯函数）与服务层、模型对不上（库上，响应校验 500）。
+查看作答原文一组（specs/review-answer-view PR 2，库上）：断言 tests/test_review_answer.py 能发现。
 """
 from __future__ import annotations
 
@@ -179,6 +180,21 @@ RS_DB: dict[str, list[tuple[str, str, str]]] = {
 }
 
 
+# 查看作答原文（specs/review-answer-view PR 2）：不缓存、0065 未执行回 503、原文不进日志、经教研身份调库、响应模型严格；
+# tests/test_review_answer.py 必须发现
+AV_DB_TESTS = ["tests/test_review_answer.py"]
+AV_DB: dict[str, list[tuple[str, str, str]]] = {
+    "原文不设 no-store": [(APP, '        response.headers["Cache-Control"] = "no-store"\n', "")],
+    "函数缺失不回 503": [(ST, "except asyncpg.UndefinedFunctionError:", "except asyncpg.InvalidCatalogNameError:")],
+    "原文写进日志": [(APP, 'return await state["review"].task_answer(request.state.staff, task_id)',
+                  'out = await state["review"].task_answer(request.state.staff, task_id)\n        log.info("answer %s", out)\n        return out')],
+    "不经教研身份调库": [(ST, "return json.loads(await self._as_staff(staff, run))",
+                    "async with self.pool.acquire() as c:\n            return json.loads(await run(c))")],
+    "响应多带一个键": [(ST, "return json.loads(await self._as_staff(staff, run))",
+                   'return {**json.loads(await self._as_staff(staff, run)), "student_ref": "s-x"}')],
+}
+
+
 def group(label: str, mutations: dict[str, list[tuple[str, str, str]]], tests: list[str], workers: int) -> int:
     with tempfile.TemporaryDirectory(prefix="review-mut.") as t:
         rc, out = PM._run(PM._copy(Path(t)), tests)
@@ -212,7 +228,7 @@ def main() -> int:
         print("review-console-mutation（库上）：跳过（本机没有 Postgres 服务端）")
         return 3
     return (group("库上", DB, DB_TESTS, 4) or group("内测库上", LT6_DB, LT6_DB_TESTS, 4)
-            or group("响应模型库上", RS_DB, RS_DB_TESTS, 2))
+            or group("响应模型库上", RS_DB, RS_DB_TESTS, 2) or group("查看原文库上", AV_DB, AV_DB_TESTS, 3))
 
 
 if __name__ == "__main__":

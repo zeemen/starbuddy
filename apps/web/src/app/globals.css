@@ -163,6 +163,7 @@ a { color: inherit; }
 .review-form button, .review-form select, .review-form input { font: inherit; min-height: 44px; }
 .review-result { min-height: 1.5em; }
 .review-result.error { font-weight: 700; }
+.answer-text { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; margin: 0.5em 0; padding: 0.5em; border: 1px solid currentColor; }
 .review-list { list-style: none; padding: 0; }
 .payload { font-size: 0.8rem; white-space: pre-wrap; }
 .review-work { font-size: 0.9rem; white-space: pre-wrap; }

@@ -11,7 +11,8 @@ import {
   isItemId, isNodeId, isResolutionCode, isReviewLevel, isSourceHost, isSourceNote, isSourceRef, isSubject, isTaskId, isVersionId, lines,
   loginRequest, logoutRequest, publishContentVersion, publishScheme, publishVersion, releaseTask, resolveTask, retireContentVersion,
   retireSourceDomain, retireVersion, signAdmission, signChange, signContentVersion, signPage, signPolicyRecord, signScheme, signSpotCheck,
-  signVersion, takeTask, type AdmissionSign, type Result, decideTag, isTagDecision, isFeedbackStatus, setFeedbackStatus,
+  signVersion, takeTask, type AdmissionSign, type Result, decideTag, isTagDecision, isFeedbackStatus, setFeedbackStatus, taskAnswer,
+  type TaskAnswer,
 } from '../../lib/review.ts';
 import { reviewFeatureEnabled } from '../../lib/review-features.ts';
 import { internalTestEnabled } from '../../internal-test/features.ts';
@@ -145,6 +146,23 @@ export async function releaseTaskAction(_: ActionState | null, f: FormData): Pro
   const task = text(f, 'task');
   if (!isTaskId(task)) return INVALID;
   return queueDone(await releaseTask(who, task), 'released', task);
+}
+
+/** 查看作答原文的结果：成功时带这一道作答（只回给页面，不进地址栏、不缓存、不写日志）；失败时只有错误码与库里写好的规则说明 */
+export interface AnswerState extends ActionState {
+  answer?: TaskAnswer;
+}
+
+/** 查看作答原文（specs/review-answer-view PR 2）：点了才取；是否本人领取、尚未结案、来源是判分由库函数核对，
+ * 库函数每次成功都记一行查看审计。不 revalidate：原文只在这次操作的结果里，刷新、放回、结案后都不保留。 */
+export async function viewAnswerAction(_: AnswerState | null, f: FormData): Promise<AnswerState> {
+  const who = await staff();
+  if (!who) return { code: 'UNAUTHENTICATED' };
+  const task = text(f, 'task');
+  if (!isTaskId(task)) return INVALID;
+  const r = await taskAnswer(who, task);
+  if (!r.ok) return { code: r.problem.code, detail: r.problem.detail };
+  return { code: 'viewed', answer: r.value };
 }
 
 export async function resolveTaskAction(_: ActionState | null, f: FormData): Promise<ActionState> {
