@@ -23,7 +23,7 @@
   - 筛选与命令行：`--subject`，命令行用法错误；
   - 道法端到端：经真实的再练读取层 `practice/store.load` 与 `queue.build`；
   - 掌握阈值：上下各一条。
-- 变异：`services/learning/scripts/review_replace_mutations.py`，20 个，`make review-replace-mutation`，放进 `CHECK_GROUP_LEARNING_B`。
+- 变异：`services/learning/scripts/review_replace_mutations.py`，19 个，`make review-replace-mutation`，放进 `CHECK_GROUP_LEARNING_B`。
   它们覆盖规格第六节第 4 条的 8 个，另加：
   - verdict 不照抄；
   - 不跳过验证器边界；
