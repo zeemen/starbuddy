@@ -97,7 +97,7 @@ BFF 原来没有现成的 `ai_active_time` 判分预留口径（只有诊断、�
    - 简答只收 `{text}`，给 `choice` 回 `422 INVALID_ANSWER`。
 4. **计量**（`reserveSubjective / settleSubjective / releaseSubjective`，只在 `src/practice/service.ts`，H6 的 `METER_CALLERS` 不变）：
    - **预留**：以学生本人身份调 `meter_reserve(ai_active_time, 1, method = grade)`；
-     - 幂等键仍是票据里的那个，`usage_id` 由它派生；同一个 `usage_id` 与键转学习服务（学习服务按 `METER.DIRECT` 只认预留中）；
+     - 幂等键仍是票据里的那个，`usage_id` 由它派生；同一个 `usage_id` 与键转学习服务（学习服务按新增的 `METER.SUBJECTIVE` 只认预留中，见第 9 条）；
      - 计量指纹含用途（practice / retest）、学科、条目、学习服务票据与作答。同一张票据换作答，在预留时就冲突，回 `409 TICKET_USED`（与客观题同一个），不调学习服务、不动原预留；
    - **结算与释放**：
      - 确定成功：结算预留的量；
@@ -121,13 +121,28 @@ BFF 原来没有现成的 `ai_active_time` 判分预留口径（只有诊断、�
    - `waiting_reason`、复测 `waiting`；
    - 402 的 `reason` 加了 AI 资源预留的结果编码。
 7. **测试**：
-   - 新增 `tests/practice-subjective-units.test.ts`（7 个）与 `tests/practice-subjective.integration.test.ts`（11 个，真库）；
+   - 新增 `tests/practice-subjective-units.test.ts`（7 个）与 `tests/practice-subjective.integration.test.ts`（11 个，真库，复测也覆盖超长拒绝）；
    - 原有单测只改了一行：解析时的超长样例从 201 改成 4001。
-8. **变异**：`tests/mutations.sh` 新增“简答：”一组 27 条，并按代码改动重新指向 5 条旧变异：
+8. **变异**：`tests/mutations.sh` 新增“简答：”一组 29 条，并按代码改动重新指向 8 条旧变异：
    - 再练：作答在计次之后才查宵禁；
    - 再练：已计次的键过期后不放行；
    - 闸门：再练作答不经闸门；
-   - 再练 / 复测：讲评课引用不合格照样给。
+   - 再练 / 复测：讲评课引用不合格照样给；
+   - 再练：`usage_id` 不由幂等键派生、作答结果不过白名单、重放不标响应头。
+     这三条的锚点原来只取文件里第一处，新的简答函数排在客观题路径前面，锚点就落到了简答上，再练的测试自然发现不了；
+     加了上下文，让它们只命中客观题路径。简答路径上的同类两条另记在“简答：”组里。
+9. **学习服务的修补（安全审查发现）**：
+   - 复测有两种来源：`verify_in_platform` 与 `decay`。`decay` 来源的复测，衰减锚点写的用途是 `retest`；
+   - PR 1 里简答作答的计量依据用的是 `METER.DIRECT`（`trusted_purpose = False`），`attributes.derive` 见到用途不是 `practice` 就拒，
+     所以 `decay` 复测的简答作答回 400，学生答不了；
+   - 修法：`learning/meter.py` 新增 `METER.SUBJECTIVE`，同样只认预留中，但信任服务端写的用途（与 `DIRECT` 只差这一项）；
+     `practice/service.py` 的 `meter_basis` 对开了简答的学科、`format = text` 的题返回它；
+   - `tests/test_practice_subjective.py` 的复测用例按两种来源参数化，修之前 `decay` 一例复现了 400；
+     学习服务的变异脚本相应改了 3 条锚点，另加 2 条（“简答计量依据不信任服务端写的用途”“简答计量用直接写入的依据”）。
+10. **安全审查结论**（只读审查）：没有阻断问题。
+    - 上面第 9 条已修；
+    - 两条低风险照现状接受：结果未知时不结算、不释放，与 `meteredCall` “宁可少扣”同一取向；
+    - 复测不在 H6 的 `METER_CALLERS` 里，因为它经 `src/practice/service.ts` 导出的函数调计量，名单本身不用改。
 
 ## 六、PR 2 与规格的出入
 1. **填空超 200 字的拒绝挪到了打开票据之后**。
