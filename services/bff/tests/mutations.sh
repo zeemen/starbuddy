@@ -334,7 +334,7 @@ SM=(
   $'再练：重试不设总时限\tsrc/practice/service.ts\t    if (left() - d <= 0) {\t    if (false) {'
   $'再练：判分结论不按契约枚举\tsrc/practice/service.ts\t!(VERDICTS as readonly unknown[]).includes(v[\'verdict\'])\ttypeof v[\'verdict\'] !== \'string\''
   $'再练：作答不计次\tsrc/practice/service.ts\tconst m = await countPractice(deps.pool, account, student, key);\tconst m = { outcome: \'allowed\', usage_id: usage } as PracticeCount;'
-  $'再练：usage_id 不由幂等键派生\tsrc/practice/service.ts\tconst usage = usageIdFor(key);\tconst usage = key;'
+  $'再练：usage_id 不由幂等键派生\tsrc/practice/service.ts\tconst usage = usageIdFor(key);\\n  const m = await countPractice(\tconst usage = key;\\n  const m = await countPractice('
   $'再练：额度拒绝不回 402\tsrc/practice/service.ts\t    case \'no_entitlement\': case \'daily_limit_reached\':\\n      return quota(m.outcome);\t    case \'no_entitlement\': case \'daily_limit_reached\':'
   $'再练：票据不绑定学生\tsrc/practice/ticket.ts\t`starbuddy-practice-ticket:v1:${student}`\t`starbuddy-practice-ticket:v1`'
   $'再练：换学科的票据也收\tsrc/practice/service.ts\tif (!t || t.subject !== subject) return TICKET_INVALID;\tif (!t) return TICKET_INVALID;'
@@ -346,11 +346,11 @@ SM=(
   $'再练：取题下发学习服务票据\tsrc/practice/service.ts\titem: ready.item, ticket: sealed,\titem: ready.item, ticket: ready.ticket,'
   $'再练：取题转发题目引用\tsrc/practice/service.ts\treturn json(200, { status: \'ready\', entry_id: ready.entry_id,\treturn json(200, { status: \'ready\', item_ref: body[\'item_ref\'], entry_id: ready.entry_id,'
   $'再练：条目不过白名单\tsrc/practice/service.ts\tconst entries = body[\'entries\'].map((e) => pickEntry(e, deps.lessons === true));\tconst entries = body[\'entries\'].map((e) => e);'
-  $'再练：作答结果不过白名单\tsrc/practice/service.ts\tconst out = pickAnswer(r.body);\tconst out = r.body as Record<string, unknown> | null;'
+  $'再练：作答结果不过白名单\tsrc/practice/service.ts\tconst out = pickAnswer(r.body);\\n  if (!out ||\tconst out = r.body as Record<string, unknown> | null;\\n  if (!out ||'
   $'再练：结果未知不重试\tsrc/practice/service.ts\t    if (out.kind !== \'unknown\' || isDeterministic(out)) break;\t    break;'
   $'再练：PRACTICE_NOT_DUE 不映射\tsrc/practice/service.ts\t  if (f.status === 409 && code === \'PRACTICE_NOT_DUE\') return op === \'queue\' ? PRACTICE_UNAVAILABLE : NOT_DUE;\t'
   $'再练：410 不映射\tsrc/practice/service.ts\t  if (f.status === 410) return TICKET_EXPIRED;\t'
-  $'再练：重放不标响应头\tsrc/practice/service.ts\treturn json(200, out, replayHeader(r.replayed));\treturn json(200, out, replayHeader(false));'
+  $'再练：重放不标响应头\tsrc/practice/service.ts\treturn UPSTREAM_UNAVAILABLE;\\n  return json(200, out, replayHeader(r.replayed));\treturn UPSTREAM_UNAVAILABLE;\\n  return json(200, out, replayHeader(false));'
   # PLT-12 受限富文本题面（审查建议 16）：BFF 第三道白名单 src/item-rich.ts 与诊断、再练两条路径；这几条跑 tests/item-rich.test.ts
   $'题面：rich 顶层放过多余字段\tsrc/item-rich.ts\tif (!isRecord(v) || !only(v, [\'stem\', \'options\'])\tif (!isRecord(v)'
   $'题面：文字允许双向控制符与零宽字符\tsrc/item-rich.ts\t\\u007F-\\u009F\\u200B-\\u200F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]{1,2000}$/u;\t\\u007F]{1,2000}$/u;'
@@ -728,6 +728,8 @@ SM=(
   $'简答：waiting_reason 不核对状态\tsrc/practice/service.ts\treturn status === \'waiting\' && typeof v === \'string\'\treturn typeof v === \'string\''
   $'简答：题面不核对上限\tsrc/practice/service.ts\t  if (format === \'text\' && !isInt(max_length, 1, MAX_TEXT_LENGTH)) return null;\\n\t'
   $'简答：题面不收简答\tsrc/practice/service.ts\tformat !== \'fill\' && format !== \'text\') || typeof stem\tformat !== \'fill\') || typeof stem'
+  $'简答：作答结果不过白名单\tsrc/practice/service.ts\t  const out = pickAnswer(r.body);\\n  // 形状不对\t  const out = r.body as Record<string, unknown> | null;\\n  // 形状不对'
+  $'简答：重放不标响应头\tsrc/practice/service.ts\t  if (hold.holding) await settleSubjective(deps, account, hold, \'practice\');\\n  return json(200, out, replayHeader(r.replayed));\t  if (hold.holding) await settleSubjective(deps, account, hold, \'practice\');\\n  return json(200, out, replayHeader(false));'
 )
 # 副本保持仓库结构（测试按 ../../../ 找仓库根：adapters/aya 的登记脚本、db/seeds 的种子），adapters、db 软链接回仓库。
 # 安全审查阻断 1：原来的副本不保持结构，测试的 before 在任何代码下都失败，变异全部“被发现”却不说明任何问题。
