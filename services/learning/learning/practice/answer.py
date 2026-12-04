@@ -177,9 +177,11 @@ async def answer(svc: PracticeService, *, student: str, subject: str, ticket: ob
                               rubric_version=rubric, content_version=cv)
         # 计量核对（LT-04）：BFF 按题库自练计次（meter_practice），只认 counted；简答进再练的学科里的简答题按 AI 资源，
         # BFF 预留 ai_active_time / grade，只认预留中（specs/zhixing-practice-subjective 第三节第 6 条）
-        summary, replayed = await svc.ingest.ingest("grade", body, GRADE_VERSION, meter=svc.meter_basis(subject, view))
-    # 道法：判分后接着跑过程诊断（锁外；开关关时不跑；失败只记计数，不影响作答，specs/zhixing-process-diagnose-trigger）
-    await process_after.after_grade(svc.ingest, body, summary)
+        basis = svc.meter_basis(subject, view)
+        summary, replayed = await svc.ingest.ingest("grade", body, GRADE_VERSION, meter=basis)
+    # 道法：判分后接着跑过程诊断（锁外；开关关时不跑；失败只记计数，不影响作答，specs/zhixing-process-diagnose-trigger）。
+    # 计量放行口径由判分用的同一个口径派生（specs/zhixing-process-diagnose-subjective-meter）
+    await process_after.after_grade(svc.ingest, body, summary, grade_basis=basis)
     after = svc.clock()
     snap = await svc.snapshot(student, subject, after)
     cur = next((e for e in svc.entries(subject, snap, after, capped=False) if e.unit == unit), None)

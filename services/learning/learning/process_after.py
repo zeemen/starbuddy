@@ -3,7 +3,8 @@
 - 只在开关 LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE=1 时跑，只对 PROCESS_SUBJECTS（道法）；判分不论对错、不论是否待复核都跑。
 - 请求由刚才的判分信封派生：同一道作答（attempt_id、item_ref、occurred_at 原字符串、作答、提示等级），同一写入情境（ingest 原样），
   幂等键 v4_shaped(判分键 | process)，进程内调 IngestService.ingest("diagnose")：既往证据从库里组装、只写观察（specs/zhixing-process-diagnose）。
-- 计量：meter.follows_counted_grade（搭这道作答的计次，不另扣）。
+- 计量：meter.follows_grade，跟着判分口径走（搭这道作答的计量，不另扣）：客观题只认 counted，简答认这道作答的 AI 预留
+  （reserved、settled；specs/zhixing-process-diagnose-subjective-meter）。判分口径由调用方传入判分用的同一个对象。
 - 有时间预算；超时、拒收、出错只记计数与一行日志（学科、结果、错误码），不影响作答的返回；不重试，同一作答的幂等重放会再走一遍
   （过程诊断的键已成功就直接回放，不调适配器）。
 """
@@ -46,7 +47,7 @@ def envelope(grade_body: dict) -> dict:
     return {"request": request, "ingest": dict(grade_body["ingest"])}
 
 
-async def after_grade(ingest, grade_body: dict, summary: dict) -> str | None:
+async def after_grade(ingest, grade_body: dict, summary: dict, *, grade_basis: M.MeterBasis) -> str | None:
     """判分已落库之后调用；返回结果（ok 写入、dedup 回放、error 拒收或出错、timeout 超时；取值沿用指标的结果枚举），没跑返回 None。从不抛出。"""
     settings = ingest.settings
     ctx = grade_body["request"]["context"]
@@ -59,7 +60,7 @@ async def after_grade(ingest, grade_body: dict, summary: dict) -> str | None:
     try:
         _, replayed = await asyncio.wait_for(
             ingest.ingest("diagnose", envelope(grade_body), VERSION,
-                          meter=M.follows_counted_grade(ctx["usage_id"], ctx["idempotency_key"])),
+                          meter=M.follows_grade(ctx["usage_id"], ctx["idempotency_key"], grade_basis)),
             settings.process_diagnose_budget_seconds)
         outcome = "dedup" if replayed else "ok"
     except asyncio.TimeoutError:

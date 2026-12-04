@@ -115,7 +115,7 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     # LT-04 计量核对：再练作答只认题库自练计次（counted）
     "再练作答按预留核对（不认自练计次）": [(SV, 'return METER.SUBJECTIVE if self.cfg.subjective(subject) and view.get("format") == "text" else METER.COUNTED',
                                   "return METER.SUBJECTIVE")],
-    "再练作答不核对计量": [(AN, 'GRADE_VERSION, meter=svc.meter_basis(subject, view))',
+    "再练作答不核对计量": [(AN, 'GRADE_VERSION, meter=basis)',
                      'GRADE_VERSION, meter=METER.MeterBasis(frozenset(METER.STATES), trusted_purpose=True))')],
     "自练计次也认预留": [("learning/meter.py", 'COUNTED = MeterBasis(frozenset({"counted"}), trusted_purpose=True)',
                     'COUNTED = MeterBasis(frozenset({"counted", "reserved", "settled"}), trusted_purpose=True)')],
@@ -171,7 +171,7 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     # 简答进再练（specs/zhixing-practice-subjective）：接线
     "出题取题面不按学科给题型": [(SV, "present_view(presenter, subject, c.item_id, self.formats(subject))", "present_view(presenter, subject, c.item_id)")],
     "作答取题面不按学科给题型": [(AN, "present_view(presenter, subject, t.item_id, svc.formats(subject))", "present_view(presenter, subject, t.item_id)")],
-    "作答计量写死自练计次": [(AN, "meter=svc.meter_basis(subject, view))", "meter=METER.COUNTED)")],
+    "作答计量写死自练计次": [(AN, "meter=basis)", "meter=METER.COUNTED)")],
     "条目不按学科等复核": [(SV, "hold_pending=self.cfg.subjective(subject))", "hold_pending=False)")],
     "条目视图不给 waiting_reason": [(SV, '            out["waiting_reason"] = e.waiting_reason', "            pass")],
     "作答结果不给 waiting_reason": [(AN, '        entry["waiting_reason"] = cur.waiting_reason', "        pass")],

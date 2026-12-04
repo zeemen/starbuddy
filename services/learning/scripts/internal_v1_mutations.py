@@ -26,16 +26,19 @@ TESTS = ["tests/test_internal_v1_guard.py", "tests/test_evidence_attributes.py",
          # 判分后接着跑过程诊断（specs/zhixing-process-diagnose-trigger）：单测、再练与复测的接线（只取这两条，不跑整个文件）
          "tests/test_process_after.py",
          "tests/test_practice_service.py::test_answer_runs_process_diagnose_after_grade_and_its_failure_does_not_leak",
-         "tests/test_retest_service.py::test_answer_runs_process_diagnose_after_grade_and_its_failure_does_not_leak"]
+         "tests/test_retest_service.py::test_answer_runs_process_diagnose_after_grade_and_its_failure_does_not_leak",
+         # 放行口径跟着判分口径走（specs/zhixing-process-diagnose-subjective-meter）：简答再练、复测的接线
+         "tests/test_practice_subjective.py::test_process_diagnose_rides_on_the_text_answer_reservation",
+         "tests/test_practice_subjective.py::test_retest_process_diagnose_rides_on_the_text_answer_reservation"]
 SV, AT, LM, APP, PR = ("learning/service.py", "learning/attributes.py", "learning/meter.py", "learning/app.py", "learning/processing.py")
 MC, PL, ST = "learning/map_check.py", "learning/plan.py", "learning/store.py"
 PAF, PRA, RTS, CF = "learning/process_after.py", "learning/practice/answer.py", "learning/retest/service.py", "learning/config.py"
 
 # 名字 → [(文件, 原文, 替换为), …]
 MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
-    # 判分后接着跑过程诊断（specs/zhixing-process-diagnose-trigger：process_after.py、meter.follows_counted_grade、两处接线、开关）
-    "再练判分后不跑过程诊断": [(PRA, "    await process_after.after_grade(svc.ingest, body, summary)\n", "    pass\n")],
-    "复测判分后不跑过程诊断": [(RTS, "        await process_after.after_grade(svc.ingest, body, summary)\n", "        pass\n")],
+    # 判分后接着跑过程诊断（specs/zhixing-process-diagnose-trigger：process_after.py、meter.follows_grade、两处接线、开关）
+    "再练判分后不跑过程诊断": [(PRA, "    await process_after.after_grade(svc.ingest, body, summary, grade_basis=basis)\n", "    pass\n")],
+    "复测判分后不跑过程诊断": [(RTS, "        await process_after.after_grade(svc.ingest, body, summary, grade_basis=basis)\n", "        pass\n")],
     "过程诊断不看开关": [(PAF, "if not settings.process_diagnose_after_grade or subject not in PROCESS_SUBJECTS:",
                     "if subject not in PROCESS_SUBJECTS:")],
     "过程诊断不限道法": [(PAF, "if not settings.process_diagnose_after_grade or subject not in PROCESS_SUBJECTS:",
@@ -49,8 +52,18 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "回放记成写入": [(PAF, 'outcome = "dedup" if replayed else "ok"', 'outcome = "ok"')],
     "放行口径不按判分那次的记录": [(LM, 'usage_id=usage_id, key=grade_key, method="grade", trusted_purpose=True)',
                               'usage_id=None, key=None, method="grade", trusted_purpose=True)')],
-    "放行口径也收预留": [(LM, 'return MeterBasis(frozenset({"counted"}), usage_id=usage_id, key=grade_key',
-                     'return MeterBasis(frozenset({"counted", "reserved"}), usage_id=usage_id, key=grade_key')],
+    "客观口径也收预留": [(LM, '        allowed = frozenset({"counted"})', '        allowed = frozenset({"counted", "reserved"})')],
+    # 放行口径跟着判分口径走（specs/zhixing-process-diagnose-subjective-meter）
+    "简答口径不认 settled": [(LM, '        allowed = frozenset({"reserved", "settled"})', '        allowed = frozenset({"reserved"})')],
+    "简答口径认了过期": [(LM, '        allowed = frozenset({"reserved", "settled"})',
+                     '        allowed = frozenset({"reserved", "settled", "lapsed", "expired"})')],
+    "简答口径认了释放": [(LM, '        allowed = frozenset({"reserved", "settled"})', '        allowed = frozenset({"reserved", "settled", "released"})')],
+    "简答口径也收计次": [(LM, '        allowed = frozenset({"reserved", "settled"})', '        allowed = frozenset({"reserved", "settled", "counted"})')],
+    "简答按客观口径核对": [(LM, "    elif grade_basis == SUBJECTIVE:", "    elif False:")],
+    "其他口径照判分放行": [(LM, '        raise ValueError("process diagnose only follows a COUNTED or SUBJECTIVE grade")',
+                      "        allowed = grade_basis.allowed")],
+    "再练接线写死客观口径": [(PRA, "summary, grade_basis=basis)", "summary, grade_basis=METER.COUNTED)")],
+    "复测接线写死客观口径": [(RTS, "summary, grade_basis=basis)", "summary, grade_basis=PA.METER.COUNTED)")],
     "放行口径按方法 diagnose": [(LM, 'key=grade_key, method="grade", trusted_purpose=True)', 'key=grade_key, method="diagnose", trusted_purpose=True)')],
     "开关缺省开": [(CF, 'process_diagnose_after_grade=process_raw == "1"', 'process_diagnose_after_grade=process_raw != "0"')],
     # 道法过程诊断（specs/zhixing-process-diagnose：service.py 放行与组装、store.py process_prior 与 persist）

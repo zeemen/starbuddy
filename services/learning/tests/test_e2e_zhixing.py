@@ -378,7 +378,7 @@ async def test_after_grade_runs_process_diagnose_on_that_answer(pools, zhixing_a
         summary, replayed = await svc.ingest("grade", g, "1.0.0", meter=METER.COUNTED)
         assert not replayed
         before = await counts(admin, student)
-        assert await PAF.after_grade(svc, g, summary) == "ok"
+        assert await PAF.after_grade(svc, g, summary, grade_basis=METER.COUNTED) == "ok"
         after = await counts(admin, student)
         # 引用这道作答：不新建作答行、不新增证据，只多了观察
         assert after["attempt"] == before["attempt"] == 1 and after["evidence_event"] == before["evidence_event"]
@@ -390,7 +390,7 @@ async def test_after_grade_runs_process_diagnose_on_that_answer(pools, zhixing_a
         # 同一作答重放（BFF 用同一张票据、同一个键重试）：判分与过程诊断都回放，不再写
         again, replayed = await svc.ingest("grade", g, "1.0.0", meter=METER.COUNTED)
         assert replayed and again == summary
-        assert await PAF.after_grade(svc, g, again) == "dedup"
+        assert await PAF.after_grade(svc, g, again, grade_basis=METER.COUNTED) == "dedup"
         assert await counts(admin, student) == after
 
 
@@ -400,7 +400,7 @@ async def test_after_grade_switch_off_runs_nothing(pools, zhixing_adapter, stude
     async with in_process(pools, zhixing_adapter, on=False) as svc:
         summary, _ = await svc.ingest("grade", g, "1.0.0", meter=METER.COUNTED)
         before = await counts(admin, student)
-        assert await PAF.after_grade(svc, g, summary) is None
+        assert await PAF.after_grade(svc, g, summary, grade_basis=METER.COUNTED) is None
     assert await counts(admin, student) == before
     assert await _ingest_row(admin, PAF.process_key(g["request"]["context"]["idempotency_key"])) is None
 
@@ -412,13 +412,13 @@ async def test_after_grade_failures_write_nothing_and_do_not_raise(pools, zhixin
     async with in_process(pools, zhixing_adapter, budget=0.001) as svc:
         summary, _ = await svc.ingest("grade", g, "1.0.0", meter=METER.COUNTED)
         before = await counts(admin, student)
-        assert await PAF.after_grade(svc, g, summary) == "timeout"
+        assert await PAF.after_grade(svc, g, summary, grade_basis=METER.COUNTED) == "timeout"
     assert (await counts(admin, student))["skill_observation"] == before["skill_observation"]
     async with in_process(pools, zhixing_adapter) as svc:
         altered = json.loads(json.dumps(g))
         altered["request"]["attempt"]["response"]["text"] = ANSWER + "补一句"   # 与库里那次作答对不上：422
         altered["request"]["context"]["idempotency_key"] = str(uuid.uuid4())
-        assert await PAF.after_grade(svc, altered, summary) == "error"
+        assert await PAF.after_grade(svc, altered, summary, grade_basis=METER.COUNTED) == "error"
     assert (await counts(admin, student))["skill_observation"] == before["skill_observation"]
 
 
@@ -440,8 +440,61 @@ async def test_after_grade_rides_on_the_answer_count(pools, zhixing_adapter, stu
         (g1, s1), (g2, s2) = graded
         other = json.loads(json.dumps(g2))
         other["request"]["context"]["usage_id"] = str(uuid.uuid4())
-        assert await PAF.after_grade(svc, other, s2) == "error"
+        assert await PAF.after_grade(svc, other, s2, grade_basis=METER.COUNTED) == "error"
         assert await counts(admin, student) == before
         assert tuple(await _ingest_row(admin, PAF.process_key(g2["request"]["context"]["idempotency_key"]))) == ("diagnose", "failed")
-        assert await PAF.after_grade(svc, g1, s1) == "ok"
+        assert await PAF.after_grade(svc, g1, s1, grade_basis=METER.COUNTED) == "ok"
     assert (await counts(admin, student))["skill_observation"] > before["skill_observation"]
+
+
+@pytest.mark.real_meter
+async def test_after_grade_rides_on_the_subjective_reservation(pools, zhixing_adapter, student):
+    """简答作答（specs/zhixing-process-diagnose-subjective-meter）：判分按 AI 预留（SUBJECTIVE）放行，过程诊断跟着判分口径走——
+    判分时预留中（BFF 还没结算）照样写入；BFF 结算后同一作答重放，过程诊断回放、不再写；
+    结算后才第一次跑到过程诊断的（上一次没写成）在 settled 上写入；预留已过期的 409，一条不写。
+    同一笔预留按客观题口径（COUNTED）核对仍 409：这正是修之前的样子"""
+    from conftest import meter_row
+    _, admin = pools
+
+    async def graded(svc, minute: str) -> tuple[dict, dict]:
+        g = zx_counted_grade(student)
+        g["request"]["attempt"]["occurred_at"] = f"2026-10-08T{minute}:00+00:00"
+        gctx = g["request"]["context"]
+        await meter_row(admin, usage_id=gctx["usage_id"], key=gctx["idempotency_key"], student=student, state="reserved")
+        summary, replayed = await svc.ingest("grade", g, "1.0.0", meter=METER.SUBJECTIVE)
+        assert not replayed
+        return g, summary
+
+    async def set_state(g: dict, state: str) -> None:
+        async with admin.acquire() as c:
+            await c.execute("SELECT learningtest.set_reservation($1::uuid, $2)", g["request"]["context"]["usage_id"], state)
+
+    async with in_process(pools, zhixing_adapter) as svc:
+        # 1. 预留中：按客观题口径核对 409（修之前的样子）；按判分口径写入；结算后重放，判分与过程诊断都回放
+        g1, s1 = await graded(svc, "11:30")
+        before = await counts(admin, student)
+        assert await PAF.after_grade(svc, g1, s1, grade_basis=METER.COUNTED) == "error"
+        assert await counts(admin, student) == before
+        assert await PAF.after_grade(svc, g1, s1, grade_basis=METER.SUBJECTIVE) == "ok"
+        after = await counts(admin, student)
+        assert after["skill_observation"] > before["skill_observation"] and after["attempt"] == before["attempt"]
+        pkey1 = PAF.process_key(g1["request"]["context"]["idempotency_key"])
+        assert tuple(await _ingest_row(admin, pkey1)) == ("diagnose", "succeeded")
+        await set_state(g1, "settled")
+        again, replayed = await svc.ingest("grade", g1, "1.0.0", meter=METER.SUBJECTIVE)
+        assert replayed and again == s1
+        assert await PAF.after_grade(svc, g1, again, grade_basis=METER.SUBJECTIVE) == "dedup"
+        assert await counts(admin, student) == after
+        # 2. 结算之后才第一次跑到过程诊断（上一次没写成）：settled 放行
+        g2, s2 = await graded(svc, "11:40")
+        await set_state(g2, "settled")
+        mid = await counts(admin, student)
+        assert await PAF.after_grade(svc, g2, s2, grade_basis=METER.SUBJECTIVE) == "ok"
+        assert (await counts(admin, student))["skill_observation"] > mid["skill_observation"]
+        # 3. 预留已过期：409，一条不写
+        g3, s3 = await graded(svc, "11:50")
+        await set_state(g3, "expired")
+        mid = await counts(admin, student)
+        assert await PAF.after_grade(svc, g3, s3, grade_basis=METER.SUBJECTIVE) == "error"
+        assert await counts(admin, student) == mid
+        assert tuple(await _ingest_row(admin, PAF.process_key(g3["request"]["context"]["idempotency_key"]))) == ("diagnose", "failed")

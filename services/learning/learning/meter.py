@@ -7,7 +7,8 @@ platform.learning_meter_check 拿到状态编码（不返回额度、数量与�
 - 再练、复测作答（BFF 按题库自练计次 meter_practice）：counted；简答进再练的学科里的简答题（BFF 预留 ai_active_time）：reserved
   （SUBJECTIVE，用途由学习服务按票据写入，可信）；
 - 再练、复测道法作答判分后紧接着的过程诊断（进程内，开关 LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE）：按那次判分的 usage_id、
-  幂等键与方法 grade 核对，只放行 counted（不另扣次，follows_counted_grade）；
+  幂等键与方法 grade 核对，放行口径跟着判分口径走（不另扣次，follows_grade）：判分是 COUNTED 的只放行 counted；
+  判分是 SUBJECTIVE 的放行 reserved 与 settled（specs/zhixing-process-diagnose-subjective-meter，计量口径，2026-12-04 用户确认）；
 - 诊断会话的步骤作答（一个会话一笔 diagnosis_full 预留，BFF 在第一道题判分成功后即结算）：按会话自己的 usage_id 与预留键、
   方法 diagnose 核对，reserved、settled 与 started_in_time（会话已结束或放弃由学习服务自己的会话状态挡住）。
   started_in_time（决定记录（再续）第 2 条，计量规则变更，待人确认见 lessons）：预留已过期（lapsed / expired），但这个会话
@@ -56,11 +57,21 @@ def diagnosis_session(usage_id: str, reservation_key: str) -> MeterBasis:
                       trusted_purpose=True)
 
 
-def follows_counted_grade(usage_id: str, grade_key: str) -> MeterBasis:
-    """判分之后紧接着的过程诊断（specs/zhixing-process-diagnose-trigger 第三节第 3 条；计量口径变更，待人确认见 PR）：
-    按刚才那次再练 / 复测判分的 usage_id 与幂等键、方法 grade 核对，只放行 counted——不另扣次，搭这道作答的计次。
-    只在进程内构造（learning/process_after.py）；直接经 HTTP 的 diagnose 仍是 DIRECT。"""
-    return MeterBasis(frozenset({"counted"}), usage_id=usage_id, key=grade_key, method="grade", trusted_purpose=True)
+def follows_grade(usage_id: str, grade_key: str, grade_basis: MeterBasis) -> MeterBasis:
+    """判分之后紧接着的过程诊断：按刚才那次再练 / 复测判分的 usage_id 与幂等键、方法 grade 核对，不另扣次，搭这道作答的计量。
+    放行的状态跟着判分口径走（判分用的是哪个 MeterBasis，就由同一个对象派生，不另推题型）：
+    - COUNTED（题库自练计次；specs/zhixing-process-diagnose-trigger 第三节第 3 条）：只放行 counted；
+    - SUBJECTIVE（简答的 AI 预留；specs/zhixing-process-diagnose-subjective-meter 第三节）：放行 reserved（判分时 BFF 还没结算）
+      与 settled（结算后同一作答重放、上一次过程诊断没写成）；lapsed、expired、released 都不放行；
+    - 其他口径（如 DIRECT）：进程内编程错误，抛 ValueError（直接经 HTTP 的 diagnose 仍是 DIRECT，不走这里）。
+    只在进程内构造（learning/process_after.py）。"""
+    if grade_basis == COUNTED:
+        allowed = frozenset({"counted"})
+    elif grade_basis == SUBJECTIVE:
+        allowed = frozenset({"reserved", "settled"})
+    else:
+        raise ValueError("process diagnose only follows a COUNTED or SUBJECTIVE grade")
+    return MeterBasis(allowed, usage_id=usage_id, key=grade_key, method="grade", trusted_purpose=True)
 
 
 SEALED = "idempotency_key has no valid metering record; it cannot be written"
