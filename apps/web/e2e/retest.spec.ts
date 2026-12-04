@@ -7,7 +7,7 @@
 //   - 页面上没有桩故意带上的任务原因、作答用途、题目引用、空原因编码与票据，也没有评价词；整页过 dom-leak.ts。
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ALL_SHELL_COPY, RETEST, RETEST_ERROR, RETEST_KIND, RETEST_VERDICT } from '../src/shell/copy.ts';
+import { ALL_SHELL_COPY, RETEST, RETEST_AFTER, RETEST_ERROR, RETEST_KIND, RETEST_STATUS, RETEST_VERDICT } from '../src/shell/copy.ts';
 import { expectNoDomLeak } from './dom-leak.ts';
 import { checkHeaders, checkHtml } from './headers-check.ts';
 import { targets } from './crawl-pages.ts';
@@ -151,7 +151,7 @@ test('验证题待复核：只显示“等待复核”，不显示判分结论�
   await axe(page);
 });
 
-test('授权：家长端没有入口，打开学生地址转到家长那一侧；BFF 对家长 403；学生本人看兄妹 404；语文不在范围 404；道法列表为空', async ({ page }) => {
+test('授权：家长端没有入口，打开学生地址转到家长那一侧；BFF 对家长 403；学生本人看兄妹 404；语文不在范围 404', async ({ page }) => {
   await loginGuardian(page, 'gP');
   for (const p of ['/family', `/family/${P1}`]) {
     await page.goto(p);
@@ -169,10 +169,41 @@ test('授权：家长端没有入口，打开学生地址转到家长那一侧�
   const r = await fetch(`${PRACTICE_BFF}/bff/v0/students/${P2}/retest/math`, { headers: { 'x-sb-session': s.token } });
   expect(r.status).toBe(404);
   expect((await page.goto(list(P1, 'chinese')))?.status()).toBe(404);
-  await page.goto(list(P1, 'politics'));
-  await expect(page.getByTestId('retest-list-empty')).toHaveText(RETEST.empty);
   await onlyCopy(page);
   await axe(page);
+});
+
+test('道法简答复测（specs/zhixing-practice-subjective）：多行输入（字数与上限）→ 只显示“等待复核”，条目变等复核（列表随之更新）', async ({ page }) => {
+  const off = watchOrigin(page);
+  await loginStudent(page, P1);
+  await page.goto(list(P1, 'politics'));
+  await expect(page.locator('[data-testid="retest-entries"] tbody tr')).toHaveCount(1);
+  await row(page, R('4d1')).getByTestId('retest-start').click();
+  await expect(page).toHaveURL(new RegExp(`${list(P1, 'politics')}/${R('4d1')}$`));
+  const sec = section(page);
+  await expect(sec).toHaveAttribute('data-phase', 'item');
+  await expect(sec.locator('form')).toHaveAttribute('data-format', 'text');
+  const box = sec.getByLabel(RETEST.textLabel);
+  await expect(box).toHaveAttribute('maxlength', '300');
+  await box.fill('（合成）复测作答');
+  await expect(sec.locator('[data-value="text-count"]')).toHaveText('8 / 300');
+  await onlyCopy(page);
+  await axe(page);
+  await sec.getByTestId('retest-submit').click();
+  const result = sec.getByTestId('retest-result');
+  await expect(result).toHaveAttribute('data-pending-review', 'true');
+  await expect(result).toHaveAttribute('data-entry-status', 'waiting');
+  await expect(sec.getByTestId('retest-verdict')).toHaveText(RETEST.pendingReview);
+  await expect(sec.getByTestId('retest-after')).toHaveText(RETEST_AFTER['waiting']!);
+  await expect(sec.getByTestId('retest-another')).toHaveCount(0);
+  await onlyCopy(page);
+  await axe(page);
+  await page.goto(list(P1, 'politics'));
+  await expect(row(page, R('4d1'))).toHaveAttribute('data-entry-status', 'waiting');
+  await expect(row(page, R('4d1')).getByText(RETEST_STATUS['waiting']!, { exact: true })).toBeVisible();
+  await expect(page.getByTestId('retest-start')).toHaveCount(0);
+  await onlyCopy(page);
+  expect(off).toEqual([]);
 });
 
 test('安全头：复测两页的 CSP、no-store 等与壳内其他页面一致', async ({ page }) => {

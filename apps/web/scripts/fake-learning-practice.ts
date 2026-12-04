@@ -10,7 +10,7 @@
 // 这里的条目、题面、判分全是合成的固定剧本（学生 P1、P2、P3 见 db/seeds/dev/practice-synthetic.sql），状态只在进程内存里。
 // 响应故意带上内部接口合法的内部字段（原题与再练题的题目引用、复测标记、同族限定标记、空原因编码）：端到端断言它们不出现在页面上。
 //
-// 剧本（学生 P1，数学 aya；道法 zhixing 一律空列表；语文 wenli 400 SUBJECT_NOT_SUPPORTED，与学习服务默认配置一致）：
+// 剧本（学生 P1，数学 aya；道法 zhixing 只有下面两条简答条目；语文 wenli 400 SUBJECT_NOT_SUPPORTED，与学习服务默认配置一致）：
 //   E1 due 单选：B 判对 → closed；其余判错 → waiting（下一轮 48 小时后）    E2 waiting    E3 closed    E4 exhausted
 //   E5 unavailable（no_admitted_candidate）    E6 hint_followup 填空：判分待复核（pending_review），条目仍 due
 //   E7 due 多选：作答 409 PRACTICE_NOT_DUE（条目在出题之后变了）    E8 due：票据 10 秒后过期（BFF 本地判 410，不计次）
@@ -18,6 +18,11 @@
 //   E11 due 填空：同一个键前 4 次作答 503（BFF 自己重试 3 次后回 UPSTREAM_UNAVAILABLE），第 5 次起判错 → waiting；
 //       同一个键换了作答 409 IDEMPOTENCY_CONFLICT（页面再提交必须原样发首次作答）
 // 学生 P2（宵禁 09:00–06:00）、P3（没有权益）各一个 due 单选条目：BFF 在调桩之前就回 402，所以桩的作答剧本只是兜底。
+// 道法简答进再练（specs/zhixing-practice-subjective PR 3，学生 P1，zhixing）：
+//   ED1 due 简答（max_length 300）：作答后判分待复核（verdict needs_review、pending_review），条目变 waiting / pending_review
+//   ED2 waiting / pending_review（列表显示“等复核”，不显示下一轮时间）
+//   复测 RD1 due 简答：作答后同样待复核，条目变 waiting / pending_review
+//   BFF 对简答预留 ai_active_time（每次 1 分钟），桩只核对请求带了 usage_id 与幂等键
 // 请求记录（做法同短信捕获桩的收件箱）：每收到一个请求（不论令牌对不对、路径认不认）就往 FAKE_LEARNING_REQUEST_LOG 追加一行
 // {"method","path"}（不记请求体、令牌与票据）；端到端读行数，核对开关关时桩收到 0 个请求（e2e/practice-off.spec.ts）。
 import { appendFileSync } from 'node:fs';
@@ -44,15 +49,19 @@ const id = (n: string) => `59000000-0000-4000-8000-000000000${n}`;
 /** e2e 的合成讲评课（讲评课剧本见文件后部）：目录、再练 106 与复测 402 的原题都指向它 */
 const LESSON_E2E_REF = { lesson_id: 'syn.lesson.e2e', lesson_version: '0.1.0' };
 
-type Format = 'single' | 'multi' | 'fill';
+type Format = 'single' | 'multi' | 'fill' | 'text';
 type Status = 'due' | 'waiting' | 'closed' | 'exhausted' | 'unavailable';
 interface Entry {
   entry_id: string; node_id: string; cognitive_level: 'know' | 'understand' | 'apply' | 'synthesize'; source: 'wrong' | 'hint_followup';
   status: Status; round: number; max_rounds: number; next_round_at: string | null; empty_reason: string | null;
-  /** 剧本 */
-  play: { format?: Format; correct?: string[]; next?: 'ready' | 'unavailable' | 'error501'; nextReason?: string; answer?: 'grade' | 'pending' | 'not_due' | 'flaky';
-          ttlMs?: number };
+  /** 只在 waiting 时可能有（specs/zhixing-practice-subjective） */
+  waiting_reason?: 'round_delay' | 'pending_review';
+  /** 剧本；review：简答作答判分待复核，条目变 waiting / pending_review */
+  play: { format?: Format; correct?: string[]; next?: 'ready' | 'unavailable' | 'error501'; nextReason?: string;
+          answer?: 'grade' | 'pending' | 'not_due' | 'flaky' | 'review'; ttlMs?: number };
 }
+/** 道法简答的合成题面（材料与设问两段，字数上限 300） */
+const ZX_TEXT_ITEM = (node: string) => ({ format: 'text', stem: `【合成材料】${node} 的一段合成材料。\n【合成设问】结合材料，说说你的看法。`, max_length: 300 });
 
 const OPTIONS = [{ key: 'A', text: '【合成选项】甲' }, { key: 'B', text: '【合成选项】乙' }, { key: 'C', text: '【合成选项】丙' }, { key: 'D', text: '【合成选项】丁' }];
 const LATER = '2026-12-01T10:00:00+08:00';
@@ -81,6 +90,13 @@ const STATE: Record<string, Entry[]> = {
   [P2]: [entry('201', 'MATH.SYN.P2.N1', 'due', { format: 'single', correct: ['B'], next: 'ready', answer: 'grade' })],
   [P3]: [entry('301', 'MATH.SYN.P3.N1', 'due', { format: 'single', correct: ['B'], next: 'ready', answer: 'grade' })],
 };
+/** 道法（zhixing）的再练条目：只有 P1 的两条简答（specs/zhixing-practice-subjective PR 3） */
+const ZX_STATE: Record<string, Entry[]> = {
+  [P1]: [
+    entry('1d1', 'ZX.SYN.P1.N1', 'due', { format: 'text', next: 'ready', answer: 'review' }),
+    entry('1d2', 'ZX.SYN.P1.N2', 'waiting', {}, { waiting_reason: 'pending_review' }),
+  ],
+};
 
 interface Ticket { student: string; subject: string; entry: string; expiresAt: number; round: number }
 const TICKETS = new Map<string, Ticket>();
@@ -96,8 +112,10 @@ const wire = (e: Entry) => ({
   retest_due: e.entry_id === id('101'), same_family_only: e.entry_id === id('106'), empty_reason: e.empty_reason,
   // 讲评课目录（specs/lesson-catalog PR D）：106 的原题有讲评课（判分待复核、条目仍 due，可以反复作答，e2e/lesson.spec.ts 用它看判分之后的入口）
   ...(e.entry_id === id('106') ? { lesson_ref: LESSON_E2E_REF } : {}),
+  ...(e.waiting_reason ? { waiting_reason: e.waiting_reason } : {}),
 });
-const short = (e: Entry) => ({ entry_id: e.entry_id, status: e.status as Exclude<Status, 'unavailable'>, round: e.round, next_round_at: e.next_round_at });
+const short = (e: Entry) => ({ entry_id: e.entry_id, status: e.status as Exclude<Status, 'unavailable'>, round: e.round, next_round_at: e.next_round_at,
+                               ...(e.waiting_reason ? { waiting_reason: e.waiting_reason } : {}) });
 
 async function readBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
   const chunks: Buffer[] = [];
@@ -124,7 +142,8 @@ function subjectCheck(b: Record<string, unknown>): { status: number; body: unkno
   return null;
 }
 
-const entriesOf = (b: Record<string, unknown>): Entry[] => (b['subject'] === 'aya' ? STATE[b['student_ref'] as string] ?? [] : []);
+const entriesOf = (b: Record<string, unknown>): Entry[] =>
+  (b['subject'] === 'aya' ? STATE : b['subject'] === 'zhixing' ? ZX_STATE : {})[b['student_ref'] as string] ?? [];
 
 function queue(b: Record<string, unknown>) {
   if (!exact(b, ['student_ref', 'subject'])) return problem(400, 'INVALID_REQUEST');
@@ -148,7 +167,8 @@ function next(b: Record<string, unknown>) {
     status: 200,
     body: {
       status: 'ready', entry_id: e.entry_id, round: e.round, item_ref: `aya:item-SYN-${e.entry_id.slice(-3)}-var`,
-      item: { format, stem: `【合成题面】${e.node_id} 的一道同类占位题`, ...(format === 'fill' ? {} : { options: OPTIONS }) },
+      item: format === 'text' ? ZX_TEXT_ITEM(e.node_id)
+        : { format, stem: `【合成题面】${e.node_id} 的一道同类占位题`, ...(format === 'fill' ? {} : { options: OPTIONS }) },
       ticket, expires_at: new Date(expiresAt).toISOString(), same_family_only: false,
     },
   };
@@ -187,7 +207,13 @@ function answer(b: Record<string, unknown>) {
   const given = Array.isArray(a?.['choice']) ? [...(a['choice'] as string[])].sort() : typeof a?.['text'] === 'string' ? [String(a['text']).trim()] : null;
   if (!given) return problem(422, 'INVALID_ANSWER');
   let out: Record<string, unknown>;
-  if (e.play.answer === 'pending') {
+  if (e.play.answer === 'review') {
+    // 道法简答：只收文本；判分待复核，条目进入 waiting / pending_review（复核结案前不出新题）
+    if (typeof a?.['text'] !== 'string') return problem(422, 'INVALID_ANSWER');
+    e.status = 'waiting';
+    e.waiting_reason = 'pending_review';
+    out = { verdict: 'needs_review', pending_review: true, entry: short(e) };
+  } else if (e.play.answer === 'pending') {
     out = { verdict: 'correct', pending_review: true, entry: short(e) };
   } else {
     const correct = JSON.stringify(given) === JSON.stringify([...(e.play.correct ?? [])].sort());
@@ -212,8 +238,9 @@ function answer(b: Record<string, unknown>) {
 //   R1 复测 due 单选：作答（对错都一样）→ done（KGE-04 关闭复测轮）    R2 验证 due 填空：判分待复核，条目仍 due
 //   R3 验证 unavailable（no_new_family）    R4 复测 due：取题 200 unavailable（no_source_item）
 // 响应故意带上任务原因（reason）、作答用途（purpose）、题目引用与空原因编码：端到端断言它们不出现在页面上。
-interface RetestEntry { entry_id: string; node_id: string; kind: 'retest' | 'verify'; status: 'due' | 'unavailable'; reason: string; empty_reason: string | null;
-                        play: { format?: Format; next?: 'ready' | 'unavailable'; answer?: 'done' | 'pending' } }
+interface RetestEntry { entry_id: string; node_id: string; kind: 'retest' | 'verify'; status: 'due' | 'waiting' | 'unavailable'; reason: string;
+                        empty_reason: string | null; waiting_reason?: 'pending_review';
+                        play: { format?: Format; next?: 'ready' | 'unavailable'; answer?: 'done' | 'pending' | 'review' } }
 const RETEST: Record<string, RetestEntry[]> = {
   [P1]: [
     { entry_id: id('401'), node_id: 'MATH.SYN.P1.R1', kind: 'retest', status: 'due', reason: 'scheduled', empty_reason: null,
@@ -225,13 +252,20 @@ const RETEST: Record<string, RetestEntry[]> = {
   ],
 };
 const RETEST_TICKETS = new Map<string, { student: string; subject: string; entry: string; expiresAt: number }>();
-const retestOf = (b: Record<string, unknown>): RetestEntry[] => (b['subject'] === 'aya' ? RETEST[b['student_ref'] as string] ?? [] : []);
+/** 道法（zhixing）的复测条目：只有 P1 的一条简答（specs/zhixing-practice-subjective PR 3；任务原因 decay，衰减复测） */
+const RETEST_ZX: Record<string, RetestEntry[]> = {
+  [P1]: [{ entry_id: id('4d1'), node_id: 'ZX.SYN.P1.R1', kind: 'retest', status: 'due', reason: 'decay', empty_reason: null,
+           play: { format: 'text', next: 'ready', answer: 'review' } }],
+};
+const retestOf = (b: Record<string, unknown>): RetestEntry[] =>
+  (b['subject'] === 'aya' ? RETEST : b['subject'] === 'zhixing' ? RETEST_ZX : {})[b['student_ref'] as string] ?? [];
 const DONE_RETEST = new Set<string>();
 
 function rqueue(b: Record<string, unknown>) {
   if (!exact(b, ['student_ref', 'subject'])) return problem(400, 'INVALID_REQUEST');
   return subjectCheck(b) ?? { status: 200, body: { subject: b['subject'], entries: retestOf(b).filter((e) => !DONE_RETEST.has(e.entry_id)).map((e) => ({
     entry_id: e.entry_id, node_id: e.node_id, cognitive_level: 'apply', kind: e.kind, status: e.status, empty_reason: e.empty_reason, reason: e.reason,
+    ...(e.waiting_reason ? { waiting_reason: e.waiting_reason } : {}),
     ...(e.entry_id === id('402') ? { lesson_ref: LESSON_E2E_REF } : {}) })) } };  // 402（待复核、仍 due）的原题有讲评课
 }
 
@@ -249,7 +283,8 @@ function rnext(b: Record<string, unknown>) {
   const format = e.play.format ?? 'single';
   return { status: 200, body: {
     status: 'ready', entry_id: e.entry_id, kind: e.kind, reason: e.reason, item_ref: `aya:item-SYN-${e.entry_id.slice(-3)}-rt`,
-    item: { format, stem: `【合成题面】${e.node_id} 的一道复测占位题`, ...(format === 'fill' ? {} : { options: OPTIONS }) },
+    item: format === 'text' ? ZX_TEXT_ITEM(e.node_id)
+      : { format, stem: `【合成题面】${e.node_id} 的一道复测占位题`, ...(format === 'fill' ? {} : { options: OPTIONS }) },
     ticket, expires_at: new Date(expiresAt).toISOString() } };
 }
 
@@ -275,7 +310,13 @@ function ranswer(b: Record<string, unknown>) {
   const given = Array.isArray(a?.['choice']) ? [...(a['choice'] as string[])].sort() : typeof a?.['text'] === 'string' ? [String(a['text']).trim()] : null;
   if (!given) return problem(422, 'INVALID_ANSWER');
   let out: Record<string, unknown>;
-  if (e.play.answer === 'pending') {
+  if (e.play.answer === 'review') {
+    if (typeof a?.['text'] !== 'string') return problem(422, 'INVALID_ANSWER');
+    e.status = 'waiting';
+    e.waiting_reason = 'pending_review';
+    out = { verdict: 'needs_review', pending_review: true, entry: { entry_id: e.entry_id, status: 'waiting', waiting_reason: 'pending_review' },
+            purpose: 'retest' };
+  } else if (e.play.answer === 'pending') {
     out = { verdict: 'correct', pending_review: true, entry: { entry_id: e.entry_id, status: 'due' }, purpose: 'transfer_check' };
   } else {
     DONE_RETEST.add(e.entry_id);

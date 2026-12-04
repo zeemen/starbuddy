@@ -11,7 +11,7 @@
 // 视觉回归（@visual，只由 make web-visual 运行）：列表与作答页各一张，基线在 __screenshots__/practice.spec.ts/（首次提交要有视觉负责人签字）。
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ALL_SHELL_COPY, PRACTICE, PRACTICE_ERROR, PRACTICE_SOURCE, PRACTICE_VERDICT, PROCESS_STATUS } from '../src/shell/copy.ts';
+import { ALL_SHELL_COPY, PRACTICE, PRACTICE_ERROR, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_SOURCE, PRACTICE_VERDICT, PROCESS_STATUS } from '../src/shell/copy.ts';
 import { expectNoDomLeak } from './dom-leak.ts';
 import { checkHeaders, checkHtml } from './headers-check.ts';
 import { targets } from './crawl-pages.ts';
@@ -323,13 +323,60 @@ test('授权：家长端没有入口，打开学生地址转到家长那一侧�
   s = await cookieSession(page);
   const r = await fetch(`${PRACTICE_BFF}/bff/v0/students/${P2}/practice/math`, { headers: { 'x-sb-session': s.token } });
   expect(r.status).toBe(404);
-  // 语文不在再练范围：前端 404；道法有入口，列表为空
+  // 语文不在再练范围：前端 404；道法有入口，列表是两条简答条目（specs/zhixing-practice-subjective，作答流程见下一条用例）
   expect((await page.goto(list(P1, 'chinese')))?.status()).toBe(404);
   await page.goto(`/s/${P1}/learn/politics`);
   await expect(page.getByTestId('practice-entry')).toBeVisible();
   await page.goto(list(P1, 'politics'));
-  await expect(page.getByTestId('practice-list-empty')).toHaveText(PRACTICE.empty);
+  await expect(page.locator('[data-testid="practice-entries"] tbody tr')).toHaveCount(2);
   await axe(page);
+});
+
+test('道法简答（specs/zhixing-practice-subjective）：列表“等复核”不显示下一轮时间 → 多行输入（字数与上限）→ 只显示“等待复核”，条目变等复核', async ({ page }) => {
+  const off = watchOrigin(page);
+  await loginStudent(page, P1);
+  await page.goto(list(P1, 'politics'));
+  const waiting = row(page, E('1d2'));
+  await expect(waiting).toHaveAttribute('data-entry-status', 'waiting');
+  await expect(waiting).toHaveAttribute('data-pending-review', 'true');
+  await expect(waiting.getByText(PRACTICE_PENDING_REVIEW_WAIT.status, { exact: true })).toBeVisible();
+  await expect(waiting.locator('[data-value="next-round-at"]')).toHaveCount(0);
+  await expect(waiting.getByTestId('practice-start')).toHaveCount(0);
+  await onlyCopy(page);
+  await axe(page);
+
+  await row(page, E('1d1')).getByTestId('practice-start').click();
+  await expect(page).toHaveURL(new RegExp(`${list(P1, 'politics')}/${E('1d1')}$`));
+  const sec = itemSection(page);
+  await expect(sec).toHaveAttribute('data-phase', 'item');
+  await expect(sec.locator('form')).toHaveAttribute('data-format', 'text');
+  await expect(sec.getByTestId('practice-stem').locator('p')).toHaveCount(2);  // 材料与设问两段
+  const box = sec.getByLabel(PRACTICE.textLabel);
+  await expect(box).toHaveAttribute('maxlength', '300');
+  const count = sec.locator('[data-value="text-count"]');
+  await expect(count).toHaveText('0 / 300');
+  await sec.getByTestId('practice-submit').click();
+  await expect(sec.getByTestId('practice-status')).toHaveText(PRACTICE.needAnswer);  // 空文本不提交
+  await box.fill('（合成）作答');
+  await expect(count).toHaveText('6 / 300');
+  await onlyCopy(page);
+  await axe(page);
+
+  await sec.getByTestId('practice-submit').click();
+  const result = sec.getByTestId('practice-result');
+  await expect(result).toHaveAttribute('data-pending-review', 'true');
+  await expect(result).toHaveAttribute('data-verdict', '');
+  await expect(result).toHaveAttribute('data-entry-status', 'waiting');
+  await expect(sec.getByTestId('practice-verdict')).toHaveText(PRACTICE.pendingReview);
+  await expect(sec.getByTestId('practice-after')).toHaveText(PRACTICE_PENDING_REVIEW_WAIT.after);
+  await expect(sec.getByTestId('practice-another')).toHaveCount(0);  // 等复核期间不出新题
+  await onlyCopy(page);
+  await axe(page);
+
+  await page.goto(list(P1, 'politics'));
+  await expect(row(page, E('1d1'))).toHaveAttribute('data-pending-review', 'true');
+  await expect(page.getByTestId('practice-start')).toHaveCount(0);
+  expect(off).toEqual([]);
 });
 
 test('安全头：再练两页的 CSP、no-store 等与壳内其他页面一致', async ({ page }) => {

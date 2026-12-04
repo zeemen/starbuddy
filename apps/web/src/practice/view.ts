@@ -5,6 +5,7 @@
 // 其余照常显示（编号只是给人看的标签，不参与任何判断）。
 import type { PracticeApi } from '../lib/practice-api.ts';
 import { pickRich, type RichItem } from '../lib/rich-item.ts';
+import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** 公共知识层的节点编号（与 BFF 今日计划同一口径）；不合的不显示 */
@@ -17,29 +18,48 @@ export const AFTER_STATUSES = ['due', 'waiting', 'closed', 'exhausted'] as const
 export const LEVELS = ['know', 'understand', 'apply', 'synthesize'] as const;
 export const SOURCES = ['wrong', 'hint_followup'] as const;
 export const VERDICTS = ['correct', 'incorrect', 'partial', 'needs_review', 'not_applicable'] as const;
+/** 条目为什么在等（只在 status = waiting 时出现，specs/zhixing-practice-subjective）：下一轮时间没到，或简答作答在等复核 */
+export const WAITING_REASONS = ['round_delay', 'pending_review'] as const;
+export const FORMATS = ['single', 'multi', 'fill', 'text'] as const;
 
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 export type AfterStatus = (typeof AFTER_STATUSES)[number];
+export type WaitingReason = (typeof WAITING_REASONS)[number];
 
 export interface EntryView {
   /** 不合 NODE_ID 时为 null：页面只隐藏这一行的编号。node_name：已发布地图的节点名（BFF 给，拿不到为 null，页面退回显示编号） */
   entry_id: string; node_id: string | null; node_name: string | null; cognitive_level: (typeof LEVELS)[number]; source: (typeof SOURCES)[number]; status: EntryStatus;
   round: number; max_rounds: number; next_round_at: string | null;
+  /** 只在 status = waiting 时可能有；没有时为 null（页面按原来的“下一轮还没开始”显示） */
+  waiting_reason: WaitingReason | null;
 }
-/** rich：PLT-12 受限富文本题面（只在学习服务开了 present_item 题面来源时有；src/lib/rich-item.ts） */
-export interface ItemView { format: 'single' | 'multi' | 'fill'; stem: string; options?: { key: string; text: string }[]; rich?: RichItem }
+/**
+ * rich：PLT-12 受限富文本题面（只在学习服务开了 present_item 题面来源时有；src/lib/rich-item.ts）。
+ * format = text：道法简答（specs/zhixing-practice-subjective），max_length 是作答字数上限（1–4000），只在 text 题出现，没有选项
+ */
+export interface ItemView { format: (typeof FORMATS)[number]; stem: string; options?: { key: string; text: string }[]; max_length?: number; rich?: RichItem }
 export interface ReadyView { entry_id: string; round: number; item: ItemView; ticket: string }
 export interface AnswerView {
   /** 待复核时为 null：页面只显示“等待复核”，不显示结论 */
   verdict: Exclude<(typeof VERDICTS)[number], 'needs_review'> | null;
   pending_review: boolean;
-  entry: { entry_id: string; status: AfterStatus; round: number; next_round_at: string | null };
+  entry: { entry_id: string; status: AfterStatus; round: number; next_round_at: string | null; waiting_reason: WaitingReason | null };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 1000;
 const isTime = (v: unknown): v is string => typeof v === 'string' && RFC3339.test(v) && Number.isFinite(Date.parse(v));
 const oneOf = <T extends string>(xs: readonly T[], v: unknown): v is T => typeof v === 'string' && (xs as readonly string[]).includes(v);
+const isMaxLength = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_TEXT_ANSWER;
+
+/**
+ * waiting_reason（与 BFF 同一口径）：缺省为 null；给了就必须在允许的枚举里且 status = waiting，否则这一条不合格（返回 undefined，调用方整条作废）。
+ * allowed：再练是 round_delay / pending_review，复测只有 pending_review
+ */
+export function pickWaitingReason<T extends string>(v: unknown, status: unknown, allowed: readonly T[]): T | null | undefined {
+  if (v === undefined) return null;
+  return status === 'waiting' && oneOf(allowed, v) ? v : undefined;
+}
 
 /** 知识点名（specs/practice-retest-list-polish）：1–100 个字符、不含控制字符才用；否则当作没有（只影响这一行显示编号，不影响整页） */
 export function pickNodeName(v: unknown): string | null {
@@ -49,14 +69,15 @@ export function pickNodeName(v: unknown): string | null {
 function pickEntry(e: unknown): EntryView | null {
   if (!isRecord(e)) return null;
   const { entry_id, node_id, node_name, cognitive_level, source, status, round, max_rounds, next_round_at } = e;
+  const waiting_reason = pickWaitingReason(e['waiting_reason'], status, WAITING_REASONS);
   if (typeof entry_id !== 'string' || !UUID.test(entry_id)
       || !oneOf(LEVELS, cognitive_level) || !oneOf(SOURCES, source) || !oneOf(ENTRY_STATUSES, status) || !isInt(round) || !isInt(max_rounds)
-      || (next_round_at !== null && !isTime(next_round_at))) {
+      || (next_round_at !== null && !isTime(next_round_at)) || waiting_reason === undefined) {
     return null;
   }
   const node = typeof node_id === 'string' && NODE_ID.test(node_id) ? node_id : null;
   return { entry_id, node_id: node, node_name: node ? pickNodeName(node_name) : null, cognitive_level, source, status, round, max_rounds,
-           next_round_at: next_round_at as string | null };
+           next_round_at: next_round_at as string | null, waiting_reason };
 }
 
 /** 列表：每条只取这些字段；empty_reason 等编码不上页面 */
@@ -68,15 +89,14 @@ export function pickQueue(raw: unknown): EntryView[] | null {
 
 export type NextView = { kind: 'ready'; ready: ReadyView } | { kind: 'empty' };
 
-/** 取题：一道题（题面只有 format、stem、options）与不透明票据，或这一轮不可用（空原因编码不上页面） */
-export function pickNext(raw: unknown, entry: string): NextView | null {
-  if (!isRecord(raw)) return null;
-  if (raw['status'] === 'unavailable') return { kind: 'empty' };
-  if (raw['status'] !== 'ready') return null;
-  const { entry_id, round, item, ticket } = raw;
-  if (entry_id !== entry || !isInt(round) || typeof ticket !== 'string' || ticket.length > 2400 || !TICKET.test(ticket) || !isRecord(item)) return null;
+/**
+ * 题面（再练与复测共用一份，与 BFF 的 readItem 同一口径）：只取 format、stem、options、max_length、rich。
+ * 选择题必须有选项、填空与简答不能有；简答必须带 1–4000 的 max_length，其余题型的 max_length 不转。不合格返回 null（整题作废）
+ */
+export function pickItem(item: unknown): ItemView | null {
+  if (!isRecord(item)) return null;
   const { format, stem, options } = item;
-  if (!oneOf(['single', 'multi', 'fill'] as const, format) || typeof stem !== 'string' || stem === '' || stem.length > 4000) return null;
+  if (!oneOf(FORMATS, format) || typeof stem !== 'string' || stem === '' || stem.length > 4000) return null;
   let opts: { key: string; text: string }[] | undefined;
   if (options !== undefined) {
     if (!Array.isArray(options) || options.length > 26
@@ -85,14 +105,27 @@ export function pickNext(raw: unknown, entry: string): NextView | null {
     }
     opts = options.map((o) => ({ key: (o as { key: string }).key, text: (o as { text: string }).text }));
   }
-  if ((format === 'fill') !== (opts === undefined || opts.length === 0)) return null;
+  const free = format === 'fill' || format === 'text';
+  if (free !== (opts === undefined || opts.length === 0)) return null;
+  if (format === 'text' && !isMaxLength(item['max_length'])) return null;
   // PLT-12：富文本题面按白名单重建；不合格就丢掉 rich，退回纯文字题面照常出题（与 BFF、诊断同一口径，审查建议 10）
   let rich: RichItem | undefined;
   if (item['rich'] !== undefined) {
     rich = pickRich(item['rich'], (opts ?? []).map((o) => o.key)) ?? undefined;
   }
-  return { kind: 'ready', ready: { entry_id: entry, round, ticket,
-                                   item: { format, stem, ...(opts && opts.length > 0 ? { options: opts } : {}), ...(rich ? { rich } : {}) } } };
+  return { format, stem, ...(opts && opts.length > 0 ? { options: opts } : {}),
+           ...(format === 'text' ? { max_length: item['max_length'] as number } : {}), ...(rich ? { rich } : {}) };
+}
+
+/** 取题：一道题（pickItem 挑过的题面）与不透明票据，或这一轮不可用（空原因编码不上页面） */
+export function pickNext(raw: unknown, entry: string): NextView | null {
+  if (!isRecord(raw)) return null;
+  if (raw['status'] === 'unavailable') return { kind: 'empty' };
+  if (raw['status'] !== 'ready') return null;
+  const { entry_id, round, ticket } = raw;
+  if (entry_id !== entry || !isInt(round) || typeof ticket !== 'string' || ticket.length > 2400 || !TICKET.test(ticket)) return null;
+  const item = pickItem(raw['item']);
+  return item ? { kind: 'ready', ready: { entry_id: entry, round, ticket, item } } : null;
 }
 
 /** 作答结果：判分结论（契约枚举）与条目新状态；待复核（pending_review 或 needs_review）时不给结论 */
@@ -100,10 +133,12 @@ export function pickAnswer(raw: unknown, entry: string): AnswerView | null {
   if (!isRecord(raw) || !oneOf(VERDICTS, raw['verdict']) || !isRecord(raw['entry'])) return null;
   if (raw['pending_review'] !== undefined && raw['pending_review'] !== true) return null;
   const { entry_id, status, round, next_round_at } = raw['entry'];
-  if (entry_id !== entry || !oneOf(AFTER_STATUSES, status) || !isInt(round) || (next_round_at !== null && !isTime(next_round_at))) return null;
+  const waiting_reason = pickWaitingReason(raw['entry']['waiting_reason'], status, WAITING_REASONS);
+  if (entry_id !== entry || !oneOf(AFTER_STATUSES, status) || !isInt(round) || (next_round_at !== null && !isTime(next_round_at))
+      || waiting_reason === undefined) return null;
   const pending = raw['pending_review'] === true || raw['verdict'] === 'needs_review';
   const verdict = pending ? null : (raw['verdict'] as AnswerView['verdict']);
-  return { verdict, pending_review: pending, entry: { entry_id, status, round, next_round_at: next_round_at as string | null } };
+  return { verdict, pending_review: pending, entry: { entry_id, status, round, next_round_at: next_round_at as string | null, waiting_reason } };
 }
 
 /** 页面上的错误编码（PRACTICE_ERROR 的键）；not_found 页面按“没有找到”，login 去登录页 */

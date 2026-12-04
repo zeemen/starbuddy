@@ -89,7 +89,7 @@ export const ATTRS: Record<string, Rule> = {
   verdict: ['', ...VERDICTS.filter((v) => v !== 'needs_review')],
   error: ['', ...keys(PRACTICE_ERROR), 'not_found', 'login'],
   phase: ['loading', 'item', 'result', 'empty', 'stopped'],
-  format: ['single', 'multi', 'fill'],
+  format: ['single', 'multi', 'fill', 'text'],                         // text：道法简答（specs/zhixing-practice-subjective）
   cooldown: ['on', 'off'],                                             // 作答被拒后提交按钮在不在冷却（specs/retry-after-cooldown）
   stage: [...PROCESS_STAGES],                                          // 做题等待时的动作级阶段（specs/process-status）
   // 手机上按卡片排列时每格前的列名（specs/practice-retest-list-polish）：只许是再练、复测列表表头的同一条文案

@@ -489,6 +489,8 @@ export const PRACTICE = {
   choiceLegend: T('practice.choice', '选一个答案'),
   choiceLegendMulti: T('practice.choice_multi', '选出所有合适的答案'),
   answerLabel: T('practice.answer', '答案'),
+  textLabel: T('practice.text_answer', '写下你的回答'),
+  textCount: T('practice.text_count', '已写字数 / 字数上限'),
   submit: T('practice.submit', '提交'),
   needAnswer: T('practice.need_answer', '先写好答案再提交'),
   retry: T('practice.retry', '再提交一次'),
@@ -527,6 +529,14 @@ export const PRACTICE_AFTER: Record<string, string> = {
   closed: T('practice.after.closed', '这一条已完成'),
   exhausted: T('practice.after.exhausted', '可以先看看讲解'),
 };
+/**
+ * 简答作答在等复核（specs/zhixing-practice-subjective PR 3；条目 status = waiting、waiting_reason = pending_review）：
+ * 列表上的状态与作答之后的说明。只说这一条在等复核、复核之后才能继续，不说作答好坏、不说学生（规则 11、12）；人写人审
+ */
+export const PRACTICE_PENDING_REVIEW_WAIT: Record<'status' | 'after', string> = {
+  status: T('practice.pending_review_wait.status', '等复核'),
+  after: T('practice.pending_review_wait.after', '这一条要等复核之后才能继续'),
+};
 /** 取题与作答被拒的提示（BFF 的 402 宵禁与额度、409、410、422、429、503 等映射成这些编码，见 src/practice/view.ts） */
 export const PRACTICE_ERROR: Record<string, string> = {
   curfew: T('practice.error.curfew', '现在是休息时间，明天再继续'),
@@ -544,7 +554,7 @@ export const PRACTICE_ERROR: Record<string, string> = {
 /** 错题再练的全部文案（并入 ALL_SHELL_COPY：禁语、禁用推断词表、比较营销词表的扫描在 tests/shell.test.ts） */
 export const ALL_PRACTICE_COPY: string[] = [
   ...Object.values(PRACTICE), ...Object.values(PRACTICE_SOURCE), ...Object.values(PRACTICE_LEVEL), ...Object.values(PRACTICE_STATUS),
-  ...Object.values(PRACTICE_VERDICT), ...Object.values(PRACTICE_AFTER), ...Object.values(PRACTICE_ERROR),
+  ...Object.values(PRACTICE_VERDICT), ...Object.values(PRACTICE_AFTER), ...Object.values(PRACTICE_PENDING_REVIEW_WAIT), ...Object.values(PRACTICE_ERROR),
 ];
 
 /**
@@ -570,6 +580,8 @@ export const RETEST = {
   choiceLegend: T('retest.choice', '选一个答案'),
   choiceLegendMulti: T('retest.choice_multi', '选出所有合适的答案'),
   answerLabel: T('retest.answer', '答案'),
+  textLabel: T('retest.text_answer', '写下你的回答'),
+  textCount: T('retest.text_count', '已写字数 / 字数上限'),
   submit: T('retest.submit', '提交'),
   needAnswer: T('retest.need_answer', '先写好答案再提交'),
   retry: T('retest.retry', '再提交一次'),
@@ -585,9 +597,10 @@ export const RETEST_KIND: Record<string, string> = { retest: T('retest.kind.1'),
 export const RETEST_LEVEL: Record<string, string> = {
   know: T('retest.level.1', '识记'), understand: T('retest.level.2', '理解'), apply: T('retest.level.3', '运用'), synthesize: T('retest.level.4', '综合'),
 };
-/** 列表上的条目状态 */
+/** 列表上的条目状态；waiting 只会是简答作答在等复核（specs/zhixing-practice-subjective PR 3，人写人审） */
 export const RETEST_STATUS: Record<string, string> = {
   due: T('retest.status.due', '可以开始'),
+  waiting: T('retest.pending_review_wait.status', '等复核'),
   unavailable: T('retest.status.unavailable', '暂时没有可做的题'),
 };
 /** 判分结论（验证器或 Rubric 的 verdict 枚举） */
@@ -600,6 +613,7 @@ export const RETEST_VERDICT: Record<string, string> = {
 /** 作答之后条目的新状态（done 只表示这一条不再出题） */
 export const RETEST_AFTER: Record<string, string> = {
   due: T('retest.after.due', '这一条还可以再做一道'),
+  waiting: T('retest.pending_review_wait.after', '这一条要等复核之后才能继续'),
   done: T('retest.after.done', '这一条已完成'),
 };
 /** 取题与作答被拒的提示（编码同错题再练，见 src/retest/view.ts） */

@@ -126,7 +126,8 @@ test('列表：每条只取白名单字段，内部字段（原题引用、复�
   const out = pickQueue(raw)!;
   assert.equal(out.length, 3);
   for (const e of out) {
-    assert.deepEqual(Object.keys(e).sort(), ['cognitive_level', 'entry_id', 'max_rounds', 'next_round_at', 'node_id', 'node_name', 'round', 'source', 'status']);
+    assert.deepEqual(Object.keys(e).sort(), ['cognitive_level', 'entry_id', 'max_rounds', 'next_round_at', 'node_id', 'node_name', 'round', 'source', 'status',
+                                          'waiting_reason']);
   }
   assert.ok(!JSON.stringify(out).includes('no_admitted_candidate'));
   for (const bad of [{ status: 'mastered' }, { cognitive_level: 'genius' }, { source: 'careless' }, { round: 0 },
@@ -144,7 +145,7 @@ test('列表：知识节点编号不合前端口径时只隐藏这一行的编�
     assert.equal(out.length, 2);
     assert.equal(out[0]!.node_id, 'MATH.SYN.N1');
     assert.deepEqual(out[1], { entry_id: E2, node_id: null, node_name: null, cognitive_level: 'apply', source: 'wrong', status: 'waiting', round: 2,
-                               max_rounds: 3, next_round_at: '2026-12-01T10:00:00+08:00' }, String(node));
+                               max_rounds: 3, next_round_at: '2026-12-01T10:00:00+08:00', waiting_reason: null }, String(node));
   }
   const pages = code(read('src/practice/PracticePages.tsx'));
   assert.match(pages, /\{e\.node_name \? <span data-value="node-name">\{e\.node_name\}<\/span>\s*: e\.node_id \? <span data-value="node">\{e\.node_id\}<\/span> : null\}/);
@@ -212,11 +213,12 @@ test('取题：只取题面（format、stem、options）与票据；题目引用
 
 test('作答结果：只有判分结论与条目新状态；待复核（pending_review 或 needs_review）不给结论；掌握、置信度、证据 ID、错因一律丢弃', () => {
   const entry = { entry_id: E1, status: 'closed', round: 1, next_round_at: null };
+  const view = { ...entry, waiting_reason: null };
   const r = pickAnswer({ verdict: 'correct', entry: { ...entry, mastery: 0.9 }, evidence_ids: ['x'], confidence: 0.8, error_category: 'aya:sign',
                          p_mastery: 0.7, explanation: '（合成）' }, E1)!;
-  assert.deepEqual(r, { verdict: 'correct', pending_review: false, entry });
-  assert.deepEqual(pickAnswer({ verdict: 'incorrect', pending_review: true, entry }, E1), { verdict: null, pending_review: true, entry });
-  assert.deepEqual(pickAnswer({ verdict: 'needs_review', entry }, E1), { verdict: null, pending_review: true, entry });
+  assert.deepEqual(r, { verdict: 'correct', pending_review: false, entry: view });
+  assert.deepEqual(pickAnswer({ verdict: 'incorrect', pending_review: true, entry }, E1), { verdict: null, pending_review: true, entry: view });
+  assert.deepEqual(pickAnswer({ verdict: 'needs_review', entry }, E1), { verdict: null, pending_review: true, entry: view });
   assert.equal(pickAnswer({ verdict: 'great', entry }, E1), null);
   assert.equal(pickAnswer({ verdict: 'correct', pending_review: false, entry }, E1), null);
   assert.equal(pickAnswer({ verdict: 'correct', entry: { ...entry, status: 'unavailable' } }, E1), null);
@@ -298,7 +300,7 @@ test('页面与 action 先过开关（读会话之前）；只认学生本人；
 
 test('组件里没有中文文案；不渲染判断句、错因与票据；不写浏览器存储；题面与数值放在 data-item-text / data-value 里', () => {
   const tsx = src.filter((f) => f.path.startsWith('src/practice/') && f.path.endsWith('.tsx'));
-  assert.equal(tsx.length, 2);
+  assert.equal(tsx.length, 3);  // PracticeItem、PracticePages 与简答输入框 TextAnswer（再练与复测共用）
   for (const f of [...tsx, ...src.filter((x) => x.path.startsWith('src/app/s/[studentId]/learn/[subject]/practice/'))]) {
     assert.deepEqual(code(f.text).match(/[一-鿿]+/g) ?? [], [], f.path);
     assert.ok(!/data-claim-id|error_category|subject_category|mastery|confidence|evidence/.test(code(f.text)), f.path);
