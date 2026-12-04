@@ -103,10 +103,10 @@ SIE-03 lessons 第 6 条（预测只给 agent）。四条结论文本都过了 `
 
 | 模板键（建议） | 对象类型 | 可见范围上限 | 有效期上限 | 结论文本 |
 |---|---|---|---|---|
-| `math.node_mastery` @1 | `node` | `{agent,student,guardian}` | 30 days | 「{node_id}」：根据最近的练习记录，掌握情况已更新，之后会安排复测再确认。 |
-| `math.node_transfer` @1 | `node` | `{agent,student,guardian}` | 30 days | 「{node_id}」：在换了情境的题目里也做对了，之后会安排复测再确认。 |
+| `math.node_mastery` @1 | `node` | `{agent}`（首次，用户 12-04 定） | 30 days | 「{node_id}」：根据最近的练习记录，掌握情况已更新，之后会安排复测再确认。 |
+| `math.node_transfer` @1 | `node` | `{agent}`（首次，用户 12-04 定） | 30 days | 「{node_id}」：在换了情境的题目里也做对了，之后会安排复测再确认。 |
 | `math.exam_prediction` @1 | `exam` | `{agent}` | 90 days | 按目前的练习记录估计，这次考试的得分大约在 {low}–{high} 分之间（满分 {full_score} 分），只供参考。 |
-| `math.exam_reconcile` @1 | `exam` | `{agent,student,guardian}`（待定，见下） | 90 days | 这次考试的结果和考前估计有出入的地方已经记下，接下来的练习会按这些地方调整。 |
+| `math.exam_reconcile` @1 | `exam` | `{agent,guardian}`（用户 12-04 定） | 90 days | 这次考试的结果和考前估计有出入的地方已经记下，接下来的练习会按这些地方调整。 |
 | `metric` 模板 | — | — | — | staging 不启用 `metrics`，首次不登记 |
 
 起草中发现、需要人定的：
@@ -116,3 +116,10 @@ SIE-03 lessons 第 6 条（预测只给 agent）。四条结论文本都过了 `
 3. 对账判断的 `value` 里方向与偏差节点是列表，渲染规则不收列表（整句不渲染），所以对账文本不用变量。
 4. 对账判断对学生、家长可见是 SIE-03 lessons 第 6 条的待人确认项，草稿先按默认写。
 5. 有效期上限 30 / 90 天是建议值；实际有效期取签字配置 `ttl_days` 与它的较小值，预测另受 `exam.ttl_days_after_exam` 限制。
+
+### 用户对草稿中两个问题的决定（2026-12-04）
+- 第 1 条（节点编码）：**首次两个节点模板只给 agent**。后果（已核对 `services/insight/insight/report.py`）：首份报告只收对学生或家长可见的节点判断，
+  一条都没有时整份不生成（`no_visible_claims`），周报的节点句同理没有；签字配置 `claims` 的 `visible_subjects` 不影响这一点。走查记为预期。
+  渲染时把节点编码换成节点名的工程改动另起任务，做完后新增模板版本放开可见范围（必停）。
+- 第 4 条（对账可见范围）：**agent + 家长**，不直接给学生。签字配置 `sie03` 的 `exam.reconcile_visibility` 与 `card_audience` 相应只写 agent / guardian
+  （可见范围是配置与模板上限的交集，两边都要对上）。

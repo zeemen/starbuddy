@@ -622,7 +622,7 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
      `starbuddy_learning_process_diagnose_total{subject="zhixing", outcome="ok"}` 加一，同一张票据重试时 `outcome="dedup"` 加一；作答页面与开关关时没有区别，
      不多扣次（这道作答的计次只有一次，学习服务的 `starbuddy_learning_meter_check_total` 多一次放行）；告警 `StarbuddyProcessDiagnoseFailing` 不响。三个 pending 未解除时没有道法再练可做，记为预期不可用。
 5. **星图**：只展示已在判断账本里“成立 / 假设”的陈述（规则 11）；掌握配置未签字时按第 5 节记录为预期不可用。BFF 的 `shell.json` 星图两张表为空时（3.3 第 4 步最后一条），星全部是中性底星、不显示星数说明，也记为预期。
-6. **家长端**：首份报告、周报、对账卡（需要 3.3 第 4 步登记的模板；没登记时没有判断，记为失败）、为什么 / 我不同意、授权与删除——删除请求提交后按设计生效（上线测试通过条件：100% 生效）；家长只看到按档案授权的孩子（规则 5）。
+6. **家长端**：首份报告、周报、对账卡（需要 3.3 第 4 步登记的模板；没登记时没有判断，记为失败。首次部署两个节点模板只给 agent（核对表 3-14，节点句会显示编码），首份报告整份不生成、周报没有节点句，**记为预期不可用**；对账卡只给 agent 与家长，学生端看不到也属预期）、为什么 / 我不同意、授权与删除——删除请求提交后按设计生效（上线测试通过条件：100% 生效）；家长只看到按档案授权的孩子（规则 5）。
 7. **审核台**：教研账号能登录、看到复核队列；`starbuddy_review_queue_backlog` 与界面一致。
 8. **指标与日志**：ARMS 里六个后端（首次部署不含知识服务时为五个，D3）的采集目标都在、`starbuddy_ready` 为 1；`starbuddy_http_requests_total` 有数；SLS `app` 日志库能按 `service`、`route`、
    `request_id` 查到，抽查若干行没有手机号、令牌、作答原文；适配器与前端日志不进 SLS（按设计）。
