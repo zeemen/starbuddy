@@ -439,3 +439,23 @@ def test_scheduler_sets_job_env(k8s_docs, compose_staging):
     # 反例：去掉周报的两个变量要被报出来
     cut = {k: v for k, v in k8s_env.items() if not k.startswith("INSIGHT_WEEKLY_")}
     assert _missing_job_env(cut) == ["INSIGHT_WEEKLY_CHECK", "INSIGHT_WEEKLY_POLICY"]
+
+
+SIGNED_PATTERNS = ("*.signed.json", "*.signed.yaml", "*.signed.yml")
+
+
+def test_no_signed_config_in_repo():
+    """签字配置只存 OOS 加密参数，仓库不留签字版（核对表 D5）：没有被跟踪的签字版文件，忽略规则还在。"""
+    import subprocess
+    if not (ROOT / ".git").exists():
+        pytest.skip("不是 git 工作区")
+    tracked = subprocess.run(["git", "ls-files", "-z", "--", *SIGNED_PATTERNS, *(f"**/{p}" for p in SIGNED_PATTERNS)],
+                             cwd=ROOT, capture_output=True, check=True).stdout.decode().split("\0")
+    assert [f for f in tracked if f] == []
+    for probe in ("deploy/signed-config/claims.signed.json", "deploy/signed-config/schedule.signed.yaml",
+                  "services/learning/config/mastery/aya.signed.json"):
+        r = subprocess.run(["git", "check-ignore", "-q", "--no-index", probe], cwd=ROOT)
+        assert r.returncode == 0, f"{probe} 没有被 .gitignore 忽略"
+    for skeleton in sorted((DEPLOY / "signed-config").glob("*.skeleton.*")):
+        r = subprocess.run(["git", "check-ignore", "-q", "--no-index", str(skeleton.relative_to(ROOT))], cwd=ROOT)
+        assert r.returncode == 1, f"骨架 {skeleton.name} 不应被忽略"

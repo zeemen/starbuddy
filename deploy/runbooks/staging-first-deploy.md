@@ -375,7 +375,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
      ```
      python3 docs/design/sie/sie_lexicon.py "<结论文本>"
      ```
-   - **登记**（文件放跳板的计划目录，存放位置与签字配置一起定，核对表 D5；文件里只有模板，不含任何学生数据）：
+   - **登记**（文件放跳板的计划目录、不进仓库，与签字配置同样处理（核对表 D5）；登记后以 `insight.claim_template` 表本身为准；文件里只有模板，不含任何学生数据）：
      ```
      INSERT INTO insight.claim_template (template_key, version, target_type, max_visibility, max_ttl, text_template, status, reviewed_by, reviewed_at)
      VALUES ('<模板键>', <版本>, '<对象类型>', '{<可见范围>}', '<天数> days', '<结论文本>', 'approved', '<审核人工号或角色名>', now());
@@ -427,6 +427,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 
 ### 4.1 应用凭据同步（OOS 加密参数 → ack-secret-manager；LT-03 决定记录第 15 条）
 - 在 OOS 控制台（cn-beijing）建加密参数，名字 `starbuddy-staging/<Secret 名>`（`kms.tf` 的 `app_secrets` 名单；取值只在控制台输入，不进仓库与命令历史）；
+  签字配置**只存在 OOS 加密参数里，仓库不留签字版**（核对表 D5；填写、核对与改版本的做法见 `deploy/signed-config/README.md`）；
   文件类条目（签字配置、`otp.json`）先核对加密参数的取值长度上限，超限时由人另定办法（lessons 待人确认）；在 ACK 里建
   ack-secret-manager 的同步规则（`SecretStore` 用 `OOS.OOSAuth` 经 RRSA 扮演阶段 R 的角色，`ExternalSecret` 的 provider 写 `oos`）；应用的 ServiceAccount 不挂令牌（清单里 7 个 Deployment 都是 `automountServiceAccountToken: false`）。
 - **集群权限（补偿控制：ACK Secret 落盘不做信封加密，LT-03 决定记录第 15 条 6a；由人在 ACK 授权管理配置）**：
