@@ -5,6 +5,7 @@
   services/learning 加进 sys.path 后导入。部署时洞察服务的制品要带上这一个目录（lessons“第二步计划”）。
 - 认知层次：同一模块的 COGNITIVE_LEVELS（迁移 0011 的取值，由低到高）。
 - 禁用推断词表：docs/design/sie/sie_lexicon.py（同一个词表、同一套规范化），经 consistency.default_forbidden_matcher 取匹配函数。
+- 判断陈述里的节点名：同一目录的 node_names.py（取名口径与名称校验的唯一实现，specs/statement-node-names）。
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ if str(LEARNING_DIR) not in sys.path:
     sys.path.append(str(LEARNING_DIR))
 
 from learning.mastery import consistency  # noqa: E402  只读引用 KGE-04 的规则引擎
+from learning.mastery import node_names  # noqa: E402  只读引用：节点名取名口径与名称校验
 from learning.mastery.config import COGNITIVE_LEVELS  # noqa: E402
 
 Forbidden = Callable[[str], Sequence[str]]
@@ -38,4 +40,4 @@ def forbidden_matcher() -> Forbidden:
     return _forbidden
 
 
-__all__ = ["COGNITIVE_LEVELS", "GATES", "GATE_RANK", "STAR_GATES", "consistency", "forbidden_matcher", "Forbidden"]
+__all__ = ["COGNITIVE_LEVELS", "GATES", "GATE_RANK", "STAR_GATES", "consistency", "forbidden_matcher", "Forbidden", "node_names"]

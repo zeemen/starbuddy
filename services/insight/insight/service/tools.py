@@ -52,12 +52,12 @@ from ..metrics import METRIC_DEFS
 from ..policy import Policy
 from ..predict import MODEL_VERSION as PREDICT_MODEL_VERSION
 from ..predict import RECONCILE_MODEL_VERSION, MasterySource, NoMasterySource
-from ..render import render_statement
-from ..jobs import report_inputs
+from ..render import names_wanted, render_statement
+from ..jobs import report_inputs, report_names
 from ..report import build_first_report
 from ..shared import ROOT, Forbidden, consistency
 from ..sie03_policy import Sie03Policy
-from ..store import VisibleClaim
+from ..store import VisibleClaim, node_names_or_empty
 from ..store_sie03 import Sie03Store, StoreError
 from .contract import CONTRACT_VERSION, NOT_IMPLEMENTED, Contract
 from .errors import ServiceError, forbidden, internal, invalid, not_found, not_implemented
@@ -351,6 +351,15 @@ class ToolCore:
             return out
         return []
 
+    async def _names(self, rows: list[VisibleClaim]) -> dict[str, str]:
+        """陈述用的节点名（specs/statement-node-names）：只为对象是节点、模板用了 {node_name} 的判断取名；
+        没有要取的不碰库。取不到时 render_statement 返回 None，这一句不出（不退回编码）"""
+        wanted = names_wanted(v.name_key() for v in rows)
+        pool = getattr(self.store, "pool", None)
+        if not wanted or pool is None:
+            return {}
+        return await node_names_or_empty(pool, wanted)
+
     # ---------- insight.explain ----------
     async def explain(self, body: dict, caller: str) -> tuple[dict, dict]:
         ctx = body["context"]
@@ -363,9 +372,9 @@ class ToolCore:
         v = rows[0]
         c = v.row
         band = self.policy.confidence_band(c.confidence)
-        statement = render_statement(v.for_render(), band, self.forbidden)
+        statement = render_statement(v.for_render(), band, self.forbidden, await self._names(rows))
         if statement is None:
-            raise not_found()  # 没有可渲染的结论（agent 专用模板或占位变量缺失）：不输出任何账本外的陈述
+            raise not_found()  # 没有可渲染的结论（agent 专用模板、占位变量或节点名缺失）：不输出任何账本外的陈述
         chain = []
         for r in await self.store.evidence(student, list(c.evidence_ids)):
             item: dict[str, Any] = {"evidence_id": str(r["evidence_id"]), "occurred_at": r["occurred_at"].isoformat(),
@@ -433,7 +442,8 @@ class ToolCore:
             rows = await self.store.visible_claims(student, "agent", claim_id=cid, limit=1)
             if not rows:
                 continue  # 判断已不可见（转待验证之外的终态、过期）：不出陈述
-            st = render_statement(rows[0].for_render(), self.policy.confidence_band(rows[0].row.confidence), self.forbidden)
+            st = render_statement(rows[0].for_render(), self.policy.confidence_band(rows[0].row.confidence), self.forbidden,
+                                  await self._names(rows))
             if st is not None:
                 statements.append(st)
         result = {"prediction_id": str(card["prediction_id"]), "actual_score": float(card["raw_score"]),
@@ -481,7 +491,11 @@ class ToolCore:
         if not await self.verifier.verify(ctx.get("actor") or {}, audience, student):
             raise not_found()  # 无权与没有报告同一个 404
         claims, now = await report_inputs(self.store, student, audience)  # type: ignore[arg-type]
-        out = build_first_report(claims, audience, self.policy, self.check_cfg, self.forbidden, now)
+        names = await report_names(self.store, claims)  # type: ignore[arg-type]
+        out = build_first_report(claims, audience, self.policy, self.check_cfg, self.forbidden, now, names)
+        if out.skipped_names:
+            # 没有可显示节点名而跳过的句子数（specs/statement-node-names）：只记事件与条数
+            log.info(json.dumps({"tool": "insight.report", "event": "node_name_missing", "counts": out.skipped_names}, ensure_ascii=False))
         if out.report is None:
             # 没有可出的报告或两道检查任一不过：不出报告；阻断编码只记日志（固定编码，不带学生、判断 ID 或文字）
             log.info(json.dumps({"tool": "insight.report", "report_blocked": list(out.blocked)}, ensure_ascii=False))

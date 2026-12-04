@@ -8,6 +8,8 @@
   状态为假设或成立、可见范围含该受众、未到期、模板版本与策略一致、学科在策略 visible_subjects 里；英语不出现。
   段落归属只看判断本身：知识迁移判断且本周新建 → 点亮 / 进展；知识掌握判断且门槛低于“迁移”→ 攻克 / 卡点。
   “下一步”“配合建议”“预测与对账摘要”没有对应的判断模板，v0 不出（模板人写人审后再接，lessons）。
+- 节点名（specs/statement-node-names）：与首份报告同一规则——模板用了 {node_name} 而没有可显示的名称时这一句跳过，
+  不记 render_failed；落库的句子就是带名称的最终文字（与学生、家长看到的、抽检复核看的是同一份）。
 - 学生版不含家长问卷与家长评价：来源为家长观察（guardian）的判断不进学生版；家长版不含逐句对话（判断渲染句之外没有任何文字来源）、
   同伴比较、排名与层级标签（配置的排除词表在全文另查一次）。
 - 复用首份报告的两道检查：陈述—判断一致性（learning.mastery.consistency.check_page：衔接短语白名单、程度不升级、不新增结论、
@@ -27,7 +29,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .policy import CONFIG_DIR, CONFIG_VERSION, NODE_CATEGORIES, TEST_ENV, Policy, PolicyError, load_check_config
-from .render import ClaimForRender, render_text
+from .render import ClaimForRender, node_name_missing, render_text
 from .report import _order
 from .shared import STAR_GATES, Forbidden, consistency, forbidden_matcher
 
@@ -188,6 +190,7 @@ class WeeklyClaim:
 class WeeklyResult:
     report: dict[str, Any] | None
     blocked: tuple[str, ...] = ()
+    skipped_names: int = 0  # 因没有可显示的节点名而跳过的句子数（specs/statement-node-names；只进日志）
 
     @property
     def ok(self) -> bool:
@@ -219,18 +222,24 @@ def section_of(wc: WeeklyClaim, cat: str, audience: str, week: tuple[datetime, d
 
 
 def build_weekly(claims: Sequence[WeeklyClaim], audience: str, week_start: date, policy: Policy, weekly: WeeklyPolicy,
-                 check_cfg: "consistency.CheckConfig", forbidden: Forbidden, now: datetime, facts: ObjectiveFacts) -> WeeklyResult:
+                 check_cfg: "consistency.CheckConfig", forbidden: Forbidden, now: datetime, facts: ObjectiveFacts,
+                 names: Mapping[str, str] | None = None) -> WeeklyResult:
     if audience not in AUDIENCES:
         raise ValueError("audience must be student or guardian")
     window = week_window(week_start)
     groups: dict[str, list[WeeklyClaim]] = {s: [] for s in SECTIONS[audience]}
+    skipped = 0
     for wc in claims:
         cat = _eligible(wc, audience, policy, now)
         sec = section_of(wc, cat, audience, window) if cat else None
-        if sec is not None:
-            groups[sec].append(wc)
+        if sec is None:
+            continue
+        if node_name_missing(wc.claim.text_template, wc.claim.target_id, names, forbidden):
+            skipped += 1  # 没有可显示的节点名：这一句跳过（不记 render_failed、不整份不出；与首份报告同一规则）
+            continue
+        groups[sec].append(wc)
     if not any(groups.values()):
-        return WeeklyResult(None, ("no_visible_claims",))
+        return WeeklyResult(None, ("no_visible_claims",), skipped)
     blocked: list[str] = []
     sections: list[dict[str, Any]] = []
     check_sections: list[consistency.Section] = []
@@ -242,7 +251,7 @@ def build_weekly(claims: Sequence[WeeklyClaim], audience: str, week_start: date,
         sentences, stmts = [], []
         for wc in items:
             c = wc.claim
-            text = render_text(c.text_template, c.target_id, c.value, forbidden)
+            text = render_text(c.text_template, c.target_id, c.value, forbidden, names)
             if text is None:
                 blocked.append("render_failed")
                 continue
@@ -270,13 +279,13 @@ def build_weekly(claims: Sequence[WeeklyClaim], audience: str, week_start: date,
     if any(w in full for w in weekly.excluded_terms[audience]):
         blocked.append("excluded_term")
     if blocked:
-        return WeeklyResult(None, tuple(sorted(set(blocked))))
+        return WeeklyResult(None, tuple(sorted(set(blocked))), skipped)
     report = {"format": FORMAT, "audience": audience, "week_start": week_start.isoformat(),
               "week_end": (week_start + timedelta(days=6)).isoformat(), "title": title, "sections": sections,
               "claim_ids": [s["claim_id"] for sec in sections for s in sec["sentences"]], "objective": objective_column(facts),
               "algorithm_version": ALGORITHM_VERSION, "policy_version": f"{policy.config_version}_{weekly.config_version}",
               "check": "passed"}
-    return WeeklyResult(report)
+    return WeeklyResult(report, (), skipped)
 
 
 def sentences_of(report: Mapping[str, Any]) -> list[dict[str, Any]]:

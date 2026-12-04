@@ -54,7 +54,20 @@ M=(
   $'报告提示语与标题不查禁用词\tinsight/report.py\t    if forbidden(fixed):\t    if False:\ttests/test_report.py'
   $'家长版不附置信度说明\tinsight/report.py\t            if audience == "guardian":\t            if False:\ttests/test_report.py tests/test_service_db.py'
   # 渲染规则只有一份（learning/mastery/render.py，规则本身的变异在 services/learning/scripts/mastery_mutations.py）；这里改调用点
-  $'渲染调用点不传禁用推断匹配\tinsight/render.py\t    text = render_text(c.text_template, c.target_id, c.value, forbidden)\t    text = render_text(c.text_template, c.target_id, c.value, lambda t: [])\ttests/test_report.py'
+  $'渲染调用点不传禁用推断匹配\tinsight/render.py\t    text = render_text(c.text_template, c.target_id, c.value, forbidden, names)\t    text = render_text(c.text_template, c.target_id, c.value, lambda t: [], names)\ttests/test_report.py'
+  # 判断陈述显示节点名（specs/statement-node-names）：调用点接线；渲染规则与取名口径本身的变异在 services/learning/scripts/mastery_mutations.py
+  $'陈述渲染不传节点名\tinsight/render.py\t    text = render_text(c.text_template, c.target_id, c.value, forbidden, names)\t    text = render_text(c.text_template, c.target_id, c.value, forbidden)\ttests/test_node_names.py'
+  $'取名不限节点判断\tinsight/render.py\tif target_type == "node" and uses_node_name(tpl)]\tif uses_node_name(tpl)]\ttests/test_node_names.py'
+  $'报告缺名不跳过（整份阻断）\tinsight/report.py\t        if node_name_missing(rc.claim.text_template, rc.claim.target_id, names, forbidden):\t        if False:\ttests/test_node_names.py'
+  $'报告渲染不传节点名\tinsight/report.py\t            text = render_text(c.text_template, c.target_id, c.value, forbidden, names)\t            text = render_text(c.text_template, c.target_id, c.value, forbidden)\ttests/test_node_names.py'
+  $'周报缺名不跳过（整份不出）\tinsight/weekly.py\t        if node_name_missing(wc.claim.text_template, wc.claim.target_id, names, forbidden):\t        if False:\ttests/test_node_names.py'
+  $'周报渲染不传节点名\tinsight/weekly.py\t            text = render_text(c.text_template, c.target_id, c.value, forbidden, names)\t            text = render_text(c.text_template, c.target_id, c.value, forbidden)\ttests/test_node_names.py'
+  $'月度资格判断看地图名称\tinsight/monthly.py\t    names = {c.target_id: NAME_PLACEHOLDER} if c.target_type == "node" else None\t    names = None\ttests/test_node_names.py'
+  $'取名失败不兜底\tinsight/store.py\t    except Exception as e:  # noqa: BLE001\n        log.warning(json.dumps({"event": "node_names_unavailable"\t    except ZeroDivisionError as e:  # noqa: BLE001\n        log.warning(json.dumps({"event": "node_names_unavailable"\ttests/test_node_names_db.py'
+  $'首份报告任务不取名\tinsight/jobs.py\t                              await report_names(store, claims))\t                              {})\ttests/test_node_names_db.py'
+  $'报告工具不取名\tinsight/service/tools.py\t        names = await report_names(self.store, claims)  # type: ignore[arg-type]\t        names = {}\ttests/test_node_names_db.py'
+  $'解释不取名\tinsight/service/tools.py\t        statement = render_statement(v.for_render(), band, self.forbidden, await self._names(rows))\t        statement = render_statement(v.for_render(), band, self.forbidden)\ttests/test_node_names_db.py'
+  $'周报任务不取名\tinsight/store_weekly.py\t        res = build_weekly(claims, audience, week_start, policy, weekly, check_cfg, forbidden, now, facts, names)\t        res = build_weekly(claims, audience, week_start, policy, weekly, check_cfg, forbidden, now, facts)\ttests/test_node_names_db.py'
   $'待验证不画虚线\tinsight/render.py\t"display": "dashed" if c.status == "to_verify" else "solid"\t"display": "solid"\ttests/test_report.py tests/test_service_db.py'
   # 中圈指标（设计要点 5）
   $'独立解题率样本不足也写\tinsight/metrics.py\t        if len(xs) >= k:\n            correct = sum(1 for a in xs if a.verdict == "correct")\t        if len(xs) >= 1:\n            correct = sum(1 for a in xs if a.verdict == "correct")\ttests/test_metrics.py'

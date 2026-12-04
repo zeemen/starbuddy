@@ -14,6 +14,9 @@
   服务按统一 404 处理），不产出超契约上限的报告。
   store.report_claims 多取一条（MAX_REPORT_CLAIMS + 1）用来发现超限，输入超过 MAX_REPORT_CLAIMS 条即阻断。
 - policy_version 是所用策略配置的版本：提示语、标题、衔接短语须与该版本登记的固定文字逐字一致。
+- 节点名（specs/statement-node-names，待人确认 #6）：模板用了 {node_name} 而这个节点没有可显示的名称（names 里查不到、名称校验不过或
+  命中禁用推断词表）时，这一句跳过——不进本节、不记 render_failed、不整份阻断；跳过的条数记在 ReportResult.skipped_names（只进日志）。
+  全部被跳过时结果是 no_visible_claims。其余渲染失败仍整份阻断。同样的判断、配置与名称表，输出逐字节相同。
 """
 from __future__ import annotations
 
@@ -23,7 +26,7 @@ from datetime import datetime
 from typing import Any, Mapping, Sequence
 
 from .policy import NODE_CATEGORIES, Policy
-from .render import ClaimForRender, render_text
+from .render import ClaimForRender, node_name_missing, render_text
 from .shared import COGNITIVE_LEVELS, Forbidden, consistency
 
 FORMAT = "sie-first-report/0.1"
@@ -54,6 +57,7 @@ class ReportClaim:
 class ReportResult:
     report: dict[str, Any] | None
     blocked: tuple[str, ...] = ()
+    skipped_names: int = 0  # 因没有可显示的节点名而跳过的句子数（不进报告正文）
 
     @property
     def ok(self) -> bool:
@@ -76,20 +80,25 @@ def _order(rc: ReportClaim) -> tuple:
 
 
 def build_first_report(claims: Sequence[ReportClaim], audience: str, policy: Policy, check_cfg: "consistency.CheckConfig",
-                       forbidden: Forbidden, now: datetime) -> ReportResult:
+                       forbidden: Forbidden, now: datetime, names: Mapping[str, str] | None = None) -> ReportResult:
     if audience not in AUDIENCES:
         raise ValueError("audience must be student or guardian")
     if len(claims) > MAX_REPORT_CLAIMS:  # 读取已超上限（store 多取一条）：不截断，整份阻断
         return ReportResult(None, ("too_many_claims",))
     groups: dict[str, list[ReportClaim]] = {c: [] for c in NODE_CATEGORIES}
+    skipped = 0
     for rc in claims:
         cat = _eligible(rc, audience, policy, now)
-        if cat is not None:
-            groups[cat].append(rc)
+        if cat is None:
+            continue
+        if node_name_missing(rc.claim.text_template, rc.claim.target_id, names, forbidden):
+            skipped += 1  # 没有可显示的节点名：这一句不显示，不退回编码，也不让整份阻断
+            continue
+        groups[cat].append(rc)
     if not any(groups.values()):
-        return ReportResult(None, ("no_visible_claims",))
+        return ReportResult(None, ("no_visible_claims",), skipped)
     if any(len(g) > MAX_SECTION_SENTENCES for g in groups.values()):
-        return ReportResult(None, ("too_many_claims",))
+        return ReportResult(None, ("too_many_claims",), skipped)
     blocked: list[str] = []
     if (len(policy.report.notice) > MAX_NOTICE_LEN or len(policy.report.titles[audience]) > MAX_TITLE_LEN
             or any(len(policy.report.connectives[c]) > MAX_CONNECTIVE_LEN for c in NODE_CATEGORIES if groups[c])):
@@ -105,7 +114,7 @@ def build_first_report(claims: Sequence[ReportClaim], audience: str, policy: Pol
         stmts = []
         for rc in items:
             c = rc.claim
-            text = render_text(c.text_template, c.target_id, c.value, forbidden)
+            text = render_text(c.text_template, c.target_id, c.value, forbidden, names)
             if text is None:
                 blocked.append("render_failed")
                 continue
@@ -129,11 +138,11 @@ def build_first_report(claims: Sequence[ReportClaim], audience: str, policy: Pol
     if forbidden(fixed):
         blocked.append("forbidden_inference")
     if blocked:
-        return ReportResult(None, tuple(sorted(set(blocked))))
+        return ReportResult(None, tuple(sorted(set(blocked))), skipped)
     report = {"format": FORMAT, "audience": audience, "notice": policy.report.notice, "title": policy.report.titles[audience],
               "sections": sections, "claim_ids": [s["claim_id"] for sec in sections for s in sec["sentences"]],
               "policy_version": policy.config_version, "check": "passed"}
-    return ReportResult(report)
+    return ReportResult(report, (), skipped)
 
 
 def to_json(report: Mapping[str, Any]) -> str:

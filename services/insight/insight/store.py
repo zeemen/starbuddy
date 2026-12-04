@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Mapping, Sequence
@@ -29,7 +30,9 @@ from .metrics import (ActivityFact, AttemptFact, ErrorFact, MetricInputs, Metric
 from .policy import NODE_CATEGORIES, Policy
 from .report import MAX_REPORT_CLAIMS, ReportClaim
 from .render import ClaimForRender
-from .shared import Forbidden
+from .shared import Forbidden, node_names
+
+log = logging.getLogger("starbuddy.insight")
 
 ROLE = "starbuddy_insight"
 OTHER_APP_ROLES = ("starbuddy_bff", "starbuddy_learning", "starbuddy_review", "starbuddy_scheduler", "starbuddy_kge",
@@ -126,6 +129,23 @@ class VisibleClaim:
         c = self.row
         return ClaimForRender(c.id, c.template_key, c.template_version, self.text_template, c.status, c.target_id, c.value,
                               c.confidence)
+
+    def name_key(self) -> tuple[str | None, str, str, str | None]:
+        """（学科, 对象类型, 对象 ID, 文本模板）：render.names_wanted 的入参"""
+        return (self.row.subject, self.row.target_type, self.row.target_id, self.text_template)
+
+
+async def node_names_or_empty(pool: Any, wanted: Sequence[tuple[str | None, str]]) -> dict[str, str]:
+    """判断陈述用的节点名（specs/statement-node-names）：取名口径在 learning/mastery/node_names.py（与 BFF 列表同口径）。
+    没有要取的就不查库；库错误、超时都当作全部查不到（用了 {node_name} 的句子不显示，不退回编码），日志只记事件名"""
+    if not wanted:
+        return {}
+    try:
+        async with pool.acquire() as conn:
+            return await node_names.fetch_node_names(conn, wanted)
+    except Exception as e:  # noqa: BLE001
+        log.warning(json.dumps({"event": "node_names_unavailable", "error_class": type(e).__name__[:48]}, ensure_ascii=False))
+        return {}
 
 
 @dataclass(frozen=True)

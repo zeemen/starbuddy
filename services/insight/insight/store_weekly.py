@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Sequence
@@ -22,11 +23,14 @@ from .plan_tasks import PLAN_KINDS, PlanRecord, plan_outcome_counts
 from .policy import TEST_ENV, Policy
 from .profile_pages import SUBJECTS as PROFILE_SUBJECTS
 from .profile_pages import ProfilePageTrigger
+from .render import names_wanted
 from .shared import Forbidden, consistency
-from .store import InsightStore
+from .store import InsightStore, node_names_or_empty
 from .store_sie03 import Unavailable
 from .weekly import (ALGORITHM_VERSION, AUDIENCES, ObjectiveFacts, WeeklyClaim, WeeklyPolicy, WeeklyResult, build_weekly, sentences_of,
                      week_window)
+
+log = logging.getLogger("starbuddy.insight")
 
 LOOKBACK_DAYS = 35  # 与 platform.review_sample_weekly_reports 的可抽范围一致
 
@@ -115,7 +119,12 @@ async def generate_for_student(store: InsightStore, student: str, week_start: da
         facts = await objective_facts(conn, student, week_start)
     for audience in AUDIENCES:
         claims = await weekly_claims(store, student, audience)
-        res = build_weekly(claims, audience, week_start, policy, weekly, check_cfg, forbidden, now, facts)
+        names = await node_names_or_empty(store.pool, names_wanted(
+            (wc.subject, wc.target_type, wc.claim.target_id, wc.claim.text_template) for wc in claims))
+        res = build_weekly(claims, audience, week_start, policy, weekly, check_cfg, forbidden, now, facts, names)
+        if res.skipped_names:
+            # 没有可显示节点名而跳过的句子数（specs/statement-node-names）：只记事件与条数，不记学生、节点与名称
+            log.info(json.dumps({"event": "node_name_missing", "weekly": audience, "counts": res.skipped_names}, ensure_ascii=False))
         if res.empty:
             out.append(WeeklyOutcome(student, audience, "empty"))
             continue

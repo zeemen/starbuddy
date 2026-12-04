@@ -14,11 +14,12 @@ from typing import Any, Mapping, Sequence
 from .claims import MasteryRow
 from .policy import Policy
 from .predict import DbMasterySource
+from .render import names_wanted
 from .report import ReportClaim, ReportResult, build_first_report
 from .scheduled import execute_due_erasures, freeze_due_predictions  # noqa: F401  调度器入口（starbuddy_scheduler 的连接）
 from .shared import Forbidden, consistency, forbidden_matcher
 from .sie03_policy import Sie03Policy
-from .store import InsightStore, SyncResult
+from .store import InsightStore, SyncResult, node_names_or_empty
 from .store_sie03 import ReconcileOutcome, SettleResult, Sie03Store
 from .triggers import Suggestion
 from .profile_pages import ProfilePageTrigger
@@ -55,13 +56,20 @@ async def report_inputs(store: InsightStore, student: str, audience: str) -> tup
     return await store.report_claims(student, audience), now
 
 
+async def report_names(store: InsightStore, claims: Sequence[ReportClaim]) -> dict[str, str]:
+    """首份报告里模板用了 {node_name} 的节点判断的节点名（specs/statement-node-names）；取不到的句子由 build_first_report 跳过"""
+    wanted = names_wanted((rc.subject, rc.target_type, rc.claim.target_id, rc.claim.text_template) for rc in claims)
+    return await node_names_or_empty(store.pool, wanted)
+
+
 async def first_report(store: InsightStore, student: str, audience: str, policy: Policy,
                        check_cfg: "consistency.CheckConfig", forbidden: Forbidden | None = None) -> ReportResult:
     """首份画像报告（学生版 / 家长版）。调用方（BFF）必须先按档案授权确认当前登录者是学生本人或有效绑定家长（规则 5）；
     这里按判断可见范围过滤，并跑一致性与禁用推断检查，任一不过返回阻断编码、不出报告。
     对外经契约工具 insight.report（洞察服务另按 actor 再核对授权，0044）"""
     claims, now = await report_inputs(store, student, audience)
-    return build_first_report(claims, audience, policy, check_cfg, forbidden or forbidden_matcher(), now)
+    return build_first_report(claims, audience, policy, check_cfg, forbidden or forbidden_matcher(), now,
+                              await report_names(store, claims))
 
 
 # ---------- SIE-03（specs/sie-03-dispute-reconcile，PR②） ----------

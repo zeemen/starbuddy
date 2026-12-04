@@ -474,8 +474,15 @@ def _claim_live(c: PlanClaim, as_of: datetime) -> bool:
     return c.status in LIVE and c.expires_at > as_of
 
 
+# 月度计划只把“能按已审核模板渲染”当资格条件，不存、不显示文字（specs/statement-node-names，lessons“偏离默认 #5”）：
+# 资格判断不看节点名——节点判断用中性占位名代入 {node_name}，其余规则（变量、编码、长度、禁用推断）照常。
+# 节点名由展示处（insight.explain 等）另查，查不到时那里不显示这一句。这样 inputs_digest 与重放都不依赖地图里的名称。
+NAME_PLACEHOLDER = "知识点"
+
+
 def _renders(c: PlanClaim, forbidden: Forbidden) -> bool:
-    return render_text(c.text_template, c.target_id, c.value, forbidden) is not None
+    names = {c.target_id: NAME_PLACEHOLDER} if c.target_type == "node" else None
+    return render_text(c.text_template, c.target_id, c.value, forbidden, names) is not None
 
 
 def _pending_claims(inp: MonthlyInputs, policy: Policy, forbidden: Forbidden) -> dict[tuple[str, str, str], PlanClaim]:
