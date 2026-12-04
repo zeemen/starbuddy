@@ -21,7 +21,12 @@ def test_committed_export_matches_backend_response_models():
 
 def test_export_shape():
     routes = X.export()["routes"]
-    assert len(routes) == 42
+    assert len(routes) == 43
+    # 查看作答原文（specs/review-answer-view）：不带学生身份，text / choice 可空，证据类型是枚举
+    ans = routes["GET /review/v0/queue/{task_id}/answer"]["fields"]
+    assert set(ans) == {"task_id", "subject", "item_id", "answered_at", "kind", "text", "choice"}
+    assert set(ans["kind"]["enum"]) == {"response_text", "response_choice", "ocr_transcription", "asr_transcription"}
+    assert ans["text"]["nullable"] and ans["choice"]["nullable"] and ans["choice"]["type"] == "array"
     me = routes["GET /review/v0/auth/me"]["fields"]
     assert me["login_name"] == {"required": True, "type": "string", "nullable": True, "enum": None}
     diff = routes["GET /review/v0/map-versions/{version_id}/diff"]["fields"]

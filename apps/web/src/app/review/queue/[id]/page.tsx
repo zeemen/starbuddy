@@ -1,17 +1,20 @@
 // 复核任务详情（specs/review-queue-sprint2 设计要点 2）：任务字段、来源（判分的逐维分表，或判断的模板与状态），按状态给出领取、放回、结案。
 // 可见范围：只有不透明学生指针（student_ref）与结构化判分、证据 ID 数；不显示任何可识别信息。
+// 作答原文（specs/review-answer-view PR 2）：本人已领取、尚未结案的判分任务另有“查看作答原文”按钮（AnswerPanel），点了才取、每次留审计；
+// 本页服务端渲染不取原文。
 // 诊断过程观察（SIE-02a）：显示过程原文证据的引用；原文只给 staff，经审核台后端取——审核台的库角色目前读不到证据表，
 // 显示“原文待授权”（lessons 待人确认），不另开家长 / 学生可见的途径。
 // 结案只写码，不改分、不改掌握、不改判断（设计要点 3）；是否本人领取、结案码是否适用都由库函数核对，前端只按状态显示操作。
 import { notFound, redirect } from 'next/navigation';
 import { currentSession } from '../../../../lib/review-session.ts';
 import {
-  JUDGED_BY_LABEL, QUEUE_RESULT_LABEL, QUEUE_STATUS_LABEL, SOURCE_KIND_LABEL, SUBJECTS, VERDICT_LABEL, assignmentLabel, formatTime,
+  JUDGED_BY_LABEL, QUEUE_RESULT_LABEL, canViewAnswer, QUEUE_STATUS_LABEL, SOURCE_KIND_LABEL, SUBJECTS, VERDICT_LABEL, assignmentLabel, formatTime,
   isTaskId, queueTask, reasonLabel, resolutionCodes, type ClaimSource, type DiagnosisStepSource, type GradeSource, type QueueTask,
   type ResolutionCode,
 } from '../../../../lib/review.ts';
 import { ActionForm } from '../../ActionForm.tsx';
 import { releaseTaskAction, resolveTaskAction, takeTaskAction } from '../../actions.ts';
+import { AnswerPanel } from './AnswerPanel.tsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -163,6 +166,8 @@ export default async function QueueTaskPage({ params }: { params: Promise<{ id: 
         : t.source_kind === 'claim' ? <ClaimView c={t.source} />
         : t.source_kind === 'diagnosis_step' ? <DiagnosisStepView d={t.source} />
         : <p className="muted">来源对象暂无可显示的结构化内容</p>}
+      {/* 作答原文（specs/review-answer-view）：本人已领取、尚未结案的判分任务才有按钮，点了才取，库里每次记审计 */}
+      {canViewAnswer(t) ? <AnswerPanel task={t.id} /> : null}
       <section aria-labelledby="h-actions">
         <h2 id="h-actions">处理</h2>
         <Actions t={t} codes={codes} />

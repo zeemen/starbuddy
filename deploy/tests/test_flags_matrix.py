@@ -50,11 +50,13 @@ def test_structure(flags):
     for e in entries(flags):
         pend = e.get("pending", [])
         assert e["state"] in ("on", "off") and isinstance(pend, list), e["id"]
-        assert set(pend) <= {"signed_content", "migration_0058", "migration_0059", "migration_0060", "migration_0064", "model_provider", "human",
-                             "kms_instance"}, e["id"]
+        assert set(pend) <= {"signed_content", "migration_0058", "migration_0059", "migration_0060", "migration_0064", "migration_0065", "model_provider",
+                             "human", "kms_instance"}, e["id"]
         assert "internal_v1" not in pend, e["id"]
     # LT-06：内部成员测试运营依赖迁移 0059（草稿），执行之前保持关
     assert by_id["internal_test_ops"]["pending"] == ["migration_0059", "kms_instance"]
+    # 审核台的查看作答原文依赖迁移 0065（草稿，specs/review-answer-view）：没有开关，不执行时只有这一个接口回 503
+    assert by_id["review_console"]["pending"] == ["migration_0065"]
     # 模型调用记录落库依赖迁移 0060（草稿，specs/plt-model-call-log），执行之前保持关（不设）
     assert by_id["model_call_log"]["pending"] == ["migration_0060"]
     assert [(s["var"], s["value"]) for s in by_id["model_call_log"]["switches"]] == [("LEARNING_MODEL_CALL_LOG", None)]

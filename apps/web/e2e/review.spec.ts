@@ -284,6 +284,17 @@ test('复核队列：看到合成任务 → 领取 → 他人看到“他人已�
   await expect(options).toHaveText(['题目或 Rubric 有问题', '无需处理', '需要改判', '维持原结果']);
   await axe(page);
 
+  // 查看作答原文（specs/review-answer-view）：领取后才有按钮，点了才取，纯文本显示，写明“本次查看已记录”
+  await expect(page.getByTestId('answer')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('synthetic-star-map-answer');
+  await hydrated(page);
+  await page.getByTestId('view-answer').getByRole('button', { name: '查看作答原文' }).click();
+  await expect(page.getByTestId('answer-text')).toHaveText('synthetic-star-map-answer');
+  await expect(page.getByTestId('view-answer').getByRole('status')).toHaveText('本次查看已记录');
+  await expect(page.getByTestId('answer')).toContainText('SYN-ZX-ITEM-01');
+  await expect(page.getByTestId('answer')).not.toContainText(QS);
+  await axe(page);
+
   // 另一位 staff：列表显示“他人已领取”，详情没有领取按钮；直接调后端领取回 409
   const other = await browser.newContext();
   const p2 = await other.newPage();
@@ -294,12 +305,15 @@ test('复核队列：看到合成任务 → 领取 → 他人看到“他人已�
   await expect(p2.getByTestId('assigned-other')).toBeVisible();
   await expect(p2.getByTestId('take')).toHaveCount(0);
   await expect(p2.getByTestId('resolve')).toHaveCount(0);
+  await expect(p2.getByTestId('view-answer')).toHaveCount(0);
   expect(await backendPost(p2, `/review/v0/queue/${QT}/take`)).toEqual({ status: 409, code: 'RULE_VIOLATION' });
   await axe(p2);
 
   // 放回后回到未领取，再领取
   await page.getByTestId('release').getByRole('button', { name: '放回' }).click();
   await expect(page.getByTestId('assignment')).toHaveText('未领取');
+  await expect(page.getByTestId('view-answer')).toHaveCount(0);   // 放回后原文与按钮都不在了
+  await expect(page.locator('body')).not.toContainText('synthetic-star-map-answer');
   await page.getByTestId('take').getByRole('button', { name: '领取' }).click();
   await expect(page.getByTestId('assignment')).toHaveText('我已领取');
 
@@ -309,6 +323,7 @@ test('复核队列：看到合成任务 → 领取 → 他人看到“他人已�
   await expect(page.getByTestId('resolved-note')).toContainText('维持原结果');
   await expect(page.getByTestId('resolved-note')).toContainText('由我结案');
   await expect(page.getByTestId('take')).toHaveCount(0);
+  await expect(page.getByTestId('view-answer')).toHaveCount(0);   // 结案后不能再看
   await axe(page);
 
   // 另一位 staff 看到已结案、不是他结的

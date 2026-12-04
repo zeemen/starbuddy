@@ -19,7 +19,7 @@ from decimal import Decimal
 from typing import Any, Literal, Protocol
 
 import asyncpg
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -443,6 +443,12 @@ def create_app(settings: ReviewSettings | None = None, authenticate: StaffAuthen
     @app.get("/review/v0/queue/{task_id}", **_resp("GET /review/v0/queue/{task_id}"))
     async def queue_task(task_id: uuid.UUID, request: Request):
         return await state["review"].task_detail(request.state.staff, task_id)
+
+    @app.get("/review/v0/queue/{task_id}/answer", **_resp("GET /review/v0/queue/{task_id}/answer"))
+    async def task_answer(task_id: uuid.UUID, request: Request, response: Response):
+        # 查看作答原文（specs/review-answer-view PR 2）：每次调用库里都记一行查看审计；不缓存，原文不进日志
+        response.headers["Cache-Control"] = "no-store"
+        return await state["review"].task_answer(request.state.staff, task_id)
 
     @app.post("/review/v0/queue/{task_id}/take", **_resp("POST /review/v0/queue/{task_id}/take"))
     async def take(task_id: uuid.UUID, request: Request):

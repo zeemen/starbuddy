@@ -1,6 +1,9 @@
 {
  "_notice": "由 services/learning/scripts/export_review_errors.py 从审核台后端源码与库错误映射导出，不要手改（specs/review-console-error-codes）",
  "codes": {
+  "ANSWER_VIEW_UNAVAILABLE": [
+   503
+  ],
   "AUTHOR_UNKNOWN": [
    409
   ],

@@ -603,6 +603,8 @@ export const RESULT_LABEL: Record<string, string> = {
   BUSY: '正被占用，请稍后重试',
   // 后端每个错误码都要有提示（tests/review-errors.test.ts 与 review-api.errors.json 核对，specs/review-console-error-codes）
   TOO_LARGE: '提交的内容太长了，请删减后再试', MISDIRECTED: '请求地址不对，请联系技术负责人',
+  // 查看作答原文（specs/review-answer-view）：数据库还没执行迁移 0065
+  ANSWER_VIEW_UNAVAILABLE: '查看作答原文还没有开通（数据库迁移 0065 未执行），请联系技术负责人',
 };
 // ---------- KGE-06 封测周修订支持（specs/kge06-weekly-revision）：低置信打标候选工作单、修订发布预检（开关见 review-features.ts） ----------
 export interface TagCandidateAlt {
@@ -916,6 +918,21 @@ type Route = keyof ReviewRequests;
 // （services/learning/review_console/responses.py）逐层一致，由 tests/review-responses.test.ts 与导出的 review-api.responses.json 比较。
 // 调用一律经 send()（带请求体）或 fetchRoute()（不带），返回类型由路由键决定，调用处不再写 call<T>。
 interface StatusOut { status: string }
+/** 作答原文（specs/review-answer-view，迁移 0065 的 platform.review_task_answer）：文字作答给 text，选择题给 choice；不带学生身份 */
+export const ANSWER_KINDS = ['response_text', 'response_choice', 'ocr_transcription', 'asr_transcription'] as const;
+export type AnswerKind = (typeof ANSWER_KINDS)[number];
+export interface TaskAnswer {
+  task_id: string;
+  subject: string;
+  item_id: string;
+  answered_at: string;
+  kind: AnswerKind;
+  text: string | null;
+  choice: string[] | null;
+}
+export const ANSWER_KIND_LABEL: Record<AnswerKind, string> = {
+  response_text: '文字作答', response_choice: '选择题作答', ocr_transcription: '拍照识别的文字', asr_transcription: '语音识别的文字',
+};
 interface ReviewIdOut { review_id: string }
 interface PublishedOut { published_at: string }
 export interface ReviewResponses {
@@ -955,6 +972,7 @@ export interface ReviewResponses {
   'GET /review/v0/queue': { items: QueueItem[]; next: QueueCursor | null };
   'GET /review/v0/queue/resolution-codes': { items: ResolutionCode[] };
   'GET /review/v0/queue/{task_id}': QueueTask;
+  'GET /review/v0/queue/{task_id}/answer': TaskAnswer;
   'POST /review/v0/queue/{task_id}/take': StatusOut;
   'POST /review/v0/queue/{task_id}/release': StatusOut;
   'POST /review/v0/queue/{task_id}/resolve': StatusOut;
@@ -978,6 +996,8 @@ function fetchRoute<K extends BodylessRoute>(session: string | null, route: K, p
 
 export const queueTask = (staff: string, id: string) => fetchRoute(staff, 'GET /review/v0/queue/{task_id}', `/review/v0/queue/${id}`);
 export const resolutionCodes = (staff: string) => fetchRoute(staff, 'GET /review/v0/queue/resolution-codes', '/review/v0/queue/resolution-codes');
+/** 查看作答原文（specs/review-answer-view）：只在点按钮时调；库函数每次都记一行查看审计 */
+export const taskAnswer = (staff: string, id: string) => fetchRoute(staff, 'GET /review/v0/queue/{task_id}/answer', `/review/v0/queue/${id}/answer`);
 export const takeTask = (staff: string, id: string) => fetchRoute(staff, 'POST /review/v0/queue/{task_id}/take', `/review/v0/queue/${id}/take`);
 export const releaseTask = (staff: string, id: string) => fetchRoute(staff, 'POST /review/v0/queue/{task_id}/release', `/review/v0/queue/${id}/release`);
 export const resolveTask = (staff: string, id: string, resolution_code: string) =>
@@ -1018,6 +1038,15 @@ export const QUEUE_RESULT_LABEL: Record<string, string> = {
 };
 /** 复核任务 id 是 UUID */
 export const isTaskId = isVersionId;
+/** “查看作答原文”按钮只在本人已领取、尚未结案、来源是判分时出现（specs/review-answer-view 第三节第 5 条；库函数另行核对） */
+export const canViewAnswer = (t: Pick<QueueItem, 'source_kind' | 'status' | 'assigned_to_me'>): boolean =>
+  t.source_kind === 'grade_result' && t.status === 'in_progress' && t.assigned_to_me;
+export const ANSWER_RESULT_LABEL: Record<string, string> = {
+  ...QUEUE_RESULT_LABEL,
+  viewed: '本次查看已记录',
+  RULE_VIOLATION: '不能查看（只有自己领取、尚未结案的判分复核任务能看原文）',
+  NOT_FOUND: '复核任务不存在，或这条判分没有可查看的作答原文',
+};
 
 // ---------- 内部成员测试运营（LT-06，specs/launch-lt06-internal-test-ops；开关 STARBUDDY_INTERNAL_TEST，后端 REVIEW_CONSOLE_INTERNAL_TEST）----------
 // 反馈只读列表与改状态、退出状态。学生只有不透明指针（student_ref），没有 student_id 与提交者账号。反馈文本只在页面上显示，不打日志。

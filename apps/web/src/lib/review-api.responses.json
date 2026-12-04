@@ -4006,6 +4006,65 @@
    "nullable": false,
    "type": "object"
   },
+  "GET /review/v0/queue/{task_id}/answer": {
+   "enum": null,
+   "fields": {
+    "answered_at": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "choice": {
+     "enum": null,
+     "items": {
+      "enum": null,
+      "nullable": false,
+      "type": "string"
+     },
+     "nullable": true,
+     "required": true,
+     "type": "array"
+    },
+    "item_id": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "asr_transcription",
+      "ocr_transcription",
+      "response_choice",
+      "response_text"
+     ],
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "subject": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "task_id": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "text": {
+     "enum": null,
+     "nullable": true,
+     "required": true,
+     "type": "string"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
   "GET /review/v0/records": {
    "enum": null,
    "fields": {
