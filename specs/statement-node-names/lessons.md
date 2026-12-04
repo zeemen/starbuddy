@@ -27,3 +27,17 @@
 - 代价：月度计划可能挑中一条“节点暂时没有名称”的待点亮判断；月度计划本身不显示判断文字，展示处（`insight.explain` 等）取不到名称时
   那一句不显示。现有模板都不用 `{node_name}`，两种做法今天的结果完全相同；差别只在人登记新模板版本之后出现。
 - 若仍要默认做法：另起任务包改 0054 的 `valid_monthly_refs`（迁移，必停），再把名称并入 `inputs_document`。
+
+## make check（2026-12-04）
+- 这台云端机器只有 4 核，`make check` 串行跑要超过 2 小时，会撞上后台任务的时限，所以按 CI 的做法分开跑：11 个 `check-group-*`，库变异按
+  `DBMUT_SHARD` 分 4 片。人设、契约、适配器、学习服务两组先在一次串行全量里跑过；其余各组在最终代码上分别跑过，结果都留在日志里。
+- 修了一处本任务带来的问题：洞察服务变异“首份报告不跑禁用推断”的原文没跟上 `build_first_report` 新增的 `names` 参数（bedd6d4），
+  修后 285 条全部被发现。
+- 前端端到端：仓库锁定的 Playwright 要 1194 版浏览器，本机预装的是 1243 版，所以设 `PW_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium`
+  （playwright.config 里留的开关），200 条全部通过。
+- 与本任务无关、main 上就有的问题（已确认另起任务，本 PR 不修）：`services/knowledge/tests/mutations.sh` 用 `IFS=$'\t' read` 拆字段时，
+  bash 把连续两个制表符并成一个，“替换为”留空的变异被读错（测试文件路径被当成替换内容，测试栏为空，结果跑整套测试）。
+  其中“审查：部分给分规则的多余键被丢掉”一条因此跑整套（约 3 分钟），超过 120 秒限时被记作漏检，`knowledge-mutation` 报 1/220 失败；
+  按正确方式套上这条变异，`tests/test_service_db.py::test_rubric_points` 8 秒内就能发现。`services/insight/tests/mutations.sh` 有 8 条同样写法，
+  目前恰好能通过。
+- 负载相关的超时：`knowledge-semantic-mutation` 本身是 4 条并行，与库变异同时跑时有 1 条超过 180 秒；单独重跑 112 条全部被发现。
