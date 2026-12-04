@@ -9,7 +9,8 @@
 - 作答校验：空白、超长、选择题形状、多余键一律 422，不调适配器、不落库；
 - 计量：简答作答只认 AI 资源的预留（预留中），没有预留或只有自练计次都 409；
 - 开关关着：道法条目照旧 unavailable / no_objective_candidate，不出简答；
-- 复测：道法复测任务同样出简答、收文本、等复核。
+- 复测：道法复测任务同样出简答、收文本、等复核；
+- 判分后的过程诊断（开关打开）跟着判分口径走：简答认这道作答的预留（预留中、结算后重放都放行）。
 全部合成数据（规则 8）。
 """
 from __future__ import annotations
@@ -461,6 +462,63 @@ async def test_retest_text_answer_requires_ai_reservation(zapp, zpools, student,
     r = await answer("reserved")
     assert r.status_code == 200, r.text
     assert r.json()["pending_review"] is True
+
+
+# ---------- 判分后的过程诊断跟着判分口径走（specs/zhixing-process-diagnose-subjective-meter） ----------
+async def _settle(admin, usage: str) -> None:
+    async with admin.acquire() as c:
+        await c.execute("SELECT learningtest.set_reservation($1::uuid, 'settled')", usage)
+
+
+@pytest.mark.real_meter
+async def test_process_diagnose_rides_on_the_text_answer_reservation(zapp, zpools, student, meter_provisioned):
+    """开关打开时，再练简答作答判分后的过程诊断按这道作答的 AI 预留核对：预留中（BFF 还没结算）放行，调到适配器；
+    BFF 结算后同一作答重放：判分回放，过程诊断上一次被（假）适配器拒、这次在 settled 上重跑，同样放行。
+    按客观题口径（只认 counted）核对的话，两次都 409、调不到适配器"""
+    _, admin, _ = zpools
+    meter_provisioned.on = True                                            # 准备数据时照常代建
+    api = await zapp(process_diagnose_after_grade=True)
+    e = await wrong_entry(api, zpools, student)
+    n = (await api.next(student, e["entry_id"])).json()
+    meter_provisioned.on = False
+    usage, key = str(uuid.uuid4()), str(uuid.uuid4())
+    await meter_row(admin, usage_id=usage, key=key, student=student, method="grade", state="reserved")
+    calls = api.fakes.calls.get("diagnose", 0)
+    r = await api.answer(student, n["ticket"], "（合成）有预留", usage=usage, key=key)
+    assert r.status_code == 200 and r.json()["pending_review"] is True, r.text
+    assert api.fakes.calls.get("diagnose", 0) == calls + 1, "过程诊断过了计量核对（预留中），调到了适配器"
+    await _settle(admin, usage)
+    again = await api.answer(student, n["ticket"], "（合成）有预留", usage=usage, key=key)
+    assert again.status_code == 200 and again.headers["idempotent-replayed"] == "true" and again.json() == r.json()
+    assert api.fakes.calls.get("diagnose", 0) == calls + 2, "结算后重放：过程诊断在 settled 上放行"
+
+
+@pytest.mark.real_meter
+async def test_retest_process_diagnose_rides_on_the_text_answer_reservation(zapp, zpools, student, meter_provisioned):
+    """同再练：复测简答作答判分后的过程诊断按这道作答的 AI 预留核对（预留中、结算后重放都放行）"""
+    _, admin, _ = zpools
+    meter_provisioned.on = True
+    api = await zapp(retest_config="synthetic", process_diagnose_after_grade=True)
+    await api.grade(student, "SYNP-0101", RIGHT)
+    assert (await uphold(zpools, student, "SYNP-0101"))["written"] == 1
+    async with admin.acquire() as c:
+        await c.execute("""INSERT INTO platform.retest_task (student_id, subject, node_id, cognitive_level, reason, due_at)
+                           VALUES ($1::uuid, 'zhixing', $2, $3, 'verify_in_platform', now() - interval '1 minute')""", student, ZN, LEVEL)
+    [e] = (await api.c.post("/internal/v1/retest/queue", json={"student_ref": student, "subject": "zhixing"})).json()["entries"]
+    n = (await api.c.post("/internal/v1/retest/next", json={"student_ref": student, "subject": "zhixing", "entry_id": e["entry_id"]})).json()
+    meter_provisioned.on = False
+    usage, key = str(uuid.uuid4()), str(uuid.uuid4())
+    await meter_row(admin, usage_id=usage, key=key, student=student, method="grade", state="reserved")
+    body = {"student_ref": student, "subject": "zhixing", "ticket": n["ticket"], "answer": {"text": "（合成）复测作答"},
+            "idempotency_key": key, "usage_id": usage}
+    calls = api.fakes.calls.get("diagnose", 0)
+    a = await api.c.post("/internal/v1/retest/answer", json=body)
+    assert a.status_code == 200 and a.json()["pending_review"] is True, a.text
+    assert api.fakes.calls.get("diagnose", 0) == calls + 1, "过程诊断过了计量核对（预留中），调到了适配器"
+    await _settle(admin, usage)
+    again = await api.c.post("/internal/v1/retest/answer", json=body)
+    assert again.status_code == 200 and again.headers["idempotent-replayed"] == "true" and again.json() == a.json()
+    assert api.fakes.calls.get("diagnose", 0) == calls + 2, "结算后重放：过程诊断在 settled 上放行"
 
 
 def test_seed_matches_fixture():

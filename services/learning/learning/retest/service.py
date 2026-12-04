@@ -209,9 +209,10 @@ class RetestService:
             body["request"]["attempt"]["attempt_id"] = K.attempt_id_for(key, t.anchor)
             # 计量核对（LT-04）：同再练，BFF 按题库自练计次，只认 counted；简答进再练的学科里的简答题按 AI 资源（只认预留中）。
             # 用途是服务端按票据写的，可信
-            summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=svc.meter_basis(subject, view))
-        # 道法：判分后接着跑过程诊断（同再练：锁外、开关关时不跑、失败不影响作答）
-        await process_after.after_grade(svc.ingest, body, summary)
+            basis = svc.meter_basis(subject, view)
+            summary, replayed = await svc.ingest.ingest("grade", body, PA.GRADE_VERSION, meter=basis)
+        # 道法：判分后接着跑过程诊断（同再练：锁外、开关关时不跑、失败不影响作答；放行口径由判分口径派生）
+        await process_after.after_grade(svc.ingest, body, summary, grade_basis=basis)
         out = await self._result(summary, student, subject, t)
         self.stats[f"answer_{out['verdict']}"] += 1
         if "pending_review" in out:

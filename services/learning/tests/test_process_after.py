@@ -1,4 +1,5 @@
-"""再练、复测道法作答判分后接着跑过程诊断（specs/zhixing-process-diagnose-trigger）：信封派生、开关与学科、失败不外溢、计量放行口径。
+"""再练、复测道法作答判分后接着跑过程诊断（specs/zhixing-process-diagnose-trigger）：信封派生、开关与学科、失败不外溢、计量放行口径
+（放行口径跟着判分口径走：specs/zhixing-process-diagnose-subjective-meter）。
 
 真实知行适配器上的端到端在 test_e2e_zhixing.py；再练、复测的接线在 test_practice_service.py、test_retest_service.py。全部合成数据（规则 8）。
 """
@@ -81,7 +82,7 @@ async def test_skipped_without_calling_ingest(case):
     stub = Stub(on=case != "off")
     g = grade_body(subject=case if case in ("aya", "wenli") else "zhixing")
     summary = {"learner_model_updated": False} if case == "level_c" else {"learner_model_updated": True}
-    assert await PAF.after_grade(stub, g, summary) is None
+    assert await PAF.after_grade(stub, g, summary, grade_basis=M.COUNTED) is None
     assert stub.calls == []
 
 
@@ -90,11 +91,13 @@ async def test_skipped_without_calling_ingest(case):
                                             (IngestError(502, "ADAPTER_RESULT_REJECTED", "x"), "error"),
                                             (IngestError(503, "ADAPTER_UNAVAILABLE", "x", retryable=True), "error"),
                                             (RuntimeError("boom"), "error")])
-async def test_outcomes_are_counted_and_never_raise(behave, outcome):
+@pytest.mark.parametrize("basis", ["COUNTED", "SUBJECTIVE"])
+async def test_outcomes_are_counted_and_never_raise(behave, outcome, basis):
     stub = Stub(behave, budget=0.05)
     g = grade_body()
     before = count("zhixing", outcome)
-    assert await PAF.after_grade(stub, g, {"learner_model_updated": True}) == outcome
+    grade_basis = getattr(M, basis)
+    assert await PAF.after_grade(stub, g, {"learner_model_updated": True}, grade_basis=grade_basis) == outcome
     assert count("zhixing", outcome) == before + 1
     (method, body, version, meter), = stub.calls
     assert (method, version) == ("diagnose", "1.0.0")
@@ -102,40 +105,64 @@ async def test_outcomes_are_counted_and_never_raise(behave, outcome):
     expected["request"]["context"]["request_id"] = body["request"]["context"]["request_id"]
     assert body == expected
     gctx = g["request"]["context"]
-    assert meter == M.follows_counted_grade(gctx["usage_id"], gctx["idempotency_key"])
+    # 放行口径由调用方传入的判分口径派生（客观题只认 counted，简答认这道作答的预留）
+    assert meter == M.follows_grade(gctx["usage_id"], gctx["idempotency_key"], grade_basis)
 
 
-def test_follows_counted_grade_is_counted_only_on_the_grade_record():
-    b = M.follows_counted_grade("u", "k")
-    assert (b.allowed, b.usage_id, b.key, b.method, b.trusted_purpose) == (frozenset({"counted"}), "u", "k", "grade", True)
+def test_follows_grade_follows_the_grade_basis_on_the_grade_record():
+    c = M.follows_grade("u", "k", M.COUNTED)
+    assert (c.allowed, c.usage_id, c.key, c.method, c.trusted_purpose) == (frozenset({"counted"}), "u", "k", "grade", True)
+    s = M.follows_grade("u", "k", M.SUBJECTIVE)
+    assert (s.allowed, s.usage_id, s.key, s.method, s.trusted_purpose) == (frozenset({"reserved", "settled"}), "u", "k", "grade", True)
     assert M.DIRECT.allowed == frozenset({"reserved"}), "直接经 HTTP 的诊断仍只认预留"
+    assert M.SUBJECTIVE.allowed == frozenset({"reserved"}), "简答判分本身仍只认预留中"
+
+
+@pytest.mark.parametrize("basis", [M.DIRECT, M.MeterBasis(frozenset({"counted"})), M.diagnosis_session("u", "k")])
+def test_follows_grade_rejects_any_other_basis(basis):
+    with pytest.raises(ValueError):
+        M.follows_grade("u", "k", basis)
+
+
+async def test_unknown_basis_is_an_error_outcome_not_a_raise():
+    stub = Stub()
+    assert await PAF.after_grade(stub, grade_body(), {"learner_model_updated": True}, grade_basis=M.DIRECT) == "error"
+    assert stub.calls == []
 
 
 @pytest.mark.real_meter
-@pytest.mark.parametrize("record,ok", [("counted", True), ("reserved", False), ("other_student", False), ("none", False),
-                                       ("diagnose_key", False)])
-async def test_meter_basis_checks_the_grade_record_not_the_request(pools, student, record, ok):
-    """核对用判分那次的 usage_id、幂等键与方法 grade：过程诊断请求自己的 usage_id 与键（这里是随机的）不参与"""
+@pytest.mark.parametrize("basis,record,ok", [
+    ("COUNTED", "counted", True), ("COUNTED", "reserved", False), ("COUNTED", "settled", False),
+    ("COUNTED", "other_student", False), ("COUNTED", "none", False), ("COUNTED", "diagnose_key", False),
+    ("SUBJECTIVE", "reserved", True), ("SUBJECTIVE", "settled", True), ("SUBJECTIVE", "lapsed", False),
+    ("SUBJECTIVE", "expired", False), ("SUBJECTIVE", "released", False), ("SUBJECTIVE", "counted", False),
+    ("SUBJECTIVE", "other_student", False), ("SUBJECTIVE", "none", False), ("SUBJECTIVE", "diagnose_key", False),
+    ("SUBJECTIVE", "diagnose_method", False)])
+async def test_meter_basis_checks_the_grade_record_not_the_request(pools, student, basis, record, ok):
+    """核对用判分那次的 usage_id、幂等键与方法 grade：过程诊断请求自己的 usage_id 与键（这里是随机的）不参与。
+    判分是自练计次的只认 counted；判分是简答 AI 预留的认 reserved 与 settled，过期、释放、别的记录都 409"""
     app_pool, admin = pools
     usage, key = str(uuid.uuid4()), str(uuid.uuid4())
     ctx = {"student_ref": student, "usage_id": str(uuid.uuid4()), "idempotency_key": PAF.process_key(key)}
-    if record == "counted":
-        await meter_row(admin, usage_id=usage, key=key, student=student, state="counted")
-    elif record == "reserved":
-        await meter_row(admin, usage_id=usage, key=key, student=student, state="reserved")
+    grade_state = "reserved" if basis == "SUBJECTIVE" else "counted"
+    if record in ("counted", "reserved", "settled", "lapsed", "expired", "released"):
+        await meter_row(admin, usage_id=usage, key=key, student=student, state=record)
     elif record == "other_student":
         async with admin.acquire() as c:
             other = await c.fetchval("SELECT id::text FROM platform.student_profile WHERE id <> $1::uuid LIMIT 1", student)
-        await meter_row(admin, usage_id=usage, key=key, student=other, state="counted")
+        await meter_row(admin, usage_id=usage, key=key, student=other, state=grade_state)
     elif record == "diagnose_key":
-        # 计次记在过程诊断自己的键上（而不是判分的键）：不放行
-        await meter_row(admin, usage_id=ctx["usage_id"], key=ctx["idempotency_key"], student=student, state="counted")
-    basis = M.follows_counted_grade(usage, key)
+        # 计量记在过程诊断自己的键上（而不是判分的键）：不放行
+        await meter_row(admin, usage_id=ctx["usage_id"], key=ctx["idempotency_key"], student=student, state=grade_state)
+    elif record == "diagnose_method":
+        # 预留的方法是 diagnose（不是这道作答的判分）：不放行
+        await meter_row(admin, usage_id=usage, key=key, student=student, method="diagnose", state="reserved")
+    basis_obj = M.follows_grade(usage, key, getattr(M, basis))
     if ok:
-        await M.require(app_pool, basis, method="diagnose", ctx=ctx)
+        await M.require(app_pool, basis_obj, method="diagnose", ctx=ctx)
     else:
         with pytest.raises(IngestError) as e:
-            await M.require(app_pool, basis, method="diagnose", ctx=ctx)
+            await M.require(app_pool, basis_obj, method="diagnose", ctx=ctx)
         assert (e.value.status, e.value.code) == (409, "IDEMPOTENCY_KEY_SEALED")
 
 
