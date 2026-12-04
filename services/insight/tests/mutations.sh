@@ -209,7 +209,7 @@ M=(
   $'授权函数不可用时放行\tinsight/service/tools.py\t"error_class": type(e).__name__[:48]}, ensure_ascii=False))\n            return False\t"error_class": type(e).__name__[:48]}, ensure_ascii=False))\n            return True\ttests/test_verify_actor_db.py'
   $'缺省授权核对不调库函数\tinsight/service/app.py\tverifier or DbActorVerifier(p),\tverifier,\ttests/test_verify_actor_db.py'
   $'首份报告不先核对 actor\tinsight/service/tools.py\t        if not await self.verifier.verify(ctx.get("actor") or {}, audience, student):\n            raise not_found()  # 无权与没有报告同一个 404\t        if False:\n            raise not_found()  # 无权与没有报告同一个 404\ttests/test_verify_actor_db.py'
-  $'首份报告不跑禁用推断\tinsight/service/tools.py\t        out = build_first_report(claims, audience, self.policy, self.check_cfg, self.forbidden, now)\t        out = build_first_report(claims, audience, self.policy, self.check_cfg, lambda t: [], now)\ttests/test_verify_actor_db.py'
+  $'首份报告不跑禁用推断\tinsight/service/tools.py\t        out = build_first_report(claims, audience, self.policy, self.check_cfg, self.forbidden, now, names)\t        out = build_first_report(claims, audience, self.policy, self.check_cfg, lambda t: [], now, names)\ttests/test_verify_actor_db.py'
   $'首份报告对编排层开放\tinsight/service/tools.py\t    "insight.report": frozenset({"bff"}),\t    "insight.report": frozenset({"bff", "orchestrator"}),\ttests/test_verify_actor_db.py'
   $'首份报告信封不带判断证据\tinsight/service/tools.py\t        meta = {"evidence_ids": self._union(rc.evidence_ids for rc in used),\t        meta = {"evidence_ids": [],\ttests/test_verify_actor_db.py'
   $'命令行不限运行环境\tinsight/jobs_cli.py\t    if env not in SERVICE_ENVS:\t    if False:\ttests/test_jobs_cli.py'
