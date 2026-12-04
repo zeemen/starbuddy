@@ -1611,6 +1611,32 @@ M+=(
   ["讲评课会话：讲评课引用不限格式"]="ALTER TABLE platform.lesson_session DROP CONSTRAINT lesson_session_lesson_id_check;"
 )
 
+# 复核人查看作答原文（0065 platform.review_task_answer 与审计 platform.review_answer_view，specs/review-answer-view PR 1）：由 79zl 发现
+# （授权类的同时由 80 的快照、authz 读证据的列由 79p、清单类由 79p / 79q 发现）。DBMUT_FILTER=查看原文 只跑这一组
+RTA='platform.review_task_answer(uuid)'
+M+=(
+  ["查看原文：不核对领取人"]="$(afr "$RTA" "' OR r.assigned_to IS DISTINCT FROM v_staff THEN'" "' THEN'")"
+  ["查看原文：不核对状态（结案后仍可看）"]="$(afr "$RTA" "'r.status <> ''in_progress'' OR '" "''")"
+  ["查看原文：来源不限判分"]="$(afr "$RTA" "'ELSIF r.source_kind <> ''grade_result'' THEN'" "'ELSIF false THEN'")"
+  ["查看原文：不写审计"]="$(afr "$RTA" "'INSERT INTO platform.review_answer_view (review_task_id, staff_account) VALUES (r.id, v_staff);'" "'NULL;'")"
+  ["查看原文：没有原文也写审计"]="$(afr "$RTA" "'IF v_out IS NULL THEN'" "'IF false THEN'")"
+  ["查看原文：返回学生 ID"]="$(afr "$RTA" "'''task_id'', r.id,'" "'''task_id'', r.id, ''student_id'', r.student_id,'")"
+  ["查看原文：选择题也给原文字段"]="$(afr "$RTA" "'CASE WHEN e.kind IN (''response_text'', ''ocr_transcription'', ''asr_transcription'') THEN e.payload -> ''text'' END'" "'coalesce(e.payload -> ''text'', e.payload -> ''choice'')'")"
+  ["查看原文：授给学习服务"]="GRANT EXECUTE ON FUNCTION $RTA TO starbuddy_learning;"
+  ["查看原文：授给 BFF"]="GRANT EXECUTE ON FUNCTION $RTA TO starbuddy_bff;"
+  ["查看原文：改为调用者权限"]="ALTER FUNCTION $RTA SECURITY INVOKER;"
+  ["查看原文：不固定 search_path"]="ALTER FUNCTION $RTA RESET search_path;"
+  ["查看原文：审核台身份能读审计"]="GRANT SELECT ON platform.review_answer_view TO starbuddy_review; CREATE POLICY t_rav_review ON platform.review_answer_view FOR SELECT TO starbuddy_review USING (true);"
+  ["查看原文：审核台身份能直接写审计"]="GRANT INSERT ON platform.review_answer_view TO starbuddy_review; CREATE POLICY t_rav_review_w ON platform.review_answer_view FOR INSERT TO starbuddy_review WITH CHECK (true);"
+  ["查看原文：函数属主能改审计"]="GRANT UPDATE ON platform.review_answer_view TO starbuddy_authz;"
+  ["查看原文：审计表不强制 RLS"]="ALTER TABLE platform.review_answer_view NO FORCE ROW LEVEL SECURITY;"
+  ["查看原文：审计表多存原文"]="ALTER TABLE platform.review_answer_view ADD COLUMN answer_text text;"
+  ["查看原文：审计不随复核任务删除"]="ALTER TABLE platform.review_answer_view DROP CONSTRAINT review_answer_view_review_task_id_fkey; ALTER TABLE platform.review_answer_view ADD FOREIGN KEY (review_task_id) REFERENCES platform.review_task (id);"
+  ["查看原文：不登记个人层清单"]="DELETE FROM platform.personal_table_registry WHERE nspname = 'platform' AND relname = 'review_answer_view';"
+  ["查看原文：清单排在复核任务之后"]="UPDATE platform.personal_table_registry SET delete_order = 50 WHERE relname = 'review_answer_view';"
+  ["查看原文：authz 多读证据列"]="GRANT SELECT (request_id) ON platform.evidence_event TO starbuddy_authz;"
+)
+
 M+=(
   ["攻击面：周报不分受众"]="DROP POLICY weekly_report_front_read ON insight.weekly_report; CREATE POLICY weekly_report_front_read ON insight.weekly_report FOR SELECT TO starbuddy_bff USING (status = 'generated' AND platform.can_read_student(student_id));"
   ["攻击面：家长看得到同一学生其他家长的绑定"]="DROP POLICY link_read ON platform.guardian_student_link; CREATE POLICY link_read ON platform.guardian_student_link FOR SELECT TO starbuddy_bff USING ((guardian_account_id = platform.current_account_id() AND platform.is_active_guardian()) OR platform.is_self_student(student_id) OR platform.is_linked_guardian(student_id));"

@@ -1,6 +1,6 @@
 # 复核人单条查看作答原文（留审计）· 规格草稿
 
-状态：**草稿，等人确认**（第九节各条的默认值都要你点头；未确认前不实现）。
+状态：**已确认（2026-12-04，用户“按默认”）**：第九节五条都按默认。函数属主读证据原文的做法偏离了第三节第 1 条的原写法，见 lessons 第 1 条（用户选定放宽 authz）。实现记录见 lessons.md。
 来源：
 - `specs/review-queue-sprint2/spec.md` 待人确认 #4 与 lessons“待人确认”第 5 条：审核台默认不给作答原文；教研判主观题需要看原文时，
   另起任务做单条授权查看并留审计；
@@ -32,7 +32,7 @@
 
 ## 三、设计要点（默认做法）
 1. **库函数** `platform.review_task_answer(p_task uuid) RETURNS jsonb`（迁移 0065，草稿）：
-   - `SECURITY DEFINER`，属主与 0023 的读函数相同，`search_path` 固定且以 `pg_temp` 结尾；只授 `starbuddy_review`；
+   - `SECURITY DEFINER`，属主与 0023 的读函数相同（authz；为此 authz 新增读证据五列的权限，见 lessons 第 1 条），`search_path` 固定且以 `pg_temp` 结尾；只授 `starbuddy_review`；
    - 前提，任何一条不满足就报错（不返回内容、不写审计）：
      - 调用者是教研人员（`platform.review_current_staff()`）；
      - 任务存在，`source_kind = 'grade_result'`；
