@@ -483,3 +483,32 @@ def test_first_deploy_flags_metrics_alerts_and_roles_exist(flags):
     # 0058 的函数签名与迁移一致
     m0058 = next((ROOT / "db" / "migrations").glob("0058_*.up.sql")).read_text(encoding="utf-8")
     assert "platform.learning_meter_check(uuid, text, uuid, text)" in m0058 and "platform.learning_meter_check(uuid, text, uuid, text)" in t
+
+
+def test_first_deploy_claim_template_step():
+    """判断模板登记（手册 3.3 第 4 步）：登记语句的列与 0010 的建表一致、必填列都写到、状态为 approved；步骤在第 4 节部署之前。"""
+    t = first()
+    step = t[t.index("4. **判断模板登记**"):t.index("5. 收尾：`unset PRIMARY_DSN`")]
+    assert t.index("4. **判断模板登记**") < t.index("\n## 4. "), "模板登记在第 4 节部署之前"
+    ddl = (ROOT / "db" / "migrations" / "0010_insight__claim_ledger.up.sql").read_text(encoding="utf-8")
+    table = re.search(r"CREATE TABLE insight\.claim_template \((.*?)\n\);", ddl, re.S).group(1)
+    cols = set(re.findall(r"^  ([a-z_]+)\s", table, re.M))
+    required = {c for c in cols if re.search(rf"^  {c}\s[^\n]*NOT NULL(?![^\n]*DEFAULT)", table, re.M)}
+    m = re.search(r"INSERT INTO insight\.claim_template \(([^)]*)\)\s*VALUES \((.*?)\);", step, re.S)
+    assert m, "手册给出登记语句"
+    written = [c.strip() for c in m.group(1).split(",")]
+    assert set(written) <= cols, sorted(set(written) - cols)
+    assert required <= set(written), sorted(required - set(written))
+    assert "'approved'" in m.group(2)
+    # 0010 的 CHECK：approved 必须带审核人与审核时间
+    assert {"reviewed_by", "reviewed_at"} <= set(written)
+    # 五个模板引用：与签字配置骨架的模板位一致
+    claims = json.loads((DEPLOY / "signed-config" / "claims.skeleton.json").read_text(encoding="utf-8"))
+    sie03 = json.loads((DEPLOY / "signed-config" / "sie03.skeleton.json").read_text(encoding="utf-8"))
+    for cat in claims["templates"]:
+        assert f"`templates.{cat}`" in step, cat
+    for cat in sie03["exam"]["templates"]:
+        assert f"`exam.templates.{cat}`" in step, cat
+    lexicon = "docs/design/sie/sie_lexicon.py"
+    assert lexicon in step and (ROOT / lexicon).is_file()
+    assert "services/bff/config/shell.json" in step and (ROOT / "services" / "bff" / "config" / "shell.json").is_file()

@@ -98,7 +98,7 @@ python3 deploy/signed-config/check.py <填好的文件> [<文件> ...]
 |---|---|---|
 | `config_version` | 字母或数字开头，≤ 32 字（字母、数字、`.`、`_`、`-`） | 配置版本 |
 | `visible_subjects` | 列表，取自 `aya`、`zhixing`、`wenli`、`echo`，不重复 | 判断对家长学生可见的科目（画像可见范围，必停） |
-| `templates.node_mastery` / `node_transfer` / `metric` | `key`：小写点分键（如 `math.node_mastery`），三类不能相同；`version`：整数 | 三类判断用的模板。**模板必须已在 `insight.claim_template` 登记为 approved**（核对表 3-14） |
+| `templates.node_mastery` / `node_transfer` / `metric` | `key`：小写点分键（如 `math.node_mastery`），三类不能相同；`version`：整数 | 三类判断用的模板。**模板必须已在 `insight.claim_template` 登记为 approved**（首次部署手册 3.3 第 4 步、核对表 3-14） |
 | `mastery_gates` | 非空列表，取自 `understand`、`execute`、`stable`、`transfer`、`retain` | 哪些掌握门槛生成判断 |
 | `establish.min_gate` | 上面门槛之一 | 判断“成立”至少要到的门槛 |
 | `establish.confidence_min` | 0–1 | “成立”的最低置信度 |

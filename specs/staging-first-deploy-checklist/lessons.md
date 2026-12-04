@@ -15,7 +15,7 @@
 2. ~~首次部署是否包含知识服务~~：用户 12-03 定为不包含（见下节）。补部署前要定 D8（页面快照写入方式）与 WeKnora 分工（LT-03 lessons 待人确认 20）。
 3. 签字版配置存放位置（D5）：只在 OOS，还是仓库里也留一份。
 4. ~~周报接线~~：用户 12-03 指示修掉，已修（见下节）。
-5. 判断模板在 staging 的登记方式（核对表 3-14）：claims、sie03 引用的模板键要先登记为 approved。
+5. ~~判断模板在 staging 的登记方式~~：用户 12-03 指示写进手册，已写（见下节）。仍待人：首批模板文案、可见范围上限与有效期上限（SIE-02b lessons 待人确认 #3），以及 BFF `shell.json` 白名单是否在内测前放开（核对表 3-15）。
 6. 时间表里的 `metrics`（SIE-05 静默重算）是否在 staging 启用；骨架里去掉了合成时间表的 `--skip persistence`，是否跳过由人定。
 
 ## 补记（2026-12-03）：周报接线
@@ -50,3 +50,19 @@
   4-16 同步，新增 4-20“补部署知识服务”（⏸）。
 - 没有改：IaC 的 `app_secrets`（只是 RAM 策略里允许读的参数名，参数不存在不影响）、开关矩阵（`knowledge_read_cache`、`knowledge_weknora_backend` 本来就保持关）。
 - 留意：现在学习服务的题面开关只允许 test。以后 staging 接通题面（真实题干进内容包、题面开关放开），再练、复测的出题就真正依赖知识服务，接通前要先补部署（4-20）。
+
+## 补记（2026-12-03）：判断模板登记写进手册（用户指示，核对表 3-14）
+- 登记途径只有一条：`insight.claim_template` 只授了 SELECT（洞察、学习、BFF、authz），表开了 FORCE RLS 且没有写入策略。本地临时库实测：
+  FORCE RLS 下表的属主没有 BYPASSRLS 时插入报 `new row violates row-level security policy`，有 BYPASSRLS 时成功。所以只能由执行迁移的高权限账号
+  （手册 3.2 已要求它有 BYPASSRLS）用 psql 登记；没有服务接口，也不该新增（判断模板属必停）。
+- 要登记的五个与各列要求，都按代码核对：
+  - 对象类型：节点两类为 `node`、中圈指标为 `metric`（`insight/store.py` 的 `_templates`）；考前预测与对账为 `exam`（`store_sie03.py`）。类型不符按“缺模板”处理。
+  - 可见范围：节点判断要 `agent`，科目在 `visible_subjects` 里再要 `student`、`guardian`，取与模板上限的交集（`claims.py` 的 `_visibility`）。
+  - 有效期：取配置天数与模板 `max_ttl` 的较小值（`claims.py` 的 `_expiry`、`metrics.py`、`store_sie03.py`）。
+  - 结论文本：变量只收 `{node_id}` / `{target_id}` 与数值里的编码，渲染后过禁用推断词表（`learning/mastery/render.py`）；可对学生或家长展示的模板必须有文本（0010 的 CHECK）。
+  - 键名：两个节点模板的键最后一段必须是 `node_mastery` / `node_transfer`，因为 BFF 按最后一段分节（`bff/src/trust/report.ts` 的 `templateSection`）。
+- 缺模板时：服务照常启动，判断不生成，定时任务日志列 `missing_templates`。所以它不会在部署时暴露，只会在走查时表现为“没有内容”，手册第 6 节第 6 项据此写成“记为失败”。
+- 另一处白名单：BFF `config/shell.json` 的对外模板白名单与星图两张表随镜像发布、staging 不能用环境变量换（`BFF_SHELL_CONFIG` 只在 local），
+  现在为空。手册写成预期行为，放开要另起 PR（核对表 3-15）。
+- 测试：`deploy/tests/test_runbooks.py::test_first_deploy_claim_template_step`——手册登记语句的列名都在 0010 的建表语句里、必填列都写到了、
+  `status` 写 `approved`、词表检查脚本存在、步骤在第 4 节部署之前。
