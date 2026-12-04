@@ -23,7 +23,7 @@ from datetime import datetime
 from typing import Any, Mapping, Sequence
 
 from .policy import NODE_CATEGORIES, Policy
-from .render import ClaimForRender, render_text
+from .render import ClaimForRender, node_name_missing, render_text
 from .shared import COGNITIVE_LEVELS, Forbidden, consistency
 
 FORMAT = "sie-first-report/0.1"
@@ -76,7 +76,9 @@ def _order(rc: ReportClaim) -> tuple:
 
 
 def build_first_report(claims: Sequence[ReportClaim], audience: str, policy: Policy, check_cfg: "consistency.CheckConfig",
-                       forbidden: Forbidden, now: datetime) -> ReportResult:
+                       forbidden: Forbidden, now: datetime, *, node_names: Mapping[str, str] | None = None) -> ReportResult:
+    """node_names：节点 ID → 节点名（render.fetch_node_names）。模板要节点名而取不到的判断只去掉这一句，不算渲染失败
+    （specs/sie-node-name-render，用户 2026-12-04 定）；其余渲染失败照旧整份阻断。"""
     if audience not in AUDIENCES:
         raise ValueError("audience must be student or guardian")
     if len(claims) > MAX_REPORT_CLAIMS:  # 读取已超上限（store 多取一条）：不截断，整份阻断
@@ -84,7 +86,7 @@ def build_first_report(claims: Sequence[ReportClaim], audience: str, policy: Pol
     groups: dict[str, list[ReportClaim]] = {c: [] for c in NODE_CATEGORIES}
     for rc in claims:
         cat = _eligible(rc, audience, policy, now)
-        if cat is not None:
+        if cat is not None and not node_name_missing(rc.claim.text_template, rc.claim.target_id, node_names):
             groups[cat].append(rc)
     if not any(groups.values()):
         return ReportResult(None, ("no_visible_claims",))
@@ -105,7 +107,7 @@ def build_first_report(claims: Sequence[ReportClaim], audience: str, policy: Pol
         stmts = []
         for rc in items:
             c = rc.claim
-            text = render_text(c.text_template, c.target_id, c.value, forbidden)
+            text = render_text(c.text_template, c.target_id, c.value, forbidden, node_names=node_names)
             if text is None:
                 blocked.append("render_failed")
                 continue

@@ -27,6 +27,7 @@ from .dispute import i_know_outcome
 from .metrics import (ActivityFact, AttemptFact, ErrorFact, MetricInputs, MetricResult, PlanFact, ProbeFact, compute_metrics,
                       plan_metric_claims)
 from .policy import NODE_CATEGORIES, Policy
+from .render import fetch_node_names, wants_node_name
 from .report import MAX_REPORT_CLAIMS, ReportClaim
 from .render import ClaimForRender
 from .shared import Forbidden
@@ -148,6 +149,18 @@ def _visible_where(audience: str) -> str:
 class InsightStore:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
+
+    # ---------- 读：节点名（公共知识层；specs/sie-node-name-render）----------
+    async def node_names(self, ids: Sequence[str]) -> dict[str, str]:
+        """已发布地图里 active 节点的名称（render.NODE_NAMES_SQL，与 BFF 同一口径）；没有 ID 时不查库"""
+        if not ids:
+            return {}
+        async with self.pool.acquire() as conn:
+            return await fetch_node_names(conn, ids)
+
+    async def node_names_for(self, items: Sequence[tuple[str | None, str]]) -> dict[str, str]:
+        """items：（模板文字, 对象 ID）；只为模板里有 {node_name} 的判断查名"""
+        return await self.node_names([t for tpl, t in items if wants_node_name(tpl)])
 
     # ---------- 读：可见判断 ----------
     async def visible_claims(self, student: str, audience: str, *, subject: str | None = None, target_type: str | None = None,

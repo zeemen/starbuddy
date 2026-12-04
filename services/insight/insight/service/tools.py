@@ -53,7 +53,7 @@ from ..policy import Policy
 from ..predict import MODEL_VERSION as PREDICT_MODEL_VERSION
 from ..predict import RECONCILE_MODEL_VERSION, MasterySource, NoMasterySource
 from ..render import render_statement
-from ..jobs import report_inputs
+from ..jobs import report_inputs, report_node_names
 from ..report import build_first_report
 from ..shared import ROOT, Forbidden, consistency
 from ..sie03_policy import Sie03Policy
@@ -363,7 +363,9 @@ class ToolCore:
         v = rows[0]
         c = v.row
         band = self.policy.confidence_band(c.confidence)
-        statement = render_statement(v.for_render(), band, self.forbidden)
+        fr = v.for_render()
+        statement = render_statement(fr, band, self.forbidden,
+                                     node_names=await self.store.node_names_for([(fr.text_template, fr.target_id)]))
         if statement is None:
             raise not_found()  # 没有可渲染的结论（agent 专用模板或占位变量缺失）：不输出任何账本外的陈述
         chain = []
@@ -433,7 +435,9 @@ class ToolCore:
             rows = await self.store.visible_claims(student, "agent", claim_id=cid, limit=1)
             if not rows:
                 continue  # 判断已不可见（转待验证之外的终态、过期）：不出陈述
-            st = render_statement(rows[0].for_render(), self.policy.confidence_band(rows[0].row.confidence), self.forbidden)
+            fr = rows[0].for_render()
+            st = render_statement(fr, self.policy.confidence_band(rows[0].row.confidence), self.forbidden,
+                                  node_names=await self.store.node_names_for([(fr.text_template, fr.target_id)]))
             if st is not None:
                 statements.append(st)
         result = {"prediction_id": str(card["prediction_id"]), "actual_score": float(card["raw_score"]),
@@ -481,7 +485,8 @@ class ToolCore:
         if not await self.verifier.verify(ctx.get("actor") or {}, audience, student):
             raise not_found()  # 无权与没有报告同一个 404
         claims, now = await report_inputs(self.store, student, audience)  # type: ignore[arg-type]
-        out = build_first_report(claims, audience, self.policy, self.check_cfg, self.forbidden, now)
+        out = build_first_report(claims, audience, self.policy, self.check_cfg, self.forbidden, now,
+                                 node_names=await report_node_names(self.store, claims))  # type: ignore[arg-type]
         if out.report is None:
             # 没有可出的报告或两道检查任一不过：不出报告；阻断编码只记日志（固定编码，不带学生、判断 ID 或文字）
             log.info(json.dumps({"tool": "insight.report", "report_blocked": list(out.blocked)}, ensure_ascii=False))

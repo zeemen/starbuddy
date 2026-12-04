@@ -61,7 +61,13 @@ async def first_report(store: InsightStore, student: str, audience: str, policy:
     这里按判断可见范围过滤，并跑一致性与禁用推断检查，任一不过返回阻断编码、不出报告。
     对外经契约工具 insight.report（洞察服务另按 actor 再核对授权，0044）"""
     claims, now = await report_inputs(store, student, audience)
-    return build_first_report(claims, audience, policy, check_cfg, forbidden or forbidden_matcher(), now)
+    return build_first_report(claims, audience, policy, check_cfg, forbidden or forbidden_matcher(), now,
+                              node_names=await report_node_names(store, claims))
+
+
+async def report_node_names(store: InsightStore, claims: Sequence[ReportClaim]) -> dict[str, str]:
+    """首份报告要用的节点名：只为模板里有 {node_name} 的判断查（specs/sie-node-name-render）"""
+    return await store.node_names_for([(rc.claim.text_template, rc.claim.target_id) for rc in claims])
 
 
 # ---------- SIE-03（specs/sie-03-dispute-reconcile，PR②） ----------

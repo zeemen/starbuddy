@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .policy import CONFIG_DIR, CONFIG_VERSION, NODE_CATEGORIES, TEST_ENV, Policy, PolicyError, load_check_config
-from .render import ClaimForRender, render_text
+from .render import ClaimForRender, node_name_missing, render_text
 from .report import _order
 from .shared import STAR_GATES, Forbidden, consistency, forbidden_matcher
 
@@ -219,7 +219,9 @@ def section_of(wc: WeeklyClaim, cat: str, audience: str, week: tuple[datetime, d
 
 
 def build_weekly(claims: Sequence[WeeklyClaim], audience: str, week_start: date, policy: Policy, weekly: WeeklyPolicy,
-                 check_cfg: "consistency.CheckConfig", forbidden: Forbidden, now: datetime, facts: ObjectiveFacts) -> WeeklyResult:
+                 check_cfg: "consistency.CheckConfig", forbidden: Forbidden, now: datetime, facts: ObjectiveFacts, *,
+                 node_names: Mapping[str, str] | None = None) -> WeeklyResult:
+    """node_names 同首份报告：模板要节点名而取不到的判断只去掉这一句，不算渲染失败（specs/sie-node-name-render）"""
     if audience not in AUDIENCES:
         raise ValueError("audience must be student or guardian")
     window = week_window(week_start)
@@ -227,7 +229,7 @@ def build_weekly(claims: Sequence[WeeklyClaim], audience: str, week_start: date,
     for wc in claims:
         cat = _eligible(wc, audience, policy, now)
         sec = section_of(wc, cat, audience, window) if cat else None
-        if sec is not None:
+        if sec is not None and not node_name_missing(wc.claim.text_template, wc.claim.target_id, node_names):
             groups[sec].append(wc)
     if not any(groups.values()):
         return WeeklyResult(None, ("no_visible_claims",))
@@ -242,7 +244,7 @@ def build_weekly(claims: Sequence[WeeklyClaim], audience: str, week_start: date,
         sentences, stmts = [], []
         for wc in items:
             c = wc.claim
-            text = render_text(c.text_template, c.target_id, c.value, forbidden)
+            text = render_text(c.text_template, c.target_id, c.value, forbidden, node_names=node_names)
             if text is None:
                 blocked.append("render_failed")
                 continue

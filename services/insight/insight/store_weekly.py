@@ -115,7 +115,8 @@ async def generate_for_student(store: InsightStore, student: str, week_start: da
         facts = await objective_facts(conn, student, week_start)
     for audience in AUDIENCES:
         claims = await weekly_claims(store, student, audience)
-        res = build_weekly(claims, audience, week_start, policy, weekly, check_cfg, forbidden, now, facts)
+        names = await store.node_names_for([(wc.claim.text_template, wc.claim.target_id) for wc in claims])
+        res = build_weekly(claims, audience, week_start, policy, weekly, check_cfg, forbidden, now, facts, node_names=names)
         if res.empty:
             out.append(WeeklyOutcome(student, audience, "empty"))
             continue

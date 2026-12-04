@@ -345,3 +345,33 @@ async def test_endpoints_unavailable_without_config(mpools, student):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://learning.test") as cl:
             r = await _post(cl, "/internal/v1/profile-page/ensure", _ensure(student), ORCH_TOKEN)
     assert r.status_code == 409 and r.json()["code"] == "PROFILE_UNAVAILABLE"
+
+
+# ---------- 节点名（specs/sie-node-name-render）----------
+NAMED_TEXT = "（合成模板）{node_name}｜{gate}"
+
+
+async def test_profile_page_shows_node_names_from_published_map(mpools, pages, student):
+    """模板用 {node_name}：以 starbuddy_learning 身份从已发布合成地图取名渲染；地图里没有的节点这一句不显示，其余照常"""
+    _, admin = mpools
+    async with admin.acquire() as c:
+        await c.execute(
+            """INSERT INTO insight.claim_template (template_key, version, target_type, max_visibility, max_ttl, text_template, status,
+                                                   reviewed_by, reviewed_at)
+               VALUES ('syn.mastery.stable', 2, 'node', '{agent,student,guardian}', '60 days', $1, 'approved', 'test-reviewer', now())
+               ON CONFLICT DO NOTHING""", NAMED_TEXT)
+        name = await c.fetchval(
+            """SELECT n.name FROM kge.knowledge_node n JOIN kge.map_version v ON v.id = n.map_version_id
+                WHERE v.status = 'published' AND n.status = 'active' AND n.id = 'MATH.SYN.T1.N1'""")
+    assert name, "合成地图里应有已发布的 MATH.SYN.T1.N1"
+    named = await put_claim(admin, student, node="MATH.SYN.T1.N1")
+    nameless = await put_claim(admin, student, node="MATH.SYN.T1.NONAME")      # 已发布地图里没有这个节点
+    async with admin.acquire() as c:
+        await c.execute("SET session_replication_role = replica")                 # 跳过守卫改模板版本（只在测试库）
+        await c.execute("UPDATE insight.claim SET template_version = 2 WHERE id = ANY ($1::uuid[])", [named, nameless])
+        await c.execute("SET session_replication_role = origin")
+    await pages.ensure(student, "aya", "session_start")
+    for page in (await pages.read(student, "aya"),):
+        assert ids(sec(page, "mastered")) == [named]
+        assert sec(page, "mastered")["statements"][0]["text"] == f"（合成模板）{name}｜stable"
+        assert "MATH.SYN.T1" not in json.dumps(page, ensure_ascii=False).replace(named, "")   # 不出现节点编码

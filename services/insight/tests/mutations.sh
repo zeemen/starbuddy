@@ -54,7 +54,12 @@ M=(
   $'报告提示语与标题不查禁用词\tinsight/report.py\t    if forbidden(fixed):\t    if False:\ttests/test_report.py'
   $'家长版不附置信度说明\tinsight/report.py\t            if audience == "guardian":\t            if False:\ttests/test_report.py tests/test_service_db.py'
   # 渲染规则只有一份（learning/mastery/render.py，规则本身的变异在 services/learning/scripts/mastery_mutations.py）；这里改调用点
-  $'渲染调用点不传禁用推断匹配\tinsight/render.py\t    text = render_text(c.text_template, c.target_id, c.value, forbidden)\t    text = render_text(c.text_template, c.target_id, c.value, lambda t: [])\ttests/test_report.py'
+  $'渲染调用点不传禁用推断匹配\tinsight/render.py\t    text = render_text(c.text_template, c.target_id, c.value, forbidden, node_names=node_names)\t    text = render_text(c.text_template, c.target_id, c.value, lambda t: [], node_names=node_names)\ttests/test_report.py'
+  # 节点名（specs/sie-node-name-render）：缺名只去掉这一句（不整份阻断）；调用点要传节点名
+  $'首份报告缺节点名仍整份阻断\tinsight/report.py\t        if cat is not None and not node_name_missing(rc.claim.text_template, rc.claim.target_id, node_names):\t        if cat is not None:\ttests/test_node_name_render.py'
+  $'周报缺节点名仍整份阻断\tinsight/weekly.py\t        if sec is not None and not node_name_missing(wc.claim.text_template, wc.claim.target_id, node_names):\t        if sec is not None:\ttests/test_node_name_render.py'
+  $'RenderedStatement 不用节点名\tinsight/render.py\t    text = render_text(c.text_template, c.target_id, c.value, forbidden, node_names=node_names)\t    text = render_text(c.text_template, c.target_id, c.value, forbidden)\ttests/test_node_name_render.py'
+  $'节点名查询不按模板过滤\tinsight/store.py\t        return await self.node_names([t for tpl, t in items if wants_node_name(tpl)])\t        return await self.node_names([t for tpl, t in items])\ttests/test_node_name_db.py'
   $'待验证不画虚线\tinsight/render.py\t"display": "dashed" if c.status == "to_verify" else "solid"\t"display": "solid"\ttests/test_report.py tests/test_service_db.py'
   # 中圈指标（设计要点 5）
   $'独立解题率样本不足也写\tinsight/metrics.py\t        if len(xs) >= k:\n            correct = sum(1 for a in xs if a.verdict == "correct")\t        if len(xs) >= 1:\n            correct = sum(1 for a in xs if a.verdict == "correct")\ttests/test_metrics.py'
@@ -196,7 +201,7 @@ M=(
   $'授权函数不可用时放行\tinsight/service/tools.py\t"error_class": type(e).__name__[:48]}, ensure_ascii=False))\n            return False\t"error_class": type(e).__name__[:48]}, ensure_ascii=False))\n            return True\ttests/test_verify_actor_db.py'
   $'缺省授权核对不调库函数\tinsight/service/app.py\tverifier or DbActorVerifier(p),\tverifier,\ttests/test_verify_actor_db.py'
   $'首份报告不先核对 actor\tinsight/service/tools.py\t        if not await self.verifier.verify(ctx.get("actor") or {}, audience, student):\n            raise not_found()  # 无权与没有报告同一个 404\t        if False:\n            raise not_found()  # 无权与没有报告同一个 404\ttests/test_verify_actor_db.py'
-  $'首份报告不跑禁用推断\tinsight/service/tools.py\t        out = build_first_report(claims, audience, self.policy, self.check_cfg, self.forbidden, now)\t        out = build_first_report(claims, audience, self.policy, self.check_cfg, lambda t: [], now)\ttests/test_verify_actor_db.py'
+  $'首份报告不跑禁用推断\tinsight/service/tools.py\t        out = build_first_report(claims, audience, self.policy, self.check_cfg, self.forbidden, now,\t        out = build_first_report(claims, audience, self.policy, self.check_cfg, lambda t: [], now,\ttests/test_verify_actor_db.py'
   $'首份报告对编排层开放\tinsight/service/tools.py\t    "insight.report": frozenset({"bff"}),\t    "insight.report": frozenset({"bff", "orchestrator"}),\ttests/test_verify_actor_db.py'
   $'首份报告信封不带判断证据\tinsight/service/tools.py\t        meta = {"evidence_ids": self._union(rc.evidence_ids for rc in used),\t        meta = {"evidence_ids": [],\ttests/test_verify_actor_db.py'
   $'命令行不限运行环境\tinsight/jobs_cli.py\t    if env not in SERVICE_ENVS:\t    if False:\ttests/test_jobs_cli.py'
