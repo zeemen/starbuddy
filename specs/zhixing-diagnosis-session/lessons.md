@@ -103,3 +103,26 @@
   - “闸门” 40 个；
   - “不是本人” 3 个。
 - 其余 BFF 变异组用到的测试文件和源码都没改。全量 572 个变异要跑 90 多分钟，这次没有重跑，合并到 main 后 CI 会全量跑。
+
+## 六、PR 3（前端）改了什么
+| 位置 | 改动 |
+|---|---|
+| `src/diagnosis/features.ts` | 诊断学科改为数学、道法；前端学科码到 BFF 学科码的映射（`math → aya`、`politics → zhixing`）只在服务端用 |
+| `src/diagnosis/DiagnosisPages.tsx`、`DiagnosisStudent.tsx` | 入口与做题页按学科参数化（同一个组件）：入口文案、页面标题、组件文案按学科取；开始诊断时把前端学科码交给 server action |
+| `src/diagnosis/actions.ts`、`ops.ts` | 开始诊断收前端学科码，`ops` 核对后映射成 BFF 学科码（不在范围的不发请求）；作答文本只挡到 4000，BFF 再按会话的学科收紧 |
+| `src/lib/diagnosis.ts` | 题面 `format` 多一个 `text`；白名单只给简答转 `max_length`（1–4000 的整数）；开始请求带 BFF 学科码 |
+| `src/diagnosis/Diagnosis.tsx` | 文案改为可传入（缺省数学）；简答是多行输入框，`maxLength` 取题面的上限，旁边显示已写字数 / 上限（`aria-describedby`）；提交与填空一样交去掉首尾空白的文本；纯文字题面按换行分段（材料、设问） |
+| `src/diagnosis/copy.ts`、`limits.ts` | 道法占位文案 `DIAGNOSIS_POLITICS_COPY`（入口、标题、说明、作答框标签与字数），并入禁语扫描；简答上限常量放在不引用服务端模块的 `limits.ts`，客户端组件可用 |
+| `src/today/orch.ts` | 今日计划只有数学的诊断任务直达诊断页；道法仍去科目页（道法版今日链接不在本任务，第四节） |
+| `scripts/fake-learning-practice.ts` | e2e 学习服务桩加一个道法诊断剧本（只认 P1；一道合成简答，作答一道即结束） |
+| 测试 | 新增 `tests/zhixing-diagnosis-ui.test.ts`；改 `tests/diagnosis-student-entry.test.ts`；e2e `diagnosis-entry.spec.ts` 加道法两条、`diagnosis-entry-off.spec.ts` 加道法页 404 |
+
+### PR 3 实现时定下的细节
+1. **文案**：只加 `{{TODO_COPY:diagnosis.politics.*}}` 占位（入口、标题、说明、作答框标签、字数），占位后附中性提示便于走查；其余文案（计时、暂停、提交、
+   结束页、宵禁、不能开始）沿用数学诊断已有的文案，不新增。定稿由人写、人设评审。
+2. **探针**：道法与数学一样问“能做对吗”，可跳过（第四节待人确认 #5 按缺省）。
+3. **题面**：学习服务的纯文字题面把材料、设问各段用换行连起来；有富文本时按富文本段落显示，没有时组件按换行分段。不显示题号、节点、计量 ID（e2e 核对页面不含这些）。
+4. **作答上限**：前端按题面带的 `max_length` 限制输入，缺省 4000；server action 只挡到 4000；按学科收紧在 BFF（数学 200、道法 4000，PR 2）。
+5. **e2e 的会话写入**：BFF 核对会话归属读 `platform.diagnosis_session`（只由学习服务写），所以 e2e 的学习服务桩开始时像学习服务一样用 psql 在一次性测试库里写这一行、
+   结束时改成 finished；BFF 的预留与结算是真实的（P1 体验档有 `diagnosis_full` 额度；P3 没有权益，开始不了、不建会话、不占额度）。
+6. **今日计划**：前端诊断学科加了道法以后，今日计划的诊断直达改为只认数学，免得顺带把道法版今日链接做了（单测核对道法仍去科目页）。

@@ -20,7 +20,7 @@ async function account(csrf: string): Promise<BffSession | null> {
 }
 
 export async function startAction(csrf: string, student: string, key: string): Promise<StartOutcome> {
-  return startOp(await account(csrf), student, key);
+  return startOp(await account(csrf), student, 'math', key);  // 演示页只做数学
 }
 
 export async function currentAction(csrf: string, student: string, session: string): Promise<CurrentOutcome> {
