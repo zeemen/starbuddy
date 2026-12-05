@@ -28,9 +28,9 @@ ST, R, SV, JB = "learning/mastery/store.py", "learning/mastery/recompute.py", "l
 API, ROUTES, APP = "learning/mastery/api.py", "learning/mastery_routes.py", "learning/app.py"
 PF, RD, QT = "learning/mastery/profile.py", "learning/mastery/render.py", "learning/mastery/quotes.py"
 DB_TESTS = ["tests/test_mastery_store.py", "tests/test_mastery_db.py", "tests/test_mastery_api.py", "tests/test_mastery_profile_db.py",
-            "tests/test_mastery_star_map.py", "tests/test_mastery_quotes_db.py"]
+            "tests/test_mastery_star_map.py", "tests/test_mastery_quotes_db.py", "tests/test_mastery_review_confirmed_db.py"]
 PURE_EXCLUDE = {"test_mastery_db.py", "test_mastery_api.py", "test_mastery_profile_db.py", "test_mastery_star_map.py",
-                "test_mastery_quotes_db.py"}  # 库上测试在第二组跑
+                "test_mastery_quotes_db.py", "test_mastery_review_confirmed_db.py"}  # 库上测试在第二组跑
 
 # 名字 → [(文件, 原文, 替换为), …]
 MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
@@ -48,7 +48,21 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "待复核推动门槛": [(EV, "if ev.human_review_required:", "if False:")],
     "C 级计入": [(EV, 'if ev.evidence_level == "C":', "if False:")],
     "旧证据不封顶": [(EV, "if legacy:\n        caps.append(LEGACY_NO_KIND)", "if False:\n        caps.append(LEGACY_NO_KIND)")],
-    "低置信判分计入": [(EV, 'ev.grade_confidence < cfg["grade_confidence_min"]', "False")],
+    "低置信判分计入": [(EV, 'conf < cfg["grade_confidence_min"]', "False")],
+    # 复核确认的判分（specs/review-confirmed-mastery）
+    "复核确认的判分不换算置信度": [(EV, "return max(float(c), float(cfg.review_confirmed_confidence))", "return c")],
+    "复核确认的判分直接用配置值（高置信度被拉低）": [(EV, "return max(float(c), float(cfg.review_confirmed_confidence))",
+                                          "return float(cfg.review_confirmed_confidence)")],
+    "所有判分都按复核确认换算": [(EV, "return ev.review_confirmed and not ev.human_review_required and cfg.review_confirmed_confidence is not None",
+                                 "return cfg.review_confirmed_confidence is not None")],
+    "待复核的判分也按复核确认换算": [(EV, "return ev.review_confirmed and not ev.human_review_required and",
+                                   "return ev.review_confirmed and")],
+    "置信度质量不按有效置信度": [(G, "self.mass += strength * float(E.effective_confidence(ev, self.cfg) or 0.0)",
+                                "self.mass += strength * float(ev.grade_confidence or 0.0)")],
+    "复核确认计入不注记": [(G, "        if E.review_confirmed_applies(ev, self.cfg):\n            self.annotations.append",
+                          "        if False:\n            self.annotations.append")],
+    "review_confirmed_confidence 越界不拒绝": [(CFG, '_prob(rc, "review_confirmed_confidence", hi_open=False)', "pass")],
+    "review_confirmed_confidence 低于门槛不打警告": [(CFG, "if rc is not None and rc < d[\"grade_confidence_min\"]:", "if False:")],
     "次要节点计入": [(EV, "if ev.main_node_id != unit.node_id:",
                  "if ev.main_node_id != unit.node_id and unit.node_id not in ev.secondary_node_ids:")],
     "只计有判分与作答引用的证据（#23）失效": [(EV, "if not ev.has_grade or not ev.has_response_ref:", "if not ev.has_grade:")],
@@ -287,6 +301,14 @@ DB_MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "星图撤下的节点也成星": [(API, "WHERE map_version_id = $1::uuid AND status = 'active' AND level = 'node'\n",
                             "WHERE map_version_id = $1::uuid AND level = 'node'\n")],
     "星图没有配置也给星态": [(API, "            raise MasteryUnavailable(subject)\n", "            cfg = next(iter(configs.values()))\n")],
+    # 复核确认的判分（specs/review-confirmed-mastery）：读取层按来源任务、结案码、取代关系认
+    "复核确认不看来源任务": [(ST, "WHERE t.id = g.source_request_id AND t.source_kind = 'grade_result'",
+                             "WHERE g.source_request_id IS NOT NULL AND t.source_kind = 'grade_result'")],
+    "复核确认不看结案码": [(ST, "AND t.resolution_code IN ('upheld', 'regrade_required') AND o.superseded_by = g.id",
+                            "AND t.resolution_code IS NOT NULL AND o.superseded_by = g.id")],
+    "复核确认不看取代关系": [(ST, "AND t.resolution_code IN ('upheld', 'regrade_required') AND o.superseded_by = g.id",
+                             "AND t.resolution_code IN ('upheld', 'regrade_required')")],
+    "读取层不传复核确认": [(ST, "occurred_at=row.occurred_at, review_confirmed=row.review_confirmed)", "occurred_at=row.occurred_at)")],
 }
 
 

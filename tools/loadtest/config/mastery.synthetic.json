@@ -9,6 +9,7 @@
   "calibrated": false,
   "low_hint_max_level": 2,
   "grade_confidence_min": 0.6,
+  "review_confirmed_confidence": 0.8,
   "evidence_weights": {
     "independent": 0.8,
     "hinted_low": 0.4,

@@ -227,8 +227,10 @@ class _Machine:
         self.p = bkt_step(self.p, c.correct, strength, self.cfg, ev.item_type)
         self.strengths[ev.evidence_id] = min(1.0, strength)  # 与 bkt_step 的插值系数同一口径（只记录）
         if weight_key != "hinted_wrong":  # 提示后做错：置信度不变（第 3 节）
-            self.mass += strength * float(ev.grade_confidence or 0.0)
+            self.mass += strength * float(E.effective_confidence(ev, self.cfg) or 0.0)
         self.counted.append((ev.evidence_id, c))
+        if E.review_confirmed_applies(ev, self.cfg):
+            self.annotations.append((ev.evidence_id, E.REVIEW_CONFIRMED))
         self.last_counted_at = t
         if self.gate is None:
             self.gate = "unseen"

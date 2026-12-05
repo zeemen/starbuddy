@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 ALGORITHM = "kge-mastery"
-ALGORITHM_VERSION = "0.1.0"
+ALGORITHM_VERSION = "0.2.0"  # 0.2.0：复核确认的判分按 review_confirmed_confidence 计入（specs/review-confirmed-mastery）
 SCHEMA_VERSION = "kge-mastery-config/0.1"
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "config" / "mastery"
 
@@ -34,6 +35,7 @@ HINT_LADDER_MAX = 6  # platform.attempt.hint_level_used 0–6
 _VERSION_RE = re.compile(r"^[a-z0-9][a-z0-9.\-]{0,15}$")
 _VERSIONED_NAME = re.compile(r"^[a-z0-9][a-z0-9\-]{0,47}@[A-Za-z0-9][A-Za-z0-9._\-]{0,31}$")  # 迁移 0001 platform.versioned_name
 TEST_ENV = "test"
+log = logging.getLogger("learning.mastery.config")
 
 
 class ConfigError(ValueError):
@@ -52,6 +54,7 @@ _SCHEMA: dict[str, Any] = {
     "calibrated": bool,
     "low_hint_max_level": int,
     "grade_confidence_min": float,
+    "review_confirmed_confidence": float,
     "evidence_weights": {k: float for k in WEIGHT_KEYS},
     "level_weight_B": float,
     "source_weights": {k: float for k in SOURCE_KEYS},
@@ -74,7 +77,9 @@ _SCHEMA: dict[str, Any] = {
     "skill_view_aggregation": {"method": str},
     "sweep": {"lookback_seconds": int},
 }
-_OPTIONAL = {"$comment"}
+_OPTIONAL = {"$comment", "review_confirmed_confidence"}
+# 可以写 null 的配置位（签字配置里也可以）：null 即不生效（specs/review-confirmed-mastery 第三节第 5 条）
+_NULLABLE = {"review_confirmed_confidence"}
 
 
 def _need(ok: bool, msg: str) -> None:
@@ -104,6 +109,8 @@ def _check_shape(doc: Any, schema: dict[str, Any], where: str, allow_blank: bool
             _need(key in _OPTIONAL, f"{w}: 缺少配置位")
             continue
         v = doc[key]
+        if v is None and not where and key in _NULLABLE:
+            continue
         if isinstance(kind, dict):
             _check_shape(v, kind, w, allow_blank)
         elif isinstance(kind, str) and kind.startswith("map:"):
@@ -152,6 +159,9 @@ def _check_values(d: dict[str, Any]) -> None:
 
     _need(0 <= d["low_hint_max_level"] < HINT_LADDER_MAX, "low_hint_max_level 必须在提示阶梯内且留出高级提示")
     _prob(d["grade_confidence_min"], "grade_confidence_min", hi_open=False)
+    rc = d.get("review_confirmed_confidence")
+    if rc is not None:
+        _prob(rc, "review_confirmed_confidence", hi_open=False)
 
     w = d["evidence_weights"]
     for k in WEIGHT_KEYS:
@@ -242,6 +252,12 @@ class MasteryConfig:
         """算法版本 + 配置版本 + 配置指纹（spec 第 9 节；符合 platform.versioned_name）。"""
         return f"{ALGORITHM}@{ALGORITHM_VERSION}.{self.raw['config_version']}.{self.fingerprint[:8]}"
 
+    @property
+    def review_confirmed_confidence(self) -> float | None:
+        """复核确认的判分在掌握里的置信度下限；None（缺省或 null）即不生效（specs/review-confirmed-mastery）。"""
+        v = self.raw.get("review_confirmed_confidence")
+        return None if v is None else float(v)
+
     def seconds(self, v: int) -> timedelta:
         return timedelta(seconds=v)
 
@@ -273,6 +289,11 @@ def parse_config(doc: Mapping[str, Any], *, env: str) -> MasteryConfig:
     d = json.loads(json.dumps(doc))  # 深拷贝，之后不可变
     _check_values(d)
     cfg = MasteryConfig(raw=d, fingerprint=fingerprint(d))
+    rc = cfg.review_confirmed_confidence
+    if rc is not None and rc < d["grade_confidence_min"]:
+        # 不拒绝：低于判分门槛等于不生效（specs/review-confirmed-mastery 第三节第 5 条）
+        log.warning("mastery config %s: review_confirmed_confidence 低于 grade_confidence_min，复核确认的判分不会因此计入",
+                    d["config_version"])
     if env != TEST_ENV:
         _need(not d["synthetic"], "合成占位配置只允许 LEARNING_ENV=test 加载")
         _need(cfg.signed, "未签字的掌握配置只允许 LEARNING_ENV=test 加载（待教研签字，待人确认 #1）")

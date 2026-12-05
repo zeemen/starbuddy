@@ -21,6 +21,7 @@ from learning.app import create_app
 from learning.config import Settings
 from learning.contract import internal_contract, knowledge_contract
 from learning.mastery import recompute as R
+from learning.mastery.config import ALGORITHM_VERSION
 from test_mastery_db import (DAY, HOUR, LEVEL, N1, N2, SIGNED, T0, U1, V1, answer, current, engine, history, invariants,  # noqa: F401
                              item, mpg, mpools, normal_path, rc, student, tasks)
 
@@ -78,7 +79,7 @@ async def test_get_and_explain_after_execute(app_client, mpools, student):
     assert set(body["evidence_ids"]) == set(cur["evidence_ids"]) == {ev for _, ev in answers}
     assert body["confidence"] == pytest.approx(cur["conf"])
     assert body["source_version"] == f"algo:{SIGNED['aya'].algorithm_version};graph:aya-map@1.0.0"
-    assert body["model_version"] == "algo:kge-mastery@0.1.0" and body["human_review_required"] is False
+    assert body["model_version"] == f"algo:kge-mastery@{ALGORITHM_VERSION}" and body["human_review_required"] is False
 
     r = await _orch(client, "/internal/v1/mastery/explain", {"context": _ctx(student), "node_id": N1})
     assert r.status_code == 200, r.text

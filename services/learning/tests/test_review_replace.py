@@ -19,7 +19,8 @@ from learning.practice import config as PC
 from learning.practice import queue as Q
 from learning.practice import store as PS
 from learning.store import learning_tx
-from test_mastery_db import (MIN, N1, T0, V1, Z1, answer, current, engine, explain, invariants, item, mpg, mpools,  # noqa: F401
+from learning.mastery import parse_config
+from test_mastery_db import (MIN, N1, T0, V1, Z1, _doc, answer, current, engine, explain, invariants, item, mpg, mpools,  # noqa: F401
                              rc, student)
 
 STAFF = "5f7e0000-0000-4000-8000-0000000000a1"
@@ -447,27 +448,33 @@ async def test_zhixing_upheld_then_job_enters_practice(mpools, student):
     assert Q.wrong_reason(fact, cfg, now) is None
     assert [(e.source, e.status, e.unit, e.source_item_id, e.anchor) for e in es] == [
         ("wrong", "due", Q.Unit(ZNODE, "apply"), g["item"], g["attempt"])]
-    # 道法置信度照抄 0.4：掌握按现有阈值（合成配置 0.6）不计入；partial 本来也不计分
+    # 道法 partial 不计分（掌握只认对错）：即使是复核确认的判分（合成配置 review_confirmed_confidence 0.8）也不推动掌握
     eng = engine(app_pool)
     await rc(eng, student, unit=Q.Unit(ZNODE, "apply"), subject="zhixing", now=now)
     assert await current(admin, student, unit=Q.Unit(ZNODE, "apply"), subject="zhixing") is None
 
 
-# ---------- 掌握：按现有阈值处理替代判分 ----------
+# ---------- 掌握：配置位 review_confirmed_confidence 留空时，按现有阈值处理替代判分（有值时见 test_mastery_review_confirmed_db.py） ----------
+def null_rc_engine(app_pool):
+    d = _doc("aya")
+    d["review_confirmed_confidence"] = None
+    return engine(app_pool, {"aya": parse_config(d, env="test")}), parse_config(d, env="test")
+
+
 @pytest.mark.parametrize("confidence,counted", [(0.9, True), (0.4, False)])
 async def test_mastery_threshold_applies_to_replacement(mpools, student, confidence, counted):
     app_pool, admin = mpools
-    eng = engine(app_pool)
+    eng, cfg = null_rc_engine(app_pool)
     t0 = await since(admin)
     g = await pending(admin, student, verdict="correct", confidence=confidence, reasons=("low_confidence",), dims=False)
     await rc(eng, student, now=T0 + MIN)
     assert await current(admin, student) is None
-    ex = await explain(app_pool, student, now=T0 + MIN)
+    ex = await explain(app_pool, student, cfg=cfg, now=T0 + MIN)
     assert ex["excluded"] == [{"evidence_id": g["evidence"], "reasons": ["pending_review"]}]
     await resolve(admin, g["task"])
     zero(await run(app_pool, t0), written=1)
     await rc(eng, student, now=T0 + MIN)
-    ex = await explain(app_pool, student, now=T0 + MIN)
+    ex = await explain(app_pool, student, cfg=cfg, now=T0 + MIN)
     if counted:
         assert (await current(admin, student))["state"] == "understand"
         assert ex["excluded"] == []
@@ -506,9 +513,9 @@ async def test_zhixing_regrade_incorrect_enters_practice(mpools, student):
 
 @pytest.mark.parametrize("kind,confidence,counted", [("verifier_boundary", 0.9, True), ("needs_review", 0.4, False)])
 async def test_mastery_threshold_applies_to_regrade(mpools, student, kind, confidence, counted):
-    """数学：验证器边界（置信度 0.9）与 needs_review（0.4）经改判为“正确”；置信度照抄，掌握按现有阈值（合成配置 0.6）处理。"""
+    """数学：验证器边界（置信度 0.9）与 needs_review（0.4）经改判为“正确”；置信度照抄，配置位留空时掌握按现有阈值（合成配置 0.6）处理。"""
     app_pool, admin = mpools
-    eng = engine(app_pool)
+    eng, cfg = null_rc_engine(app_pool)
     t0 = await since(admin)
     if kind == "needs_review":
         g = await pending(admin, student, verdict="needs_review", confidence=confidence, reasons=("verifier_boundary_case",), dims=False)
@@ -519,7 +526,7 @@ async def test_mastery_threshold_applies_to_regrade(mpools, student, kind, confi
     await regrade(admin, g["task"], "correct", 3, "verifier_undecidable")
     zero(await run(app_pool, t0), written=1)
     await rc(eng, student, now=T0 + MIN)
-    ex = await explain(app_pool, student, now=T0 + MIN)
+    ex = await explain(app_pool, student, cfg=cfg, now=T0 + MIN)
     if counted:
         assert (await current(admin, student))["state"] == "understand"
         assert ex["excluded"] == []
