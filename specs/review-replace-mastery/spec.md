@@ -1,6 +1,6 @@
 # 复核写出判分后立即重算掌握 · 规格
 
-状态：**草稿，待确认**（第九节各条括号里是默认）。
+状态：**已确认**（2026-12-05 用户经菜单选项确认，第九节四条均按默认）。
 来源：
 - `specs/review-replace-schedule/spec.md` 第五节“不做”第一条：`review-replace` 写出后立即重算掌握，另起；
 - `specs/review-confirmed-mastery/spec.md`：复核确认的判分按 `review_confirmed_confidence` 推动掌握（PR 107 已合并）；
@@ -99,7 +99,7 @@
       `make deploy-check` 与学习服务全量测试通过。
 - [ ] 手册、核对表、开关矩阵、调度器 README 与签字配置说明同步。
 
-## 九、确认记录（括号里是默认）
+## 九、确认记录（括号里是默认；2026-12-05 四条均按默认确认）
 1. **触发方式：`review-replace` 写出后直接调 `after_ingest`**（是）。另一种是不动 `review-replace`，把 `mastery-sweep` 频率调高（全量对账，开销大，
    且对账频率属必停的签字项）。
 2. **重算失败时退出码 1、调度器告警**（是）。另一种是只计数、退出码 0（次日对账会补）。

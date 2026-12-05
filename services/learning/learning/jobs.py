@@ -7,8 +7,10 @@
 review-replace（specs/review-upheld-replacement-grade、specs/review-regrade；learning/review_replace.py）：复核任务以 upheld（维持原判）
 或 regrade_required（需要改判，0066 起带改判记录）结案后，为仍是当前判分的原判分写一条不需复核的替代判分并取代原判分：维持原判照抄原判分，
 需要改判的结论与总分取自改判记录；跳过学生申诉、已被取代、原本不需复核的，维持原判另跳过 needs_review 与验证器边界，需要改判另跳过没有改判记录的。--since 按结案时间筛，
-缺省扫全部。不需要掌握配置；应在 mastery-sweep 之前跑（替代判分的 created_at 是新的，会被对账的回看窗口选中）。
-输出一行 JSON 计数（written、各 skipped_*、failed、candidates）；有 failed（库拒绝，事务已回滚）退出码 1。
+缺省扫全部。掌握配置可选（specs/review-replace-mastery）：设了 LEARNING_MASTERY_CONFIG_<SUBJECT>（读取与校验同 mastery-sweep）时，
+每写出一条就对那次作答调用已有的 after_ingest 重算掌握，没配的学科计 skipped_no_config；一科都没配时只写判分，不报错。
+输出一行 JSON 计数（written、各 skipped_*、failed、candidates、mastery 按学科的重算计数、mastery_failed_units）；
+有 failed（库拒绝，事务已回滚）或 mastery_failed_units（判分已写出，次日对账补上）退出码 1。
 
 admission-recompute（4-G 第二部分 PR D）：审核台执行题目准入变化（platform.change_admission）后，读 platform.admission_change_log(since)
 逐题调 recompute_item（KGE-04 已有的按题重算，不改算法）；since 取审核台返回的 recompute_since。
@@ -36,7 +38,7 @@ from typing import Mapping
 import asyncpg
 
 from .config import SERVICE_ENVS, mastery_config_paths
-from .mastery import load_config
+from .mastery import MasteryConfig, load_config
 from .mastery.jobs import admission_recompute, mastery_sweep
 from .mastery.recompute import MasteryEngine
 from .review_replace import review_replace
@@ -109,14 +111,14 @@ async def run(argv: list[str], environ: Mapping[str, str] | None = None, *, pool
             raise JobError("--since 必须是带时区的 ISO 8601 时间") from None
         if since.tzinfo is None:
             raise JobError("--since 必须带时区")
-    if args.job == "review-replace":
-        return await _with_pool(e, mode, pool, lambda p: _review_replace(p, since, args.subject))
-    configs = {}
+    configs: dict[str, MasteryConfig] = {}
     for subject, path in sorted(mastery_config_paths(e).items()):
         cfg = load_config(path, env=mode)
         if cfg.subject != subject:
             raise JobError(f"LEARNING_MASTERY_CONFIG_{subject.upper()} 指向的是另一科的配置")
         configs[subject] = cfg
+    if args.job == "review-replace":  # 掌握配置可选：一科都没配时只写判分
+        return await _with_pool(e, mode, pool, lambda p: _review_replace(p, since, args.subject, configs))
     if not configs:
         raise JobError("没有配置任何学科的掌握配置（LEARNING_MASTERY_CONFIG_<SUBJECT>）：对账什么也不会做")
     own = pool is None
@@ -158,12 +160,15 @@ async def _with_pool(e: Mapping[str, str], mode: str, pool: asyncpg.Pool | None,
             await pool.close()
 
 
-async def _review_replace(pool: asyncpg.Pool, since: datetime | None, subjects: list[str] | None) -> dict:
-    return {"job": "review-replace", **await review_replace(pool, since=since, subjects=subjects)}
+async def _review_replace(pool: asyncpg.Pool, since: datetime | None, subjects: list[str] | None,
+                          configs: Mapping[str, MasteryConfig]) -> dict:
+    engine = MasteryEngine(pool, configs) if configs else None
+    return {"job": "review-replace", **await review_replace(pool, since=since, subjects=subjects, engine=engine)}
 
 
 def exit_code(out: dict) -> int:
-    return 1 if out.get("failed_units") or out.get("failed") or out.get("stale_estimate") else 0
+    return 1 if (out.get("failed_units") or out.get("failed") or out.get("stale_estimate")
+                 or out.get("mastery_failed_units")) else 0
 
 
 def main(argv: list[str] | None = None) -> int:

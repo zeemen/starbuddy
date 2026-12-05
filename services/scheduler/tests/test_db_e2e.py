@@ -288,6 +288,24 @@ def test_review_replace(db):
     assert q(db, f"SELECT count(*) FROM platform.grade_result WHERE student_id = '{s['student']}'") == "2"        # 第二轮没有新判分
 
 
+def test_review_replace_recomputes_mastery(db):
+    """写出后立即重算掌握（specs/review-replace-mastery）：传掌握配置（与掌握对账相同）时，同一轮里替代判分写出、那次作答涉及的单元
+    写出掌握记录；没有调掌握对账。第二轮没有新判分也不重算"""
+    s = SD.seed_resolved_review(db)
+    rows = f"FROM platform.mastery_estimate WHERE student_id = '{s['student']}' AND node_id = '{SD.NODE}'"
+    assert q(db, f"SELECT count(*) {rows}") == "0"
+    rc, log = once(db, "review-replace")
+    assert (rc, log["outcome"], log["level"]) == (0, "ok", "info"), log
+    c = log["counts"]
+    assert c["written"] >= 1 and c["failed"] == 0 and c["mastery_failed_units"] == 0, c
+    assert c["mastery"]["aya"]["units"] >= 1 and c["mastery"]["aya"]["written"] >= 1, c
+    assert q(db, f"SELECT count(*) {rows} AND is_current") == "1"
+    assert q(db, f"SELECT cognitive_level {rows} AND is_current") == SD.LEVEL
+    rc, again = once(db, "review-replace")
+    assert rc == 0 and again["counts"]["mastery"] == {}, again
+    assert q(db, f"SELECT count(*) {rows}") == "1"
+
+
 def test_exited_students_untouched_by_batch_jobs(db):
     """LT-06 决定记录（续）第 4 条（跨服务）：家长让孩子退出内部测试之后，判分抽检、掌握对账、中圈指标、周报各跑一轮，
     这些学生没有任何新行（复核任务、掌握记录、复测任务、指标判断、周报 / 成长手记），周报也不触发档案页编译（无对外调用）；

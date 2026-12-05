@@ -49,9 +49,11 @@ def test_default_schedule_matches_spec():
     assert "待人确认" in DOC["jobs"]["metrics"]["$comment"] and "0025" in DOC["jobs"]["metrics"]["$comment"]
     assert all(j.timeout_seconds == 600 for j in cfg.jobs.values())  # 任务级超时默认 10 分钟
     assert cfg.jobs["mastery-sweep"].extra_env == ("LEARNING_MASTERY_CONFIG_*",)
-    # 复核结案后写出判分（specs/review-replace-schedule）：learning 身份、不带 --since 与 --subject（全量、三科）、不读掌握配置、不补跑
+    # 复核结案后写出判分（specs/review-replace-schedule）：learning 身份、不带 --since 与 --subject（全量、三科）、不补跑；
+    # 与掌握对账读同一组掌握配置变量（specs/review-replace-mastery：写出后立即重算）
     rr = cfg.jobs["review-replace"]
-    assert rr.args == ("review-replace",) and rr.extra_env == () and rr.catch_up is False
+    assert rr.args == ("review-replace",) and rr.extra_env == ("LEARNING_MASTERY_CONFIG_*",) and rr.catch_up is False
+    assert rr.extra_env == cfg.jobs["mastery-sweep"].extra_env
     assert rr.required_env == ("LEARNING_ENV", "LEARNING_DATABASE_URL")
     assert "待人签字" in DOC["jobs"]["review-replace"]["$comment"]
     sc = cfg.jobs["spot-check"].args

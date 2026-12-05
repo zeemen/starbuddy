@@ -30,7 +30,7 @@ SCHEDULER_ENV=dev <各身份的变量> .venv/bin/python -m scheduler            
 | freeze | hourly :01 | scheduler | `insight.scheduled freeze`（`insight.freeze_due_predictions`） |
 | sweep | daily 02:30 | insight | `insight.jobs sweep` |
 | mastery-sweep | daily 02:30 | learning | `learning.jobs mastery-sweep` |
-| review-replace | every 10m（默认值，待人签字） | learning | `learning.jobs review-replace`（复核结案后写出判分，specs/review-replace-schedule：教研以“维持原结果”或改判结案的判分复核任务，写一条不需复核的判分取代原判分；不带 `--since`，全量扫待处理任务；三科都跑；有失败时退出码 1） |
+| review-replace | every 10m（默认值，待人签字） | learning | `learning.jobs review-replace`（复核结案后写出判分，specs/review-replace-schedule：教研以“维持原结果”或改判结案的判分复核任务，写一条不需复核的判分取代原判分；不带 `--since`，全量扫待处理任务；三科都跑；传掌握配置（同 mastery-sweep）时写出后立即重算那次作答的掌握，specs/review-replace-mastery；有写出或重算失败时退出码 1） |
 | expire-affairs | daily 02:30 | kge | `review_console expire-affairs` |
 | spot-check | daily 02:30 | scheduler | `insight.scheduled spot-check`（`platform.review_sample_spot_checks`，比例 0.1，回看 26 小时） |
 | metrics | daily 03:20（频率待人确认，SIE-05） | insight | `insight.jobs metrics --all --skip persistence`（中圈指标静默重算，只写 agent 可见的指标判断；暂不重算学习持续性，与迁移 0025 的关系待人确认） |

@@ -45,11 +45,13 @@ jobs:
   review-replace:
     $comment: >-
       复核结案后写出判分（learning.jobs review-replace，specs/review-replace-schedule）：教研以“维持原结果”或改判结案的判分复核任务，
-      写一条不需复核的判分取代原判分。不带 --since，每轮全量扫待处理任务（漏跑不丢）；三科都跑。有失败时退出码 1，记 alert。
+      写一条不需复核的判分取代原判分。不带 --since，每轮全量扫待处理任务（漏跑不丢）；三科都跑。传掌握配置（同 mastery-sweep）时
+      写出后立即重算那次作答涉及的掌握单元（specs/review-replace-mastery），没配的学科只写判分。有写出失败或重算失败时退出码 1，记 alert。
       每 10 分钟为默认值，待人签字
     schedule: every 10m
     identity: learning
     args: [review-replace]
+    env: [LEARNING_MASTERY_CONFIG_*]
   expire-affairs:
     $comment: 时政过期下架（review_console expire-affairs，0043）；缺省北京时间今天
     schedule: daily 02:30
