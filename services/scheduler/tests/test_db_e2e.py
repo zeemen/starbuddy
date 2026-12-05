@@ -268,6 +268,26 @@ def test_mastery_sweep(db):
     assert q(db, f"SELECT count(*) FROM platform.retest_task WHERE student_id = '{s['student']}'") == tasks
 
 
+def test_review_replace(db):
+    """复核结案后写出判分（specs/review-replace-schedule）以学习服务身份运行、不传掌握配置也能跑：一条已由教研以“维持原结果”结案的
+    待复核判分 → 第一轮写出一条不需复核、来源是该复核任务的判分并取代原判分；第二轮不再写（幂等）"""
+    s = SD.seed_resolved_review(db)
+    cur = f"FROM platform.grade_result WHERE student_id = '{s['student']}' AND superseded_by IS NULL"
+    assert q(db, f"SELECT id {cur}") == s["grade"]
+    env = {k: v for k, v in environ(db).items() if not k.startswith("LEARNING_MASTERY_CONFIG_")}
+    rc, log = once(db, "review-replace", env)
+    assert (rc, log["outcome"], log["level"]) == (0, "ok", "info"), log
+    c = log["counts"]
+    assert c["job"] == "review-replace" and c["written"] >= 1 and c["failed"] == 0, c
+    assert q(db, f"SELECT count(*) {cur}") == "1"
+    assert q(db, f"SELECT human_review_required::text || ':' || source_request_id::text || ':' || (confidence = 0.4)::text {cur}") == \
+        f"false:{s['task']}:true"
+    assert q(db, f"SELECT superseded_by IS NOT NULL FROM platform.grade_result WHERE id = '{s['grade']}'") == "t"
+    rc, again = once(db, "review-replace", env)
+    assert rc == 0 and again["counts"]["failed"] == 0
+    assert q(db, f"SELECT count(*) FROM platform.grade_result WHERE student_id = '{s['student']}'") == "2"        # 第二轮没有新判分
+
+
 def test_exited_students_untouched_by_batch_jobs(db):
     """LT-06 决定记录（续）第 4 条（跨服务）：家长让孩子退出内部测试之后，判分抽检、掌握对账、中圈指标、周报各跑一轮，
     这些学生没有任何新行（复核任务、掌握记录、复测任务、指标判断、周报 / 成长手记），周报也不触发档案页编译（无对外调用）；

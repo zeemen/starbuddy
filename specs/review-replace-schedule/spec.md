@@ -1,6 +1,6 @@
 # 复核结案后自动写出判分：`review-replace` 接入调度器 · 规格
 
-状态：**草稿，待人确认**（第九节）。
+状态：**已确认**（2026-12-05 用户经菜单选项确认，第九节五条均按默认）。
 来源：
 - `specs/review-upheld-replacement-grade/spec.md` 第三节第 4 条与第四节“不做”：调度接入等 ADR 03 / 10；
 - `specs/review-regrade/spec.md` 第五节“不做”：`review-replace` 仍是一次性任务；
@@ -97,7 +97,7 @@ staging 手册与核对表改为“由调度器定时写出，急用时 `--once 
 - [ ] 手册、核对表、开关矩阵与调度器 README 同步。
 - [ ] 新增变异全部被发现；`make scheduler-test`、`make scheduler-mutation`、`make check-fast` 通过。
 
-## 九、待人确认（括号里是默认）
+## 九、确认记录（括号里是默认；2026-12-05 五条均按默认确认）
 1. **缺省频率 `every 10m`**（是）。另一种是每小时（`hourly :37`），或每天在 `mastery-sweep` 之前一次（审核台“已写出”要等到第二天）。
 2. **不带 `--since`，每轮全量扫待处理任务**（是）：漏跑不丢任务；代价是长期跳过的任务每轮都计一次 `skipped_*`。
    另一种是带回看窗口（`--since` 取“当前时间减若干小时”），需要给 `review-replace` 加 `--lookback`。
