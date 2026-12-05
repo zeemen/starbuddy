@@ -7,17 +7,20 @@
 //      build:lessons 仍只认 approved / rejected。
 //   3. 审核表：按 aya-lesson-reviews/1 写一份骨架，只收自检通过的讲评课，摘要填好；摘要没变的保留原结论，变了或没审过的结论留空。
 //   4. 复现核对（S2 的本地版）：按 build:lessons 的同一流程在内存里重建发布包，与提交的 content/lessons.json 逐字节比对。
+//   5. 引语核对（specs/compile-claim-verify PR 2）：与 build:lessons 同一个入口（src/pack/lesson-quotes.ts）。
+//      对不上记这一节不合格（quote_mismatch）；无从核对（没有题面）只提示，不影响结论。
 import type { LoadedPack } from "../content.ts";
 import { indexLessons, LESSON_PACK_FORMAT, LESSON_PERSONAS, lessonDigest, lessonKey, lessonTexts, type LessonPersona } from "../lessons.ts";
 import {
   buildLessonRelease, defaultRunnerFor, LESSON_REVIEWS_FORMAT, scanLessonTexts, serializeLessonPack,
   type GuardRunnerFor, type LessonScanHit,
 } from "./lesson-release.ts";
+import { checkLessonQuotes } from "./lesson-quotes.ts";
 
 export const LESSON_CHECK_FORMAT = "aya-lesson-check/1";
 
-/** 自检结论：通过、结构或文字不合格、C9 有命中 */
-export type LessonCheckStatus = "ok" | "invalid" | "c9_hit";
+/** 自检结论：通过、结构或文字不合格、C9 有命中、引语对不上题面 */
+export type LessonCheckStatus = "ok" | "invalid" | "c9_hit" | "quote_mismatch";
 /** 与审核记录的关系 */
 export type LessonReviewState = "approved" | "pending" | "digest_mismatch" | "not_reviewed" | "content_rejected" | "persona_rejected";
 
@@ -34,6 +37,8 @@ export interface LessonCheckRow {
   error?: string;
   /** C9 命中：文字位置与规则编号 */
   hits?: Omit<LessonScanHit, "lesson">[];
+  /** 引语核对：对不上题面的文字位置（不合格）、无从核对的文字位置（只提示）；都没有时不出现 */
+  quotes?: { mismatch: string[]; unverifiable: string[] };
   review?: LessonReviewState;
 }
 
@@ -127,6 +132,12 @@ export function checkLessonDraft(draft: unknown, content: LoadedPack, reviewsRaw
       const row: LessonCheckRow = {
         lesson: key, status: "ok", digest: lessonDigest(l), steps: one.dsl.steps.length, lines, answers: answers.length,
       };
+      const found = checkLessonQuotes(key, one, content);
+      if (found.length) {
+        const parts = (o: string) => found.filter((f) => f.outcome === o).map((f) => f.part);
+        row.quotes = { mismatch: parts("quote_mismatch"), unverifiable: parts("quote_unverifiable") };
+        if (row.quotes.mismatch.length) row.status = "quote_mismatch";
+      }
       rows.push(row);
       valid.push({ row, key, texts: lessonTexts(key, one) });
     } catch (e) {
