@@ -40,8 +40,11 @@ const line = (r: LessonCheckRow): string => {
   if (r.status === "invalid") return `✗ ${r.lesson}  不合格：${r.error}`;
   const head = `${r.status === "ok" ? "✓" : "✗"} ${r.lesson}  ${r.digest}  步骤 ${r.steps}，台词 阿鸦 ${r.lines!.aya} / 点点 ${r.lines!.diandian}，答疑 ${r.answers}`;
   const hits = r.hits?.length ? `\n    C9 命中：${r.hits.map((h) => `${h.part} ${h.rule_id}`).join("、")}` : "";
+  const mismatch = r.quotes?.mismatch.length ? `\n    引语对不上题面：${r.quotes.mismatch.join("、")}` : "";
+  const unverifiable = r.quotes?.unverifiable.length
+    ? `\n    引语无从核对（这道题没有题面，只提示）：${r.quotes.unverifiable.join("、")}` : "";
   const review = r.review ? `\n    审核：${REVIEW_LABEL[r.review]}` : "";
-  return head + hits + review;
+  return head + hits + mismatch + unverifiable + review;
 };
 
 try {

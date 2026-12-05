@@ -9,6 +9,8 @@
 //   3. C9 词表检查：已收的讲评课的台词稿每一行（字幕台词与预制答疑；老师用阿鸦的词表，点点用点点的）与板书原文（阿鸦）
 //      逐条过 packages/personas 的 guard（与提示阶梯同一个入口，src/pack/hint-scan.ts 的 guardRunner）。只有严格模式：有命中就失败，
 //      报告里只有讲评课编号、文字位置与规则编号，不回显原文。人设回归（evals/persona）不在这里，另起（规格第五节第 7 条）。
+//   4. 引语核对（specs/compile-claim-verify PR 2，src/pack/lesson-quotes.ts）：已收的讲评课台词与板书里引号之间的文字必须是所讲那道题的题面原文；
+//      对不上整包失败；没有题面、无从核对的只在报告里列出位置（quote_unverifiable），不拦发布（规格第八节 #5）。
 // 产物规范化序列化（键排序、按编号排序），同一草稿、同一审核记录、同一词表两次生成逐字节相同；不读时钟。
 import { createHash } from "node:crypto";
 import type { LoadedPack } from "../content.ts";
@@ -17,6 +19,7 @@ import {
   type LessonPersona, type LessonRelease, type LessonText,
 } from "../lessons.ts";
 import { guardRunner, type GuardRunner, type GuardScanOutput } from "./hint-scan.ts";
+import { checkLessonQuotes } from "./lesson-quotes.ts";
 
 export const LESSON_REVIEWS_FORMAT = "aya-lesson-reviews/1";
 export const LESSON_RELEASE_REPORT_FORMAT = "aya-lesson-release-report/1";
@@ -55,6 +58,8 @@ export interface LessonReleaseReport {
   guard_version: string;
   texts: Record<LessonPersona, number>;
   hits: LessonScanHit[];
+  /** 引语无从核对（没有 item_ref 或那道题没有题面）的文字位置：只提示，不拦发布 */
+  quote_unverifiable: { lesson: string; part: string }[];
 }
 
 export interface ReleasedLessonPack {
@@ -161,10 +166,17 @@ export function buildLessonRelease(draft: unknown, reviewsRaw: unknown, content:
   const keys = [...rawByKey.keys()].sort();
   const outcomes = keys.map((k) => ({ lesson: k, outcome: outcomeOf(byKey.get(k), lessonDigest(rawByKey.get(k)!)) }));
   const published = outcomes.filter((o) => o.outcome === "published").map((o) => o.lesson);
+  const quotes = published.flatMap((k) => checkLessonQuotes(k, loaded.byRef.get(k)!, content));
+  const mismatch = quotes.filter((q) => q.outcome === "quote_mismatch");
+  if (mismatch.length > 0) {
+    const list = mismatch.slice(0, 50).map((q) => `${q.lesson} ${q.part}`);
+    throw new Error(`引语核对：${new Set(mismatch.map((q) => q.lesson)).size} 节讲评课里引号中的文字不是所讲题目的题面原文：\n  ${list.join("\n  ")}`);
+  }
   const texts = published.flatMap((k) => lessonTexts(k, loaded.byRef.get(k)!));
   const { hits, lexicon, guard } = scanLessonTexts(texts, runnerFor);
   const report: LessonReleaseReport = {
     format: LESSON_RELEASE_REPORT_FORMAT, lessons: outcomes, lexicon_version: lexicon, guard_version: guard, texts: countTexts(texts), hits,
+    quote_unverifiable: quotes.filter((q) => q.outcome === "quote_unverifiable").map(({ lesson, part }) => ({ lesson, part })),
   };
   if (hits.length > 0) {
     const list = hits.slice(0, 50).map((h) => `${h.lesson} ${h.part} ${h.rule_id}`);
