@@ -160,8 +160,12 @@ SELECT t.rq(:sf, format('SELECT platform.release_review_task(%L)::text', :'t1'))
 SELECT t.ok((SELECT status = 'open' AND assigned_to IS NULL AND assigned_at IS NULL FROM platform.review_task WHERE id = :'t1'), '放回后回到待处理');
 SELECT t.throws(format('SELECT t.rq(%L, %L)', :sf, format('SELECT platform.release_review_task(%L)::text', :'t1')), '23514', '没领取的不能放回');
 SELECT t.rq(:se, format('SELECT platform.take_review_task(%L)::text', :'t1'));
-SELECT t.rq(:se, format('SELECT platform.resolve_review_task(%L, %L)::text', :'t1', 'regrade_required'));
-SELECT t.ok((SELECT status = 'resolved' AND resolution_code = 'regrade_required' AND resolved_by_account = :se::uuid
+-- 0066：“需要改判”只能经改判结案带新结论与分数（platform.resolve_review_task_regrade，79zm），普通结案拒绝
+SELECT t.throws_like(format('SELECT t.rq(%L, %L)', :se, format('SELECT platform.resolve_review_task(%L, %L)::text', :'t1', 'regrade_required')),
+                     '23514', '需要改判请填写新结论与分数', '普通结案不接受“需要改判”（0066）');
+SELECT t.ok((SELECT status = 'in_progress' FROM platform.review_task WHERE id = :'t1'), '被拒后任务仍在处理中');
+SELECT t.rq(:se, format('SELECT platform.resolve_review_task(%L, %L)::text', :'t1', 'content_issue'));
+SELECT t.ok((SELECT status = 'resolved' AND resolution_code = 'content_issue' AND resolved_by_account = :se::uuid
                     AND assigned_to = :se::uuid AND resolved_at IS NOT NULL FROM platform.review_task WHERE id = :'t1'),
             '领取人结案：码、结案人、时间齐全，领取人保留');
 SELECT t.ok((SELECT score_total = 2 AND superseded_by IS NULL FROM platform.grade_result WHERE id = :g1), '结案不改分（改判另写一条判分）');

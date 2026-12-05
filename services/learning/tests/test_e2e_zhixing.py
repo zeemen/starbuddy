@@ -176,7 +176,7 @@ async def test_zhixing_subjective_item_graded_point_by_point_and_written(e2e_api
     # 统一复核队列闭环（冲刺 2-G）：主观维一律进队，staff 经审核台领取、结案；队列与详情不带作答原文
     async with console(pg) as client:
         done = await close_loop(client, source_id=s["grade_result_id"], student_id=student, subject="zhixing",
-                                expect_reasons={"subjective_dimension"}, code="regrade_required")
+                                expect_reasons={"subjective_dimension"}, code="content_issue")
         assert ANSWER not in str(done)
 
 

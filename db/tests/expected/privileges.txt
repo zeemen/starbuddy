@@ -378,7 +378,15 @@ col|platform.retest_task.status|starbuddy_learning|UPDATE|SUPERUSER
 col|platform.retest_task.student_id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.retest_task.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.retest_task.subject|starbuddy_authz|SELECT|SUPERUSER
+col|platform.review_answer_view.review_task_id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.review_answer_view.review_task_id|starbuddy_eraser|SELECT|SUPERUSER
+col|platform.review_answer_view.staff_account|starbuddy_authz|SELECT|SUPERUSER
+col|platform.review_regrade.max_total|starbuddy_learning|SELECT|SUPERUSER
+col|platform.review_regrade.reason_code|starbuddy_learning|SELECT|SUPERUSER
+col|platform.review_regrade.review_task_id|starbuddy_eraser|SELECT|SUPERUSER
+col|platform.review_regrade.review_task_id|starbuddy_learning|SELECT|SUPERUSER
+col|platform.review_regrade.score_total|starbuddy_learning|SELECT|SUPERUSER
+col|platform.review_regrade.verdict|starbuddy_learning|SELECT|SUPERUSER
 col|platform.review_task.assigned_at|starbuddy_authz|UPDATE|SUPERUSER
 col|platform.review_task.assigned_to|starbuddy_authz|UPDATE|SUPERUSER
 col|platform.review_task.id|starbuddy_eraser|SELECT|SUPERUSER
@@ -894,6 +902,8 @@ func|platform.request_erasure(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.request_erasure(uuid)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|platform.resolve_review_task(uuid,text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.resolve_review_task(uuid,text)|starbuddy_review|EXECUTE|starbuddy_authz
+func|platform.resolve_review_task_regrade(uuid,text,numeric,text)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.resolve_review_task_regrade(uuid,text,numeric,text)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.retention_args_ok(timestamp with time zone,integer)|starbuddy_authz|EXECUTE|SUPERUSER
 func|platform.retention_purge_auth_otp(timestamp with time zone,integer)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.retention_purge_auth_otp(timestamp with time zone,integer)|starbuddy_scheduler|EXECUTE|starbuddy_authz
@@ -923,6 +933,8 @@ func|platform.review_task_answer(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.review_task_answer(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.review_task_detail(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.review_task_detail(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
+func|platform.review_task_regrade(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.review_task_regrade(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.set_subject_textbook(uuid,platform.subject,text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.set_subject_textbook(uuid,platform.subject,text)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|platform.set_time_guard(uuid,integer,time without time zone,time without time zone)|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1111,6 +1123,7 @@ owner|platform.release_record_export(platform.subject)|starbuddy_authz
 owner|platform.release_review_task(uuid)|starbuddy_authz
 owner|platform.request_erasure(uuid)|starbuddy_authz
 owner|platform.resolve_review_task(uuid,text)|starbuddy_authz
+owner|platform.resolve_review_task_regrade(uuid,text,numeric,text)|starbuddy_authz
 owner|platform.retention_purge_auth_otp(timestamp with time zone,integer)|starbuddy_authz
 owner|platform.retention_purge_auth_rate_counter(timestamp with time zone,integer)|starbuddy_authz
 owner|platform.retention_purge_auth_session(timestamp with time zone,integer)|starbuddy_authz
@@ -1124,6 +1137,7 @@ owner|platform.review_sample_spot_checks(platform.subject,timestamp with time zo
 owner|platform.review_sample_weekly_reports(date,numeric,integer)|starbuddy_authz
 owner|platform.review_task_answer(uuid)|starbuddy_authz
 owner|platform.review_task_detail(uuid)|starbuddy_authz
+owner|platform.review_task_regrade(uuid)|starbuddy_authz
 owner|platform.set_subject_textbook(uuid,platform.subject,text)|starbuddy_authz
 owner|platform.set_time_guard(uuid,integer,time without time zone,time without time zone)|starbuddy_authz
 owner|platform.sign_admission(platform.subject,text,platform.admission,text,text,text,text,text,text,text)|starbuddy_authz
@@ -1463,6 +1477,11 @@ rel|platform.retest_task|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.retest_task|starbuddy_learning|SELECT|SUPERUSER
 rel|platform.review_answer_view|starbuddy_authz|INSERT|SUPERUSER
 rel|platform.review_answer_view|starbuddy_eraser|DELETE|SUPERUSER
+rel|platform.review_regrade_reason|starbuddy_authz|SELECT|SUPERUSER
+rel|platform.review_regrade_reason|starbuddy_review|SELECT|SUPERUSER
+rel|platform.review_regrade|starbuddy_authz|INSERT|SUPERUSER
+rel|platform.review_regrade|starbuddy_authz|SELECT|SUPERUSER
+rel|platform.review_regrade|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.review_resolution_code|starbuddy_authz|SELECT|SUPERUSER
 rel|platform.review_resolution_code|starbuddy_review|SELECT|SUPERUSER
 rel|platform.review_task|starbuddy_authz|INSERT|SUPERUSER
@@ -1725,6 +1744,7 @@ secdef|platform.release_record_export(platform.subject)
 secdef|platform.release_review_task(uuid)
 secdef|platform.request_erasure(uuid)
 secdef|platform.resolve_review_task(uuid,text)
+secdef|platform.resolve_review_task_regrade(uuid,text,numeric,text)
 secdef|platform.retention_purge_auth_otp(timestamp with time zone,integer)
 secdef|platform.retention_purge_auth_rate_counter(timestamp with time zone,integer)
 secdef|platform.retention_purge_auth_session(timestamp with time zone,integer)
@@ -1738,6 +1758,7 @@ secdef|platform.review_sample_spot_checks(platform.subject,timestamp with time z
 secdef|platform.review_sample_weekly_reports(date,numeric,integer)
 secdef|platform.review_task_answer(uuid)
 secdef|platform.review_task_detail(uuid)
+secdef|platform.review_task_regrade(uuid)
 secdef|platform.set_subject_textbook(uuid,platform.subject,text)
 secdef|platform.set_time_guard(uuid,integer,time without time zone,time without time zone)
 secdef|platform.sign_admission(platform.subject,text,platform.admission,text,text,text,text,text,text,text)

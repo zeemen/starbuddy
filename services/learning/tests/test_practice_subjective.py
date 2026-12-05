@@ -32,7 +32,7 @@ from learning.practice import config as PC
 from pgharness import LOGIN_ROLE, EphemeralPG
 from test_practice_service import (KNOWLEDGE, Api, Fakes, OFFSET, capture_practice_service, candidate_contract, clock,  # noqa: F401
                                    new_student, practice_settings, reset_clock)
-from test_review_replace import resolve
+from test_review_replace import regrade, resolve
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
@@ -327,7 +327,7 @@ async def test_other_resolution_keeps_waiting_and_retry_is_rejected(zapi, zpools
     assert zapi.fakes.calls["grade"] == calls
     # 需要改判（不是 upheld）：review-replace 不写，条目一直等复核（不设超时）
     t = await task_of(admin, student, "SYNP-0102")
-    await resolve(admin, t, "regrade_required", STAFF)
+    await regrade(admin, t, "incorrect", 0, "answer_misread", STAFF)
     assert (await RR.review_replace(zpools[0], subjects=["zhixing"]))["written"] == 0
     OFFSET[0] = __import__("datetime").timedelta(days=20)
     w = (await zapi.entries(student))[0]
