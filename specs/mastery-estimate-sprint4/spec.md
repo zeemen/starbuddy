@@ -251,6 +251,7 @@ v0 实际能跑的只有数学（阿鸦），而且要等 KGE-01 骨架导入、
 ### 12. 门槛配置
 - 默认放在仓库里，版本化 JSON，不建表（待人确认 #2）：`services/learning/learning/mastery/config/<学科>.<版本>.json`。v0 只有数学的**未签字草案**；数值由教研填写，本任务的代码与测试不依赖它的任何具体值。
 - 配置位清单（全部待教研签字）：`low_hint_max_level`、`grade_confidence_min`、`evidence_weights`、`level_weight_B`、`source_weights`、`error_penalty`、`delayed_retest_min_interval`、`item_type_groups`、各门槛的 `correct_min / families_min / item_type_groups_min / transfer_evidence_min / p_floor`、`rung0.min_gap`、`rung1.interval`、`rung2.interval`、`bkt.*`、`confidence_formula`、`confidence_decay`、`review_confidence_floor`、`write_threshold`、`star_level_rule`、`skill_view_aggregation`、`sweep.lookback`，以及 `calibrated`、`approved_by`、`approved_at`。
+- 可选配置位 `review_confirmed_confidence`（2026-12 增补，见 `specs/review-confirmed-mastery/spec.md`）：复核确认的判分在掌握里的置信度下限，取值 (0, 1] 或 null；缺省或 null 不生效。
 - 启动时按 JSON Schema 校验，并做第 3 节的方向与顺序校验；不合法拒绝启动。
 - 一经使用就不改，改数值只能新增版本；当前生效版本由服务配置指定。签字记录写本目录 `lessons.md`，与 `approved_by` 对应。
 - 测试一律用夹具里的**合成配置**（`test.*`，只在 `services/learning/tests/` 下，标明“测试值，不是教研默认”）。

@@ -56,6 +56,10 @@ python3 deploy/signed-config/check.py <填好的文件> [<文件> ...]
 `config_version` 改成正式版本号（小写字母、数字、`.`、`-`，≤ 16 字）。加载器只校验方向（例如独立 > 低级提示 > 高级提示 = 0、门槛逐级不降、
 复测间隔递增），不规定幅度。签字后另存为新版本文件，用过的版本不再改。
 
+`review_confirmed_confidence`（可选，草案里留空 `null`）：复核人确认过的判分（维持原判、改判写出的判分）在掌握里的置信度下限，
+掌握按 max(原置信度, 此值) 过判分门槛、算置信度质量；判分记录本身不改。取值 (0, 1]；留空或删掉这一位就与以前完全一样；
+值低于 `grade_confidence_min` 等于不生效（加载时打一条警告，不拒绝）。见 `specs/review-confirmed-mastery/spec.md`。
+
 ### 2. 再练 `practice.signed.json`（数学、道法教研）
 
 加载器要求键恰好是下面这些（`subjective_subjects` 可以不写），**不能加 `$comment`**。

@@ -120,6 +120,7 @@ class EvidenceRow:
     semantics: str | None
     in_diagnosis: bool
     error_category: str | None
+    review_confirmed: bool = False      # 当前判分是复核确认的判分（specs/review-confirmed-mastery 第三节第 2 条）
 
 
 @dataclass(frozen=True)
@@ -138,6 +139,12 @@ SELECT a.attempt_id::text, e.evidence_id::text, a.item_id::text, a.occurred_at, 
        g.id::text AS grade_id, g.verdict, g.confidence AS grade_conf, g.human_review_required, g.review_reasons::text[] AS review_reasons,
        g.semantics::text AS semantics,
        (g.id IS NOT NULL AND EXISTS (SELECT 1 FROM platform.diagnosis_step d WHERE d.grade_result_id = g.id)) AS in_diagnosis,
+       -- 复核确认：不需复核，来源是以 upheld / regrade_required 结案的判分复核任务，且取代的正是那条任务指向的判分
+       -- （0066 起库已核对来源、结案人与结论；这里再按来源与取代关系认，伪造来源的认不出）
+       (g.id IS NOT NULL AND NOT g.human_review_required AND g.source_request_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM platform.review_task t JOIN platform.grade_result o ON o.id = t.source_id
+           WHERE t.id = g.source_request_id AND t.source_kind = 'grade_result' AND t.status = 'resolved'
+             AND t.resolution_code IN ('upheld', 'regrade_required') AND o.superseded_by = g.id)) AS review_confirmed,
        (SELECT x.cross_subject_category::text FROM platform.error_attribution x
          WHERE x.student_id = a.student_id AND x.subject = a.subject AND x.superseded_by IS NULL AND e.evidence_id = ANY (x.evidence_ids)
          ORDER BY x.created_at DESC, x.id LIMIT 1) AS error_category
@@ -161,7 +168,8 @@ def _row(r: Mapping[str, Any]) -> EvidenceRow:
         map_version_id=r["map_version_id"], admission=stricter(r["ev_adm"], r["item_adm"]), grade_id=r["grade_id"],
         verdict=r["verdict"], grade_confidence=None if r["grade_conf"] is None else float(r["grade_conf"]),
         human_review_required=bool(r["human_review_required"]), review_reasons=tuple(r["review_reasons"] or ()),
-        semantics=r["semantics"], in_diagnosis=bool(r["in_diagnosis"]), error_category=r["error_category"])
+        semantics=r["semantics"], in_diagnosis=bool(r["in_diagnosis"]), error_category=r["error_category"],
+        review_confirmed=bool(r["review_confirmed"]))
 
 
 async def load_rows(conn, student: str, subject: str, *, attempt_ids: Sequence[str] | None = None) -> list[EvidenceRow]:
@@ -220,7 +228,7 @@ def to_evidence(row: EvidenceRow, m: Mapped, item_type: str | None) -> Evidence:
         admission=row.admission, has_grade=row.grade_id is not None, has_response_ref=True,
         verdict=row.verdict, grade_confidence=row.grade_confidence, human_review_required=row.human_review_required,
         review_reasons=row.review_reasons, semantics=row.semantics, self_report=row.self_report,
-        error_category=row.error_category, occurred_at=row.occurred_at)
+        error_category=row.error_category, occurred_at=row.occurred_at, review_confirmed=row.review_confirmed)
 
 
 def facts_of(row: EvidenceRow) -> EvidenceFacts:

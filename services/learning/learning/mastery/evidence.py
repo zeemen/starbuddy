@@ -10,6 +10,9 @@
 - #11 只因 content_not_admitted 而复核的结果与其他待复核一样不计入；
 - #16 只计主节点，次要节点不计入（secondary_node）；
 - #23 只计有 grade_result 且有作答引用的证据（no_grade）。
+
+复核确认的判分（specs/review-confirmed-mastery）：判分记录照抄原判分的置信度；配置了 review_confirmed_confidence 时，
+判分门槛与置信度质量用有效置信度 max(原置信度, 配置值)（effective_confidence），其余门槛照旧。
 """
 from __future__ import annotations
 
@@ -39,6 +42,7 @@ LEGACY_NO_KIND = "legacy_no_kind"
 # replay 的注记
 RETEST_TOO_EARLY = "retest_too_early"
 DELAYED_TOO_SOON = "delayed_retest_too_soon"
+REVIEW_CONFIRMED = "review_confirmed"  # 按复核确认的口径计入（有效置信度见 effective_confidence；只给后台与审核）
 
 EXCLUSION_CODES = (DUPLICATE, NO_GRADE, UNTAGGED, SECONDARY_NODE, OTHER_UNIT, LEVEL_C, PENDING_REVIEW, NOT_SCORED,
                    LOW_CONFIDENCE, GUESSED, HINT_HEAVY, REPEAT_FAMILY)
@@ -83,6 +87,7 @@ class Evidence:
     semantics: str | None = "formal"       # grade_result.semantics：formal / practice
     self_report: str | None = None         # attempt.self_report：confident / unsure / guessed（只是作答把握度）
     error_category: str | None = None      # error_attribution 的跨科大类
+    review_confirmed: bool = False         # 复核确认的判分：来源是以 upheld / regrade_required 结案、取代了原判分的复核任务
     occurred_at: datetime | None = None    # 客户端时间：不参与任何计算（#8）
 
     @property
@@ -117,6 +122,19 @@ def _excluded(*reasons: str, consumes: bool = False, hint_followup: bool = False
     return Classification(counted=False, reasons=tuple(reasons), consumes_family=consumes, hint_followup=hint_followup)
 
 
+def review_confirmed_applies(ev: Evidence, cfg: MasteryConfig) -> bool:
+    """这条判分按复核确认的口径换算置信度：是复核确认的判分，且配置给了值（null 不生效）。"""
+    return ev.review_confirmed and not ev.human_review_required and cfg.review_confirmed_confidence is not None
+
+
+def effective_confidence(ev: Evidence, cfg: MasteryConfig) -> float | None:
+    """判分门槛与置信度质量用的置信度：复核确认的判分取 max(原置信度, review_confirmed_confidence)，复核不让它变低；其余照原值。"""
+    c = ev.grade_confidence
+    if c is None or not review_confirmed_applies(ev, cfg):
+        return c
+    return max(float(c), float(cfg.review_confirmed_confidence))  # type: ignore[arg-type]
+
+
 def classify(ev: Evidence, unit: Unit, cfg: MasteryConfig) -> Classification:
     # 1. 计入口径（#23）：只计有判分、有作答引用的证据
     if not ev.has_grade or not ev.has_response_ref:
@@ -137,7 +155,8 @@ def classify(ev: Evidence, unit: Unit, cfg: MasteryConfig) -> Classification:
     # 5. 判分门槛（规则 3）
     if ev.verdict not in ("correct", "incorrect"):
         return _excluded(NOT_SCORED)
-    if ev.grade_confidence is None or ev.grade_confidence < cfg["grade_confidence_min"]:
+    conf = effective_confidence(ev, cfg)
+    if conf is None or conf < cfg["grade_confidence_min"]:
         return _excluded(LOW_CONFIDENCE)
     correct = ev.verdict == "correct"
 

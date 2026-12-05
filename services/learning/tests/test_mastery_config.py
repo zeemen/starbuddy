@@ -77,7 +77,7 @@ def test_algorithm_version_carries_config_version_and_fingerprint():
     a = parse_config(synthetic_doc(), env="test")
     b = parse_config(signed_doc(), env="test")
     assert VERSIONED_NAME.match(a.algorithm_version)
-    assert a.algorithm_version.startswith("kge-mastery@0.1.0.syn-0.1.0.")
+    assert a.algorithm_version.startswith("kge-mastery@0.2.0.syn-0.1.0.")
     assert a.algorithm_version != b.algorithm_version  # 任何改动（含签字）都换指纹
     assert parse_config(synthetic_doc(), env="test").algorithm_version == a.algorithm_version
     c = mutate("gates.execute.p_floor", 0.31)

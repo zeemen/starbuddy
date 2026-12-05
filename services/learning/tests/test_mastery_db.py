@@ -25,7 +25,7 @@ from learning.app import create_app
 from learning.mastery import explain_gates, parse_config, replay, star_lit
 from learning.mastery import recompute as R
 from learning.mastery import store as S
-from learning.mastery.config import CONFIG_DIR
+from learning.mastery.config import ALGORITHM_VERSION, CONFIG_DIR
 from learning.mastery.evidence import Unit
 from learning.mastery.jobs import mastery_sweep
 from pgharness import LOGIN_ROLE, EphemeralPG
@@ -189,7 +189,7 @@ INVARIANTS = {
     "legacy_key_rows_written": "SELECT count(*) FROM platform.mastery_estimate WHERE skill_local_id IS NOT NULL",
     "algorithm_version_without_config": """
       SELECT count(*) FROM platform.mastery_estimate WHERE node_id IS NOT NULL
-         AND (algorithm_version::text NOT LIKE 'kge-mastery@0.1.0.syn-0.1.0.%' OR confidence IS NULL)""",
+         AND (algorithm_version::text NOT LIKE 'kge-mastery@""" + ALGORITHM_VERSION + """.syn-0.1.0.%' OR confidence IS NULL)""",
     "profile_page_claim_missing": """
       SELECT count(*) FROM platform.profile_page p, jsonb_array_elements(p.sections) s,
              jsonb_array_elements(s -> 'statements' || s -> 'todo') i
