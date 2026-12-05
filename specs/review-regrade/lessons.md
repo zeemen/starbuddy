@@ -58,6 +58,39 @@
    - `test_review_replace.py` 与 `test_practice_subjective.py` 共 39 项通过，学习服务全量 4353 项通过；`make check-fast` 通过；
    - review-replace 变异 33 条全部被发现：原 19 条（结案码一条改为“其他结案码也写”）加改判 14 条。
 
+## 三、PR 3（审核台接口、页面与部署手册）
+
+1. **接口**：
+   - `POST /review/v0/queue/{task_id}/regrade`：请求体严格 `{verdict, score_total, reason_code}`。
+     - 结论三选一；总分为非负有限数，上限 10000，只防明显的垃圾输入，真正的上限是满分，由库核对；原因码按白名单格式。
+     - 调 `platform.resolve_review_task_regrade`。规则不符（没领取、别人领取、没看原文、原判分已被取代、含申诉）回 409，带库里的说明；
+       结论与总分不一致、超过满分、原因码不在白名单是库的 22023，回 422（按现有映射不带库里的说明，页面提示写明规则）。
+   - `GET /review/v0/queue/regrade-reasons`：从 `platform.review_regrade_reason` 读白名单。与结案码一样，库里对 `starbuddy_review` 全开读，
+     非教研账号也能读（码与标签不涉及学生）。规格没有写这个接口；为了“白名单可由教研增删”不在前端写死而加，接口数因此是 43 → 45。
+   - 原结案接口收到 `regrade_required` 时，库报 23514，按现有映射回 409 带说明，后端不用改；前端的 server action 另外先挡。
+   - 0066 未执行时：改判（函数不存在）与原因码（表不存在）都回 503 `REGRADE_UNAVAILABLE`。
+2. **改判记录放进任务详情**：`GET /review/v0/queue/{id}` 的响应模型多一个 `regrade`（可空）。
+   - 后端在同一事务里，先用 `to_regprocedure` 查 0066 的只读函数在不在，在才调；不靠捕获错误，免得整个事务作废。
+   - 不是判分任务、没有改判、0066 未执行时为 null；响应模型核对非判分任务必须为 null。
+   - 只给结论、总分、满分、原因码、时间、是否本人、是否已写出，不给改判人账号与学生 ID。
+   - 前端类型里五种任务都带 `regrade: TaskRegrade | null`：前后端逐层比对要求与后端模型一致。
+3. **页面**：
+   - 结案码下拉去掉“需要改判”。
+   - 改判表单放在“查看作答原文”面板里，作为 children 传入，原文读出来之后才显示，实现“看过原文才能改判”；库函数另行核对。
+     刷新页面后要重新点“查看作答原文”（会再记一行查看审计）。
+   - 含申诉、原判分已被取代、原因码读不到时不给表单，只给说明。
+   - 满分取自原判分；已结案的判分任务显示改判记录（`RegradeRecord.tsx`）。
+   - 已知体验问题：React 19 的表单 action 提交后会清空未受控字段，被拒后要重新填总分与原因。审核台其他表单也是这样，没有单独处理。
+4. **部署**：
+   - 矩阵 `review_console` 的 pending 加 `migration_0066`。
+   - 手册 3.2、3.3、第 5 节与核对表 D2、3-7、3-11 改为一次到 0066（规格第九节 #10，用户 12-05 按默认确认）；
+     核对表加 `migration_0066` 一行（执行后由教研走一遍改判，`review-replace` 之后显示“已写出”）。
+5. **结果**：
+   - 审核台后端：`test_review_regrade.py` 3 项、相关审核台测试通过；改判变异 8 条全部被发现。
+   - 前端：单测 `review*.test.ts` 64 项通过；本机 e2e“复核队列”与“复核改判”两条通过。本机 Playwright 浏览器版本对不上，
+     用一个指向现有浏览器的临时目录运行，没有改仓库。
+   - `make deploy-check` 通过。
+
 ## 待人确认
 
 1. 原因码四个（`rubric_misapplied` Rubric 用错、`answer_misread` 作答理解错、`score_miscalculated` 分数算错、

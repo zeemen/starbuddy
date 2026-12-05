@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 import asyncpg
@@ -45,6 +46,7 @@ _PG_MAP = {"42501": (403, "FORBIDDEN"), "23514": (409, "RULE_VIOLATION"), "22023
            "22P02": (422, "INVALID_PARAMETER"), "23502": (422, "INVALID_PARAMETER"), "22001": (422, "INVALID_PARAMETER"),
            "55P03": (409, "BUSY")}
 BUSY_DETAIL = "正被占用，请稍后重试"
+REGRADE_UNAVAILABLE_DETAIL = "改判还没有开通（迁移 0066 未执行）"
 SOURCE_BUSY_DETAIL = "官方来源清单的这一行正被占用（可能有来源文件正在登记），请稍后重试"
 
 
@@ -554,8 +556,17 @@ class ReviewStore:
         return [_task_row(dict(r)) for r in rows]
 
     async def task_detail(self, staff: uuid.UUID, task_id: uuid.UUID) -> dict[str, Any]:
-        raw = await self._as_staff(staff, lambda c: c.fetchval("SELECT platform.review_task_detail($1)::text", task_id))
-        return json.loads(raw)
+        """任务详情；判分任务另带改判记录（迁移 0066 的 platform.review_task_regrade，没有改判记录时为 null）。
+        0066 未执行（函数不存在）时改判记录为 null，详情照常（先查函数在不在，不靠捕获错误，免得整个事务作废）"""
+        async def run(c):
+            detail = json.loads(await c.fetchval("SELECT platform.review_task_detail($1)::text", task_id))
+            regrade = None
+            if detail["source_kind"] == "grade_result" and await c.fetchval(
+                    "SELECT to_regprocedure('platform.review_task_regrade(uuid)') IS NOT NULL"):
+                raw = await c.fetchval("SELECT platform.review_task_regrade($1)::text", task_id)
+                regrade = json.loads(raw) if raw is not None else None
+            return {**detail, "regrade": regrade}
+        return await self._as_staff(staff, run)
 
     async def task_answer(self, staff: uuid.UUID, task_id: uuid.UUID) -> dict[str, Any]:
         """查看作答原文（迁移 0065，specs/review-answer-view）：只对本人领取、尚未结案的判分任务给原文，库函数同一事务写查看审计。
@@ -579,7 +590,27 @@ class ReviewStore:
         await self._as_staff(staff, lambda c: c.execute("SELECT platform.release_review_task($1)", task_id))
 
     async def resolve_task(self, staff: uuid.UUID, task_id: uuid.UUID, code: str) -> None:
+        # 0066 起 regrade_required 只能经改判结案：这里收到时库报 23514，按规则说明回 409
         await self._as_staff(staff, lambda c: c.execute("SELECT platform.resolve_review_task($1, $2)", task_id, code))
+
+    async def regrade_reasons(self, staff: uuid.UUID) -> list[dict[str, Any]]:
+        """改判原因码白名单（迁移 0066）；表不存在时 503 REGRADE_UNAVAILABLE"""
+        async def run(c):
+            try:
+                return await c.fetch("SELECT code, label FROM platform.review_regrade_reason ORDER BY code")
+            except asyncpg.UndefinedTableError:
+                raise ReviewError(503, "REGRADE_UNAVAILABLE", REGRADE_UNAVAILABLE_DETAIL) from None
+        return [{"code": r["code"], "label": r["label"]} for r in await self._as_staff(staff, run)]
+
+    async def regrade_task(self, staff: uuid.UUID, task_id: uuid.UUID, verdict: str, score: Decimal, reason: str) -> None:
+        """改判结案（迁移 0066，specs/review-regrade PR 3）：本人领取、尚未结案、看过原文、原判分仍待复核、不含申诉、
+        结论与总分一致、原因码在白名单，都由库函数核对；违反规则 409 带库里的说明，参数不合 422。函数不存在时 503 REGRADE_UNAVAILABLE"""
+        async def run(c):
+            try:
+                await c.execute("SELECT platform.resolve_review_task_regrade($1, $2, $3, $4)", task_id, verdict, score, reason)
+            except asyncpg.UndefinedFunctionError:
+                raise ReviewError(503, "REGRADE_UNAVAILABLE", REGRADE_UNAVAILABLE_DETAIL) from None
+        await self._as_staff(staff, run)
 
     # ---------- 内部测试运营（LT-06，迁移 0059；开关 REVIEW_CONSOLE_INTERNAL_TEST）：反馈只读列表与改状态、退出状态。
     # 只经三个库函数（核对 active staff）；学生只给不透明指针，不给 student_id 与提交者账号；反馈文本只给页面显示，不进日志 ----------

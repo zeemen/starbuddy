@@ -122,6 +122,14 @@ class ResolveBody(_Strict):
     resolution_code: str = Field(pattern=BASIS)
 
 
+class RegradeBody(_Strict):
+    """改判结案（迁移 0066，specs/review-regrade PR 3）：只改结论与总分，原因只收白名单码，不收自由文本。
+    结论与总分是否一致、总分是否超过满分、原因码是否在白名单、是否看过原文，都由库函数 platform.resolve_review_task_regrade 核对"""
+    verdict: Literal["correct", "partial", "incorrect"]
+    score_total: float = Field(ge=0, le=10000, allow_inf_nan=False)
+    reason_code: str = Field(pattern=BASIS)
+
+
 FEEDBACK_STATUSES = ("new", "triaged", "closed")  # 与 platform.feedback.status 的 CHECK 一致（迁移 0059）
 
 
@@ -440,6 +448,11 @@ def create_app(settings: ReviewSettings | None = None, authenticate: StaffAuthen
     async def resolution_codes(request: Request):
         return {"items": await state["review"].resolution_codes(request.state.staff)}
 
+    @app.get("/review/v0/queue/regrade-reasons", **_resp("GET /review/v0/queue/regrade-reasons"))
+    async def regrade_reasons(request: Request):
+        # 改判原因码白名单（迁移 0066 的 platform.review_regrade_reason）；未执行 0066 时 503 REGRADE_UNAVAILABLE
+        return {"items": await state["review"].regrade_reasons(request.state.staff)}
+
     @app.get("/review/v0/queue/{task_id}", **_resp("GET /review/v0/queue/{task_id}"))
     async def queue_task(task_id: uuid.UUID, request: Request):
         return await state["review"].task_detail(request.state.staff, task_id)
@@ -463,6 +476,13 @@ def create_app(settings: ReviewSettings | None = None, authenticate: StaffAuthen
     @app.post("/review/v0/queue/{task_id}/resolve", **_resp("POST /review/v0/queue/{task_id}/resolve"))
     async def resolve_task(task_id: uuid.UUID, body: ResolveBody, request: Request):
         await state["review"].resolve_task(request.state.staff, task_id, body.resolution_code)
+        return {"status": "resolved"}
+
+    @app.post("/review/v0/queue/{task_id}/regrade", **_resp("POST /review/v0/queue/{task_id}/regrade"))
+    async def regrade_task(task_id: uuid.UUID, body: RegradeBody, request: Request):
+        # 改判结案（specs/review-regrade PR 3）：库函数同一事务写改判记录并以 regrade_required 结案；
+        # 改判后的判分由学习服务的 review-replace 写（PR 2），这里不写判分
+        await state["review"].regrade_task(request.state.staff, task_id, body.verdict, Decimal(str(body.score_total)), body.reason_code)
         return {"status": "resolved"}
 
     # ---------- 编译页面（冲刺 3）：只读，列待审合并请求与对账状态，链接到托管平台网页 ----------

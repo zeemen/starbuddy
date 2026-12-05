@@ -605,6 +605,8 @@ export const RESULT_LABEL: Record<string, string> = {
   TOO_LARGE: '提交的内容太长了，请删减后再试', MISDIRECTED: '请求地址不对，请联系技术负责人',
   // 查看作答原文（specs/review-answer-view）：数据库还没执行迁移 0065
   ANSWER_VIEW_UNAVAILABLE: '查看作答原文还没有开通（数据库迁移 0065 未执行），请联系技术负责人',
+  // 改判（specs/review-regrade）：数据库还没执行迁移 0066
+  REGRADE_UNAVAILABLE: '改判还没有开通（数据库迁移 0066 未执行），请联系技术负责人',
 };
 // ---------- KGE-06 封测周修订支持（specs/kge06-weekly-revision）：低置信打标候选工作单、修订发布预检（开关见 review-features.ts） ----------
 export interface TagCandidateAlt {
@@ -818,7 +820,20 @@ export interface WeeklyReportSource {
 }
 
 /** 复核任务详情：来源的结构随 source_kind 定（后端 responses.SOURCE_BY_KIND）；能力观察与错因归因没有来源 */
-type QueueTaskOf<K extends SourceKind, S> = Omit<QueueItem, 'source_kind'> & { source_kind: K; resolved_by_me: boolean; source: S };
+type QueueTaskOf<K extends SourceKind, S> = Omit<QueueItem, 'source_kind'> & {
+  source_kind: K; resolved_by_me: boolean; source: S; regrade: TaskRegrade | null;
+};
+/** 改判记录（迁移 0066 的 platform.review_task_regrade，specs/review-regrade）：只在判分任务上有；不给改判人账号与学生 ID。
+ *  applied：改判后的判分已由学习服务写出（原判分已被取代）。后端只在判分任务上给非空（响应模型核对），其余为 null */
+export interface TaskRegrade {
+  verdict: RegradeVerdict;
+  score_total: number;
+  max_total: number;
+  reason_code: string;
+  created_at: string;
+  by_me: boolean;
+  applied: boolean;
+}
 export type QueueTask =
   | QueueTaskOf<'grade_result', GradeSource>
   | QueueTaskOf<'diagnosis_step', DiagnosisStepSource>
@@ -831,6 +846,20 @@ export interface ResolutionCode {
   label: string;
   applies_to: string[];
 }
+
+/** 改判（specs/review-regrade）：结论三选一；正确 = 满分、错误 = 0 分、部分正确在两者之间（库函数核对） */
+export const REGRADE_VERDICTS = ['correct', 'partial', 'incorrect'] as const;
+export type RegradeVerdict = (typeof REGRADE_VERDICTS)[number];
+export const isRegradeVerdict = (s: unknown): s is RegradeVerdict =>
+  typeof s === 'string' && (REGRADE_VERDICTS as readonly string[]).includes(s);
+export interface RegradeReason {
+  code: string;
+  label: string;
+}
+/** 普通结案不收“需要改判”：0066 起只能经改判表单（库里 resolve_review_task 会拒绝） */
+export const REGRADE_RESOLUTION_CODE = 'regrade_required';
+/** 改判总分：非负、最多两位小数（前端只核格式；是否不超过满分、与结论是否一致由库函数核对） */
+export const parseRegradeScore = (s: string): number | null => (/^(0|[1-9][0-9]{0,3})(\.[0-9]{1,2})?$/.test(s.trim()) ? Number(s.trim()) : null);
 
 export interface QueueFilter {
   subject: SubjectCode;
@@ -909,6 +938,7 @@ export interface ReviewRequests {
   'POST /review/v0/pages/sign': PageSignReq;
   'POST /review/v0/spot-checks/sign': PageSignReq;
   'POST /review/v0/queue/{task_id}/resolve': { resolution_code: string };
+  'POST /review/v0/queue/{task_id}/regrade': { verdict: RegradeVerdict; score_total: number; reason_code: string };
   'POST /review/v0/tag-candidates/{candidate_id}/decide': { decision: TagDecision; target_id?: string };
   'POST /review/v0/feedback/{feedback_id}/status': { status: FeedbackStatus };
 }
@@ -971,11 +1001,13 @@ export interface ReviewResponses {
   'POST /review/v0/spot-checks/sign': ReviewIdOut;
   'GET /review/v0/queue': { items: QueueItem[]; next: QueueCursor | null };
   'GET /review/v0/queue/resolution-codes': { items: ResolutionCode[] };
+  'GET /review/v0/queue/regrade-reasons': { items: RegradeReason[] };
   'GET /review/v0/queue/{task_id}': QueueTask;
   'GET /review/v0/queue/{task_id}/answer': TaskAnswer;
   'POST /review/v0/queue/{task_id}/take': StatusOut;
   'POST /review/v0/queue/{task_id}/release': StatusOut;
   'POST /review/v0/queue/{task_id}/resolve': StatusOut;
+  'POST /review/v0/queue/{task_id}/regrade': StatusOut;
   'GET /review/v0/feedback': { items: FeedbackRow[]; next: QueueCursor | null };
   'POST /review/v0/feedback/{feedback_id}/status': { status: FeedbackStatus };
   'GET /review/v0/internal-test/exits': { items: InternalTestExitRow[] };
@@ -1002,6 +1034,10 @@ export const takeTask = (staff: string, id: string) => fetchRoute(staff, 'POST /
 export const releaseTask = (staff: string, id: string) => fetchRoute(staff, 'POST /review/v0/queue/{task_id}/release', `/review/v0/queue/${id}/release`);
 export const resolveTask = (staff: string, id: string, resolution_code: string) =>
   send(staff, 'POST /review/v0/queue/{task_id}/resolve', `/review/v0/queue/${id}/resolve`, { resolution_code });
+/** 改判原因码白名单（迁移 0066）与改判结案（specs/review-regrade PR 3） */
+export const regradeReasons = (staff: string) => fetchRoute(staff, 'GET /review/v0/queue/regrade-reasons', '/review/v0/queue/regrade-reasons');
+export const regradeTask = (staff: string, id: string, body: ReviewRequests['POST /review/v0/queue/{task_id}/regrade']) =>
+  send(staff, 'POST /review/v0/queue/{task_id}/regrade', `/review/v0/queue/${id}/regrade`, body);
 
 /** 复核原因（platform.review_reason） */
 export const QUEUE_REASON_LABEL: Record<QueueReason, string> = {
@@ -1046,6 +1082,13 @@ export const ANSWER_RESULT_LABEL: Record<string, string> = {
   viewed: '本次查看已记录',
   RULE_VIOLATION: '不能查看（只有自己领取、尚未结案的判分复核任务能看原文）',
   NOT_FOUND: '复核任务不存在，或这条判分没有可查看的作答原文',
+};
+/** 改判表单的结果提示：规则说明（如“请先查看这条任务的作答原文”）由库函数给，附在后面 */
+export const REGRADE_RESULT_LABEL: Record<string, string> = {
+  ...QUEUE_RESULT_LABEL,
+  resolved: '已改判结案；改判后的判分由学习服务写出',
+  RULE_VIOLATION: '不能改判',
+  INVALID_PARAMETER: '结论、总分或原因码不合格：总分不能超过满分，正确须满分、错误须 0 分、部分正确在两者之间',
 };
 
 // ---------- 内部成员测试运营（LT-06，specs/launch-lt06-internal-test-ops；开关 STARBUDDY_INTERNAL_TEST，后端 REVIEW_CONSOLE_INTERNAL_TEST）----------

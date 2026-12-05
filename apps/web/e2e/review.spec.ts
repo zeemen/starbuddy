@@ -279,9 +279,10 @@ test('复核队列：看到合成任务 → 领取 → 他人看到“他人已�
   await page.getByTestId('take').getByRole('button', { name: '领取' }).click();
   await expect(page.getByTestId('assignment')).toHaveText('我已领取');
   await expect(page.getByTestId('task-status')).toHaveText('处理中');
-  // 结案码只列适用于判分的（没有“已转洞察服务”）
+  // 结案码只列适用于判分的（没有“已转洞察服务”）；“需要改判”不在普通结案里，经改判表单（specs/review-regrade）
   const options = page.getByTestId('resolve').getByLabel('结案码').locator('option:not([disabled])');
-  await expect(options).toHaveText(['题目或 Rubric 有问题', '无需处理', '需要改判', '维持原结果']);
+  await expect(options).toHaveText(['题目或 Rubric 有问题', '无需处理', '维持原结果']);
+  await expect(page.getByTestId('regrade')).toHaveCount(0);   // 没看原文之前没有改判表单
   await axe(page);
 
   // 查看作答原文（specs/review-answer-view）：领取后才有按钮，点了才取，纯文本显示，写明“本次查看已记录”
@@ -293,6 +294,7 @@ test('复核队列：看到合成任务 → 领取 → 他人看到“他人已�
   await expect(page.getByTestId('view-answer').getByRole('status')).toHaveText('本次查看已记录');
   await expect(page.getByTestId('answer')).toContainText('SYN-ZX-ITEM-01');
   await expect(page.getByTestId('answer')).not.toContainText(QS);
+  await expect(page.getByTestId('regrade')).toBeVisible();     // 看过原文之后才出现改判表单
   await axe(page);
 
   // 另一位 staff：列表显示“他人已领取”，详情没有领取按钮；直接调后端领取回 409
@@ -335,6 +337,87 @@ test('复核队列：看到合成任务 → 领取 → 他人看到“他人已�
   await expect(page.locator(`tr[data-task="${QT}"]`)).toHaveAttribute('data-status', 'resolved');
   await page.goto('/review/queue?subject=zhixing');
   await expect(page.locator(`tr[data-task="${QT}"]`)).toHaveCount(0);
+});
+
+// ---------- 复核改判（specs/review-regrade PR 3）：领取 → 看原文 → 改判表单 → 不一致被拒 → 改判结案 → 改判记录 ----------
+// 另播一条合成的知行判分与复核任务（同一学生与合成证据），与上一条用例互不影响。
+const RG = '5c0e0000-0000-4000-8000-0000000000b1';   // grade_result
+const RA = '5c0e0000-0000-4000-8000-0000000000b2';   // attempt
+const RT = '5c0e0000-0000-4000-8000-0000000000b3';   // review_task
+function seedRegradeTask() {
+  const sql = `BEGIN;
+INSERT INTO platform.attempt (attempt_id, occurred_at, student_id, subject, item_id, response_evidence_id, request_idempotency_key)
+VALUES ('${RA}', '2026-10-16 10:00:00+00', '${QS}', 'zhixing', 'SYN-ZX-ITEM-01', '${QE}', 'synthetic-review-regrade-e2e-0001');
+INSERT INTO platform.grade_result (id, student_id, subject, attempt_id, attempt_occurred_at, verdict, rubric_version, score_total,
+  max_total, calibrated, confidence, source_version, model_version, human_review_required, review_reasons, semantics, evidence_ids,
+  source_request_id)
+VALUES ('${RG}', '${QS}', 'zhixing', '${RA}', '2026-10-16 10:00:00+00', 'partial', 'zhixing-synthetic@0.1.0', 2, 4, false, 0.4,
+        'rubric:zhixing-synthetic@0.1.0', 'model:fake-a/fake-reasoner@2026-09-01', true, '{subjective_dimension}', 'formal',
+        '{${QE}}', gen_random_uuid());
+INSERT INTO platform.grade_dimension (grade_result_id, dimension_id, score, max_score, judged_by, subjective, rule_ref, confidence, evidence_ids)
+VALUES ('${RG}', 'p1', 2, 2, 'rubric_model', true, NULL, 0.4, '{${QE}}'),
+       ('${RG}', 'p2', 0, 2, 'rubric_model', true, NULL, 0.4, '{${QE}}');
+INSERT INTO platform.review_task (id, subject, student_id, source_kind, source_id, reasons)
+VALUES ('${RT}', 'zhixing', '${QS}', 'grade_result', '${RG}', '{subjective_dimension}');
+COMMIT;`;
+  execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+}
+
+test('复核改判：领取 → 看原文后才有改判表单 → 结论与总分不一致被拒 → 改判结案 → 显示改判记录（判分待学习服务写出）', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  seedRegradeTask();
+  await asStaff(page, T1);
+  await page.goto(`/review/queue/${RT}`);
+  await hydrated(page);
+  await page.getByTestId('take').getByRole('button', { name: '领取' }).click();
+  await expect(page.getByTestId('assignment')).toHaveText('我已领取');
+  await expect(page.getByTestId('regrade')).toHaveCount(0);
+  await expect(page.getByTestId('resolve').getByLabel('结案码').locator('option[value="regrade_required"]')).toHaveCount(0);
+
+  await hydrated(page);
+  await page.getByTestId('view-answer').getByRole('button', { name: '查看作答原文' }).click();
+  await expect(page.getByTestId('answer-text')).toHaveText('synthetic-star-map-answer');
+  const form = page.getByTestId('regrade');
+  await expect(form).toBeVisible();
+  await expect(form).toContainText('满分 4');
+  await expect(form.getByLabel('改判原因').locator('option:not([disabled])'))
+    .toHaveText(['作答理解错', 'Rubric 用错', '分数算错', '验证器判不出']);
+  await axe(page);
+
+  // 正确却不给满分：库函数拒绝，不结案
+  await form.getByLabel('正确', { exact: true }).check();
+  await form.getByLabel('新总分（满分 4）').fill('3');
+  await form.getByLabel('改判原因').selectOption('rubric_misapplied');
+  await form.getByRole('button', { name: '改判并结案' }).click();
+  await expect(form.getByRole('status')).toHaveAttribute('data-code', 'INVALID_PARAMETER');
+  await expect(form.getByRole('status')).toContainText('正确须满分');
+  await expect(page.getByTestId('task-status')).toHaveText('处理中');
+
+  // 部分正确 3 / 4：结案，显示改判记录（表单提交后字段会清空，重新填）
+  await form.getByLabel('部分正确', { exact: true }).check();
+  await form.getByLabel('新总分（满分 4）').fill('3');
+  await form.getByLabel('改判原因').selectOption('rubric_misapplied');
+  await form.getByRole('button', { name: '改判并结案' }).click();
+  await expect(page.getByTestId('task-status')).toHaveText('已结案');
+  await expect(page.getByTestId('resolved-note')).toContainText('需要改判');
+  const rec = page.getByTestId('regrade-record');
+  await expect(rec).toContainText('改判为：部分正确');
+  await expect(rec).toContainText('总分 3 / 4');
+  await expect(rec).toContainText('Rubric 用错');
+  await expect(rec).toContainText('由我改判');
+  await expect(rec).toContainText('改判后的判分待学习服务写出');
+  await expect(rec).toHaveAttribute('data-applied', 'false');
+  await expect(page.getByTestId('view-answer')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(QS);
+  await axe(page);
+
+  // 另一位 staff 看到同一条改判记录，标“由他人改判”
+  const other = await browser.newContext();
+  const p2 = await other.newPage();
+  await asStaff(p2, T2);
+  await p2.goto(`/review/queue/${RT}`);
+  await expect(p2.getByTestId('regrade-record')).toContainText('由他人改判');
+  await other.close();
 });
 
 // ---------- 编译页面（specs/release-gate-sprint4 冲刺 3 段：审核台加“页面”入口，列待审合并请求与对账状态，链到托管平台网页） ----------

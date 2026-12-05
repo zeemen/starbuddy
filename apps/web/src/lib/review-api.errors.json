@@ -43,6 +43,9 @@
   "PUBLISH_FAILED_UNSIGNED": [
    409
   ],
+  "REGRADE_UNAVAILABLE": [
+   503
+  ],
   "RULE_VIOLATION": [
    409
   ],

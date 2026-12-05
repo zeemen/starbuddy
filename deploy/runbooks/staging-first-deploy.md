@@ -13,7 +13,7 @@ LT-03 云与镜像、LT-04 learning-internal v1 与迁移 0058、LT-05 可观测
 
 **必停项**（CLAUDE.md）：执行迁移（第 3 节）、RLS 与权限、计量、契约、新增第三方服务、模型供应商开通——每一项都须人批准后再做，Claude 不代为执行。
 
-**总顺序**：第 0 节准备 → 第 1 节 Terraform 分四阶段 apply → 第 2 节镜像 → 第 3 节数据库（副本演练 → 主实例迁移，首次一次到 0065，0058 先于学习服务）→
+**总顺序**：第 0 节准备 → 第 1 节 Terraform 分四阶段 apply → 第 2 节镜像 → 第 3 节数据库（副本演练 → 主实例迁移，首次一次到 0066，0058 先于学习服务）→
 第 4 节 k8s 按依赖部署 → 第 5 节开关与内容逐项解除 pending → 第 6 节走查 → 第 7 节回滚口径（任一步失败时）。
 
 ---
@@ -310,11 +310,11 @@ psql "$REPLICA_DSN" -X -c "SELECT name, default_version, installed_version FROM 
 
 ```
 python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica
-# 首次应列出全部迁移（0001–0065；首次部署一次到 0065，2026-12-03 决定、12-04 随 0065 顺延），复制打印出的“副本演练确认串”
+# 首次应列出全部迁移（0001–0066；首次部署一次到 0066，2026-12-03 决定、12-04 随 0065、12-05 随 0066 顺延），复制打印出的“副本演练确认串”
 python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --with-bootstrap --confirm staging-replica:rehearse:<个数>:<最后版本>
 ```
-- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0065 的 up / down / up）；
-- 再单独演练只回滚草稿段（0010–0065）再升回：
+- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0066 的 up / down / up）；
+- 再单独演练只回滚草稿段（0010–0066）再升回：
   ```
   python3 deploy/migrate/migrate.py down --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0009 --confirm staging-replica:down:<个数>:0009
   python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:<最后版本>
@@ -337,15 +337,15 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    export PRIMARY_DSN='postgresql://<高权限账号>@<主实例内网主机名>:5432/<库名>?sslmode=verify-full&sslrootcert=<CA 路径>'
    psql "$PRIMARY_DSN" -X -v ON_ERROR_STOP=1 -1 -f db/bootstrap/roles.sql
    ```
-2. 迁移（**首次一次执行到 0065**（2026-12-03 决定、12-04 随 0065 顺延），不带 `--to`；0058 在这一批里，**必须在第 4 节部署学习服务之前完成**；缺 0058 或学习服务角色没有执行权时学习服务拒绝启动；清单已接线讲评课票据密钥，缺 0064 时学习服务同样拒绝启动）：
+2. 迁移（**首次一次执行到 0066**（2026-12-03 决定、12-04 随 0065、12-05 随 0066 顺延），不带 `--to`；0058 在这一批里，**必须在第 4 节部署学习服务之前完成**；缺 0058 或学习服务角色没有执行权时学习服务拒绝启动；清单已接线讲评课票据密钥，缺 0064 时学习服务同样拒绝启动）：
    ```
    python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging
    python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:<最后版本>
    psql "$PRIMARY_DSN" -X -c "SELECT label FROM deploy_meta.target; SELECT max(version), count(*) FROM deploy_meta.schema_migrations"
    psql "$PRIMARY_DSN" -X -c "SELECT has_function_privilege('starbuddy_learning', 'platform.learning_meter_check(uuid, text, uuid, text)', 'EXECUTE')"
    ```
-   标签为 `staging`、版本与副本演练一致（最后版本 0065）、执行权为 t。
-   0059 执行后立即生效、不挂开关：学习服务的写入与模型处理入口、掌握对账、判分抽检只处理**档案存在、未删除、未退出测试、有有效同意**的学生（`platform.student_processing_allowed`），其余一律按“学生不存在”处理。第 6 节走查用的合成账号须先经家长端签好隐私政策（不满 14 周岁另签监护人同意书，版本即 4.2 登记的版本），否则学习服务接口回 404（与“学生不存在”同一个问题码）。0059、0060、0064、0065 的数据库对象随这一批建好（0065 建好后审核台的“查看作答原文”即可用，不挂开关）；内部测试入口（`STARBUDDY_INTERNAL_TEST`）与模型调用记录（`LEARNING_MODEL_CALL_LOG`）仍是第 5 节由人决定的开关。
+   标签为 `staging`、版本与副本演练一致（最后版本 0066）、执行权为 t。
+   0059 执行后立即生效、不挂开关：学习服务的写入与模型处理入口、掌握对账、判分抽检只处理**档案存在、未删除、未退出测试、有有效同意**的学生（`platform.student_processing_allowed`），其余一律按“学生不存在”处理。第 6 节走查用的合成账号须先经家长端签好隐私政策（不满 14 周岁另签监护人同意书，版本即 4.2 登记的版本），否则学习服务接口回 404（与“学生不存在”同一个问题码）。0059、0060、0064、0065、0066 的数据库对象随这一批建好（0065 建好后审核台的“查看作答原文”即可用，0066 建好后改判即可用，都不挂开关）；内部测试入口（`STARBUDDY_INTERNAL_TEST`）与模型调用记录（`LEARNING_MODEL_CALL_LOG`）仍是第 5 节由人决定的开关。
    分区水位（0062，PLT-23）：四张按月分区表都要建到“当月 + 6 个月”以后，否则先以调度器身份跑一次 `python -m insight.scheduled partition-ensure`
    （或签字时间表里的 `partition-ensure` 任务）再核对；0062 的续建函数属主是本次执行迁移的高权限账号，迁移只能由同一个账号执行；
    签字时间表 `schedule.signed.yaml` 须含 `partition-ensure`（每日 03:10）与 `retention-purge`（每日 03:40，`--batch 1000`）两个任务（PLT-23，2026-11-09 签字），
@@ -595,11 +595,12 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
 | `signed_content` | `today_plan`、`diagnosis`、`practice`、`retest`、`star_map`、`today_snapshot`、`lesson`、`process_diagnose_after_grade`、`practice_subjective` | **教研签字**：掌握配置（`mastery-aya`）、再练、复测、今日编排配置与题面来源放进 `starbuddy-signed-config` 后（`practice_subjective` 另要道法教研在再练配置里填 `subjective_subjects: ["zhixing"]`） `kubectl -n starbuddy-staging rollout restart deployment/learning` | 再练 501 `PRACTICE_UNAVAILABLE`、复测 501 `RETEST_UNAVAILABLE`、今日编排 501 `TODAY_UNAVAILABLE`、诊断题面 501；星图不展示未经签字的结论（规则 11） |
 | `model_provider` | `daofa`、`chinese_grading`、`process_diagnose_after_grade`、`practice_subjective` | **模型供应商开通**：按 `deploy/config/README.md` 第 7 节由人完成开通、协议与登记、填写快照名与 `allowed_hosts`、批准后改 `approved`；建 `starbuddy-model-vendors` 并解开清单里的接线行；IaC 填 `model_egress_fqdns` 并完成第 1 节阶段 D；学习服务 Pod 加 443 出网策略（写法见清单注释） | 模型路由接口 503 `ROUTE_UNAVAILABLE`，道法判分推理与作文批改不可用；超限时 503 且 `detail` 为 `ROUTE_BUDGET_EXCEEDED` |
 | `human` | `chinese_grading`、`lesson`、`practice_subjective` | 语文：由人确认“只开批改”的口径（没有专门开关，靠选科与内容范围约束）；讲评课：页面与入口文案由人写人审（L9；staging 可带占位，pilot 之前须换掉）；道法简答：简答输入框、等复核状态与 AI 资源 402 原因的文案由人写人审（staging 可带占位，pilot 之前须换掉） | 文砺的 diagnose / plan 照常可用；讲评课页面显示占位文案；道法简答的输入框与等复核状态显示占位文案，AI 资源的 402 一律显示通用的“暂时无法完成” |
-| `migration_0064` | `lesson` | 首次部署随第 3 节一起执行（一次到 0065）；副本演练后在主实例执行 0064（讲评课会话表 `platform.lesson_session` 与提问计数函数，specs/stage-lesson-session ③b-4）；`starbuddy-learning` 里放好 `lesson-ticket-secret` | 学习服务拒绝启动（设了 `LEARNING_LESSON_TICKET_SECRET` 而 0064 不在）；签字的讲评课到位之前，0064 执行后讲评课目录也为空、按地址打开回“这节课打不开”（`signed_content`） |
-| `migration_0065` | `review_console` | 首次部署随第 3 节一起执行（一次到 0065）；副本演练后在主实例执行 0065（复核人查看作答原文的审计表 `platform.review_answer_view` 与库函数 `platform.review_task_answer`，specs/review-answer-view）；没有开关 | 审核台其余功能照常；复核任务详情页的“查看作答原文”回 503（`ANSWER_VIEW_UNAVAILABLE`），复核人只能看判分结论与分数 |
-| `migration_0059` | `internal_test_ops` | 首次部署随第 3 节一起执行（一次到 0065）；副本演练后在主实例执行 0059（LT-06 问题反馈表、退出记录表与库函数）；之后由人决定是否把 BFF、前端的 `STARBUDDY_INTERNAL_TEST` 与审核台后端的 `REVIEW_CONSOLE_INTERNAL_TEST` 一起设为 `internal_test`（步骤见 `docs/ops/internal-test-runbook.md`） | 三处都不设：没有问题反馈、退出测试入口与审核台的反馈、退出状态页（路由不注册，404）；BFF 不做退出判断 |
+| `migration_0064` | `lesson` | 首次部署随第 3 节一起执行（一次到 0066）；副本演练后在主实例执行 0064（讲评课会话表 `platform.lesson_session` 与提问计数函数，specs/stage-lesson-session ③b-4）；`starbuddy-learning` 里放好 `lesson-ticket-secret` | 学习服务拒绝启动（设了 `LEARNING_LESSON_TICKET_SECRET` 而 0064 不在）；签字的讲评课到位之前，0064 执行后讲评课目录也为空、按地址打开回“这节课打不开”（`signed_content`） |
+| `migration_0065` | `review_console` | 首次部署随第 3 节一起执行（一次到 0066）；副本演练后在主实例执行 0065（复核人查看作答原文的审计表 `platform.review_answer_view` 与库函数 `platform.review_task_answer`，specs/review-answer-view）；没有开关 | 审核台其余功能照常；复核任务详情页的“查看作答原文”回 503（`ANSWER_VIEW_UNAVAILABLE`），复核人只能看判分结论与分数 |
+| `migration_0066` | `review_console` | 首次部署随第 3 节一起执行（一次到 0066）；副本演练后在主实例执行 0066（复核改判：改判记录表 `platform.review_regrade`、原因码白名单、改判结案函数、普通结案不再收“需要改判”、判分取代按复核结案绑定，specs/review-regrade）；没有开关。注意 0066 起维持原判写出的替代判分也由库核对一致（学习服务 `review-replace` 已按此写） | 审核台其余功能与维持原判照常；改判与改判原因码回 503（`REGRADE_UNAVAILABLE`），详情不显示改判记录，复核人无法把判错的结论改过来 |
+| `migration_0059` | `internal_test_ops` | 首次部署随第 3 节一起执行（一次到 0066）；副本演练后在主实例执行 0059（LT-06 问题反馈表、退出记录表与库函数）；之后由人决定是否把 BFF、前端的 `STARBUDDY_INTERNAL_TEST` 与审核台后端的 `REVIEW_CONSOLE_INTERNAL_TEST` 一起设为 `internal_test`（步骤见 `docs/ops/internal-test-runbook.md`） | 三处都不设：没有问题反馈、退出测试入口与审核台的反馈、退出状态页（路由不注册，404）；BFF 不做退出判断 |
 | `kms_instance` | `internal_test_ops` | **真实数据门槛**（LT-03 决定记录第 15 条，见 3.3）：买 KMS 实例、IaC 加回自建密钥，RDS 换自建密钥、ACK 开启 Secret 落盘加密（去掉 `disable_encryption`），评估凭据切回凭据管家，并经用户另行确认 | 内部成员测试不开放；staging 只放合成数据 |
-| `migration_0060` | `model_call_log` | 首次部署随第 3 节一起执行（一次到 0065）；副本演练后在主实例执行 0060（模型调用记录表 `platform.model_call_log`、聚合函数 `platform.model_call_stats` 与留存删除函数，specs/plt-model-call-log）；之后由人决定是否把学习服务的 `LEARNING_MODEL_CALL_LOG` 设为 `1`（启动时核对 0060 与 INSERT 权限，不过拒绝启动），并把留存删除任务 `model-call-purge` 写进签字时间表 `schedule.signed.yaml`；打开后看 `starbuddy_model_call_log_written_total` 增长，告警 `StarbuddyModelCallLogWriteFailed`、`StarbuddyModelCallLogDropped` 不响 | 不设：调用记录只写结构化日志与指标（与之前一致），没有可对账的库内记录；运营与成本导出读不到 `platform.model_call_stats` 的数据 |
+| `migration_0060` | `model_call_log` | 首次部署随第 3 节一起执行（一次到 0066）；副本演练后在主实例执行 0060（模型调用记录表 `platform.model_call_log`、聚合函数 `platform.model_call_stats` 与留存删除函数，specs/plt-model-call-log）；之后由人决定是否把学习服务的 `LEARNING_MODEL_CALL_LOG` 设为 `1`（启动时核对 0060 与 INSERT 权限，不过拒绝启动），并把留存删除任务 `model-call-purge` 写进签字时间表 `schedule.signed.yaml`；打开后看 `starbuddy_model_call_log_written_total` 增长，告警 `StarbuddyModelCallLogWriteFailed`、`StarbuddyModelCallLogDropped` 不响 | 不设：调用记录只写结构化日志与指标（与之前一致），没有可对账的库内记录；运营与成本导出读不到 `platform.model_call_stats` 的数据 |
 
 - `model_provider` 解除后的验证（由人在有凭据的 staging 执行环境，限次）：`make model-smoke SMOKE_ENV=staging MAX_CALLS=5`（只打印状态、耗时、token 与快照名是否一致）；
   点点人设回归按 `evals/persona/README.md` 的 staging 步骤（`compare.py` 必须显式给 `--max-calls`），并跑 `make eval-persona`。
