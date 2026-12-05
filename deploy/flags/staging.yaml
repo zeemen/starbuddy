@@ -134,6 +134,7 @@ features:
       （ANSWER_VIEW_UNAVAILABLE），审核台其余功能照常。没有开关：本人领取、尚未结案的判分任务才能看，每次查看由库函数记审计。
       复核改判（specs/review-regrade）依赖迁移 0066（草稿，同样随第 3 节执行）；不执行时改判与改判原因码回 503（REGRADE_UNAVAILABLE），
       详情不显示改判记录，维持原判等普通结案照常。没有开关：看过原文后才能改判，改判后的判分由学习服务的 review-replace 写出
+      （调度器按签字时间表定时跑，specs/review-replace-schedule；时间表没填这一项时由运维手动 --once review-replace）
     switches:
       - {service: review_console, var: REVIEW_CONSOLE_ENV, value: staging, source: services/learning/review_console/config.py}
       - {service: web, var: STARBUDDY_REVIEW_URL, value: "http://172.28.0.13:8792", source: apps/web/src/lib/review.ts}

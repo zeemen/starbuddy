@@ -23,6 +23,7 @@ def test_default_schedule_matches_spec():
         "freeze": ("hourly :01", "scheduler", "insight.scheduled", "freeze"),
         "sweep": ("daily 02:30", "insight", "insight.jobs", "sweep"),
         "mastery-sweep": ("daily 02:30", "learning", "learning.jobs", "mastery-sweep"),
+        "review-replace": ("every 10m", "learning", "learning.jobs", "review-replace"),
         "expire-affairs": ("daily 02:30", "kge", "review_console", "expire-affairs"),
         "spot-check": ("daily 02:30", "scheduler", "insight.scheduled", "spot-check"),
         "metrics": ("daily 03:20", "insight", "insight.jobs", "metrics"),
@@ -48,6 +49,11 @@ def test_default_schedule_matches_spec():
     assert "待人确认" in DOC["jobs"]["metrics"]["$comment"] and "0025" in DOC["jobs"]["metrics"]["$comment"]
     assert all(j.timeout_seconds == 600 for j in cfg.jobs.values())  # 任务级超时默认 10 分钟
     assert cfg.jobs["mastery-sweep"].extra_env == ("LEARNING_MASTERY_CONFIG_*",)
+    # 复核结案后写出判分（specs/review-replace-schedule）：learning 身份、不带 --since 与 --subject（全量、三科）、不读掌握配置、不补跑
+    rr = cfg.jobs["review-replace"]
+    assert rr.args == ("review-replace",) and rr.extra_env == () and rr.catch_up is False
+    assert rr.required_env == ("LEARNING_ENV", "LEARNING_DATABASE_URL")
+    assert "待人签字" in DOC["jobs"]["review-replace"]["$comment"]
     sc = cfg.jobs["spot-check"].args
     assert sc[sc.index("--ratio") + 1] == "0.1" and "echo" not in sc
 
@@ -89,6 +95,12 @@ def bad(mut) -> None:
     lambda d: d["jobs"]["metrics"].update(args=["metrics", "--all", "--skip", "persistence; rm"]),
     lambda d: d["jobs"]["expire-affairs"].update(args=["serve", "--port", "1"]), # 审核台后端不能由调度器起
     lambda d: d["jobs"]["mastery-sweep"].update(args=["admission-recompute"]),
+    lambda d: d["jobs"]["review-replace"].update(args=["admission-recompute"]),    # 放行 review-replace 不等于放行准入重算
+    lambda d: d["jobs"]["review-replace"].update(identity="scheduler"),          # 只授 learning 身份
+    lambda d: d["jobs"]["review-replace"].update(identity="insight"),
+    lambda d: d["jobs"]["review-replace"].update(catch_up=True),
+    lambda d: d["jobs"]["review-replace"].update(env=["LEARNING_ADAPTER_*"]),
+    lambda d: d["jobs"]["review-replace"].update(args=["review-replace", "--since", "x; rm"]),
     lambda d: d["jobs"]["meter-expire"].update(identity="insight"),              # 计量函数只授调度器身份：换身份即子命令不匹配
     lambda d: d["jobs"]["sweep"].update(args=["sweep", "--limit", "1; rm"]),
     lambda d: d["jobs"]["sweep"].update(args=[]),
@@ -127,7 +139,7 @@ def test_identity_table_is_fixed():
         "scheduler": frozenset({"meter-expire", "meter-renew", "erasures", "freeze", "spot-check", "model-call-purge",
                                 "partition-ensure", "retention-purge"}),
         "insight": frozenset({"sweep", "weekly", "metrics"}),
-        "learning": frozenset({"mastery-sweep"}),
+        "learning": frozenset({"mastery-sweep", "review-replace"}),
         "kge": frozenset({"expire-affairs"}),
     }
     for i in IDENTITIES.values():                                  # 白名单里没有连接串类名字

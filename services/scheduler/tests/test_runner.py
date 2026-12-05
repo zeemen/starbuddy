@@ -435,11 +435,13 @@ def test_cli_dry_run_lists_plan_without_values(capsys):
     rc, out, err = _cli(["--dry-run"], FULL_ENV, capsys)
     assert rc == 0, err
     plans = [json.loads(ln) for ln in out.splitlines()]
-    assert len(plans) == 13 and all(p["event"] == "plan" and len(p["next"]) == 3 for p in plans)  # 0060 起含调用记录留存删除，0062 / 0063 起含续建与清理
+    # 0060 起含调用记录留存删除，0062 / 0063 起含续建与清理，specs/review-replace-schedule 起含复核结案后写出判分
+    assert len(plans) == 14 and all(p["event"] == "plan" and len(p["next"]) == 3 for p in plans)
     for v in ("/tmp", "localhost", "127.0.0.1", "/synthetic/", "synthetic", "/opt/evil"):
         assert v not in out
     by = {p["job"]: p for p in plans}
     assert by["mastery-sweep"]["env"] == sorted(set(BASE_ENV) | {"LEARNING_ENV", "LEARNING_DATABASE_URL", "LEARNING_MASTERY_CONFIG_AYA"})
+    assert by["review-replace"]["env"] == sorted(set(BASE_ENV) | {"LEARNING_ENV", "LEARNING_DATABASE_URL"})   # 不传掌握配置
     assert by["weekly"]["next"][0].endswith("03:00:00+08:00")
     assert by["metrics"]["next"][0].endswith("03:20:00+08:00")
     assert by["model-call-purge"]["next"][0].endswith("04:10:00+08:00")

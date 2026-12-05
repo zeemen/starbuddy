@@ -213,3 +213,26 @@ def seed_metric_inputs(db, n: int = 16) -> dict[str, str]:
         SELECT '{s['student']}', 'aya', attempt_id, at, 'correct', 'aya-symbolic-ts@0.1.0', 1, 1, true, 1, 'rubric:aya-symbolic-ts@0.1.0',
                'algo:aya-symbolic-ts@0.1.0', false, 'formal', ARRAY[gen_random_uuid()], gen_random_uuid() FROM sched_metric_attempt;""")
     return s
+
+
+def seed_resolved_review(db) -> dict[str, str]:
+    """复核结案后写出判分（specs/review-replace-schedule）：一名学生一次作答（同 seed_answer），它的判分改成待复核（低置信度进队），
+    再建复核任务，教研账号以真实领取、结案函数“维持原结果”（upheld）结案；替代判分还没写出"""
+    s = seed_answer(db)
+    s.update(task=u(), staff=u())
+    s["grade"] = db.psql(f"SELECT id FROM platform.grade_result WHERE attempt_id = '{s['attempt']}'").strip()
+    db.psql(f"""
+      INSERT INTO platform.account (id, kind) VALUES ('{s['staff']}', 'staff');
+      SET session_replication_role = replica;
+      UPDATE platform.grade_result SET human_review_required = true, review_reasons = '{{low_confidence}}', confidence = 0.4
+       WHERE id = '{s['grade']}';
+      SET session_replication_role = origin;
+      INSERT INTO platform.review_task (id, subject, student_id, source_kind, source_id, reasons)
+        VALUES ('{s['task']}', 'aya', '{s['student']}', 'grade_result', '{s['grade']}', '{{low_confidence}}');
+      BEGIN;
+      SET LOCAL ROLE starbuddy_review;
+      SELECT set_config('app.account_id', '{s['staff']}', true);
+      SELECT platform.take_review_task('{s['task']}');
+      SELECT platform.resolve_review_task('{s['task']}', 'upheld');
+      COMMIT;""")
+    return s

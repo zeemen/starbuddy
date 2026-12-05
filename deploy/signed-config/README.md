@@ -174,6 +174,8 @@ staging 不启用中圈指标静默重算（`metrics` 任务，2026-12-04 决定
 任务名、身份、子命令、附加变量已按合成时间表填好（由代码白名单限定）；要填的是每个任务的 `schedule` 与参数里的数字。写法：
 `every <N>m`（N 整除 1440）、`hourly :MM`、`daily HH:MM`、`weekly <mon…sun> HH:MM`，时区固定 `Asia/Shanghai`。
 `partition-ensure`（每日 03:10）与 `retention-purge`（每日 03:40、`--batch 1000`）照 PLT-23 的签字预填。
+`review-replace`（复核结案后写出判分，specs/review-replace-schedule）：参数固定为 `[review-replace]`（全量扫、三科都跑），只填 `schedule`；
+不填就不跑，教研结案后的替代判分要运维手动 `--once review-replace`。
 `metrics`（中圈指标静默重算）staging 不启用（2026-12-04 决定），`model-call-purge` 在 0060 执行并决定启用后才加——两者在骨架里都是注释。
 
 ### 9. 周报 `weekly.signed.json` 与 `weekly-check.signed.json`（SIE 负责人 + 产品；词表另需数学教研）

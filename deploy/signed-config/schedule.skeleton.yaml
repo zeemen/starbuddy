@@ -42,6 +42,13 @@ jobs:
     identity: learning
     args: [mastery-sweep]
     env: [LEARNING_MASTERY_CONFIG_*]
+  review-replace:
+    $comment: >-
+      复核结案后写出判分（specs/review-replace-schedule）：教研以“维持原结果”或改判结案后，写一条不需复核的判分取代原判分。
+      不带 --since（全量扫待处理任务）、三科都跑；频率由人定，合成默认每 10 分钟
+    schedule: ""
+    identity: learning
+    args: [review-replace]
   expire-affairs:
     $comment: 时政过期下架（0043）
     schedule: ""

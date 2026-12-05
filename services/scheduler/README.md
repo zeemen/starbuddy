@@ -30,6 +30,7 @@ SCHEDULER_ENV=dev <各身份的变量> .venv/bin/python -m scheduler            
 | freeze | hourly :01 | scheduler | `insight.scheduled freeze`（`insight.freeze_due_predictions`） |
 | sweep | daily 02:30 | insight | `insight.jobs sweep` |
 | mastery-sweep | daily 02:30 | learning | `learning.jobs mastery-sweep` |
+| review-replace | every 10m（默认值，待人签字） | learning | `learning.jobs review-replace`（复核结案后写出判分，specs/review-replace-schedule：教研以“维持原结果”或改判结案的判分复核任务，写一条不需复核的判分取代原判分；不带 `--since`，全量扫待处理任务；三科都跑；有失败时退出码 1） |
 | expire-affairs | daily 02:30 | kge | `review_console expire-affairs` |
 | spot-check | daily 02:30 | scheduler | `insight.scheduled spot-check`（`platform.review_sample_spot_checks`，比例 0.1，回看 26 小时） |
 | metrics | daily 03:20（频率待人确认，SIE-05） | insight | `insight.jobs metrics --all --skip persistence`（中圈指标静默重算，只写 agent 可见的指标判断；暂不重算学习持续性，与迁移 0025 的关系待人确认） |
@@ -44,7 +45,7 @@ SCHEDULER_ENV=dev <各身份的变量> .venv/bin/python -m scheduler            
 |---|---|---|---|---|---|
 | scheduler | meter-expire、meter-renew、erasures、freeze、spot-check、model-call-purge | `SCHEDULER_ENV` | `SCHEDULER_DATABASE_URL`（登录角色只继承 starbuddy_scheduler） | 无 | 2 |
 | insight | sweep、weekly、metrics | `INSIGHT_ENV` | `INSIGHT_DATABASE_URL` | `INSIGHT_POLICY`、`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK` | 2 |
-| learning | mastery-sweep | `LEARNING_ENV` | `LEARNING_DATABASE_URL` | 前缀 `LEARNING_MASTERY_CONFIG_*` | 2 |
+| learning | mastery-sweep、review-replace | `LEARNING_ENV` | `LEARNING_DATABASE_URL` | 前缀 `LEARNING_MASTERY_CONFIG_*` | 2 |
 | kge | expire-affairs | `REVIEW_CONSOLE_ENV` | `REVIEW_CONSOLE_KGE_DATABASE_URL` | 无 | 1、2 |
 
 未列出的子命令（判断生成 `sync`、`admission-recompute`、审核台 `serve` 等）一律拒绝启动。

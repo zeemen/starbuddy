@@ -61,6 +61,17 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
     "留存删除频率不是每日一次": [(Y, "    schedule: daily 04:10\n    identity: scheduler\n    args: [model-call-purge",
                              "    schedule: hourly :10\n    identity: scheduler\n    args: [model-call-purge")],
     "留存删除批量改了": [(Y, "    args: [model-call-purge, --batch, \"1000\"]", "    args: [model-call-purge, --batch, \"10000\"]")],
+    # 复核结案后写出判分（specs/review-replace-schedule）：只放行给 learning 身份、每 10 分钟、不带 --since、不带掌握配置
+    "learning 身份不放行 review-replace": [(C, "frozenset({\"mastery-sweep\", \"review-replace\"})", "frozenset({\"mastery-sweep\"})")],
+    "learning 身份连带放行准入重算": [(C, "frozenset({\"mastery-sweep\", \"review-replace\"})",
+                                 "frozenset({\"mastery-sweep\", \"review-replace\", \"admission-recompute\"})")],
+    "调度器身份也放行 review-replace": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\", \"retention-purge\", \"review-replace\"})")],
+    "review-replace 频率不是每 10 分钟": [(Y, "    schedule: every 10m\n    identity: learning\n    args: [review-replace]",
+                                       "    schedule: hourly :37\n    identity: learning\n    args: [review-replace]")],
+    "review-replace 只扫回看窗口（带 --since）": [(Y, "    args: [review-replace]\n",
+                                             "    args: [review-replace, --since, 2026-12-01T00:00:00+08:00]\n")],
+    "review-replace 只跑一科": [(Y, "    args: [review-replace]\n", "    args: [review-replace, --subject, zhixing]\n")],
+    "review-replace 带上掌握配置": [(Y, "    args: [review-replace]\n", "    args: [review-replace]\n    env: [LEARNING_MASTERY_CONFIG_*]\n")],
     "指标重算可以启动补跑": [(C, "CATCH_UP_COMMANDS = frozenset({\"weekly\"})", "CATCH_UP_COMMANDS = frozenset({\"weekly\", \"metrics\"})")],
     "指标重算频率不是每日一次": [(Y, "    schedule: daily 03:20\n    identity: insight\n    args: [metrics, --all, --skip, persistence]",
                              "    schedule: hourly :20\n    identity: insight\n    args: [metrics, --all, --skip, persistence]")],
@@ -194,6 +205,7 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     "指标重算任务调起的是 sweep": [(Y, "    args: [metrics, --all, --skip, persistence]", "    args: [sweep]")],
     "定时作业去掉 --skip persistence（重算学习持续性）": [(Y, "    args: [metrics, --all, --skip, persistence]",
                                                 "    args: [metrics, --all]")],
+    "review-replace 任务调起的是掌握对账（库上不写替代判分）": [(Y, "    args: [review-replace]\n", "    args: [mastery-sweep]\n")],
     "传给子进程的语句超时不生效": [(R, "    q.append((\"statement_timeout\", str(ms)))", "    q.append((\"statement_timeout_ms\", str(ms)))")],
 }
 
