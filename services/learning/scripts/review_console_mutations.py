@@ -9,6 +9,7 @@ tests/test_review_revision.py 能发现。
 另两组是 LT-06（specs/launch-lt06-internal-test-ops）：反馈列表、改状态、退出状态与开关，断言 tests/test_review_internal_test.py 能发现。
 响应模型两组（specs/review-console-responses）：导出过期（纯函数）与服务层、模型对不上（库上，响应校验 500）。
 查看作答原文一组（specs/review-answer-view PR 2，库上）：断言 tests/test_review_answer.py 能发现。
+改判一组（specs/review-regrade PR 3，库上）：断言 tests/test_review_regrade.py 能发现。
 """
 from __future__ import annotations
 
@@ -195,6 +196,26 @@ AV_DB: dict[str, list[tuple[str, str, str]]] = {
 }
 
 
+# 改判（specs/review-regrade PR 3）：请求体严格、经教研身份调库、0066 未执行回 503、详情带改判记录；tests/test_review_regrade.py 必须发现
+RG_DB_TESTS = ["tests/test_review_regrade.py"]
+_RG_CALL = 'await c.execute("SELECT platform.resolve_review_task_regrade($1, $2, $3, $4)", task_id, verdict, score, reason)'
+RG_DB: dict[str, list[tuple[str, str, str]]] = {
+    "改判请求体不严格": [(APP, "class RegradeBody(_Strict):", "class RegradeBody(BaseModel):")],
+    "改判分数可为负": [(APP, "score_total: float = Field(ge=0, le=10000, allow_inf_nan=False)",
+                    "score_total: float = Field(le=10000, allow_inf_nan=False)")],
+    "改判结论写死为正确": [(APP, "body.verdict, Decimal(str(body.score_total))", '"correct", Decimal(str(body.score_total))')],
+    "改判不经教研身份调库": [(ST, "                raise ReviewError(503, \"REGRADE_UNAVAILABLE\", REGRADE_UNAVAILABLE_DETAIL) from None\n        await self._as_staff(staff, run)",
+                       "                raise ReviewError(503, \"REGRADE_UNAVAILABLE\", REGRADE_UNAVAILABLE_DETAIL) from None\n"
+                       "        async with self.pool.acquire() as c:\n            await run(c)")],
+    "改判函数缺失不回 503": [(ST, _RG_CALL + "\n            except asyncpg.UndefinedFunctionError:",
+                        _RG_CALL + "\n            except asyncpg.InvalidCatalogNameError:")],
+    "原因码表缺失不回 503": [(ST, "except asyncpg.UndefinedTableError:", "except asyncpg.InvalidCatalogNameError:")],
+    "详情不带改判记录": [(ST, 'return {**detail, "regrade": regrade}', 'return {**detail, "regrade": None}')],
+    "详情不先查改判函数在不在": [(ST, """ and await c.fetchval(
+                    "SELECT to_regprocedure('platform.review_task_regrade(uuid)') IS NOT NULL")""", "")],
+}
+
+
 def group(label: str, mutations: dict[str, list[tuple[str, str, str]]], tests: list[str], workers: int) -> int:
     with tempfile.TemporaryDirectory(prefix="review-mut.") as t:
         rc, out = PM._run(PM._copy(Path(t)), tests)
@@ -228,7 +249,8 @@ def main() -> int:
         print("review-console-mutation（库上）：跳过（本机没有 Postgres 服务端）")
         return 3
     return (group("库上", DB, DB_TESTS, 4) or group("内测库上", LT6_DB, LT6_DB_TESTS, 4)
-            or group("响应模型库上", RS_DB, RS_DB_TESTS, 2) or group("查看原文库上", AV_DB, AV_DB_TESTS, 3))
+            or group("响应模型库上", RS_DB, RS_DB_TESTS, 2) or group("查看原文库上", AV_DB, AV_DB_TESTS, 3)
+            or group("改判库上", RG_DB, RG_DB_TESTS, 4))
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ import {
   loginRequest, logoutRequest, publishContentVersion, publishScheme, publishVersion, releaseTask, resolveTask, retireContentVersion,
   retireSourceDomain, retireVersion, signAdmission, signChange, signContentVersion, signPage, signPolicyRecord, signScheme, signSpotCheck,
   signVersion, takeTask, type AdmissionSign, type Result, decideTag, isTagDecision, isFeedbackStatus, setFeedbackStatus, taskAnswer,
-  type TaskAnswer,
+  type TaskAnswer, REGRADE_RESOLUTION_CODE, isRegradeVerdict, parseRegradeScore, regradeTask,
 } from '../../lib/review.ts';
 import { reviewFeatureEnabled } from '../../lib/review-features.ts';
 import { internalTestEnabled } from '../../internal-test/features.ts';
@@ -170,8 +170,22 @@ export async function resolveTaskAction(_: ActionState | null, f: FormData): Pro
   if (!who) return { code: 'UNAUTHENTICATED' };
   const task = text(f, 'task');
   const code = text(f, 'resolution_code');
-  if (!isTaskId(task) || !isResolutionCode(code)) return INVALID;
+  // “需要改判”只能经改判表单（0066 起库里也拒绝）；这里先挡，免得发出注定被拒的请求
+  if (!isTaskId(task) || !isResolutionCode(code) || code === REGRADE_RESOLUTION_CODE) return INVALID;
   return queueDone(await resolveTask(who, task, code), 'resolved', task);
+}
+
+/** 改判结案（specs/review-regrade PR 3）：前端只核格式；本人领取、看过原文、原判分仍待复核、不含申诉、总分不超过满分且与结论一致、
+ * 原因码在白名单，都由库函数核对。改判后的判分由学习服务写出，这里不写判分 */
+export async function regradeTaskAction(_: ActionState | null, f: FormData): Promise<ActionState> {
+  const who = await staff();
+  if (!who) return { code: 'UNAUTHENTICATED' };
+  const task = text(f, 'task');
+  const verdict = text(f, 'verdict');
+  const score = parseRegradeScore(text(f, 'score_total'));
+  const reason = text(f, 'reason_code');
+  if (!isTaskId(task) || !isRegradeVerdict(verdict) || score === null || !isResolutionCode(reason)) return INVALID;
+  return queueDone(await regradeTask(who, task, { verdict, score_total: score, reason_code: reason }), 'resolved', task);
 }
 
 // ---------- 冲刺 4：内容版本与准入、考情、页面签字与事后抽检 ----------

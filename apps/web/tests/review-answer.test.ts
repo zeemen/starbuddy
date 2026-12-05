@@ -55,7 +55,7 @@ test('选择题显示所选选项；识别转写按文字显示；空原文不�
 test('页面加载不取原文：详情页不调 taskAnswer，只有点按钮的 server action 取；组件不用 dangerouslySetInnerHTML', () => {
   const page = read('../src/app/review/queue/[id]/page.tsx');
   assert.ok(!page.includes('taskAnswer') && !page.includes('viewAnswerAction'));
-  assert.ok(page.includes('canViewAnswer(t) ? <AnswerPanel task={t.id} />'));
+  assert.ok(page.includes('canViewAnswer(t) ? <AnswerPanel task={t.id}>'));
   const panel = read('../src/app/review/queue/[id]/AnswerPanel.tsx');
   assert.ok(panel.startsWith("'use client';") && panel.includes('useActionState') && panel.includes('viewAnswerAction'));
   for (const f of ['../src/app/review/queue/[id]/AnswerPanel.tsx', '../src/app/review/queue/[id]/AnswerText.tsx']) {

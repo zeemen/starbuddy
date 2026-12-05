@@ -21,7 +21,13 @@ def test_committed_export_matches_backend_response_models():
 
 def test_export_shape():
     routes = X.export()["routes"]
-    assert len(routes) == 43
+    assert len(routes) == 45
+    # 改判（specs/review-regrade PR 3）：详情带改判记录（可空，不给改判人账号），原因码白名单只给码与标签
+    rg = routes["GET /review/v0/queue/{task_id}"]["fields"]["regrade"]
+    assert rg["nullable"] and set(rg["fields"]) == {"verdict", "score_total", "max_total", "reason_code", "created_at", "by_me", "applied"}
+    assert rg["fields"]["verdict"]["enum"] == ["correct", "incorrect", "partial"]
+    assert set(routes["GET /review/v0/queue/regrade-reasons"]["fields"]["items"]["items"]["fields"]) == {"code", "label"}
+    assert routes["POST /review/v0/queue/{task_id}/regrade"]["fields"]["status"]["enum"]
     # 查看作答原文（specs/review-answer-view）：不带学生身份，text / choice 可空，证据类型是枚举
     ans = routes["GET /review/v0/queue/{task_id}/answer"]["fields"]
     assert set(ans) == {"task_id", "subject", "item_id", "answered_at", "kind", "text", "choice"}

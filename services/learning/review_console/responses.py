@@ -746,10 +746,24 @@ SOURCE_BY_KIND: dict[str, type[_M] | None] = {
 }
 
 
+class TaskRegrade(_M):
+    """platform.review_task_regrade 的 JSON（迁移 0066，specs/review-regrade）：这条判分复核任务的改判记录。
+    只给结构化字段，不给改判人账号与学生 ID；applied：改判后的判分已由学习服务写出（原判分已被取代）"""
+    verdict: Literal["correct", "partial", "incorrect"]
+    score_total: float
+    max_total: float
+    reason_code: str
+    created_at: str
+    by_me: bool
+    applied: bool
+
+
 class QueueTask(QueueItem):
-    """platform.review_task_detail 的 JSON：列表行再加是否本人结案与来源快照；来源按 source_kind 校验（SOURCE_BY_KIND）"""
+    """platform.review_task_detail 的 JSON：列表行再加是否本人结案与来源快照；来源按 source_kind 校验（SOURCE_BY_KIND）。
+    regrade：判分任务的改判记录（0066 的 platform.review_task_regrade，审核台后端另调后并入）；没有改判、不是判分任务或 0066 未执行时为 null"""
     resolved_by_me: bool
     source: dict[str, Any] | None
+    regrade: TaskRegrade | None
 
     # 导出脚本据此把 source 展开成按 source_kind 分支的结构
     TAGGED: ClassVar[dict[str, tuple[str, dict[str, type[_M] | None]]]] = {"source": ("source_kind", SOURCE_BY_KIND)}
@@ -764,6 +778,8 @@ class QueueTask(QueueItem):
             raise ValueError(f"来源种类 {self.source_kind} 缺来源快照")
         else:
             model.model_validate(self.source)
+        if self.regrade is not None and self.source_kind != "grade_result":
+            raise ValueError(f"来源种类 {self.source_kind} 不该有改判记录")
         return self
 
 
@@ -779,6 +795,15 @@ class ResolutionCodeList(_M):
 
 class TaskStatusOut(_M):
     status: QueueStatus
+
+
+class RegradeReason(_M):
+    code: str
+    label: str
+
+
+class RegradeReasonList(_M):
+    items: list[RegradeReason]
 
 
 # ---------------------------------------------------------------- 内部成员测试运营（LT-06）
@@ -848,11 +873,13 @@ ROUTES: dict[str, type[_M]] = {
     "POST /review/v0/map-versions/{version_id}/retire": StatusOut,
     "GET /review/v0/queue": QueueList,
     "GET /review/v0/queue/resolution-codes": ResolutionCodeList,
+    "GET /review/v0/queue/regrade-reasons": RegradeReasonList,
     "GET /review/v0/queue/{task_id}": QueueTask,
     "GET /review/v0/queue/{task_id}/answer": TaskAnswer,
     "POST /review/v0/queue/{task_id}/take": TaskStatusOut,
     "POST /review/v0/queue/{task_id}/release": TaskStatusOut,
     "POST /review/v0/queue/{task_id}/resolve": TaskStatusOut,
+    "POST /review/v0/queue/{task_id}/regrade": TaskStatusOut,
     "GET /review/v0/pages": PagesView,
     "POST /review/v0/pages/sign": PageSignOut,
     "GET /review/v0/spot-checks": SpotCheckView,

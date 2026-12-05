@@ -395,6 +395,30 @@
     "type": "string"
    }
   },
+  "POST /review/v0/queue/{task_id}/regrade": {
+   "reason_code": {
+    "enum": null,
+    "nullable": false,
+    "required": true,
+    "type": "string"
+   },
+   "score_total": {
+    "enum": null,
+    "nullable": false,
+    "required": true,
+    "type": "number"
+   },
+   "verdict": {
+    "enum": [
+     "correct",
+     "incorrect",
+     "partial"
+    ],
+    "nullable": false,
+    "required": true,
+    "type": "string"
+   }
+  },
   "POST /review/v0/queue/{task_id}/resolve": {
    "resolution_code": {
     "enum": null,

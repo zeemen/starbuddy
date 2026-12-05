@@ -24,6 +24,8 @@
 #                      specs/stage-lesson-session ③b-4）。设了 LEARNING_LESSON_TICKET_SECRET 而 0064 不在时学习服务拒绝启动
 #     migration_0065   待人执行 0065（复核人单条查看作答原文：查看审计表 platform.review_answer_view 与库函数 platform.review_task_answer，
 #                      草稿，待人在副本演练后执行；specs/review-answer-view）。不执行时审核台的“查看作答原文”回 503，审核台其余功能照常
+#     migration_0066   待人执行 0066（复核改判：改判记录表 platform.review_regrade、改判结案函数与取代绑定，草稿，待人在副本演练后执行；
+#                      specs/review-regrade）。不执行时审核台的改判与改判原因码回 503，详情不显示改判记录，审核台其余功能与维持原判照常
 #     migration_0060   待人执行 0060（模型调用记录落库 platform.model_call_log、聚合与留存删除函数，草稿，待人在副本演练后执行；
 #                      specs/plt-model-call-log）。开关打开而 0060 不在或学习服务角色没有 INSERT 权限时学习服务拒绝启动
 # switches 每项：service（bff / web / learning / insight / knowledge / review_console / scheduler）、var（环境变量名）、
@@ -127,9 +129,11 @@ features:
   - id: review_console
     title: 审核台（教研用）
     state: "on"
-    pending: [migration_0065]
+    pending: [migration_0065, migration_0066]
     notes: 复核任务的“查看作答原文”（specs/review-answer-view）依赖迁移 0065（草稿，首次部署随第 3 节一起执行）；不执行时这一个接口回 503
-      （ANSWER_VIEW_UNAVAILABLE），审核台其余功能照常。没有开关：本人领取、尚未结案的判分任务才能看，每次查看由库函数记审计
+      （ANSWER_VIEW_UNAVAILABLE），审核台其余功能照常。没有开关：本人领取、尚未结案的判分任务才能看，每次查看由库函数记审计。
+      复核改判（specs/review-regrade）依赖迁移 0066（草稿，同样随第 3 节执行）；不执行时改判与改判原因码回 503（REGRADE_UNAVAILABLE），
+      详情不显示改判记录，维持原判等普通结案照常。没有开关：看过原文后才能改判，改判后的判分由学习服务的 review-replace 写出
     switches:
       - {service: review_console, var: REVIEW_CONSOLE_ENV, value: staging, source: services/learning/review_console/config.py}
       - {service: web, var: STARBUDDY_REVIEW_URL, value: "http://172.28.0.13:8792", source: apps/web/src/lib/review.ts}

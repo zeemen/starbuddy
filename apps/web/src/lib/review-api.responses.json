@@ -3397,6 +3397,38 @@
    "nullable": false,
    "type": "object"
   },
+  "GET /review/v0/queue/regrade-reasons": {
+   "enum": null,
+   "fields": {
+    "items": {
+     "enum": null,
+     "items": {
+      "enum": null,
+      "fields": {
+       "code": {
+        "enum": null,
+        "nullable": false,
+        "required": true,
+        "type": "string"
+       },
+       "label": {
+        "enum": null,
+        "nullable": false,
+        "required": true,
+        "type": "string"
+       }
+      },
+      "nullable": false,
+      "type": "object"
+     },
+     "nullable": false,
+     "required": true,
+     "type": "array"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
   "GET /review/v0/queue/resolution-codes": {
    "enum": null,
    "fields": {
@@ -3483,6 +3515,60 @@
      "nullable": false,
      "required": true,
      "type": "array"
+    },
+    "regrade": {
+     "enum": null,
+     "fields": {
+      "applied": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "boolean"
+      },
+      "by_me": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "boolean"
+      },
+      "created_at": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "string"
+      },
+      "max_total": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "number"
+      },
+      "reason_code": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "string"
+      },
+      "score_total": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "number"
+      },
+      "verdict": {
+       "enum": [
+        "correct",
+        "incorrect",
+        "partial"
+       ],
+       "nullable": false,
+       "required": true,
+       "type": "string"
+      }
+     },
+     "nullable": true,
+     "required": true,
+     "type": "object"
     },
     "resolution_code": {
      "enum": null,
@@ -4891,6 +4977,23 @@
      "enum": [
       "active",
       "retired"
+     ],
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
+  "POST /review/v0/queue/{task_id}/regrade": {
+   "enum": null,
+   "fields": {
+    "status": {
+     "enum": [
+      "in_progress",
+      "open",
+      "resolved"
      ],
      "nullable": false,
      "required": true,
