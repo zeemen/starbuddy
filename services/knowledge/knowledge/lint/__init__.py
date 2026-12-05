@@ -21,7 +21,7 @@ def lint_context(ctx: LintContext) -> LintReport:
     issues: list[LintIssue] = []
     if ctx.snapshot is None:
         issues.append(LintIssue("snapshot", "warn", "*", "", "", "没有指定地图快照（--map-snapshot）：节点存在、模板、原子哈希、过期、"
-                                "教材原句检查都跳过；页面仓库 CI 必须指定"))
+                                "教材原句、逐句核对都跳过；页面仓库 CI 必须指定"))
     elif ctx.snapshot.status != "published":
         issues.append(LintIssue("snapshot", "warn", "*", "", "", f"地图快照 {ctx.snapshot.map_version} 的状态是 {ctx.snapshot.status}，"
                                 "不是已发布版本"))
@@ -36,6 +36,7 @@ def lint_context(ctx: LintContext) -> LintReport:
         issues += checks.check_locked_baseline(pf, ctx)
         issues += checks.check_links(pf, ctx)
         issues += checks.check_citations(pf)
+        issues += checks.check_claims(pf, ctx)
         issues += checks.check_atom_hash(pf, ctx)
         issues += checks.check_expiry(pf, ctx)
         issues += checks.check_formulas(pf)
@@ -58,7 +59,7 @@ def lint_context(ctx: LintContext) -> LintReport:
 
 
 # 没有地图快照时跳过的检查（lint_context 首条 snapshot 警告里列的那些）
-SNAPSHOT_CHECKS = ("atom_expired", "atom_hash", "node_id", "template", "textbook_quote")
+SNAPSHOT_CHECKS = ("atom_expired", "atom_hash", "claim", "node_id", "template", "textbook_quote")
 
 
 def lint_dir(pages_dir: str | Path, *, snapshot: Snapshot | None = None, baseline_dir: str | Path | None = None,

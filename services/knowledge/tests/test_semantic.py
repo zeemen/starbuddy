@@ -494,7 +494,7 @@ def test_program_report_has_binding_and_ids_unchanged(pages_dir, snap_v1, run_li
     assert d["inputs"]["lexicon"] == hashlib.sha256(lexicon.to_json().encode("utf-8")).hexdigest()
     d = run_lint(pages_dir).to_dict()  # 没给快照、没给上一审核版：跳过的检查写进 config
     assert d["map_version"] is None and d["inputs"]["map_snapshot"] is None
-    assert d["config"]["skipped_checks"] == ["atom_expired", "atom_hash", "locked_baseline", "node_id", "template", "textbook_quote"]
+    assert d["config"]["skipped_checks"] == ["atom_expired", "atom_hash", "claim", "locked_baseline", "node_id", "template", "textbook_quote"]
     i = LintIssue("sympy", "block", "MATH.SYN.EQ.LINEAR", "1.0.0", "kp/MATH.SYN.EQ.LINEAR.md", "SymPy 验算不通过：x", 70, "key_points")
     body = {"page_id": i.page_id, "page_version": "1.0.0", "layer": "program", "check_type": "sympy", "severity": "block",
             "detail": {"message": i.message, "location": {"file": i.file, "line": 70, "section": "key_points"}}}

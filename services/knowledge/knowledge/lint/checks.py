@@ -19,7 +19,7 @@ from ..nodeid import SUBJECT_PREFIX, is_node_id
 from ..pages.format import (CITATION, HEADER_KEYS, MAP_VERSION, PAGE_TYPES, QUOTE_SLOT, REBUILD_KINDS, RESERVED_PAGE_TYPES,
                             RISK_LEVELS, SCHEMA_VERSION, SECTIONS_BY_TYPE, SEMVER, WIKILINK, Page, PageFormatError, paragraphs,
                             serialize)
-from . import mathcheck
+from . import claims, mathcheck
 from .issues import LintIssue
 from .lexicon import Lexicon
 
@@ -360,6 +360,24 @@ def check_citations(pf: PageFile) -> list[LintIssue]:
         for rel, para in paragraphs(s.content):
             if not CITATION.search(para):
                 out.append(_issue(pf, "citation", "block", "自然段缺原子引用", s.line + 1 + rel, s.id))
+    return out
+
+
+def check_claims(pf: PageFile, ctx: LintContext) -> list[LintIssue]:
+    """逐句核对（specs/compile-claim-verify）：叙述段每句的数字、引语、课标层级必须在同一自然段所引原子里原样找到。
+    只查叙述段（锁定段、渲染段由模板生成，check_template 已逐字核对）；消息不回显句子原文"""
+    page, snap = pf.page, ctx.snapshot
+    assert page is not None
+    if snap is None:
+        return []
+    out = []
+    for s in page.sections:
+        if s.kind != "narrative":
+            continue
+        for u in claims.verify_section(s.content, snap):
+            kinds = "、".join(claims.KINDS_ZH[k] for k in u.kinds)
+            out.append(_issue(pf, "claim", "block", f"第 {u.index} 句的{kinds}在本段所引原子里找不到", s.line + 1 + u.line, s.id,
+                              kinds=list(u.kinds)))
     return out
 
 
