@@ -1652,7 +1652,7 @@ M+=(
   ["改判：原判分已被取代也能改判"]="$(afr "$RRG" "'g.superseded_by IS NOT NULL OR '" "''")"
   ["改判：不需复核的判分也能改判"]="$(afr "$RRG" "' OR NOT g.human_review_required'" "''")"
   ["改判：结论不查三选一"]="$(afr "$RRG" "'ELSIF p_verdict NOT IN (''correct'', ''partial'', ''incorrect'') THEN'" "'ELSIF false THEN'")"
-  ["改判：正确不要求满分"]="$(afr "$RRG" "'OR (p_verdict = ''correct'' AND p_score <> g.max_total)'" "'OR false'")"
+  ["改判：正确不要求满分"]="$(afr "$RRG" "'ELSIF (p_verdict = ''correct'' AND p_score <> g.max_total)'" "'ELSIF false'")"
   ["改判：错误不要求 0 分"]="$(afr "$RRG" "'OR (p_verdict = ''incorrect'' AND p_score <> 0)'" "'OR false'")"
   ["改判：部分正确不限在两者之间"]="$(afr "$RRG" "'OR (p_verdict = ''partial'' AND (p_score <= 0 OR p_score >= g.max_total))'" "'OR false'")"
   ["改判：原因码不查白名单"]="$(afr "$RRG" "'ELSIF NOT EXISTS (SELECT 1 FROM platform.review_regrade_reason c WHERE c.code = p_reason) THEN'" "'ELSIF false THEN'")"
