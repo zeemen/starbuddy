@@ -149,15 +149,16 @@ SELECT t.ok((SELECT count(*) FROM platform.review_task WHERE status = 'open') = 
 
 -- 结案人不是教研账号时（例如人工误操作留下的数据），不能据此放行更正
 RESET ROLE;
-INSERT INTO platform.review_task (subject, student_id, source_kind, source_id, reasons, status, resolved_at, resolved_by_account, resolution_code)
-VALUES ('wenli', 'c1000000-0000-4000-8000-0000000000c1', 'grade_result', '9d000000-0000-4000-8000-00000000009d', '{subjective_dimension}',
-        'resolved', now(), 'a0000000-0000-4000-8000-00000000000a', 'guardian_says_ok');
+-- （0066 起新判分还须与结案绑定：这里给一条与结案绑定的判分（来源是这条任务、照抄原判分），只有结案人不是教研账号这一处不对）
+INSERT INTO platform.review_task (id, subject, student_id, source_kind, source_id, reasons, status, resolved_at, resolved_by_account, resolution_code)
+VALUES ('4d0e0000-0000-4000-8000-0000000004de', 'wenli', 'c1000000-0000-4000-8000-0000000000c1', 'grade_result', '9d000000-0000-4000-8000-00000000009d',
+        '{subjective_dimension}', 'resolved', now(), 'a0000000-0000-4000-8000-00000000000a', 'upheld');
 SET ROLE starbuddy_learning;
 INSERT INTO platform.grade_result (id, student_id, subject, attempt_id, attempt_occurred_at, verdict, rubric_version, score_total,
   max_total, calibrated, confidence, source_version, model_version, human_review_required, semantics, evidence_ids, source_request_id)
 VALUES ('9e000000-0000-4000-8000-00000000009e', 'c1000000-0000-4000-8000-0000000000c1', 'wenli', 'a8000000-0000-4000-8000-0000000000a8',
-  '2026-10-09 11:30:00+00', 'correct', 'wenli-essay-5d@1.2.0', 10, 10, false, 0.95, 'rubric:wenli-essay-5d@1.2.0',
-  'model:deepseek/deepseek-chat@2026-09', false, 'formal', '{e1000000-0000-4000-8000-000000000001}', gen_random_uuid());
+  '2026-10-09 11:30:00+00', 'partial', 'wenli-essay-5d@1.2.0', 8, 10, false, 0.9, 'rubric:wenli-essay-5d@1.2.0',
+  'model:deepseek/deepseek-chat@2026-09', false, 'formal', '{e1000000-0000-4000-8000-000000000001}', '4d0e0000-0000-4000-8000-0000000004de');
 SELECT t.throws($$SET CONSTRAINTS platform.check_supersede_target IMMEDIATE;
                   UPDATE platform.grade_result SET superseded_by = '9e000000-0000-4000-8000-00000000009e'
                   WHERE id = '9d000000-0000-4000-8000-00000000009d'$$,
@@ -228,9 +229,20 @@ RESET ROLE;
 SELECT t.ok((SELECT resolved_by_account FROM platform.review_task WHERE id = :'rt9a')
             = '5f000000-0000-4000-8000-00000000005f', '结案记录结案人');
 SET ROLE starbuddy_learning;
+-- 0066（learner-schema #20）：结案后取代待复核判分的新判分须与这次结案绑定（source_request_id 是复核任务、满分与置信度不变、
+-- 维持原判时结论与分数不变）。9c 来源不是这次结案、结论与分数都改了，结案后仍不能取代
+SELECT t.throws($$SET CONSTRAINTS platform.check_supersede_target IMMEDIATE;
+                  UPDATE platform.grade_result SET superseded_by = '9c000000-0000-4000-8000-00000000009c'
+                  WHERE id = '9a000000-0000-4000-8000-00000000009a'$$,
+                '23514', '复核结案（维持原判）后，不能用来源不是这次结案、结论与分数都变了的判分取代');
+INSERT INTO platform.grade_result (id, student_id, subject, attempt_id, attempt_occurred_at, verdict, rubric_version, score_total,
+  max_total, calibrated, confidence, source_version, model_version, human_review_required, semantics, evidence_ids, source_request_id)
+VALUES ('9f000000-0000-4000-8000-00000000009f', 'c1000000-0000-4000-8000-0000000000c1', 'wenli', 'a8000000-0000-4000-8000-0000000000a8',
+  '2026-10-09 11:30:00+00', 'partial', 'wenli-essay-5d@1.2.0', 8, 10, false, 0.4, 'rubric:wenli-essay-5d@1.2.0',
+  'model:deepseek/deepseek-chat@2026-09', false, 'formal', '{e1000000-0000-4000-8000-000000000001}', :'rt9a');
 BEGIN;
-UPDATE platform.grade_result SET superseded_by = '9c000000-0000-4000-8000-00000000009c' WHERE id = '9a000000-0000-4000-8000-00000000009a';
+UPDATE platform.grade_result SET superseded_by = '9f000000-0000-4000-8000-00000000009f' WHERE id = '9a000000-0000-4000-8000-00000000009a';
 COMMIT;
-SELECT t.ok((SELECT superseded_by FROM platform.grade_result WHERE id = '9a000000-0000-4000-8000-00000000009a') = '9c000000-0000-4000-8000-00000000009c',
-            '复核结案后，判分可以被复核结果取代');
+SELECT t.ok((SELECT superseded_by FROM platform.grade_result WHERE id = '9a000000-0000-4000-8000-00000000009a') = '9f000000-0000-4000-8000-00000000009f',
+            '复核结案后，判分可以被复核结果取代（来源是这次结案，结论、分数、满分、置信度与原判分相同）');
 RESET ROLE;

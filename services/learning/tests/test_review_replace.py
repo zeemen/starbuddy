@@ -97,6 +97,17 @@ async def resolve(admin, task: str, code: str = "upheld", staff: str = STAFF) ->
             await c.execute("SELECT platform.resolve_review_task($1::uuid, $2)", task, code)
 
 
+async def regrade(admin, task: str, verdict: str = "correct", score: int = 3, reason: str = "answer_misread", staff: str = STAFF) -> None:
+    """教研人员领取、查看原文后改判结案（0066 真实改判函数：结论、分数、原因码；写改判记录并以 regrade_required 结案）。"""
+    await take(admin, task, staff)
+    async with admin.acquire() as c:
+        async with c.transaction():
+            await c.execute("SET LOCAL ROLE starbuddy_review")
+            await c.execute("SELECT set_config('app.account_id', $1, true)", staff)
+            await c.execute("SELECT platform.review_task_answer($1::uuid)", task)
+            await c.execute("SELECT platform.resolve_review_task_regrade($1::uuid, $2, $3, $4)", task, verdict, score, reason)
+
+
 async def since(admin):
     return await admin.fetchval("SELECT now()")
 
@@ -177,8 +188,8 @@ async def test_subject_filter(mpools, student):
 async def test_other_codes_and_states_are_not_written(mpools, student):
     app_pool, admin = mpools
     t0 = await since(admin)
-    regrade = await pending(admin, student)
-    await resolve(admin, regrade["task"], "regrade_required")
+    regrade_g = await pending(admin, student)
+    await regrade(admin, regrade_g["task"])
     other = await pending(admin, student)
     await resolve(admin, other["task"], "content_issue")
     still_open = await pending(admin, student)
@@ -187,7 +198,7 @@ async def test_other_codes_and_states_are_not_written(mpools, student):
     out = await run(app_pool, t0)
     assert out["candidates"] == 0
     zero(out)
-    for g in (regrade, other, still_open, taken):
+    for g in (regrade_g, other, still_open, taken):
         assert len(await grades_of(admin, g["attempt"])) == 1
 
 
@@ -227,16 +238,17 @@ async def test_already_superseded_is_left_alone(mpools, student):
     t0 = await since(admin)
     g = await pending(admin, student)
     await resolve(admin, g["task"])
-    # 学习服务另有更正：先写一条不需复核的判分取代原判分（结案后库允许）
+    # 学习服务另有更正：先写一条仍待复核的判分取代原判分（库允许；0066 起不需复核的判分取代待复核判分须与那次结案绑定，
+    # 来源不是结案的更正被库拒绝，见 db/tests/79zm）
     async with admin.acquire() as c:
         async with c.transaction():
             await c.execute("SET LOCAL ROLE starbuddy_learning")
             fix = await c.fetchval(
                 """INSERT INTO platform.grade_result (student_id, subject, attempt_id, attempt_occurred_at, verdict, rubric_version, score_total,
-                     max_total, calibrated, confidence, source_version, model_version, human_review_required, semantics, evidence_ids,
-                     source_request_id)
+                     max_total, calibrated, confidence, source_version, model_version, human_review_required, review_reasons, semantics,
+                     evidence_ids, source_request_id)
                    SELECT student_id, subject, attempt_id, attempt_occurred_at, 'correct', rubric_version, 3, max_total, calibrated, 0.9,
-                          source_version, model_version, false, semantics, evidence_ids, gen_random_uuid()
+                          source_version, model_version, true, '{subjective_dimension}', semantics, evidence_ids, gen_random_uuid()
                      FROM platform.grade_result WHERE id = $1::uuid RETURNING id::text""", g["grade"])
             await c.execute("UPDATE platform.grade_result SET superseded_by = $2::uuid WHERE id = $1::uuid", g["grade"], fix)
     out = await run(app_pool, t0)

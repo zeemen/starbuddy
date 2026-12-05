@@ -130,7 +130,10 @@ SELECT t.ok(NOT has_table_privilege(r, 'platform.review_answer_view', p), format
 SELECT t.ok(NOT has_table_privilege('starbuddy_authz', 'platform.review_answer_view', 'UPDATE')
             AND NOT has_table_privilege('starbuddy_authz', 'platform.review_answer_view', 'DELETE')
             AND NOT has_table_privilege('starbuddy_authz', 'platform.review_answer_view', 'SELECT'),
-            '函数属主只能插入审计，不能改、删、读');
+            '函数属主只能插入审计，不能改、删、读整表');
+SELECT t.ok(has_column_privilege('starbuddy_authz', 'platform.review_answer_view', c, 'SELECT') = (c IN ('review_task_id', 'staff_account')),
+            format('函数属主对审计 %s 列的读权限：只读任务与教研账号（0066 改判结案核对本人看过原文）', c))
+  FROM unnest(ARRAY['id', 'review_task_id', 'staff_account', 'viewed_at']) c;
 SELECT t.ok((SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = 'platform.review_answer_view'::regclass)
             AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = 'platform.review_answer_view'::regclass),
             '审计表 RLS 打开并强制，没有策略');

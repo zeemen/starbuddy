@@ -262,6 +262,22 @@ BEGIN
                       format('SELECT platform.review_task_answer(%L) ->> ''text''', t.q_id(s, 'review.grade'))) = '合成作答-' || p_token,
                format('学生 %s：staff 领取判分复核任务后查看作答原文（写一行查看审计）', p_n));
   PERFORM t.m_as('starbuddy_review', '5f000000-0000-4000-8000-00000000005f'::uuid, format('SELECT platform.release_review_task(%L)::text', t.q_id(s, 'review.grade')));
+  -- 需改判（0066）：同一作答再写一条待复核的判分并进队（学习服务写判分、进队；任务 ID 由超级用户按标记写，同 review.grade）；
+  -- staff 领取、查看原文后改判结案（写一行改判记录：结论、分数、原因码，不存原文）
+  PERFORM t.m_as('starbuddy_learning', NULL, format($f$INSERT INTO platform.grade_result (id, student_id, subject, attempt_id, attempt_occurred_at,
+      verdict, rubric_version, score_total, max_total, calibrated, confidence, source_version, model_version, human_review_required,
+      review_reasons, semantics, evidence_ids, source_request_id)
+      VALUES (%L, %L, 'aya', %L, '2026-10-08 11:30:00+00', 'partial', 'aya-symbolic-ts@0.1.0', 1, 2, true, 0.4, 'rubric:aya-symbolic-ts@0.1.0',
+              'algo:aya-symbolic-ts@0.1.0', true, '{subjective_dimension}', 'formal', %L, %L) RETURNING 'ok'$f$,
+      t.q_id(s, 'grade.pending'), s, v_at, ARRAY[v_ev], t.q_id(s, 'grade.pending.request')));
+  INSERT INTO platform.review_task (id, subject, student_id, source_kind, source_id, reasons)
+  VALUES (t.q_id(s, 'review.regrade'), 'aya', s, 'grade_result', t.q_id(s, 'grade.pending'), '{subjective_dimension}');
+  PERFORM t.m_as('starbuddy_review', '5f000000-0000-4000-8000-00000000005f'::uuid, format('SELECT platform.take_review_task(%L)::text', t.q_id(s, 'review.regrade')));
+  PERFORM t.m_as('starbuddy_review', '5f000000-0000-4000-8000-00000000005f'::uuid, format('SELECT platform.review_task_answer(%L)::text', t.q_id(s, 'review.regrade')));
+  PERFORM t.m_as('starbuddy_review', '5f000000-0000-4000-8000-00000000005f'::uuid,
+                 format('SELECT platform.resolve_review_task_regrade(%L, ''correct'', 2, ''answer_misread'')::text', t.q_id(s, 'review.regrade')));
+  PERFORM t.ok((SELECT count(*) FROM platform.review_regrade WHERE review_task_id = t.q_id(s, 'review.regrade')) = 1,
+               format('学生 %s：staff 查看原文后改判结案（写一行改判记录）', p_n));
   PERFORM t.p_bff(g, format($f$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}')::text$f$, s));
   -- ---- 考试安排 → 预测 → 冻结 → 成绩 → 对账卡
   v_plan := t.p_bff(acct, format($f$SELECT insight.submit_exam_plan(%L, 'aya', 'midterm', %L, 100, ARRAY['MATH.FUNC.QUAD.GRAPH'])::text$f$,

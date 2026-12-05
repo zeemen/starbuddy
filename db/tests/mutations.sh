@@ -1637,6 +1637,55 @@ M+=(
   ["查看原文：authz 多读证据列"]="GRANT SELECT (request_id) ON platform.evidence_event TO starbuddy_authz;"
 )
 
+# 复核“需改判”（0066 改判结案 platform.resolve_review_task_regrade、改判记录 platform.review_regrade、取代检查的结案绑定，
+# specs/review-regrade PR 1）：由 79zm 发现（普通结案拒绝需要改判也由 79e、取代绑定也由 40、授权类也由 80 的快照、清单类也由 79p / 79q）。
+# DBMUT_FILTER=改判 只跑这一组
+RRG='platform.resolve_review_task_regrade(uuid, text, numeric, text)'
+RTG='platform.review_task_regrade(uuid)'
+M+=(
+  ["改判：不核对领取人"]="$(afr "$RRG" "' OR r.assigned_to IS DISTINCT FROM v_staff THEN'" "' THEN'")"
+  ["改判：不核对状态（结案后仍可改判）"]="$(afr "$RRG" "'ELSIF r.status <> ''in_progress'' OR '" "'ELSIF '")"
+  ["改判：来源不限判分"]="$(afr "$RRG" "'ELSIF r.source_kind <> ''grade_result'' THEN'" "'ELSIF false THEN'")"
+  ["改判：含申诉也能改判"]="$(afr "$RRG" "'ELSIF ''student_appeal'' = ANY (r.reasons::text[]) THEN'" "'ELSIF false THEN'")"
+  ["改判：不要求看过原文"]="$(afr "$RRG" "'ELSIF NOT EXISTS (SELECT 1 FROM platform.review_answer_view v'" "'ELSIF false AND NOT EXISTS (SELECT 1 FROM platform.review_answer_view v'")"
+  ["改判：别人看过原文也算"]="$(afr "$RRG" "' AND v.staff_account = v_staff'" "''")"
+  ["改判：原判分已被取代也能改判"]="$(afr "$RRG" "'g.superseded_by IS NOT NULL OR '" "''")"
+  ["改判：不需复核的判分也能改判"]="$(afr "$RRG" "' OR NOT g.human_review_required'" "''")"
+  ["改判：结论不查三选一"]="$(afr "$RRG" "'ELSIF p_verdict NOT IN (''correct'', ''partial'', ''incorrect'') THEN'" "'ELSIF false THEN'")"
+  ["改判：正确不要求满分"]="$(afr "$RRG" "'ELSIF (p_verdict = ''correct'' AND p_score <> g.max_total)'" "'ELSIF false'")"
+  ["改判：错误不要求 0 分"]="$(afr "$RRG" "'OR (p_verdict = ''incorrect'' AND p_score <> 0)'" "'OR false'")"
+  ["改判：部分正确不限在两者之间"]="$(afr "$RRG" "'OR (p_verdict = ''partial'' AND (p_score <= 0 OR p_score >= g.max_total))'" "'OR false'")"
+  ["改判：原因码不查白名单"]="$(afr "$RRG" "'ELSIF NOT EXISTS (SELECT 1 FROM platform.review_regrade_reason c WHERE c.code = p_reason) THEN'" "'ELSIF false THEN'")"
+  ["改判：不写改判记录"]="$(afr "$RRG" "'VALUES (r.id, v_staff, p_verdict, p_score, g.max_total, p_reason);'" "'SELECT r.id, v_staff, p_verdict, p_score, g.max_total, p_reason WHERE false;'")"
+  ["改判：以维持原判结案"]="$(afr "$RRG" "'resolution_code = ''regrade_required'''" "'resolution_code = ''upheld'''")"
+  ["改判：授给学习服务"]="GRANT EXECUTE ON FUNCTION $RRG TO starbuddy_learning;"
+  ["改判：改为调用者权限"]="ALTER FUNCTION $RRG SECURITY INVOKER;"
+  ["改判：不固定 search_path"]="ALTER FUNCTION $RRG RESET search_path;"
+  ["改判：普通结案接受需要改判"]="$(afr 'platform.resolve_review_task(uuid, text)' "'ELSIF p_resolution_code = ''regrade_required'' THEN'" "'ELSIF false THEN'")"
+  ["改判：取代不绑定结案"]="$(afr "$KS" "'IF ok AND OLD.human_review_required THEN'" "'IF false THEN'")"
+  ["改判：取代不核对来源是这次结案"]="$(afr "$KS" "'WHERE r.id = n.source_request_id AND '" "'WHERE '")"
+  ["改判：取代可改满分"]="$(afr "$KS" "'AND n.max_total = OLD.max_total '" "''")"
+  ["改判：取代可提升置信度"]="$(afr "$KS" "'AND n.confidence = OLD.confidence'" "''")"
+  ["改判：维持原判可改结论与分数"]="$(afr "$KS" "'WHEN ''upheld'' THEN n.verdict = OLD.verdict AND n.score_total IS NOT DISTINCT FROM OLD.score_total'" "'WHEN ''upheld'' THEN true'")"
+  ["改判：需要改判不核对改判记录"]="$(afr "$KS" "'WHEN ''regrade_required'' THEN EXISTS ('" "'WHEN ''regrade_required'' THEN true OR EXISTS ('")"
+  ["改判：其他结案码也放行"]="$(afr "$KS" "'ELSE false END)'" "'ELSE true END)'")"
+  ["改判：读改判给改判人 ID"]="$(afr "$RTG" "'''by_me'', x.staff_account = v_staff,'" "'''by_me'', x.staff_account = v_staff, ''staff_account'', x.staff_account,'")"
+  ["改判：读改判不核对是否写出"]="$(afr "$RTG" "'WHERE o.id = r.source_id AND n.source_request_id = r.id'" "'WHERE o.id = r.source_id'")"
+  ["改判：读改判授给学习服务"]="GRANT EXECUTE ON FUNCTION $RTG TO starbuddy_learning;"
+  ["改判：审核台身份能读改判记录"]="GRANT SELECT ON platform.review_regrade TO starbuddy_review; CREATE POLICY t_rr_review ON platform.review_regrade FOR SELECT TO starbuddy_review USING (true);"
+  ["改判：审核台身份能直接写改判记录"]="GRANT INSERT ON platform.review_regrade TO starbuddy_review; CREATE POLICY t_rr_review_w ON platform.review_regrade FOR INSERT TO starbuddy_review WITH CHECK (true);"
+  ["改判：学习服务能改改判记录"]="GRANT UPDATE ON platform.review_regrade TO starbuddy_learning; CREATE POLICY t_rr_learning_w ON platform.review_regrade FOR UPDATE TO starbuddy_learning USING (true);"
+  ["改判：学习服务读得到改判人"]="GRANT SELECT (staff_account) ON platform.review_regrade TO starbuddy_learning;"
+  ["改判：函数属主能删改判记录"]="GRANT DELETE ON platform.review_regrade TO starbuddy_authz;"
+  ["改判：改判记录不强制 RLS"]="ALTER TABLE platform.review_regrade NO FORCE ROW LEVEL SECURITY;"
+  ["改判：改判记录多存自由文本"]="ALTER TABLE platform.review_regrade ADD COLUMN note text;"
+  ["改判：表约束不核对分数与结论"]="ALTER TABLE platform.review_regrade DROP CONSTRAINT review_regrade_consistent;"
+  ["改判：改判记录不随复核任务删除"]="ALTER TABLE platform.review_regrade DROP CONSTRAINT review_regrade_review_task_id_fkey; ALTER TABLE platform.review_regrade ADD FOREIGN KEY (review_task_id) REFERENCES platform.review_task (id);"
+  ["改判：不登记个人层清单"]="DELETE FROM platform.personal_table_registry WHERE nspname = 'platform' AND relname = 'review_regrade';"
+  ["改判：清单排在复核任务之后"]="UPDATE platform.personal_table_registry SET delete_order = 50 WHERE relname = 'review_regrade';"
+  ["改判：原因码多一个"]="INSERT INTO platform.review_regrade_reason (code, label) VALUES ('teacher_said_so', '老师说的');"
+)
+
 M+=(
   ["攻击面：周报不分受众"]="DROP POLICY weekly_report_front_read ON insight.weekly_report; CREATE POLICY weekly_report_front_read ON insight.weekly_report FOR SELECT TO starbuddy_bff USING (status = 'generated' AND platform.can_read_student(student_id));"
   ["攻击面：家长看得到同一学生其他家长的绑定"]="DROP POLICY link_read ON platform.guardian_student_link; CREATE POLICY link_read ON platform.guardian_student_link FOR SELECT TO starbuddy_bff USING ((guardian_account_id = platform.current_account_id() AND platform.is_active_guardian()) OR platform.is_self_student(student_id) OR platform.is_linked_guardian(student_id));"

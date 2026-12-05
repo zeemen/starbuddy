@@ -153,6 +153,8 @@ platform.replay_seal|replay_seal_read|SELECT|starbuddy_learning|PERMISSIVE|using
 platform.resource_type|resource_type_read|SELECT|starbuddy_bff|PERMISSIVE|using=true|check=-
 platform.retest_task|retest_task_read|SELECT|starbuddy_bff|PERMISSIVE|using=platform.can_read_student(student_id)|check=-
 platform.retest_task|retest_task_service|ALL|starbuddy_learning|PERMISSIVE|using=true|check=true
+platform.review_regrade_reason|regrade_reason_read|SELECT|starbuddy_review|PERMISSIVE|using=true|check=-
+platform.review_regrade|review_regrade_learning_read|SELECT|starbuddy_learning|PERMISSIVE|using=true|check=-
 platform.review_resolution_code|resolution_code_read|SELECT|starbuddy_review|PERMISSIVE|using=true|check=-
 platform.review_task|review_service_open|INSERT|starbuddy_learning|PERMISSIVE|using=-|check=((status = 'open'::text) AND (resolved_at IS NULL) AND (resolved_by_account IS NULL) AND (assigned_to IS NULL) AND (assigned_at IS NULL) AND (NOT ('profile_dispute'::text = ANY ((reasons)::text[]))) AND (((source_kind = 'grade_result'::text) AND (NOT ('process_observation'::text = ANY ((reasons)::text[]))) AND (EXISTS ( SELECT 1
    FROM platform.grade_result g
