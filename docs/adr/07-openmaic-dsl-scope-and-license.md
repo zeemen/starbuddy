@@ -102,3 +102,22 @@ OpenMAIC 借鉴分析 v1.0 的结论：教学需要“舞台”，不只是对�
   （`specs/stage-whiteboard-step1`），零依赖。
 - 建议：在它的渲染层包到 1.0 之前，继续自研 `packages/stage`，只借设计（DSL 版本与迁移阶梯、讲解“说 / 画 / 指”配对等，见借鉴分析 v1.1）；
   到 1.0 后再按选项 A 重评一次（版本号、传递依赖许可证、是否要求服务端常驻）。这条是建议，不改决定；是否改由人定。
+
+## 7. 补记（2026-12-05）：第二次事实更新（不改本 ADR 的决定）
+
+依据：`docs/reviews/oss-review-2026-12-05.md` 第五节。只读核查 2026-12-05 的主干 `cc2172d`，没有运行代码，也没有安装依赖。2026-12-05 经用户确认追加本节。
+
+| 事实 | 2026-11-25（第 6 节） | 2026-12-05 |
+|---|---|---|
+| 版本 | 1.5.0 | 1.6.1；`@openmaic/dsl` 0.13.1、`renderer` 0.2.6、`editor` 0.0.14，仍是 0.x |
+| 根目录许可证 | MIT | 仍是 MIT；仓库里没有商标或商用附加条款 |
+| `packages/mathml2omml` | LGPL-3.0，只被导出链路引用 | 不变（`LGPL-3.0-or-later`）；所有 `@openmaic/*` 包都不依赖它 |
+| 白板 | — | **没有独立的白板包**：白板代码在应用层 `components/whiteboard/`，白板数据本身是一张 PPTist 风格的幻灯片。选项 A 里的“白板包”不存在 |
+| 渲染层字体 | — | `renderer` 的可选样式 `fonts.css`、`picker-fonts.css` 会从外部 CDN `file.maic.chat` 加载字体，其中“文鼎PL简中楷”用 Arphic Public License（copyleft 字体许可）。将来引入 `renderer` 时不引这两个样式 |
+| 许可证缺口 | — | `editor` 有 MIT 的 LICENSE 文件，但 `package.json` 没有 license 字段；内嵌的 `pptxgenjs` 标 MIT，但目录里没有 LICENSE 文件 |
+| 代码来源 | — | `renderer`、`editor` 自称“PPTist 风格”，代码注释里提到迁移 PPTist 目录；PPTist 本身的许可证（疑为 AGPL-3.0）没有联网核实，**代码来源待合规顾问核实** |
+| 判分 | — | 测验接口让模型判分，JSON 解析失败时默认给一半分（`app/api/quiz-grade/route.ts`）；与本仓规则 3 相反，只作反例 |
+
+对本 ADR 的影响：
+- 决定 1–7 不变，“只取 MIT 部分、锁版本”仍可执行。可用范围是 `@openmaic/dsl`、`geometry`，以及 `renderer`（不引上面两个字体样式）。前提是 PPTist 来源核实无误。
+- 第 6 节的建议仍成立：在渲染层包到 1.0 之前继续自研 `packages/stage`，只借设计。这次新增的可借设计是“语音资产引用 + 台词变更即作废”和课程体检规则，另起规格，DSL 要升版本。
