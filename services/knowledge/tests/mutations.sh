@@ -200,6 +200,21 @@ M=(
   $'WeKnora：清单不核对 item_ref 的学科\tknowledge/weknora/manifest.py\tif item_ref is not None and item_ref.split(":", 1)[0] != subject:\tif False:\ttests/test_weknora_backend.py'
   $'WeKnora：开关缺省开\tknowledge/service/config.py\twk_flag = e.get("KNOWLEDGE_WEKNORA_BACKEND", "0")\twk_flag = e.get("KNOWLEDGE_WEKNORA_BACKEND", "1")\ttests/test_weknora_backend.py'
   # 契约 v0.10 签字后接上 standard.search
+  # specs/compile-claim-verify：编译后逐句核对
+  $'逐句核对：数字按字符串比较\tknowledge/lint/claims.py\treturn Decimal(raw.rstrip("%")).normalize(), pct\treturn raw.rstrip("%"), pct\ttests/test_claims.py'
+  $'逐句核对：百分号不比\tknowledge/lint/claims.py\treturn Decimal(raw.rstrip("%")).normalize(), pct\treturn Decimal(raw.rstrip("%")).normalize(), False\ttests/test_claims.py'
+  $'逐句核对：引语不规范化\tknowledge/lint/claims.py\tq = norm(m.group(1))\tq = m.group(1)\ttests/test_claims.py'
+  $'逐句核对：单字引语也查\tknowledge/lint/claims.py\t            if len(q) > 1:\t            if q:\ttests/test_claims.py'
+  $'逐句核对：课标层级不查\tknowledge/lint/claims.py\tif any(w not in src.levels for w in levels_in(text)):\tif False:\ttests/test_claims.py'
+  $'逐句核对：边原子不带节点名\tknowledge/lint/claims.py\t        if atype == "edge":\t        if False:\ttests/test_claims.py'
+  $'逐句核对：引用与行内公式不去掉\tknowledge/lint/claims.py\treturn _TOKEN.sub(" ", sentence)\treturn sentence\ttests/test_claims.py'
+  $'逐句核对：列表序号当数字\tknowledge/lint/claims.py\tprefix = m.group(1) if m else ""\tprefix = ""\ttests/test_claims.py'
+  $'逐句核对：按全页取引用\tknowledge/lint/claims.py\tsrc = source_of(_cited(ln for _, ln in block), snapshot)\n        for rel, ln in block:\tsrc = source_of(_cited(content.split(\"\\n\")), snapshot)\n        for rel, ln in block:\ttests/test_claims.py'
+  $'逐句核对：移出时丢引用\tknowledge/lint/claims.py\textra.setdefault(target, []).extend(cites)\textra.setdefault(target, [])\ttests/test_claims.py'
+  $'逐句核对：锁定段渲染段也查\tknowledge/lint/checks.py\t        if s.kind != "narrative":\n            continue\n        for u in claims\t        if False:\n            continue\n        for u in claims\ttests/test_claims.py'
+  $'逐句核对：体检不调用\tknowledge/lint/__init__.py\t        issues += checks.check_claims(pf, ctx)\n\t\n\ttests/test_claims.py'
+  $'逐句核对：全量重编不移出\tknowledge/compiler/full.py\tcontent, removed = claims.strip_unverified(sec.content, snapshot)\tcontent, removed = sec.content, []\ttests/test_claims.py'
+  $'逐句核对：全量重编移空不失败\tknowledge/compiler/full.py\t        if not any(is_para for is_para, _ in claims.iter_paragraphs(content)):\t        if False:\ttests/test_claims.py'
   $'v0.10：standard.search 允许学习服务调用\tknowledge/service/tools.py\t    "standard.search": frozenset({"bff", "orchestrator"}),\t    "standard.search": PUBLIC_CALLERS,\ttests/test_service_unit.py'
 )
 

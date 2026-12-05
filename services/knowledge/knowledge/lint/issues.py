@@ -19,6 +19,7 @@ LAYERS = ("program", "semantic")
 PROGRAM_CHECK_TYPES = (
     "format", "header", "node_id", "sections", "locked_baseline", "template", "link", "orphan", "citation", "atom_hash",
     "atom_expired", "latex", "sympy", "pii", "group_stats", "persona", "forbidden_phrase", "sentence_length", "textbook_quote",
+    "claim",
     "snapshot",
 )
 # 语义层（KGE-11，knowledge.semantic）：与原子冲突、跨页前置方向、相邻页术语写法、版次专属表述、超纲、适龄文风、角色语言混入

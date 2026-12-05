@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from ..atoms import VERB_LEVELS, Snapshot
+from ..lint import claims
 from ..pages.format import SECTIONS_BY_TYPE, Page, Section
 from .jobs import CompileJob
 from .rebuild import CompileError, CompileResult, assemble, finish
@@ -144,10 +145,28 @@ async def full_recompile(job: CompileJob, rel_path: str, old: Page, old_text: st
     req = mr.RouteRequest(task=mr.Task.T8, data_class=mr.DataClass.L0, subject=snapshot.subject, prompt_template=PROMPT_TEMPLATE,
                           prompt_version=PROMPT_VERSION, messages=build_messages(payload), usage_id=key, idempotency_key=key)
     res = await router.route(req)
-    narrative = parse_output(res.output, str(old.header.get("page_type")))
+    narrative, pending = verify_narrative(parse_output(res.output, str(old.header.get("page_type"))), snapshot)
     new = assemble(old, snapshot, narrative, known_pages)
-    return finish(job, rel_path, old, old_text, new, "full", compiled_at,
-                  ("全量重编：叙述段由模型重写，一律高风险，必须教研审核",), res.source_version)
+    reasons = ("全量重编：叙述段由模型重写，一律高风险，必须教研审核",)
+    if pending:
+        reasons += (f"逐句核对移出 {len(pending)} 句，待核对：" + "；".join(pending),)
+    return finish(job, rel_path, old, old_text, new, "full", compiled_at, reasons, res.source_version)
+
+
+def verify_narrative(narrative: dict[str, Section], snapshot: Snapshot) -> tuple[dict[str, Section], list[str]]:
+    """逐句核对（specs/compile-claim-verify）：数字、引语、课标层级在同一自然段所引原子里找不到的句子移出正文，
+    返回（新叙述段，待核对条目）。某段移空就失败（与叙述段为空同口径）；移出后仍有对不上的句子属实现错误，也失败"""
+    out: dict[str, Section] = {}
+    pending: list[str] = []
+    for sid, sec in narrative.items():
+        content, removed = claims.strip_unverified(sec.content, snapshot)
+        if not any(is_para for is_para, _ in claims.iter_paragraphs(content)):
+            raise CompileError(f"叙述段 {sid} 逐句核对后为空：句子里的数字、引语或课标层级都对不上所引原子")
+        if claims.verify_section(content, snapshot):
+            raise CompileError(f"叙述段 {sid} 移出对不上的句子后仍未通过逐句核对")
+        pending += claims.describe(sid, removed)
+        out[sid] = Section(sec.id, sec.kind, content, sec.line)
+    return out, pending
 
 
 def fake_router(behavior: Any, sink: Any = None) -> Any:

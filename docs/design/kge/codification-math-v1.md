@@ -67,6 +67,9 @@
 
 - 页面链接：`[[<页面 ID>]]`；不用相对路径链接，外部链接报警告（`link`）。
 - 引用完整率 100%：每个自然段（空行分隔；标题行与独立公式块除外）至少一个原子引用（`citation`）。
+- 逐句核对（specs/compile-claim-verify）：叙述段每句里的阿拉伯数字、引号里的文字、带“课标”的层级词（知道、理解、运用、综合），
+  必须在同一自然段所引原子里原样找到；数字按数值比较，百分号两边一致；单个字符的引语不算。行内公式、引用、链接、引语槽不查。
+  对不上即阻断（`claim`）；全量重编时对不上的句子先移出正文，列进合并请求的待核对清单。
 - 引用必须登记在头部 `atom_refs`，且原子存在于地图快照（`link`）；登记的哈希必须等于快照里的哈希，否则需要重编（`atom_hash`）。
 - 带有效期的原子过期或下架即阻断（`atom_expired`）。
 - 页面必须挂在现行节点上：节点撤下、节点类型挂不了知识点页、同一节点挂了两个页面都算孤立页（`orphan`）。
@@ -103,7 +106,7 @@
   `layer`（`program`）、`check_type`、`severity`（`block` / `warn`）、`detail`（说明与定位：文件、行、段落）、`status`。
   报告顶层另有 `layer`、`map_version`、`scope`（页面 ID、版本、原文摘要）、`inputs`（输入摘要）、`config`（被跳过的检查等），`summary` 不变。
 - 检查类型：`format`、`header`、`node_id`、`sections`、`template`、`locked_baseline`、`link`、`orphan`、`citation`、`atom_hash`、
-  `atom_expired`、`latex`、`sympy`、`pii`、`group_stats`、`persona`、`forbidden_phrase`、`sentence_length`、`textbook_quote`、`snapshot`、
+  `atom_expired`、`latex`、`sympy`、`pii`、`group_stats`、`persona`、`forbidden_phrase`、`sentence_length`、`textbook_quote`、`claim`、`snapshot`、
   `atom_conflict`、`prerequisite_direction`、`term_consistency`、`edition_scope`、`out_of_scope`、`age_style`、`persona_mix`、`affected_scope`。
 - 后八类属语义层（`layer` 为 `semantic`，KGE-11 规则式语义体检，`python -m knowledge.semantic`，见
   services/knowledge/knowledge/semantic/README.md）：程序体检先跑，语义体检随后；报告格式相同。阻断 / 提示分级待教研确认。
