@@ -325,13 +325,26 @@ async def test_other_resolution_keeps_waiting_and_retry_is_rejected(zapi, zpools
     r = await zapi.answer(student, n["ticket"], "（合成）再答一次")
     assert r.status_code == 409 and r.json()["code"] == "PRACTICE_NOT_DUE"
     assert zapi.fakes.calls["grade"] == calls
-    # 需要改判（不是 upheld）：review-replace 不写，条目一直等复核（不设超时）
+    # 其他结案码（题目或 Rubric 有问题）：review-replace 不写，条目一直等复核（不设超时）
     t = await task_of(admin, student, "SYNP-0102")
-    await regrade(admin, t, "incorrect", 0, "answer_misread", STAFF)
+    await resolve(admin, t, "content_issue", STAFF)
     assert (await RR.review_replace(zpools[0], subjects=["zhixing"]))["written"] == 0
     OFFSET[0] = __import__("datetime").timedelta(days=20)
     w = (await zapi.entries(student))[0]
     assert (w["status"], w["waiting_reason"]) == ("waiting", "pending_review")
+
+
+async def test_regrade_correct_closes_waiting_entry(zapi, zpools, student):
+    """再练里的简答待复核 → 复核人看原文后改判“正确”（满分）→ review-replace 按改判记录写判分 → 条目闭环（specs/review-regrade）。"""
+    app_pool, admin, _ = zpools
+    e = await wrong_entry(zapi, zpools, student)
+    n = (await zapi.next(student, e["entry_id"])).json()
+    a = (await zapi.answer(student, n["ticket"], "（合成）待复核")).json()
+    assert a["verdict"] != "correct" and a["pending_review"] is True and a["entry"]["status"] == "waiting"
+    t = await task_of(admin, student, "SYNP-0102")
+    await regrade(admin, t, "correct", 3, "rubric_misapplied", STAFF)
+    assert (await RR.review_replace(app_pool, subjects=["zhixing"]))["written"] == 1
+    assert (await zapi.entries(student))[0]["status"] == "closed"
 
 
 # ---------- 作答校验 ----------

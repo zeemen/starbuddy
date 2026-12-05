@@ -1,8 +1,9 @@
-"""复核“维持原判”结案后写替代判分（specs/review-upheld-replacement-grade 第六节第 3 条）的库上测试。
+"""复核结案后写替代判分的库上测试：“维持原判”（specs/review-upheld-replacement-grade 第六节第 3 条）与
+“需要改判”（specs/review-regrade 第三节第 4 条与第八节；结论与总分取自改判记录）。
 
 一次性 Postgres、合成地图（数学 V1、道法 Z1）、合成题目与证据写入沿用 test_mastery_db（本模块独占一个实例）；
-待复核的原判分、复核任务以超级用户直接写（只在一次性测试库），领取与结案经真实的 platform.take_review_task / resolve_review_task
-（starbuddy_review 身份 + 合成 staff）；任务本身只以学习服务身份（learning_app，只继承 starbuddy_learning）运行。
+待复核的原判分、复核任务以超级用户直接写（只在一次性测试库），领取与结案经真实的 platform.take_review_task / resolve_review_task，
+改判经 platform.review_task_answer / resolve_review_task_regrade（迁移 0065、0066；starbuddy_review 身份 + 合成 staff）；任务本身只以学习服务身份（learning_app，只继承 starbuddy_learning）运行。
 每个用例都带 --since（用例开始前的库时间），前面用例留下的任务不进本用例的计数。全部合成数据（规则 8）。
 """
 from __future__ import annotations
@@ -184,12 +185,129 @@ async def test_subject_filter(mpools, student):
     zero(await run(app_pool, t0, "--subject", "aya"), written=1)
 
 
+# ---------- 需要改判：结论与总分取自改判记录 ----------
+REGRADE_FROM_OLD = ("student_id", "subject", "attempt_id", "attempt_occurred_at", "rubric_version", "max_total", "calibrated", "confidence",
+                    "source_version", "semantics", "evidence_ids")
+
+
+async def test_regrade_writes_record_values_and_supersedes(mpools, student):
+    app_pool, admin = mpools
+    g = await pending(admin, student, verdict="partial")
+    t0 = await since(admin)
+    await regrade(admin, g["task"], "correct", 3, "rubric_misapplied")
+    out = await run(app_pool, t0)
+    assert out["candidates"] == 1
+    zero(out, written=1)
+    assert jobs_cli.exit_code(out) == 0
+    old = await admin.fetchrow(ROW_SQL, g["grade"])
+    assert old["superseded_by"] and old["superseded_at"] is not None
+    new = await admin.fetchrow(ROW_SQL, old["superseded_by"])
+    assert {c: new[c] for c in REGRADE_FROM_OLD} == {c: old[c] for c in REGRADE_FROM_OLD}, "同一份 Rubric：其余列照抄（置信度不提升）"
+    assert (new["verdict"], float(new["score_total"])) == ("correct", 3.0), "结论与总分取自改判记录"
+    assert (old["verdict"], float(old["score_total"])) == ("partial", 1.5), "原判分不动"
+    assert new["model_version"] == "algo:review-regrade@1.0.0" and old["model_version"].startswith("model:")
+    assert (new["verifier_id"], new["verifier_version"], new["verifier_reason_codes"]) == (None, None, "{}"), "验证器三列清空"
+    assert old["verifier_id"] == "syn-verifier"
+    assert new["human_review_required"] is False and new["review_reasons"] == []
+    assert new["source_request_id"] == g["task"] and new["superseded_by"] is None
+    assert new["evidence_ids"] and new["confidence"] and new["source_version"] and new["model_version"]   # 规则 3 的字段齐全
+    assert await admin.fetchval("SELECT count(*) FROM platform.grade_dimension WHERE grade_result_id = $1::uuid", new["id"]) == 0
+    task = await admin.fetchrow("SELECT status, resolution_code FROM platform.review_task WHERE id = $1::uuid", g["task"])
+    assert (task["status"], task["resolution_code"]) == ("resolved", "regrade_required")
+    # 改判记录读得到“已写出”
+    applied = await admin.fetchval(
+        """SELECT EXISTS (SELECT 1 FROM platform.grade_result o JOIN platform.grade_result n ON n.id = o.superseded_by
+                           WHERE o.id = $1::uuid AND n.source_request_id = $2::uuid)""", g["grade"], g["task"])
+    assert applied
+    # 再跑不重复写
+    again = await run(app_pool, t0)
+    assert again["candidates"] == 0
+    zero(again)
+    assert len(await grades_of(admin, g["attempt"])) == 2
+    assert all(isinstance(v, int) for k, v in out.items() if k != "job") and student not in str(out)
+
+
+async def test_regrade_takes_needs_review_and_verifier_boundary_out_of_review(mpools, student):
+    """维持原判写不出的两类（needs_review、验证器边界）经改判出队：新结论、验证器列清空。"""
+    app_pool, admin = mpools
+    t0 = await since(admin)
+    nr = await pending(admin, student, verdict="needs_review", reasons=("verifier_boundary_case",), dims=False)
+    boundary = await pending(admin, student, boundary=True, dims=False)
+    await regrade(admin, nr["task"], "incorrect", 0, "verifier_undecidable")
+    await regrade(admin, boundary["task"], "partial", 1, "verifier_undecidable")
+    out = await run(app_pool, t0)
+    assert out["candidates"] == 2
+    zero(out, written=2)
+    for g, verdict, score in ((nr, "incorrect", 0.0), (boundary, "partial", 1.0)):
+        old = await admin.fetchrow(ROW_SQL, g["grade"])
+        new = await admin.fetchrow(ROW_SQL, old["superseded_by"])
+        assert (new["verdict"], float(new["score_total"])) == (verdict, score)
+        assert new["verifier_reason_codes"] == "{}" and new["verifier_id"] is None and not new["human_review_required"]
+        assert float(new["confidence"]) == float(old["confidence"])
+
+
+async def test_regrade_without_record_is_skipped(mpools, student):
+    """0066 之前留下的 regrade_required 结案没有改判记录：跳过计数，不写，退出码 0；下次再看。"""
+    app_pool, admin = mpools
+    t0 = await since(admin)
+    g = await pending(admin, student)
+    await take(admin, g["task"])
+    async with admin.acquire() as c:   # 只在测试库：绕开改判函数，伪造一条没有改判记录的 regrade_required 结案
+        async with c.transaction():
+            await c.execute("SET LOCAL session_replication_role = replica")
+            await c.execute("""UPDATE platform.review_task SET status = 'resolved', resolved_at = now(), resolution_code = 'regrade_required',
+                                      resolved_by_account = $2::uuid WHERE id = $1::uuid""", g["task"], STAFF)
+    out = await run(app_pool, t0)
+    assert out["candidates"] == 1
+    zero(out, skipped_no_regrade=1)
+    assert jobs_cli.exit_code(out) == 0
+    assert await grades_of(admin, g["attempt"]) == [{"id": g["grade"], "superseded_by": None}]
+    zero(await run(app_pool, t0), skipped_no_regrade=1)
+
+
+async def test_regrade_appeal_on_grade_is_skipped(mpools, student):
+    """判分的复核原因含学生申诉（任务原因里没有，改判函数放行）：改判也跳过申诉（归 ADR 15）。"""
+    app_pool, admin = mpools
+    t0 = await since(admin)
+    g = await pending(admin, student, reasons=("subjective_dimension", "student_appeal"))
+    async with admin.acquire() as c:   # 只在测试库：任务原因去掉申诉
+        async with c.transaction():
+            await c.execute("SET LOCAL session_replication_role = replica")
+            await c.execute("UPDATE platform.review_task SET reasons = '{subjective_dimension}' WHERE id = $1::uuid", g["task"])
+    await regrade(admin, g["task"], "correct", 3)
+    zero(await run(app_pool, t0), skipped_appeal=1)
+    assert await grades_of(admin, g["attempt"]) == [{"id": g["grade"], "superseded_by": None}]
+
+
+async def test_regrade_and_upheld_in_one_run(mpools, student):
+    app_pool, admin = mpools
+    t0 = await since(admin)
+    up = await pending(admin, student, verdict="partial")
+    rg = await pending(admin, student, verdict="partial")
+    await resolve(admin, up["task"])
+    await regrade(admin, rg["task"], "incorrect", 0)
+    out = await run(app_pool, t0)
+    assert out["candidates"] == 2
+    zero(out, written=2)
+    new_up = await admin.fetchrow(ROW_SQL, (await admin.fetchrow(ROW_SQL, up["grade"]))["superseded_by"])
+    new_rg = await admin.fetchrow(ROW_SQL, (await admin.fetchrow(ROW_SQL, rg["grade"]))["superseded_by"])
+    assert (new_up["verdict"], new_up["model_version"]) == ("partial", "model:syn-a/syn-reasoner@2026-09-01")
+    assert (new_rg["verdict"], new_rg["model_version"]) == ("incorrect", "algo:review-regrade@1.0.0")
+
+
+def test_skip_reason_by_code():
+    row = {"superseded": False, "human_review_required": True, "verdict": "needs_review", "review_reasons": [], "verifier_boundary": True}
+    assert RR.skip_reason(row, [], RR.UPHELD) == "skipped_needs_review"
+    assert RR.skip_reason(row, [], RR.REGRADE, None) == "skipped_no_regrade"
+    assert RR.skip_reason(row, [], RR.REGRADE, {"verdict": "correct", "score_total": 1}) is None
+    assert RR.skip_reason({**row, "verdict": "partial"}, [], RR.UPHELD) == "skipped_verifier_boundary"
+    assert RR.skip_reason({**row, "human_review_required": False}, [], RR.REGRADE, {"verdict": "correct"}) == "skipped_not_pending"
+
+
 # ---------- 跳过 ----------
 async def test_other_codes_and_states_are_not_written(mpools, student):
     app_pool, admin = mpools
     t0 = await since(admin)
-    regrade_g = await pending(admin, student)
-    await regrade(admin, regrade_g["task"])
     other = await pending(admin, student)
     await resolve(admin, other["task"], "content_issue")
     still_open = await pending(admin, student)
@@ -198,7 +316,7 @@ async def test_other_codes_and_states_are_not_written(mpools, student):
     out = await run(app_pool, t0)
     assert out["candidates"] == 0
     zero(out)
-    for g in (regrade_g, other, still_open, taken):
+    for g in (other, still_open, taken):
         assert len(await grades_of(admin, g["attempt"])) == 1
 
 
@@ -347,6 +465,58 @@ async def test_mastery_threshold_applies_to_replacement(mpools, student, confide
     ex = await explain(app_pool, student, now=T0 + MIN)
     assert ex["excluded"] == [{"evidence_id": g["evidence"], "reasons": ["pending_review"]}]
     await resolve(admin, g["task"])
+    zero(await run(app_pool, t0), written=1)
+    await rc(eng, student, now=T0 + MIN)
+    ex = await explain(app_pool, student, now=T0 + MIN)
+    if counted:
+        assert (await current(admin, student))["state"] == "understand"
+        assert ex["excluded"] == []
+    else:
+        assert await current(admin, student) is None
+        assert ex["excluded"] == [{"evidence_id": g["evidence"], "reasons": ["low_confidence"]}]
+
+
+# ---------- 需要改判：道法进再练、掌握按阈值 ----------
+async def test_zhixing_regrade_incorrect_enters_practice(mpools, student):
+    """道法简答待复核 → 复核人看原文后改判“错误” → 跑任务 → 作为错题进再练（结论来自改判记录）。"""
+    app_pool, admin = mpools
+    cfg = PC.parse(PC.SYNTHETIC, env="test")
+    now = T0 + MIN
+    t0 = await since(admin)
+    g = await pending(admin, student, subject="zhixing", verdict="partial")
+
+    async def fact_and_entries():
+        async with learning_tx(app_pool) as conn:
+            snap = await PS.load(conn, student, "zhixing", cfg, now)
+        facts = [a for a in snap.attempts if a.attempt_id == g["attempt"]]
+        assert len(facts) == 1
+        return facts[0], Q.build(snap.attempts, snap.hint_tasks, snap.retest_due, cfg, now)
+
+    fact, es = await fact_and_entries()
+    assert Q.wrong_reason(fact, cfg, now) == Q.PENDING_REVIEW and es == []
+    await regrade(admin, g["task"], "incorrect", 0, "rubric_misapplied")
+    fact, es = await fact_and_entries()
+    assert Q.wrong_reason(fact, cfg, now) == Q.PENDING_REVIEW and es == [], "只结案不写判分：仍待复核"
+    zero(await run(app_pool, t0, "--subject", "zhixing"), written=1)
+    fact, es = await fact_and_entries()
+    assert Q.wrong_reason(fact, cfg, now) is None
+    assert [(e.source, e.status, e.unit, e.source_item_id, e.anchor) for e in es] == [
+        ("wrong", "due", Q.Unit(ZNODE, "apply"), g["item"], g["attempt"])]
+
+
+@pytest.mark.parametrize("kind,confidence,counted", [("verifier_boundary", 0.9, True), ("needs_review", 0.4, False)])
+async def test_mastery_threshold_applies_to_regrade(mpools, student, kind, confidence, counted):
+    """数学：验证器边界（置信度 0.9）与 needs_review（0.4）经改判为“正确”；置信度照抄，掌握按现有阈值（合成配置 0.6）处理。"""
+    app_pool, admin = mpools
+    eng = engine(app_pool)
+    t0 = await since(admin)
+    if kind == "needs_review":
+        g = await pending(admin, student, verdict="needs_review", confidence=confidence, reasons=("verifier_boundary_case",), dims=False)
+    else:
+        g = await pending(admin, student, verdict="incorrect", confidence=confidence, boundary=True, reasons=(), dims=False)
+    await rc(eng, student, now=T0 + MIN)
+    assert await current(admin, student) is None
+    await regrade(admin, g["task"], "correct", 3, "verifier_undecidable")
     zero(await run(app_pool, t0), written=1)
     await rc(eng, student, now=T0 + MIN)
     ex = await explain(app_pool, student, now=T0 + MIN)

@@ -4,8 +4,9 @@
   python -m learning.jobs admission-recompute --since 2026-11-02T08:00:00+00:00 [--subject aya ...]
   python -m learning.jobs review-replace [--since 2026-11-02T08:00:00+00:00] [--subject zhixing ...]
 
-review-replace（specs/review-upheld-replacement-grade；learning/review_replace.py）：复核任务以 upheld（维持原判）结案后，为仍是当前判分的
-原判分写一条内容照抄、不需复核的替代判分并取代原判分；跳过 needs_review、学生申诉、已被取代、原本不需复核的。--since 按结案时间筛，
+review-replace（specs/review-upheld-replacement-grade、specs/review-regrade；learning/review_replace.py）：复核任务以 upheld（维持原判）
+或 regrade_required（需要改判，0066 起带改判记录）结案后，为仍是当前判分的原判分写一条不需复核的替代判分并取代原判分：维持原判照抄原判分，
+需要改判的结论与总分取自改判记录；跳过学生申诉、已被取代、原本不需复核的，维持原判另跳过 needs_review 与验证器边界，需要改判另跳过没有改判记录的。--since 按结案时间筛，
 缺省扫全部。不需要掌握配置；应在 mastery-sweep 之前跑（替代判分的 created_at 是新的，会被对账的回看窗口选中）。
 输出一行 JSON 计数（written、各 skipped_*、failed、candidates）；有 failed（库拒绝，事务已回滚）退出码 1。
 
@@ -58,7 +59,7 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     a.add_argument("--since", required=True, help="起点（带时区的 ISO 8601；审核台执行准入后返回的 recompute_since）")
     a.add_argument("--subject", action="append", choices=("aya", "zhixing", "wenli", "echo"))
     a.add_argument("--now", help="注入时钟（带时区的 ISO 8601；只允许 LEARNING_ENV=test）")
-    r = sub.add_parser("review-replace", help="复核维持原判结案后写替代判分：照抄原判分、不需复核，并取代原判分")
+    r = sub.add_parser("review-replace", help="复核维持原判或需要改判结案后写替代判分（不需复核），并取代原判分")
     r.add_argument("--since", help="只看这之后结案的复核任务（带时区的 ISO 8601）；缺省扫全部")
     r.add_argument("--subject", action="append", choices=("aya", "zhixing", "wenli", "echo"))
     return p.parse_args(argv)

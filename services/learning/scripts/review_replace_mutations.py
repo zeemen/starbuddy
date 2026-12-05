@@ -1,5 +1,6 @@
-"""复核维持原判后写替代判分（specs/review-upheld-replacement-grade 第六节第 4 条）的变异测试：把结案码、照抄与改写的列、
-各种跳过、取代原判分、按时间与学科筛、退出码等关键检查逐条改坏，断言 tests/test_review_replace.py 能发现。
+"""复核结案后写替代判分的变异测试：维持原判（specs/review-upheld-replacement-grade 第六节第 4 条）与需要改判（specs/review-regrade
+第三节第 4 条）。把结案码、照抄与改写的列、改判记录的取用、各种跳过、取代原判分、按时间与学科筛、退出码等关键检查逐条改坏，
+断言 tests/test_review_replace.py 能发现。两段写判分的 SQL 有相同的片段时，变异只改第一处（维持原判的 _COPY_SQL 在前）。
 
 做法与错题再练的变异脚本相同（复用 scripts/practice_mutations.py 的临时目录复制与运行）：每个变异在临时目录里改一处源码再跑测试；
 只有“测试失败”（退出码 1）算发现。先跑一次不变异的对照组，必须通过。
@@ -22,8 +23,30 @@ TESTS = ["tests/test_review_replace.py"]
 RR, JB = "learning/review_replace.py", "learning/jobs.py"
 
 MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
-    # 只处理维持原判
-    "不检查结案码（需改判也写）": [(RR, "AND r.resolution_code = $1", "AND r.resolution_code IS NOT NULL AND $1::text IS NOT NULL")],
+    # 只处理维持原判与需要改判
+    "不检查结案码（其他结案码也写）": [(RR, "AND r.resolution_code = ANY($1::text[])",
+                                  "AND r.resolution_code IS NOT NULL AND $1::text[] IS NOT NULL")],
+    "需要改判不写（只处理维持原判）": [(RR, "[UPHELD, REGRADE]", "[UPHELD]")],
+    "需要改判按维持原判照抄": [(RR, "        if code == REGRADE:\n            new_id", "        if False:\n            new_id")],
+    # 需要改判：取自改判记录、照抄、改写
+    "改判结论照抄原判分": [(RR, "attempt_occurred_at, $3, rubric_version,", "attempt_occurred_at, verdict || left($3::text, 0), rubric_version,")],
+    "改判总分照抄原判分": [(RR, "rubric_version, $4, max_total,", "rubric_version, score_total + 0 * $4::numeric, max_total,")],
+    "改判照抄模型版本": [(RR, "source_version, $5, NULL, NULL,", "source_version, model_version || left($5::text, 0), NULL, NULL,")],
+    "改判照抄验证器三列": [(RR, "source_version, $5, NULL, NULL,\n       '{}', false,",
+                         "source_version, $5, verifier_id, verifier_version,\n       verifier_reason_codes, false,")],
+    "改判置信度被抬高": [(RR, "       calibrated, confidence, source_version, $5,", "       calibrated, greatest(confidence, 0.9), source_version, $5,")],
+    "改判写成仍需复核": [(RR, "       '{}', false, '{}'::platform.review_reason[], semantics, evidence_ids, $2::uuid",
+                       "       '{}', true, '{subjective_dimension}'::platform.review_reason[], semantics, evidence_ids, $2::uuid")],
+    "改判不写 source_request_id": [(RR, "'{}'::platform.review_reason[], semantics, evidence_ids, $2::uuid\n  FROM platform.grade_result WHERE id = $1::uuid\nRETURNING id::text\n\"\"\"\n\n_SUPERSEDE",
+                                   "'{}'::platform.review_reason[], semantics, evidence_ids, gen_random_uuid()\n  FROM platform.grade_result WHERE id = $1::uuid AND $2::uuid IS NOT NULL\nRETURNING id::text\n\"\"\"\n\n_SUPERSEDE")],
+    "改判不跳过没有改判记录的": [(RR, '        if regrade is None:\n            return "skipped_no_regrade"', '        if False:\n            return "skipped_no_regrade"')],
+    "改判也跳过 needs_review": [(RR, "    if code == REGRADE:\n        if regrade is None:",
+                               '    if row["verdict"] == "needs_review":\n        return "skipped_needs_review"\n    if code == REGRADE:\n        if regrade is None:')],
+    "改判也跳过验证器边界": [(RR, "    if code == REGRADE:\n        if regrade is None:",
+                           '    if row["verifier_boundary"]:\n        return "skipped_verifier_boundary"\n    if code == REGRADE:\n        if regrade is None:')],
+    "改判不跳过申诉": [(RR, '    if APPEAL in (row["review_reasons"] or ()) or APPEAL in (task_reasons or ()):',
+                      '    if code != REGRADE and (APPEAL in (row["review_reasons"] or ()) or APPEAL in (task_reasons or ())):')],
+    "改判记录按别的任务取": [(RR, "WHERE review_task_id = $1::uuid\"", "WHERE review_task_id <> $1::uuid ORDER BY review_task_id LIMIT 1\"")],
     # 照抄与改写
     "照抄 human_review_required 与复核原因": [(RR, "verifier_reason_codes, false, '{}'::platform.review_reason[], semantics",
                                          "verifier_reason_codes, human_review_required, review_reasons, semantics")],
