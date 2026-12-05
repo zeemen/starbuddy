@@ -441,7 +441,7 @@ def test_cli_dry_run_lists_plan_without_values(capsys):
         assert v not in out
     by = {p["job"]: p for p in plans}
     assert by["mastery-sweep"]["env"] == sorted(set(BASE_ENV) | {"LEARNING_ENV", "LEARNING_DATABASE_URL", "LEARNING_MASTERY_CONFIG_AYA"})
-    assert by["review-replace"]["env"] == sorted(set(BASE_ENV) | {"LEARNING_ENV", "LEARNING_DATABASE_URL"})   # 不传掌握配置
+    assert by["review-replace"]["env"] == by["mastery-sweep"]["env"]       # 与掌握对账传同一组掌握配置（specs/review-replace-mastery）
     assert by["weekly"]["next"][0].endswith("03:00:00+08:00")
     assert by["metrics"]["next"][0].endswith("03:20:00+08:00")
     assert by["model-call-purge"]["next"][0].endswith("04:10:00+08:00")

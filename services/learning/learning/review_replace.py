@@ -23,14 +23,20 @@
 这两类经改判出队（改判写新结论、清空验证器列）。只对需要改判：没有改判记录（skipped_no_regrade，0066 之前的 regrade_required 结案）。
 结案人是不是教研人员：学习服务读不到 platform.account（没有授权），由库的 check_supersede_target 核对；库拒绝时这一条计为失败、事务回滚。
 一条任务一个事务，以只继承 starbuddy_learning 的身份写（learning_tx）。输出只有计数，不含学生 ID、作答与判分内容。
+
+写出后立即重算掌握（specs/review-replace-mastery）：传入掌握引擎（MasteryEngine，配置同 mastery-sweep）时，每写出一条（事务已提交）
+就对那次作答调用一次已有的 after_ingest（只重算这次作答涉及的单元，算法不改）；跳过与失败的不重算。重算失败不回滚已写出的判分，
+计入 mastery_failed_units（次日对账补上）。不传引擎时只写判分，与以前一样。
 """
 from __future__ import annotations
 
 from datetime import datetime
+from collections import Counter
 from typing import Sequence
 
 import asyncpg
 
+from .mastery.recompute import MasteryEngine, after_ingest
 from .store import learning_tx
 
 UPHELD = "upheld"
@@ -55,7 +61,8 @@ SELECT r.id::text AS task_id, r.source_id::text AS grade_id, r.reasons::text[] A
 
 _LOCK_SQL = """
 SELECT superseded_by IS NOT NULL AS superseded, human_review_required, verdict, review_reasons::text[] AS review_reasons,
-       cardinality(verifier_reason_codes) > 0 AS verifier_boundary
+       cardinality(verifier_reason_codes) > 0 AS verifier_boundary,
+       student_id::text AS student_id, subject::text AS subject, attempt_id::text AS attempt_id
   FROM platform.grade_result WHERE id = $1::uuid FOR UPDATE
 """
 
@@ -106,14 +113,16 @@ def skip_reason(row, task_reasons: Sequence[str], code: str = UPHELD, regrade=No
     return None
 
 
-async def replace_one(pool: asyncpg.Pool, task_id: str, grade_id: str, task_reasons: Sequence[str], code: str = UPHELD) -> str:
-    """一条复核任务一个事务：锁原判分 → 判跳过 → 写替代判分 → 取代原判分。返回计数键（written 或某个 skipped_*）。"""
+async def replace_one(pool: asyncpg.Pool, task_id: str, grade_id: str, task_reasons: Sequence[str],
+                      code: str = UPHELD) -> tuple[str, tuple[str, str, str] | None]:
+    """一条复核任务一个事务：锁原判分 → 判跳过 → 写替代判分 → 取代原判分。
+    返回（计数键 written 或某个 skipped_*，写出时的（学生、学科、作答 ID），跳过时 None）。"""
     async with learning_tx(pool) as conn:
         row = await conn.fetchrow(_LOCK_SQL, grade_id)
         regrade = await conn.fetchrow(_REGRADE_SQL, task_id) if code == REGRADE else None
         why = skip_reason(row, task_reasons, code, regrade)
         if why is not None:
-            return why
+            return why, None
         if code == REGRADE:
             new_id = await conn.fetchval(_REGRADE_COPY_SQL, grade_id, task_id, regrade["verdict"], regrade["score_total"],
                                          REGRADE_MODEL_VERSION)
@@ -122,17 +131,35 @@ async def replace_one(pool: asyncpg.Pool, task_id: str, grade_id: str, task_reas
         done = await conn.execute(_SUPERSEDE_SQL, grade_id, new_id)
         if done != "UPDATE 1":  # 已锁行且确认未被取代，不应发生；回滚，不留半条
             raise RuntimeError("supersede did not apply")
-        return "written"
+        return "written", (row["student_id"], row["subject"], row["attempt_id"])
 
 
-async def review_replace(pool: asyncpg.Pool, *, since: datetime | None = None, subjects: Sequence[str] | None = None) -> dict:
+async def _recompute(engine: MasteryEngine, student: str, subject: str, attempt_id: str) -> Counter:
+    """替代判分已提交：另起事务重算这次作答涉及的单元（已有入口 after_ingest，与判分落库后相同）。
+    没有该科配置时 after_ingest 只计 skipped_no_config。入口本身出错（读证据失败等）记一个失败，不影响已写出的判分。"""
+    try:
+        return await after_ingest(engine, student, subject, [attempt_id])
+    except Exception:  # noqa: BLE001 — 只计数；次日对账补上
+        return Counter(failed=1)
+
+
+async def review_replace(pool: asyncpg.Pool, *, since: datetime | None = None, subjects: Sequence[str] | None = None,
+                         engine: MasteryEngine | None = None) -> dict:
     async with learning_tx(pool) as conn:
         tasks = await conn.fetch(_TASKS_SQL, [UPHELD, REGRADE], since, list(subjects) if subjects else None)
     counts = {"written": 0, "failed": 0, **{k: 0 for k in SKIPS}}
+    mastery: dict[str, Counter] = {}
     for t in tasks:
         try:
-            counts[await replace_one(pool, t["task_id"], t["grade_id"], t["task_reasons"], t["code"])] += 1
+            key, written = await replace_one(pool, t["task_id"], t["grade_id"], t["task_reasons"], t["code"])
         except (asyncpg.PostgresError, RuntimeError):
             counts["failed"] += 1  # 库拒绝（例如结案人不是教研人员）：事务已回滚，下次再看
+            continue
+        counts[key] += 1
+        if engine is not None and written is not None:
+            student, subject, attempt_id = written
+            mastery.setdefault(subject, Counter()).update(await _recompute(engine, student, subject, attempt_id))
     counts["candidates"] = len(tasks)
+    counts["mastery"] = {s: dict(sorted(c.items())) for s, c in sorted(mastery.items())}
+    counts["mastery_failed_units"] = sum(c.get("failed", 0) for c in mastery.values())
     return counts

@@ -1,5 +1,5 @@
 """复核结案后写替代判分的变异测试：维持原判（specs/review-upheld-replacement-grade 第六节第 4 条）与需要改判（specs/review-regrade
-第三节第 4 条）。把结案码、照抄与改写的列、改判记录的取用、各种跳过、取代原判分、按时间与学科筛、退出码等关键检查逐条改坏，
+第三节第 4 条），以及写出后立即重算掌握（specs/review-replace-mastery 第四节）。把结案码、照抄与改写的列、改判记录的取用、各种跳过、取代原判分、按时间与学科筛、退出码等关键检查逐条改坏，
 断言 tests/test_review_replace.py 能发现。两段写判分的 SQL 有相同的片段时，变异只改第一处（维持原判的 _COPY_SQL 在前）。
 
 做法与错题再练的变异脚本相同（复用 scripts/practice_mutations.py 的临时目录复制与运行）：每个变异在临时目录里改一处源码再跑测试；
@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import practice_mutations as PM  # noqa: E402
 
 HERE = PM.HERE
-TESTS = ["tests/test_review_replace.py"]
+TESTS = ["tests/test_review_replace.py", "tests/test_review_replace_mastery.py"]
 RR, JB = "learning/review_replace.py", "learning/jobs.py"
 
 MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
@@ -75,8 +75,19 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "--subject 不生效": [(RR, "OR r.subject::text = ANY($3::text[]))", "OR true)")],
     # 命令行
     "失败不影响退出码": [(JB, 'out.get("failed_units") or out.get("failed") or', 'out.get("failed_units") or')],
-    "review-replace 也要求掌握配置": [(JB, "    if args.job == \"review-replace\":\n        return await _with_pool(", "    if False:\n        return await _with_pool(")],
+    "review-replace 也要求掌握配置": [(JB, '    if args.job == "review-replace":  # 掌握配置可选', '    if args.job == "review-replace" and configs:  # 掌握配置可选')],
     "--since 不要求时区": [(JB, '        if since.tzinfo is None:\n            raise JobError("--since 必须带时区")', "        pass")],
+    # 写出后立即重算掌握（specs/review-replace-mastery）
+    "写出后不重算": [(RR, "        if engine is not None and written is not None:", "        if False:")],
+    "跳过也重算": [(RR, "            return why, None",
+                    '            return why, ((row["student_id"], row["subject"], row["attempt_id"]) if row is not None else None)')],
+    "重算用错作答（空列表）": [(RR, "return await after_ingest(engine, student, subject, [attempt_id])",
+                             "return await after_ingest(engine, student, subject, [])")],
+    "入口出错不捕获": [(RR, "    except Exception:  # noqa: BLE001 — 只计数；次日对账补上", "    except ZeroDivisionError:")],
+    "重算失败不计 mastery_failed_units": [(RR, 'sum(c.get("failed", 0) for c in mastery.values())', "0")],
+    "重算失败不影响退出码": [(JB, '\n                 or out.get("mastery_failed_units")) else 0', ") else 0")],
+    "命令行配了掌握配置也不建引擎": [(JB, "engine = MasteryEngine(pool, configs) if configs else None", "engine = None")],
+    "命令行不核对配置学科": [(JB, "        if cfg.subject != subject:", "        if False:")],
 }
 
 

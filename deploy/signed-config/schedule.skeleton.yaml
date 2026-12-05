@@ -45,10 +45,12 @@ jobs:
   review-replace:
     $comment: >-
       复核结案后写出判分（specs/review-replace-schedule）：教研以“维持原结果”或改判结案后，写一条不需复核的判分取代原判分。
-      不带 --since（全量扫待处理任务）、三科都跑；频率由人定，合成默认每 10 分钟
+      不带 --since（全量扫待处理任务）、三科都跑；频率由人定，合成默认每 10 分钟。与掌握对账读同一组掌握配置变量：签了哪科就在写出后
+      立即重算哪科的掌握（specs/review-replace-mastery，掌握写入时机，必停）；一科都没签时只写判分
     schedule: ""
     identity: learning
     args: [review-replace]
+    env: [LEARNING_MASTERY_CONFIG_*]
   expire-affairs:
     $comment: 时政过期下架（0043）
     schedule: ""

@@ -162,7 +162,8 @@ async def test_upheld_writes_verbatim_copy_and_supersedes(mpools, student):
     zero(again)
     assert len(await grades_of(admin, g["attempt"])) == 2
     # 输出只有计数
-    assert all(isinstance(v, int) for k, v in out.items() if k != "job") and student not in str(out)
+    assert all(isinstance(v, int) for k, v in out.items() if k not in ("job", "mastery")) and student not in str(out)
+    assert out["mastery"] == {}                                    # 没配掌握配置：不重算（见 test_review_replace_mastery.py）
 
 
 async def test_concurrent_runs_write_once(mpools, student):
@@ -225,7 +226,8 @@ async def test_regrade_writes_record_values_and_supersedes(mpools, student):
     assert again["candidates"] == 0
     zero(again)
     assert len(await grades_of(admin, g["attempt"])) == 2
-    assert all(isinstance(v, int) for k, v in out.items() if k != "job") and student not in str(out)
+    assert all(isinstance(v, int) for k, v in out.items() if k not in ("job", "mastery")) and student not in str(out)
+    assert out["mastery"] == {}                                    # 没配掌握配置：不重算（见 test_review_replace_mastery.py）
 
 
 async def test_regrade_takes_needs_review_and_verifier_boundary_out_of_review(mpools, student):
@@ -406,7 +408,7 @@ async def test_cli_usage_errors(mpools):
         await jobs_cli.run(["review-replace"], {"LEARNING_ENV": "prod"}, pool=app_pool)
     with pytest.raises(SystemExit):                                     # --now 只属于掌握对账
         await jobs_cli.run(["review-replace", "--now", T0.isoformat()], ENV, pool=app_pool)
-    # 不需要掌握配置（mastery-sweep 没配学科会报错，这里不会）
+    # 掌握配置可选（mastery-sweep 没配学科会报错，这里不会；配了时写出后重算，见 test_review_replace_mastery.py）
     out = await jobs_cli.run(["review-replace", "--since", "2099-01-01T00:00:00+00:00"], ENV, pool=app_pool)
     assert out["candidates"] == 0 and jobs_cli.exit_code(out) == 0
 

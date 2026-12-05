@@ -180,7 +180,7 @@ tfvars 必填项（取值不写在这里）：
 | `human` | 语文“只开批改”的口径；讲评课页面与入口文案人写人审（staging 可带占位） | 产品 + 教研 | ⬜ |
 | `migration_0064` | 随首次迁移执行（D2）；执行后核对讲评课目录（签字课程到位前为空属预期） | 运维 | ⬜ |
 | `migration_0065` | 随首次迁移执行（D2）；执行后教研领取一条判分复核任务，“查看作答原文”能看到原文、页面写明“本次查看已记录” | 运维 + 教研 | ⬜ |
-| `migration_0066` | 随首次迁移执行（D2）；执行后教研领取一条合成判分复核任务，看过原文后用改判表单改判结案，详情显示改判记录；等调度器的 `review-replace` 任务下一轮（签字频率内；急用时 `--once review-replace`）后，改判记录显示“改判后的判分已写出” | 运维 + 教研 | ⬜ |
+| `migration_0066` | 随首次迁移执行（D2）；执行后教研领取一条合成判分复核任务，看过原文后用改判表单改判结案，详情显示改判记录；等调度器的 `review-replace` 任务下一轮（签字频率内；急用时 `--once review-replace`）后，改判记录显示“改判后的判分已写出”；设了数学签字掌握配置时，该轮输出 `mastery.aya` 有计数、`mastery_failed_units` 为 0 | 运维 + 教研 | ⬜ |
 | `migration_0059` | 随首次迁移执行（D2）；三处 `internal_test` 开关是否一起打开另由人决定（`docs/ops/internal-test-runbook.md`），并受 `kms_instance` 约束 | 用户 | ⬜ |
 | `kms_instance` | **真实家庭数据进入前必须解除**：买 KMS 实例、加回自建密钥、RDS 换密钥、ACK 开 Secret 落盘加密，经用户另行确认；镜像同时补签（D7：`SIGN_MODE=cosign` 重新构建、配 ACK 验签策略、按新摘要重新部署） | 用户 | ⏸ 未买 |
 | `migration_0060` | 随首次迁移执行（D2）；是否设 `LEARNING_MODEL_CALL_LOG=1`、时间表是否加 `model-call-purge` 另由人决定 | 用户 | ⬜ |
