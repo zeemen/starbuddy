@@ -30,6 +30,7 @@ const TESTS = [
   "tests/lesson-release.test.ts",
   "tests/lesson-check.test.ts",
   "tests/list-lessons.test.ts",
+  "tests/lesson-quotes.test.ts",
 ];
 const P = "src/methods/plan.ts";
 const V = "src/methods/variation.ts";
@@ -46,6 +47,7 @@ const L = "src/lessons.ts";
 const LR = "src/pack/lesson-release.ts";
 const LL = "src/methods/list-lessons.ts";
 const LC = "src/pack/lesson-check.ts";
+const LQ = "src/pack/lesson-quotes.ts";
 
 type Edit = [file: string, from: string, to: string];
 // 名字 → 改动（原文必须恰好出现，替换第一处）
@@ -216,6 +218,17 @@ const MUTATIONS: Record<string, Edit[]> = {
   "打开讲评课不核对 skill_node": [[T, '  if (localId(req.skill_node) !== lesson.skillNode) throw new ProblemError(422, "INVALID_REQUEST", "skill_node does not match the lesson");\n  const reqItem = req.item_ref === undefined ? undefined : localId(req.item_ref);\n  if (reqItem !== lesson.itemId) throw new ProblemError(422, "INVALID_REQUEST", "item_ref does not match the lesson");\n  const said',
     "  const said"]],
   "带 lesson_ref 也走讲解页面": [[A, "const opened = r.lesson_ref !== undefined;", "const opened = false;"]],
+  // ---------- 讲评课引语核对（specs/compile-claim-verify PR 2） ----------
+  "引语不规范化（空白、全角照原样比）": [[LQ, "const q = normQuote(m[1]!);", "const q = m[1]!;"]],
+  "单个字符的引语也查": [[LQ, "if ([...q].length > 1) out.push(q);", "if (q) out.push(q);"]],
+  "引语只收中文双引号": [[LQ, "const QUOTES = [/“([^”]*)”/g, /「([^」]*)」/g,", "const QUOTES = [/“([^”]*)”/g, /^\\b$/g,"]],
+  "题面不算选项与公式片段": [[LQ, "return [...it.stem.map((p) => p.runs), ...Object.values(it.option_content ?? {})].map((runs) => normQuote(runsPlain(runs)));",
+    "return it.stem.map((p) => normQuote(p.runs.filter((r) => r.type === \"text\").map((r) => (r as { text: string }).text).join(\"\")));"]],
+  "没有题面时当作核对上": [[LQ, "if (source === undefined) out.push({ lesson: key, part: t.part, outcome: \"quote_unverifiable\" });", "if (source === undefined) continue;"]],
+  "只要有一段引语对上就算整行通过": [[LQ, "else if (quotes.some((q) => !source.some((s) => s.includes(q))))", "else if (quotes.every((q) => !source.some((s) => s.includes(q))))"]],
+  "build:lessons 引语对不上不拦": [[LR, "  if (mismatch.length > 0) {\n    const list = mismatch", "  if (false) {\n    const list = mismatch"]],
+  "build:lessons 报告不列无从核对": [[LR, "    quote_unverifiable: quotes.filter((q) => q.outcome === \"quote_unverifiable\").map(({ lesson, part }) => ({ lesson, part })),", "    quote_unverifiable: [],"]],
+  "check:lessons 引语对不上仍算通过": [[LC, "        if (row.quotes.mismatch.length) row.status = \"quote_mismatch\";", ""]],
   "打开讲评课记成 1 级提示": [[T, "    hintLevelUsed: 0,\n    ...(item ? { item } : {}),\n  };\n}", "    hintLevelUsed: 1,\n    ...(item ? { item } : {}),\n  };\n}"]],
 };
 
