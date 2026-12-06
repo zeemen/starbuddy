@@ -96,6 +96,11 @@ def _strings(doc: Any) -> list[str]:
     return []
 
 
+def plan_errors(plan: dict[str, Any]) -> list[str]:
+    """计划会原样带进逐题请求：命中个人信息模式的按不合格处理（修复一次，仍有就整批放弃），不把它发出去"""
+    return [f"$.variants[{i}]: 疑似个人信息" for i, v in enumerate(plan["variants"]) if any(pii_hits(s) for s in _strings(v))]
+
+
 def checks(item: dict[str, Any], source: dict[str, Any], seen_stems: set[str], trap_codes: set[str]) -> str | None:
     """确定性体检；返回丢弃原因（只给规则，不回显内容）"""
     if item["format"] == "fill" and reveals_answer(item["stem"], item["answer"]):
@@ -126,7 +131,7 @@ async def run(source_doc: dict[str, Any], item_ref: str, gen: Generator, count: 
     async def plan_call(attempt: int, feedback: list[str]) -> str:
         return await gen.plan(payload, count, request_key(item_ref, sv, "plan", 0, attempt), feedback)
 
-    plan, errs, n = await _with_repair(plan_call, "plan")
+    plan, errs, n = await _with_repair(plan_call, "plan", plan_errors)
     batch.requests += n
     if plan is None:
         batch.plan_failed = "计划两次都不合格：" + "；".join(errs[:3])
