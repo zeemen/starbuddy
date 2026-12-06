@@ -96,6 +96,11 @@ GOVERNANCE: dict[str, tuple[str, str, str, str]] = {
     "guard：考官型非判分时刻开口不判": (G, 'return whole if c.get("grading_moment") is False else []', "return []", GUARD_T),
     "guard：星的两处限制失效": (G, 'return [(m.start(), m.end())] if m and c.get("moment") not in STAR_MOMENTS else []', "return []", GUARD_T),
     "guard：句长上限不查": (G, "if sentence_chars(t) > int(r.max_chars or 0)]", "if False]", GUARD_T),
+    "guard：提示后夸独立不判": (G, "if used is not None and used > 0 else []", "if used is not None and used > 99 else []", GUARD_T),
+    "guard：针对作答的陈述不要求挂证据": (G, 'return [] if _attempt_refs(c) else _statement_hits(ATTEMPT_REF, text)', "return []", GUARD_T),
+    "guard：归想法只挂“缺”也放行": (G, 'any(x["role"] == "quoted" for x in _attempt_refs(c))', "_attempt_refs(c)", GUARD_T),
+    "guard：问句也当作陈述判": (G, '        if sent.rstrip().endswith(("？", "?")):\n            continue\n', "", GUARD_T),
+    "guard：格式不合格的作答证据也算": (G, 'and x.get("role") in ATTEMPT_REF_ROLES and', "and", GUARD_T),
     "guard：没有上下文也判结构层": (G, "spans = [] if context is None else _context_layer(r, text, context)", "spans = _context_layer(r, text, context or {})", GUARD_T),
     "guard：模型层条目不列为待判定": (G, "            pending.append(r.rule_id)\n            continue", "            continue", GUARD_T),
     # 登记表与指纹锁

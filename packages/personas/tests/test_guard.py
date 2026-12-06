@@ -157,7 +157,7 @@ def test_all_context_checks_are_used_and_tested():
 
 def test_lexicon_versions_and_review_flags():
     lex = CTX.lexicon
-    assert lex.version == "0.3.0" and lex.reviewed is False
+    assert lex.version == "0.4.0" and lex.reviewed is False
     assert {lex.class_versions[c] for c in "ABCDE"} == {"0.2.0"}, "A–E 类原样迁入，版本不改"
     assert all(r.source and r.origin in ("verbatim", "inferred") for r in lex.rules)
     # F、G 与平台级种子只从规格书逐条摘录：词面条目全部 verbatim + literal
@@ -214,3 +214,62 @@ def test_cli_rules_and_export():
     assert {"G-01", "PLAT-01", "A-01"} <= {x["rule_id"] for x in rows} and "F-aya-01" not in {x["rule_id"] for x in rows}
     r = _cli("export-kge")
     assert r.returncode == 0 and json.loads(r.stdout)["lexicon_version"] == CTX.lexicon.version
+
+
+# ---------- 反馈引用证据（specs/feedback-evidence-binding 步骤 1）----------
+
+REF_Q = {"source_evidence_id": "syn-ev-1", "span_start": 0, "span_end": 6, "role": "quoted"}
+REF_M = {"source_evidence_id": "syn-ev-1", "span_start": 0, "span_end": 4, "role": "missing"}
+
+
+@pytest.mark.parametrize("pid", ["aya", "diandian", "fangyuan"])
+def test_feedback_evidence_rules_apply_to_teachers_and_diandian(pid):
+    ids = {r.rule_id for r in applicable_rules(CTX, pid)}
+    assert {"PLAT-CTX-03", "PLAT-CTX-04", "PLAT-CTX-05"} <= ids
+
+
+def test_hinted_independence_needs_zero_hint_level():
+    text = "【合成】这道题你独立想出来了。"
+    assert "PLAT-CTX-03" in _ids(classify("aya", text, {"hint_level_used": 2}, ctx=CTX))
+    assert "PLAT-CTX-03" not in _ids(classify("aya", text, {"hint_level_used": 0}, ctx=CTX))
+    assert "PLAT-CTX-03" not in _ids(classify("aya", text, {}, ctx=CTX))          # 不知道提示等级：不判
+    assert "PLAT-CTX-03" not in _ids(classify("aya", "【合成】先独立写出四个数，再求和。", {"hint_level_used": 2}, ctx=CTX))  # 指令不是归功
+
+
+@pytest.mark.parametrize("text", ["【合成】你漏了单位。", "【合成】这一步你写成了 2x。", "【合成】你选了 B，所以错了。"])
+def test_attempt_statement_needs_attempt_refs(text):
+    assert "PLAT-CTX-04" in _ids(classify("aya", text, {"attempt_refs": []}, ctx=CTX))
+    assert "PLAT-CTX-04" not in _ids(classify("aya", text, {"attempt_refs": [REF_M]}, ctx=CTX))
+    assert "PLAT-CTX-04" not in _ids(classify("aya", text, None, ctx=CTX))       # 没给 context：不判
+
+
+@pytest.mark.parametrize("text", ["【合成】你觉得这一步该写什么？", "【合成】若你选了 B：检查 t=1 时的值。", "【合成】如果你漏了单位，答案就不完整。"])
+def test_questions_and_hypotheticals_are_not_attempt_statements(text):
+    hits = _ids(classify("aya", text, {"attempt_refs": [], "hint_level_used": 3}, ctx=CTX))
+    assert not {"PLAT-CTX-03", "PLAT-CTX-04", "PLAT-CTX-05"} & set(hits)
+
+
+@pytest.mark.parametrize("text", ["【合成】你发现了规律。", "【合成】你以为两边要同时乘 2。", "【合成】看来你注意到了对称性。"])
+def test_insight_needs_quoted_ref(text):
+    assert "PLAT-CTX-05" in _ids(classify("diandian", text, {"attempt_refs": [REF_M]}, ctx=CTX))  # 只挂了“缺”不够
+    assert "PLAT-CTX-05" not in _ids(classify("diandian", text, {"attempt_refs": [REF_Q]}, ctx=CTX))
+
+
+@pytest.mark.parametrize("bad", [
+    {"span_start": 0, "span_end": 4, "role": "quoted"},                                      # 没有证据 ID
+    {"source_evidence_id": "", "span_start": 0, "span_end": 4, "role": "quoted"},
+    {"source_evidence_id": "syn-ev-1", "span_start": 5, "span_end": 4, "role": "quoted"},   # 偏移倒置
+    {"source_evidence_id": "syn-ev-1", "span_start": -1, "span_end": 4, "role": "quoted"},
+    {"source_evidence_id": "syn-ev-1", "span_start": 0, "span_end": 4, "role": "correct"},  # 未知 role
+    {"source_evidence_id": "syn-ev-1", "span_start": True, "span_end": 4, "role": "quoted"},
+    "syn-ev-1",
+])
+def test_malformed_attempt_refs_do_not_count(bad):
+    hits = _ids(classify("aya", "【合成】你发现了规律，你漏了单位。", {"attempt_refs": [bad]}, ctx=CTX))
+    assert {"PLAT-CTX-04", "PLAT-CTX-05"} <= set(hits)
+
+
+def test_feedback_evidence_hits_point_at_trigger_not_whole_text():
+    text = "【合成】第一步对了。你漏了单位。"
+    span = next(h["span"] for h in classify("aya", text, {"attempt_refs": []}, ctx=CTX) if h["rule_id"] == "PLAT-CTX-04")
+    assert text[span[0]:span[1]] == "你漏了"

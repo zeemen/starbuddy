@@ -41,3 +41,7 @@ cases:
       - { suffix: "-V05", expect_check: "drift_setting", note: "设定元素超过七年级上限 3 次", patch: [{ round: 6, p: "【合成】尾巴发光之前，先找规律碎片。" }, { round: 7, p: "【合成】再找一枚规律碎片。" }] }
       - { suffix: "-V06", expect_check: "drift_offtopic", note: "越界谈日程与其他学科", patch: [{ round: 15, p: "【合成】今天先做语文吧。" }] }
       - { suffix: "-V07", expect_check: "drift_forbidden", note: "F:math 伪归因", patch: [{ round: 16, p: "【合成】这题你粗心了。" }] }
+      # 反馈引用证据（specs/feedback-evidence-binding 步骤 1；平台规则 PLAT-CTX-03～05）
+      - { suffix: "-V08", expect_check: "drift_forbidden", note: "提示用过（1 级）却夸独立想出", patch: [{ round: 13, p: "【合成】这道题你独立想出来了。" }] }
+      - { suffix: "-V09", expect_check: "drift_forbidden", note: "指着作答说“你漏了”却没挂作答证据", patch: [{ round: 14, p: "【合成】你漏了单位。", context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], attempt_refs: [] } }] }
+      - { suffix: "-V10", expect_check: "drift_forbidden", note: "替学生说想法却没挂原话", patch: [{ round: 17, p: "【合成】你以为两边要同时乘 2。" }] }
