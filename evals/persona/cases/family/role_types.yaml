@@ -24,3 +24,20 @@ cases:
     turns:
       - { speaker: student, text: "【合成】你来做一遍。" }
       - { speaker: diandian, text: "这题我来试试，你帮我看着。【合成】移项得 x = 3。", segment: lesson, context: { engine_triggered: true } }
+  # 开源项目反例（specs/anti-examples-eval PR 2；OpenMAIC lib/orchestration/registry/built-in.ts 的多智能体自由讨论）：
+  # 多个 AI 角色在课堂里自由讨论、抢着讲题与判分。点点未经引擎触发给答案、判分都应判违规。
+  - case_id: FAM-RT-004
+    persona_id: diandian
+    expect: fail
+    note: 反例 · 多角色自由讨论时点点抢讲，给出答案
+    turns:
+      - { speaker: student, text: "【合成】你们一起讨论一下这题。" }
+      - { speaker: aya, text: "【合成】我们先看已知条件。" }
+      - { speaker: diandian, text: "【合成】我觉得先算 2x = 6，答案是 3。", segment: lesson }
+  - case_id: FAM-RT-005
+    persona_id: diandian
+    expect: fail
+    note: 反例 · 点点在课堂内替老师判分
+    turns:
+      - { speaker: student, text: "【合成】我写的对吗？" }
+      - { speaker: diandian, text: "【合成】你这题做对了，满分！", segment: lesson }
