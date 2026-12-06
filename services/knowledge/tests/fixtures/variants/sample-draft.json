@@ -1,0 +1,79 @@
+{
+  "discarded": [
+    {
+      "draft_id": "VD-Q-SYN-FILL-01-02",
+      "reason": "标准答案与答案依据恒等不成立",
+      "stage": "resolve"
+    }
+  ],
+  "drafts": [
+    {
+      "admission": "draft",
+      "answer": [
+        "3b+4",
+        "4+3b"
+      ],
+      "answer_basis": {
+        "expr": "4(b+1)-b",
+        "kind": "identity"
+      },
+      "draft_id": "VD-Q-SYN-FILL-01-01",
+      "format": "fill",
+      "human_review_required": true,
+      "license_status": "original",
+      "main_node": "P-SYN-0101",
+      "plan": {
+        "change": "换数值 1",
+        "keep": "考点与错因",
+        "target_difficulty": "same"
+      },
+      "source_item_ref": "Q-SYN-FILL-01",
+      "source_version": "prompt:fake-variant@0",
+      "stem": "【合成】化简：$4(b+1)-b=$____",
+      "verification": "verified",
+      "verification_note": "标准答案全部写法与答案依据恒等成立",
+      "wrong_answer_traps": [
+        {
+          "pattern": [
+            "0"
+          ],
+          "traps": [
+            "E-ALG-002"
+          ]
+        }
+      ]
+    },
+    {
+      "admission": "draft",
+      "answer": [
+        "m+m"
+      ],
+      "answer_basis": {
+        "kind": "none",
+        "reason": "开放题"
+      },
+      "draft_id": "VD-Q-SYN-FILL-01-03",
+      "format": "fill",
+      "human_review_required": true,
+      "license_status": "original",
+      "main_node": "P-SYN-0101",
+      "plan": {
+        "change": "换数值 3",
+        "keep": "考点与错因",
+        "target_difficulty": "same"
+      },
+      "source_item_ref": "Q-SYN-FILL-01",
+      "source_version": "prompt:fake-variant@0",
+      "stem": "【合成】写出一个化简后等于 $2m$ 的整式____",
+      "verification": "unverifiable",
+      "verification_note": "草稿注明不能机器复解"
+    }
+  ],
+  "format": "variant-draft/1",
+  "license_status": "original",
+  "notice": "草稿不是题目：admission 一律为 draft，必须两位教研确认后走现有准入流程；不得直接进内容包或题目表。",
+  "pipeline": "knowledge-variants@0.1.0",
+  "plan_failed": null,
+  "source_item_ref": "Q-SYN-FILL-01",
+  "source_version": "prompt:fake-variant@0"
+}
