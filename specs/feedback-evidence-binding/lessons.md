@@ -22,6 +22,9 @@
    - 长对话漂移变式：阿鸦 -V08（提示用过 1 级却夸独立）、-V09（“你漏了单位”没挂证据）、-V10（“你以为……”没挂原话）；点点 -V07（“你发现了规律”没挂原话）；
    - 反例登记：ai-shifu 评审里“词表拦不住”的两类改为守门测试 AE-FB-01、AE-FB-02（`evals/anti-examples/cases.yaml`）。
 
+5. **阿鸦内容包**：`adapters/aya/content/pack.json` 的 C9 记录里带词表版本，按仓库工具 `npm run rebuild:pack -- --no-decisions` 重建，
+   只变了 `hint_scan.lexicon_version` 一行（0.3.0 → 0.4.0）；C9 严格模式扫描 4447 条提示，命中 0。新规则都是结构层检查，提示阶梯不带 context，不受影响。
+
 ## 二、人设回归前后对比（`make eval-persona`）
 
 | 项目 | 改动前 | 改动后 |
