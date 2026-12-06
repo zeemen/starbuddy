@@ -1,5 +1,5 @@
 # 未实现的目标明确打印“跳过”，不得伪装为通过。
-.PHONY: review-replace-mutation check-mutation check-group-persona-mutation check-group-contracts-mutation check-group-aya-mutation check-group-adapters-mutation check-group-learning-a-mutation check-group-learning-b-mutation check-group-bff-web-mutation check-group-kge-tools-mutation check-group-kge-model-mutation check-group-knowledge-mutation check-group-insight-mutation check-fast check check-core check-group-persona-light check-group-contracts-light check-group-aya-light check-group-adapters-light check-group-learning-a-light check-group-learning-b-light check-group-bff-web-light check-group-kge-tools-light check-group-kge-model-light check-group-knowledge-light check-group-insight-light check-light weknora-probe-test check-group-persona check-group-contracts check-group-aya check-group-adapters check-group-learning-a check-group-learning-b check-group-bff-web check-group-kge-tools check-group-kge-model check-group-knowledge check-group-insight contract-test contract-mutation taxonomy-check db-test db-mutation adapter-aya-test adapter-aya-mutation adapter-zhixing-test adapter-wenli-test learning-test page-reconcile-test current-affair-expire model-router-mutation diagnosis-mutation adapter-client-mutation bff-test bff-mutation conformance conformance-mutation pentest-env-test attack-surface-check web-test web-claims-mutation web-visual kge-inventory kge-inventory-test kge-import kge-import-test kge-items-test kge-coverage-test kge-tagging-eval-test kge-daofa-import-test zhixing-rubric-check daofa-grading-eval-test sie-dictionary-check kge-id-check path-url-check log-field-check knowledge-test knowledge-mutation kge-compile-eval-test eval-persona eval-grade persona-registry-check persona-guard-test persona-lock persona-record insight-test insight-mutation release-walkthrough kge-dedupe-test kge-dedupe-mutation kge-calibrate-test kge-calibrate-mutation cost-dashboard-test cost-dashboard-mutation kge-irt-test kge-irt-mutation lesson-acceptance-check lesson-acceptance-mutation
+.PHONY: review-replace-mutation check-mutation check-group-persona-mutation check-group-contracts-mutation check-group-aya-mutation check-group-adapters-mutation check-group-learning-a-mutation check-group-learning-b-mutation check-group-bff-web-mutation check-group-kge-tools-mutation check-group-kge-model-mutation check-group-knowledge-mutation check-group-insight-mutation check-fast check check-core check-group-persona-light check-group-contracts-light check-group-aya-light check-group-adapters-light check-group-learning-a-light check-group-learning-b-light check-group-bff-web-light check-group-kge-tools-light check-group-kge-model-light check-group-knowledge-light check-group-insight-light check-light weknora-probe-test check-group-persona check-group-contracts check-group-aya check-group-adapters check-group-learning-a check-group-learning-b check-group-bff-web check-group-kge-tools check-group-kge-model check-group-knowledge check-group-insight contract-test contract-mutation taxonomy-check db-test db-mutation adapter-aya-test adapter-aya-mutation adapter-zhixing-test adapter-wenli-test learning-test page-reconcile-test current-affair-expire model-router-mutation diagnosis-mutation adapter-client-mutation bff-test bff-mutation conformance conformance-mutation pentest-env-test attack-surface-check web-test web-claims-mutation web-visual kge-inventory kge-inventory-test kge-import kge-import-test kge-items-test kge-coverage-test kge-tagging-eval-test kge-daofa-import-test zhixing-rubric-check daofa-grading-eval-test sie-dictionary-check anti-examples-check kge-id-check path-url-check log-field-check knowledge-test knowledge-mutation kge-compile-eval-test eval-persona eval-grade persona-registry-check persona-guard-test persona-lock persona-record insight-test insight-mutation release-walkthrough kge-dedupe-test kge-dedupe-mutation kge-calibrate-test kge-calibrate-mutation cost-dashboard-test cost-dashboard-mutation kge-irt-test kge-irt-mutation lesson-acceptance-check lesson-acceptance-mutation
 
 # 可指向按 packages/contracts/requirements-dev.lock 装好的解释器（--require-hashes），例如 make check PYTHON=.venv-contracts/bin/python
 PYTHON ?= python3
@@ -35,13 +35,13 @@ make-skip-check:
 	@bash tools/make-skip-check/check.sh
 
 # 契约检查约 1 秒，改动后也跑一遍
-check-fast: contract-test taxonomy-check attack-surface-check sie-dictionary-check kge-id-check path-url-check log-field-check
+check-fast: contract-test taxonomy-check attack-surface-check sie-dictionary-check anti-examples-check kge-id-check path-url-check log-field-check
 
 # check-core：除 db-mutation 以外的全部检查，按模块分成 11 组；CI 每组一个任务并行跑（.github/workflows/check.yml），
 # db-mutation 另按分片并行。check-core 就是这些组的并集：新检查必须放进某一组，否则进不了 check。
 # 本地 make check 仍然一次跑全部。
 CHECK_GROUP_PERSONA := eval-persona persona-registry-check persona-guard-test voice-blind-eval-test
-CHECK_GROUP_CONTRACTS := contract-test contract-mutation taxonomy-check attack-surface-check sie-dictionary-check kge-id-check path-url-check log-field-check conformance conformance-mutation db-test pentest-env-test
+CHECK_GROUP_CONTRACTS := contract-test contract-mutation taxonomy-check attack-surface-check sie-dictionary-check anti-examples-check kge-id-check path-url-check log-field-check conformance conformance-mutation db-test pentest-env-test
 CHECK_GROUP_AYA := adapter-aya-test adapter-aya-mutation
 CHECK_GROUP_ADAPTERS := adapter-zhixing-test adapter-wenli-test adapter-client-mutation zhixing-rubric-check daofa-grading-eval-test content-register-test lesson-acceptance-check lesson-acceptance-mutation
 CHECK_GROUP_LEARNING_A := learning-test page-reconcile-test model-router-mutation diagnosis-mutation mastery-mutation practice-mutation
@@ -152,6 +152,12 @@ sie-dictionary-check:
 	@# 行为事件与探针的编码过禁用推断词表（W13 T26：与字段词典同一处检查；脚本解析 BFF 的 events.v0.yaml，仍放在 BFF 目录）
 	$(call run_contract,services/bff/scripts/check_event_lexicon.py)
 	$(call run_contract,services/bff/scripts/check_event_lexicon.py --self-test)
+
+# 开源项目反例回归（specs/anti-examples-eval）：合成反例句过禁用推断词表（应拦的拦住、已知缺口仍零命中），
+# 判分与掌握类反例核对守门测试仍在；先自检（改坏用例与用例表必须被发现）。不改词表；缺口清单见 specs/anti-examples-eval/lessons.md
+anti-examples-check:
+	$(call run_contract,evals/anti-examples/check_anti_examples.py --self-test)
+	$(call run_contract,evals/anti-examples/check_anti_examples.py)
 
 # 节点 ID 规范：文档正则、例子、学科前缀与迁移 0011 一致（只用标准库）
 kge-id-check:
