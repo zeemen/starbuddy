@@ -31,6 +31,8 @@ M=(
   $'标了 check 却无法解析只报警告\tknowledge/lint/checks.py\tout.append(_issue(pf, "sympy", "block", f"标了 % check 的式子无法解析\tout.append(_issue(pf, "sympy", "warn", f"标了 % check 的式子无法解析\ttests/test_lint.py'
   $'手机号模式失效\tknowledge/lint/checks.py\t(?<!\\d)1[3-9]\\d[- ]?\t(?<!\\d)0[3-9]\\d[- ]?\ttests/test_lint.py'
   $'姓名加学校组合不查\tknowledge/lint/checks.py\t[label for label, pat in PII_PATTERNS if\t[label for label, pat in PII_PATTERNS[:-1] if\ttests/test_lint.py'
+  $'派生键与哈希不放行（偶发误判复现）\tknowledge/lint/checks.py\t    text = _mask_derived(text)\n\t    text = text\n\ttests/test_lint.py'
+  $'正文裸写的派生键也放行\tknowledge/lint/checks.py\t_DERIVED_REF.sub(" ", text)\t_DERIVED_WHOLE.sub(" ", text)\ttests/test_lint.py'
   $'群体统计人数门槛失效\tknowledge/lint/checks.py\telif min(ns) < ctx.min_group:\telif min(ns) < 1:\ttests/test_lint.py'
   $'人设词表：角色名称呼口头禅不查\tknowledge/lint/checks.py\tliteral = [("角色名", w) for w in lex.role_names] + [("称呼", w) for w in lex.address_terms] + [("口头禅或固定句式", w) for w in lex.catchphrases]\tliteral = []\ttests/test_lint.py'
   $'禁语不查\tknowledge/lint/checks.py\t        for rule in lex.forbidden:\t        for rule in lex.forbidden[:0]:\ttests/test_lint.py'

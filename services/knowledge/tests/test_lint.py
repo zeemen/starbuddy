@@ -10,6 +10,7 @@ import pytest
 
 from conftest import APPLY, LINEAR, MAP_V1, PAGES, SQUARE, TODAY, TRANSPOSE, checks_of, edit, map_doc, node_rec, page_file
 from knowledge.atoms import parse_snapshot
+from knowledge.lint.checks import pii_hits
 from knowledge.lint.issues import CHECK_TYPES, LintIssue
 
 
@@ -421,6 +422,34 @@ def test_pii_in_header_value_blocks_even_when_id_is_well_formed(pages_dir, run_l
     hits = [i for i in report.blocks if i.check_type == "pii"]
     assert hits and all(i.line == 2 and i.detail.get("field") == "atom_refs" for i in hits)
     assert "13812345678" not in report.to_json()
+
+
+# 机器派生的键与哈希（service.reader.atom_key、atoms.atom_hash）随数据库 UUID 变化，偶尔含 11 位连续数字：
+# 结构位置上不得误判（导出快照的端到端测试曾因此偶发失败），裸写在正文里照拦
+DERIVED_TP = "tp-a13812345678bcde"        # 含“手机号”样式
+DERIVED_RP = "rp-abcd123456789012"        # 整串是“学号式编号”样式
+DERIVED_HASH = "sha256:f13912345678abcd"  # 含“手机号”样式
+
+
+def test_derived_keys_and_hashes_are_not_pii(pages_dir, run_lint):
+    p = page_file(pages_dir, APPLY)
+    edit(p, "atom_refs:\n", f"atom_refs:\n  - {{type: projection, id: \"{DERIVED_TP}\", hash: {DERIVED_HASH}}}\n"
+                            f"  - {{type: region, id: \"{DERIVED_RP}\", hash: {DERIVED_HASH}}}\n")
+    edit(p, "设未知数时没有写单位", f"设未知数时没有写单位 [@projection:{DERIVED_TP}] [@region:{DERIVED_RP}] {{{{quote:{DERIVED_TP}}}}}")
+    assert [i for i in run_lint(pages_dir).for_page(APPLY) if i.check_type == "pii"] == []
+
+
+@pytest.mark.parametrize("text", [f"编号 {DERIVED_TP} 的作答", f"记录 {DERIVED_HASH}", f"[@node:{DERIVED_TP}x]"])
+def test_derived_key_shapes_outside_structural_positions_still_block(pages_dir, run_lint, text):
+    edit(page_file(pages_dir, APPLY), "设未知数时没有写单位", f"{text}，设未知数时没有写单位")
+    assert "pii" in checks_of(run_lint(pages_dir))
+
+
+def test_pii_hits_masks_only_whole_derived_values():
+    assert pii_hits(DERIVED_TP) == [] and pii_hits(DERIVED_HASH) == [] and pii_hits(DERIVED_RP) == []
+    assert pii_hits("tp-13812345678") == ["手机号"]              # 位数不对：不是派生格式
+    assert pii_hits(f"联系 {DERIVED_TP}") == ["手机号"]          # 不是整串
+    assert pii_hits(f"{DERIVED_TP} 13912345678") == ["手机号"]   # 派生键旁边的真号码照拦
 
 
 def test_pii_inside_quote_slot_blocks(pages_dir, run_lint):
