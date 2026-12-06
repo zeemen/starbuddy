@@ -460,8 +460,24 @@ def header_strings(value: object, path: str = "") -> Iterator[tuple[str, str]]:
         yield path, str(value)
 
 
+# 机器派生的原子键与哈希：投影、地区投影、时政的键（service.reader.atom_key：tp-/rp-/ca- + sha256 前 16 位）与
+# atom_hash（sha256: + 前 16 位）。它们随数据库 UUID 变化，偶尔含 11 位连续数字，会被“手机号”“学号式编号”误判，
+# 导出随机被拦。只在结构位置放行：整个字符串就是派生格式（头部 atom_refs[].id / hash、请求体里的键），
+# 或正文引用 [@类型:键]、原句占位 {{quote:键}} 的键是派生格式。正文里裸写的同样字符串照扫。
+# 伪造的派生键过不了引用检查：头部与正文引用的原子都要在地图快照里（导出必带快照）。
+_DERIVED_KEY = rf"(?:(?:tp|rp|ca)-|{re.escape(HASH_PREFIX)})[0-9a-f]{{{HASH_HEX_LEN}}}"
+_DERIVED_WHOLE = re.compile(_DERIVED_KEY)
+_DERIVED_REF = re.compile(rf"\[@[a-z]+:{_DERIVED_KEY}\]|\{{\{{quote:{_DERIVED_KEY}\}}\}}")
+
+
+def _mask_derived(text: str) -> str:
+    return " " if _DERIVED_WHOLE.fullmatch(text) else _DERIVED_REF.sub(" ", text)
+
+
 def pii_hits(text: str) -> list[str]:
-    """命中的个人信息模式名（原文与去掉引用、占位后的文字各扫一遍：引用键与原句占位里写个人信息同样拦）"""
+    """命中的个人信息模式名（原文与去掉引用、占位后的文字各扫一遍：引用键与原句占位里写个人信息同样拦；
+    结构位置上的机器派生键与哈希先换成占位，见 _DERIVED_KEY）"""
+    text = _mask_derived(text)
     stripped = _strip_refs(text)
     return [label for label, pat in PII_PATTERNS if pat.search(text) or pat.search(stripped)]
 
