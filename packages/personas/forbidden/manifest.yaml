@@ -2,7 +2,7 @@
 # packages/personas/forbidden/ 是禁语词表的唯一真相源：点点评分器、guard 分类器、KGE-03 页面人设中立检查都从这里读。
 # version 是整套词表的 lexicon_version（写进 guard 的每条命中与人设回归报告）；任何一个类文件改了都要升这里的版本（persona-registry-check 核对）。
 # 禁语表属于必停项：首个 PR 首行 [NEEDS-HUMAN]，人设负责人与教研签字之前 reviewed 为 false。
-version: 0.3.0
+version: 0.4.0
 reviewed: false
 files: [A.yaml, B.yaml, C.yaml, D.yaml, E.yaml, F-math.yaml, F-chinese.yaml, G.yaml, platform.yaml]
 patterns: ../patterns/diandian.yaml

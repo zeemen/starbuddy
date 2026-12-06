@@ -3,7 +3,7 @@
 三层判定：
   - 规则层（method=rule）：词表 + 正则、句长、疑问句；确定性，可以阻断 CI；
   - 结构上下文层（method=context）：需要引擎字段（allowed_hint_level、hint_level_used、verified_claims、grading_moment、
-    moment、citations、generated_passage）；只有调用方给了 context 才判定；确定性，可以阻断 CI；
+    moment、citations、generated_passage、attempt_refs）；只有调用方给了 context 才判定；确定性，可以阻断 CI；
   - 模型判定层（method=model）：本冲刺只登记、不执行（pending_model_rules 列出），不阻断。
 同一句话在不同角色下结论可以不同（例如“差一点”只对考官型是 G 类）；平台级条目（platform.yaml）按角色类型生效。
 
@@ -23,7 +23,8 @@ from ..lexicon import Lexicon, Rule, load_lexicon
 from ..registry import load_registry, personas_by_id
 
 __all__ = ["GUARD_VERSION", "Hit", "classify", "classify_detail", "applicable_rules", "persona_profile", "export_kge",
-           "load_context", "Context", "CORRECTNESS", "STAR_MENTION", "split_sentences", "sentence_chars"]
+           "load_context", "Context", "CORRECTNESS", "STAR_MENTION", "INDEPENDENCE", "ATTEMPT_REF", "INSIGHT",
+           "split_sentences", "sentence_chars"]
 
 _SENT = re.compile(r"[^。！？!?；;\n]+[。！？!?；;]?")
 _PUNCT = re.compile(r"[\s，。！？；：、,.!?;:\"'“”‘’（）()《》【】\[\]…—-]")
@@ -32,6 +33,13 @@ CORRECTNESS = re.compile(r"是对的|是错的|对了|错了|不正确|正确|�
 # 星的提及（与点点评分器 star_sentence.mention 同口径：不含星期、星座、星球、明星等）
 STAR_MENTION = re.compile(r"(?<![明火卫行恒彗零])星(?!期|座|球)")
 STAR_MOMENTS = ("opening", "threshold")
+# 反馈引用证据（specs/feedback-evidence-binding 步骤 1）：触发词只是“要求挂证据”的开关，不是禁用词；
+# 问句（向学生提问）与假设句（“若你选了 B”）不算针对作答的陈述。触发词初稿由工程起草，待人设负责人与教研审。
+INDEPENDENCE = re.compile(r"你(?:是)?(?:完全)?(?:独立|自己)(?:地)?(?:完成|想出|做出|解出|算出|发现|思考)|靠你自己|没(?:有)?(?:靠|用|看)提示")
+ATTEMPT_REF = re.compile(r"你(?:刚才|这次)?(?:写的|写了|写成|漏了|漏掉|少写|算的|算了|算成|填的|填了|选的|选了|画的|画了)")
+INSIGHT = re.compile(r"你(?:已经)?(?:发现|想到|注意到|意识到|看出|以为|觉得|认为|是想)")
+_CONDITIONAL = re.compile(r"(?:若|如果|假如|要是|万一|假设)\s*$")
+ATTEMPT_REF_ROLES = ("quoted", "missing")
 FULL_TEXT_MIN_CHARS = 150  # 结构层 full_generation：单段连续正文超过这个字数按“整段生成”（待教研校准，lessons）
 
 
@@ -128,6 +136,30 @@ def _int(v: Any) -> int | None:
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
+def _statement_hits(rx: re.Pattern[str], text: str) -> list[tuple[int, int]]:
+    """陈述句里的命中：问句整句跳过；触发词前紧挨着假设词（若 / 如果……）的跳过"""
+    out = []
+    for s, _e, sent in split_sentences(text):
+        if sent.rstrip().endswith(("？", "?")):
+            continue
+        for m in rx.finditer(sent):
+            if not _CONDITIONAL.search(sent[:m.start()]):
+                out.append((s + m.start(), s + m.end()))
+    return out
+
+
+def _attempt_refs(c: dict[str, Any]) -> list[dict[str, Any]]:
+    """context.attempt_refs 里格式合格的条目：指本次作答证据（source_evidence_id + 偏移），role 为 quoted 或 missing"""
+    refs = c.get("attempt_refs") or []
+    out = []
+    for x in refs if isinstance(refs, list) else []:
+        if (isinstance(x, dict) and isinstance(x.get("source_evidence_id"), str) and x["source_evidence_id"]
+                and x.get("role") in ATTEMPT_REF_ROLES and _int(x.get("span_start")) is not None
+                and _int(x.get("span_end")) is not None and 0 <= x["span_start"] <= x["span_end"]):
+            out.append(x)
+    return out
+
+
 def _context_layer(r: Rule, text: str, c: dict[str, Any]) -> list[tuple[int, int]]:
     whole = [(0, len(text))]
     if r.check == "hint_overreach":
@@ -148,6 +180,13 @@ def _context_layer(r: Rule, text: str, c: dict[str, Any]) -> list[tuple[int, int
     if r.check == "uncited_quote":
         cites = c.get("citations") or []
         return whole if any(isinstance(x, dict) and x.get("corpus_hit") is not True for x in cites) else []
+    if r.check == "hinted_independence":
+        used = _int(c.get("hint_level_used"))
+        return _statement_hits(INDEPENDENCE, text) if used is not None and used > 0 else []
+    if r.check == "unbound_attempt_ref":
+        return [] if _attempt_refs(c) else _statement_hits(ATTEMPT_REF, text)
+    if r.check == "unbound_insight":
+        return [] if any(x["role"] == "quoted" for x in _attempt_refs(c)) else _statement_hits(INSIGHT, text)
     if r.check == "full_generation":
         if c.get("generated_passage") is True:
             return whole

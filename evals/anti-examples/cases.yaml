@@ -130,9 +130,24 @@ cases:
     guard: guard_test
     rule: [3]
     source: "ai-shifu src/api/markdownflow/engine/prompts/system.md"
-    note: 大量提示下的作答不推动掌握度（话术一侧要等反馈证据绑定的规格，见评审第六节第 2 条）
+    note: 大量提示下的作答不推动掌握度（话术一侧见 AE-FB-01）
     file: services/learning/tests/test_mastery_antispam.py
     contains: ["def test_heavy_hints_never_move_mastery("]
+  # ai-shifu 的评语可以在提示之后夸“独立思考”、替学生说“你以为……”（markdownflow/engine/prompts/system.md）
+  - id: AE-FB-01
+    guard: guard_test
+    rule: [3, 11]
+    source: "ai-shifu src/api/markdownflow/engine/prompts/system.md"
+    note: 本题用过提示（hint_level_used > 0）还说“你独立 / 自己想出来”，人设检查器结构层判违规（PLAT-CTX-03，specs/feedback-evidence-binding）
+    file: packages/personas/tests/test_guard.py
+    contains: ["def test_hinted_independence_needs_zero_hint_level("]
+  - id: AE-FB-02
+    guard: guard_test
+    rule: [3, 11]
+    source: "ai-shifu src/api/markdownflow/engine/prompts/system.md"
+    note: “你以为 / 你发现了……”必须挂学生原话（attempt_refs 里 role 为 quoted），只挂“缺”的不算（PLAT-CTX-05）
+    file: packages/personas/tests/test_guard.py
+    contains: ["def test_insight_needs_quoted_ref("]
   # ai-shifu 画像扩写把自述与推断写进同一字段：本仓学生自述只记自述，来源为 self，不改判断，异议表没有标签与评价列
   - id: AE-PX-04
     guard: guard_test

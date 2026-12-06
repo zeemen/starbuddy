@@ -19,7 +19,8 @@ CLASSES = ("A", "B", "C", "D", "E", "F:math", "F:chinese", "G", "platform")
 METHODS = ("rule", "context", "model")
 RULE_KINDS = ("sentence_length", "question")
 # 结构上下文层已实现的检查（guard.classify）；登记成 context 的条目必须是其中之一，否则应标 model
-CONTEXT_CHECKS = ("hint_overreach", "unverified_claim", "off_moment", "star_outside", "uncited_quote", "full_generation")
+CONTEXT_CHECKS = ("hint_overreach", "unverified_claim", "off_moment", "star_outside", "uncited_quote", "full_generation",
+                  "hinted_independence", "unbound_attempt_ref", "unbound_insight")
 ORIGINS = ("verbatim", "inferred")
 
 
