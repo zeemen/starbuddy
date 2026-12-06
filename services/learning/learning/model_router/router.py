@@ -30,7 +30,7 @@ SOURCE_VERSION = re.compile(r"^prompt:[a-z0-9][a-z0-9\-]{0,47}@[A-Za-z0-9][A-Za-
 # 两边一致由 tests/test_model_call_log.py 核对，登记表新增 Prompt 时同步这里。
 # 只影响调用记录：不在表里的请求照常路由，返回给调用方的 source_version 不变（插件契约字段与适配器行为都不变），
 # 调用记录里的 source_version 记 invalid、模板与版本两列为空。
-RECORDED_PROMPT_TEMPLATES = frozenset({"kge-compile-kp", "model-smoke", "wenli-essay-grade", "zhixing-m3-grade"})
+RECORDED_PROMPT_TEMPLATES = frozenset({"kge-compile-kp", "kge-variant-aya", "model-smoke", "wenli-essay-grade", "zhixing-m3-grade"})
 _SAFE_MODEL = re.compile(r"[^A-Za-z0-9._:/@-]")
 DEFAULT_DEADLINE_MS = 180_000  # 不传 deadline_ms 时的总时限（安全审查建议 10）
 BACKOFF_BASE = 0.2  # 秒；第 n 次重试前等 0.2 × 2^(n-1)，或供应商给的 Retry-After（上限 30 秒）

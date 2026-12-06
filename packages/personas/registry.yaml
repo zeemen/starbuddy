@@ -213,3 +213,13 @@ tasks:
         version_scheme: integer   # 代码里 PROMPT_VERSION = "1"（KGE-03），不是 semver；不改代码，登记为整数版本（lessons 偏差）
         version_symbol: PROMPT_VERSION
         template_symbol: PROMPT_TEMPLATE
+  - task_id: kge-variant
+    type: task
+    owner: services/knowledge
+    prompts:
+      - prompt_id: kge-variant-aya
+        path: services/knowledge/knowledge/variants/prompt.py
+        symbols: [PLAN_SYSTEM_PROMPT, ITEM_SYSTEM_PROMPT, build_plan_messages, build_item_messages]
+        prompt_version: 0.1.0
+        version_symbol: PROMPT_VERSION
+        template_symbol: PROMPT_TEMPLATE
