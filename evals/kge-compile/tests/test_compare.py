@@ -135,7 +135,9 @@ def test_evaluate_summary_by_hand(tmp_path, corpus):
            两两 Jaccard = 1/2、2/3、1/3，平均 1/2。主问题上下文“甲乙 丙”+ 空段（段间以空行连接）：要点 2/2 正确；token 3、字符 4 + 2 = 6；定位命中。
       H-B：两次都是空包 → 一致性 1；要点 0/1 不正确；token 0；兜底 no_page。
       汇总：正确率 1/2 = 0.5；要点覆盖率 2/3 = 0.6667；一致性 (1/2 + 1)/2 = 0.75；token 平均 1.5、最大 3；字符平均 3；定位命中率 1/1。
-    切块：每次都是 {c1}、“丁 ab12”：H-A 要点 0/2，H-B 1/1 → 正确率 0.5；覆盖率 1/3 = 0.3333；一致性 1；token 2；定位命中率 0/1。"""
+    切块：每次都是 {c1}、“丁 ab12”：H-A 要点 0/2，H-B 1/1 → 正确率 0.5；覆盖率 1/3 = 0.3333；一致性 1；token 2；定位命中率 0/1。
+    排序指标（k = 5）：页面优先 H-A 第 1 块覆盖两条要点 → 四项都是 1；H-B 空包 → 都是 0；平均 0.5。
+                      切块 H-A 第 1 块不中 → 0；H-B 第 1 块中 → 1；平均 0.5。"""
     gold = _hand_gold(tmp_path)
     pf = Scripted({"问题甲": [_pack("page_first", ["s1", "s2"], "甲乙 丙", LINEAR), _pack("page_first", ["s1"], "甲乙", LINEAR)],
                    "改写甲": [_pack("page_first", ["s1", "s2", "s3"], "x")],
@@ -146,11 +148,19 @@ def test_evaluate_summary_by_hand(tmp_path, corpus):
     s = rep["summary"]
     assert s["page_first"] == {"questions": 2, "correct": 1, "accuracy": 0.5, "point_coverage": 0.6667, "consistency_mean": 0.75,
                                "context_tokens_mean": 1.5, "context_tokens_max": 3, "context_chars_mean": 3.0, "node_hit_rate": 1.0,
-                               "fallback": {"no_node": 0, "low_confidence": 0, "no_page": 1, "page_low_coverage": 0}}
+                               "fallback": {"no_node": 0, "low_confidence": 0, "no_page": 1, "page_low_coverage": 0},
+                               "recall@5": 0.5, "ndcg@5": 0.5, "mrr": 0.5, "hit@5": 0.5}
     assert s["chunk"] == {"questions": 2, "correct": 1, "accuracy": 0.5, "point_coverage": 0.3333, "consistency_mean": 1.0,
-                          "context_tokens_mean": 2.0, "context_tokens_max": 2, "context_chars_mean": 6.0, "node_hit_rate": 0.0}
+                          "context_tokens_mean": 2.0, "context_tokens_max": 2, "context_chars_mean": 6.0, "node_hit_rate": 0.0,
+                          "recall@5": 0.5, "ndcg@5": 0.5, "mrr": 0.5, "hit@5": 0.5}
     assert [r["id"] for r in rep["questions"]] == ["H-A", "H-B"]  # 按题目 ID 排序
     assert rep["questions"][0]["page_first"]["consistency"] == 0.5
+    one = {"recall@5": 1.0, "ndcg@5": 1.0, "mrr": 1.0, "hit@5": 1.0}
+    zero = dict.fromkeys(one, 0.0)
+    assert {k: rep["questions"][0]["page_first"][k] for k in one} == one
+    assert {k: rep["questions"][0]["chunk"][k] for k in one} == zero
+    assert {k: rep["questions"][1]["chunk"][k] for k in one} == one
+    assert rep["method"]["rank_metrics"]["k"] == 5 and rep["method"]["rank_metrics"]["relevance"] == "answer_points"
     assert rep["delta_page_first_minus_chunk"] == {"accuracy": 0.0, "consistency_mean": -0.25, "context_tokens_mean_ratio": 0.75}
     assert pf.calls == {"问题甲": 2, "改写甲": 1, "问题乙": 2}  # 主问题重复 runs = 2 次
     three = cr.evaluate(gold, corpus, runs=3, retrievers={"page_first": Scripted(pf.script), "chunk": Scripted(ch.script)})
@@ -165,7 +175,7 @@ def test_notices_for_real_and_small_gold(tmp_path, corpus):
     assert cr.SAMPLE_NOTICE not in rep["notices"] and cr.REAL_NOTICE in rep["notices"]
     assert any("少于 50" in n for n in rep["notices"])
     many = cr.Gold(False, tuple(cr.Question(f"R-{i:03d}", "问题", ("x",)) for i in range(50)), gold.digest)
-    assert cr.evaluate(many, corpus)["notices"] == [cr.REAL_NOTICE]
+    assert cr.evaluate(many, corpus)["notices"] == [cr.REAL_NOTICE, cr.RANK_NOTICE]
 
 
 @pytest.mark.parametrize("doc, msg", [

@@ -98,6 +98,14 @@ M=(
   $'对照评测：报告带出问题原文\tevals/kge-compile/compare_retrieval.py\t        row: dict[str, Any] = {"id": q.id}\t        row: dict[str, Any] = {"id": q.id, "q": q.question}\tevals/kge-compile/tests/test_compare.py'
   $'对照评测：token 估算按字母逐个计\tevals/kge-compile/compare_retrieval.py\t|[0-9A-Za-z]+|\t|[0-9A-Za-z]|\tevals/kge-compile/tests/test_compare.py'
   $'对照评测：主问题只取一次\tevals/kge-compile/compare_retrieval.py\t[r.lookup(q.question) for _ in range(runs)]\t[r.lookup(q.question) for _ in range(1)]\tevals/kge-compile/tests/test_compare.py'
+  # specs/retrieval-rank-metrics：排序指标（evals/kge-compile/rank_metrics.py 与接入）
+  $'排序指标：Recall 重复覆盖重复计数\tevals/kge-compile/rank_metrics.py\t    return min(1.0, len(found) / gold_count)\t    return min(1.0, sum(len(m) for m in hits[:k]) / gold_count)\tevals/kge-compile/tests/test_rank_metrics.py'
+  $'排序指标：nDCG 重复覆盖也得分\tevals/kge-compile/rank_metrics.py\t        fresh = set(matched) - seen\t        fresh = set(matched)\tevals/kge-compile/tests/test_rank_metrics.py'
+  $'排序指标：nDCG 理想值按块数（二值写法）\tevals/kge-compile/rank_metrics.py\t    return min(1.0, dcg / gold_count)\t    return min(1.0, dcg / sum(1 / math.log2(r + 1) for r in range(1, min(gold_count, k) + 1)))\tevals/kge-compile/tests/test_rank_metrics.py'
+  $'排序指标：MRR 块序从 0 数\tevals/kge-compile/rank_metrics.py\t            return 1.0 / rank\t            return 1.0 / (rank + 1)\tevals/kge-compile/tests/test_rank_metrics.py'
+  $'排序指标：Hit 不按 k 截断\tevals/kge-compile/rank_metrics.py\t    return 1.0 if any(hits[:_cutoff(k)]) else 0.0\t    return 1.0 if any(hits) else 0.0\tevals/kge-compile/tests/test_rank_metrics.py'
+  $'排序指标：要点不规范化\tevals/kge-compile/compare_retrieval.py\t    normed = [_norm(p) for p in points]\t    normed = list(points)\tevals/kge-compile/tests/test_rank_metrics.py'
+  $'排序指标：汇总不写排序指标\tevals/kge-compile/compare_retrieval.py\t             **rm.macro_mean(a["rank"], RANK_K)}\t             }\tevals/kge-compile/tests/test_compare.py'
   # 节点表导出（specs/kge-12-weknora-integration A）
   $'节点表：未核对的投影也导出\tknowledge/export/node_table.py\ta.record.get("mapping_state") == "verified" and \t\ttests/test_export_node_table.py'
   $'节点表：撤下的节点也导出\tknowledge/export/node_table.py\tnodes = [a for a in snap.of_type("node") if a.record.get("status", "active") == "active"]\tnodes = list(snap.of_type("node"))\ttests/test_export_node_table.py'
