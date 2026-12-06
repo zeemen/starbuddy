@@ -70,11 +70,12 @@ def test_cli_three_paths_and_cleanup(fake, corpus, tmp_path):
     assert set(rep["questions"][0]) == {"id", "page_first", "chunk", "weknora"}
     assert rep["method"]["weknora"] == {"target": "test", "top_k": 5, "filter": "本次运行的标签",
                                         "ingested_chunks": len(corpus.chunks), "unmapped_hits": 0}
-    assert set(rep["delta_weknora_minus_chunk"]) == {"accuracy", "consistency_mean", "context_tokens_mean_ratio"}
+    assert set(rep["delta_weknora_minus_chunk"]) == {"accuracy", "consistency_mean", "context_tokens_mean_ratio", "ndcg@5"}
     assert cr.WEKNORA_NOTICE in rep["notices"]
     md = (tmp_path / "compare-retrieval.md").read_text(encoding="utf-8")
     assert md.startswith("# 对照评测：页面优先 vs 切块检索 vs WeKnora（流程样例）")
     assert "| 指标 | 页面优先 | 切块检索 | WeKnora |" in md and "- WeKnora − 切块：" in md
+    assert "| 排序：nDCG@5 |" in md and "；nDCG@5 " in md
     blob = md + (tmp_path / "compare-retrieval.json").read_text(encoding="utf-8")
     for secret in (KEY, fake.base_url, "127.0.0.1", str(tmp_path)):
         assert secret not in blob

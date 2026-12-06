@@ -4,7 +4,7 @@
     "consistency_mean": 0.022,
     "context_tokens_mean_ratio": 1.6259
   },
-  "format": "kge-compare-retrieval/1",
+  "format": "kge-compare-retrieval/2",
   "inputs": {
     "chunks": 55,
     "gold_sha256": "c3655a5fac76c7075e21d922b393b30a8185d34dd6c6f16edd99b10ccd145c9c",
@@ -15,6 +15,11 @@
   },
   "method": {
     "judge": "all_points",
+    "rank_metrics": {
+      "formulas": "参考 DeepTutor metrics.py@a3bbcc70，本仓实现",
+      "k": 5,
+      "relevance": "answer_points"
+    },
     "retrieval_version": "algo:kge-retrieval@0.1.0",
     "runs": 2,
     "token_estimate": "每个汉字 1、每串连续字母数字 1、其余每个非空白符号 1",
@@ -22,7 +27,8 @@
   },
   "notices": [
     "流程样例，不是评测结论：金标为合成数据，只证明脚本流程与指标计算。",
-    "题量 12 少于 50（spec 待人确认 #8 的默认下限），不足以支撑 M1 结论。"
+    "题量 12 少于 50（spec 待人确认 #8 的默认下限），不足以支撑 M1 结论。",
+    "排序指标（Recall@5、nDCG@5、MRR、Hit@5）只作辅助诊断，不改 M1 口径；页面优先路径的块按页面段落顺序排、不按相关度排，它的 MRR 与 nDCG 反映要点在页面里的位置，与另两条路径不完全同口径。"
   ],
   "questions": [
     {
@@ -31,9 +37,13 @@
         "context_chars": 111,
         "context_tokens": 102,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 5,
         "points_total": 5,
+        "recall@5": 1.0,
         "segments": 5
       },
       "id": "SYN-Q01",
@@ -43,9 +53,13 @@
         "context_tokens": 244,
         "correct": true,
         "fallback": null,
+        "hit@5": 1.0,
+        "mrr": 0.3333,
+        "ndcg@5": 0.5,
         "node_hit": true,
         "points_covered": 5,
         "points_total": 5,
+        "recall@5": 1.0,
         "segments": 5
       }
     },
@@ -55,9 +69,13 @@
         "context_chars": 87,
         "context_tokens": 76,
         "correct": false,
+        "hit@5": 0.0,
+        "mrr": 0.0,
+        "ndcg@5": 0.0,
         "node_hit": false,
         "points_covered": 0,
         "points_total": 2,
+        "recall@5": 0.0,
         "segments": 5
       },
       "id": "SYN-Q02",
@@ -67,9 +85,13 @@
         "context_tokens": 244,
         "correct": true,
         "fallback": null,
+        "hit@5": 1.0,
+        "mrr": 0.3333,
+        "ndcg@5": 0.5,
         "node_hit": true,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 5
       }
     },
@@ -79,9 +101,13 @@
         "context_chars": 137,
         "context_tokens": 131,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 1,
         "points_total": 1,
+        "recall@5": 1.0,
         "segments": 4
       },
       "id": "SYN-Q03",
@@ -91,9 +117,13 @@
         "context_tokens": 94,
         "correct": true,
         "fallback": "no_node",
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": false,
         "points_covered": 1,
         "points_total": 1,
+        "recall@5": 1.0,
         "segments": 3
       }
     },
@@ -103,9 +133,13 @@
         "context_chars": 94,
         "context_tokens": 84,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 5
       },
       "id": "SYN-Q04",
@@ -115,9 +149,13 @@
         "context_tokens": 215,
         "correct": true,
         "fallback": null,
+        "hit@5": 1.0,
+        "mrr": 0.3333,
+        "ndcg@5": 0.5,
         "node_hit": true,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 5
       }
     },
@@ -127,9 +165,13 @@
         "context_chars": 89,
         "context_tokens": 79,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 1,
         "points_total": 1,
+        "recall@5": 1.0,
         "segments": 5
       },
       "id": "SYN-Q05",
@@ -139,9 +181,13 @@
         "context_tokens": 263,
         "correct": true,
         "fallback": "page_low_coverage",
+        "hit@5": 1.0,
+        "mrr": 0.25,
+        "ndcg@5": 0.4307,
         "node_hit": true,
         "points_covered": 1,
         "points_total": 1,
+        "recall@5": 1.0,
         "segments": 8
       }
     },
@@ -151,9 +197,13 @@
         "context_chars": 122,
         "context_tokens": 109,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 5
       },
       "id": "SYN-Q06",
@@ -163,9 +213,13 @@
         "context_tokens": 78,
         "correct": true,
         "fallback": "no_node",
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": false,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 3
       }
     },
@@ -175,9 +229,13 @@
         "context_chars": 110,
         "context_tokens": 100,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 5
       },
       "id": "SYN-Q07",
@@ -187,9 +245,13 @@
         "context_tokens": 63,
         "correct": true,
         "fallback": "no_node",
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": false,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 3
       }
     },
@@ -199,9 +261,13 @@
         "context_chars": 140,
         "context_tokens": 128,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 1,
         "points_total": 1,
+        "recall@5": 1.0,
         "segments": 5
       },
       "id": "SYN-Q08",
@@ -211,9 +277,13 @@
         "context_tokens": 73,
         "correct": true,
         "fallback": "no_node",
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": false,
         "points_covered": 1,
         "points_total": 1,
+        "recall@5": 1.0,
         "segments": 3
       }
     },
@@ -223,9 +293,13 @@
         "context_chars": 134,
         "context_tokens": 122,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 1,
         "points_total": 1,
+        "recall@5": 1.0,
         "segments": 5
       },
       "id": "SYN-Q09",
@@ -235,9 +309,13 @@
         "context_tokens": 237,
         "correct": true,
         "fallback": null,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 1,
         "points_total": 1,
+        "recall@5": 1.0,
         "segments": 5
       }
     },
@@ -247,9 +325,13 @@
         "context_chars": 132,
         "context_tokens": 121,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 1,
         "points_total": 1,
+        "recall@5": 1.0,
         "segments": 5
       },
       "id": "SYN-Q10",
@@ -259,9 +341,13 @@
         "context_tokens": 237,
         "correct": true,
         "fallback": null,
+        "hit@5": 1.0,
+        "mrr": 0.25,
+        "ndcg@5": 0.4307,
         "node_hit": true,
         "points_covered": 1,
         "points_total": 1,
+        "recall@5": 1.0,
         "segments": 5
       }
     },
@@ -271,9 +357,13 @@
         "context_chars": 138,
         "context_tokens": 127,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 0.5,
+        "ndcg@5": 0.6309,
         "node_hit": true,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 5
       },
       "id": "SYN-Q11",
@@ -283,9 +373,13 @@
         "context_tokens": 127,
         "correct": true,
         "fallback": "no_page",
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 5
       }
     },
@@ -295,9 +389,13 @@
         "context_chars": 132,
         "context_tokens": 120,
         "correct": true,
+        "hit@5": 1.0,
+        "mrr": 1.0,
+        "ndcg@5": 1.0,
         "node_hit": true,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 5
       },
       "id": "SYN-Q12",
@@ -307,9 +405,13 @@
         "context_tokens": 237,
         "correct": true,
         "fallback": null,
+        "hit@5": 1.0,
+        "mrr": 0.3333,
+        "ndcg@5": 0.5,
         "node_hit": true,
         "points_covered": 2,
         "points_total": 2,
+        "recall@5": 1.0,
         "segments": 5
       }
     }
@@ -322,9 +424,13 @@
       "context_tokens_max": 131,
       "context_tokens_mean": 108.25,
       "correct": 11,
+      "hit@5": 0.9167,
+      "mrr": 0.875,
+      "ndcg@5": 0.8859,
       "node_hit_rate": 0.9167,
       "point_coverage": 0.9091,
-      "questions": 12
+      "questions": 12,
+      "recall@5": 0.9167
     },
     "page_first": {
       "accuracy": 1.0,
@@ -339,9 +445,13 @@
         "no_page": 1,
         "page_low_coverage": 1
       },
+      "hit@5": 1.0,
+      "mrr": 0.6528,
+      "ndcg@5": 0.7384,
       "node_hit_rate": 0.6667,
       "point_coverage": 1.0,
-      "questions": 12
+      "questions": 12,
+      "recall@5": 1.0
     }
   },
   "synthetic": true

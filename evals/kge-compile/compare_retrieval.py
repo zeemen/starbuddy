@@ -12,6 +12,8 @@
   或原子键），取平均；各题再平均。两边都为空记 1。
 - 单次上下文成本：主问题上下文的字符数与 token 估算（每个汉字 1、每串连续字母数字 1、其余每个非空白符号 1）。
 - 另报：定位命中率（上下文包的节点 = 金标节点）、页面优先路径的兜底次数（按原因）。
+- 排序指标（辅助诊断，不改 M1 口径；specs/retrieval-rank-metrics）：主问题第一次的上下文包，第 i 块覆盖了哪些答案要点（同上规范化，按子串）
+  就是 hits[i]；按 rank_metrics.py 算 Recall@5、nDCG@5、MRR、Hit@5，逐题宏平均。页面优先路径的块按页面段落顺序排，不按相关度排。
 报告（Markdown + JSON）只含汇总与题目 ID：不含问题、改写、答案要点与上下文原文；不含时间与本机路径；同样输入逐字节相同。
 金标 `synthetic: true` 时报告头标注“流程样例，不是评测结论”。M1 结论由人定（未达标则以切块检索为主路径进入封测）。
 
@@ -43,6 +45,8 @@ if str(KNOWLEDGE) not in sys.path:
 
 import yaml  # noqa: E402
 
+import rank_metrics as rm  # noqa: E402
+
 from knowledge.atoms import SnapshotError, load_snapshot  # noqa: E402
 from knowledge.nodeid import is_node_id  # noqa: E402
 from knowledge.retrieval.pipeline import (RETRIEVAL_VERSION, ChunkRetriever, ContextPack, Corpus,  # noqa: E402
@@ -52,16 +56,23 @@ from knowledge.retrieval.tokenize import TOKENIZER_VERSION  # noqa: E402
 from knowledge.service.pages import SnapshotLoadError, load_snapshot_dir  # noqa: E402
 
 GOLD_FORMAT = "kge-gold-qa/1"
-REPORT_FORMAT = "kge-compare-retrieval/1"
+REPORT_FORMAT = "kge-compare-retrieval/2"
 PATHS = ("page_first", "chunk")
 WEKNORA = "weknora"                       # 第三条路径（weknora_path.py，技术验证计划 V12）；只在给了 --weknora 时出现
 LABELS = {"page_first": "页面优先", "chunk": "切块检索", WEKNORA: "WeKnora"}
 MIN_REAL_QUESTIONS = 50
+RANK_K = 5                                # 排序指标的 k：与切块路径的前 5 块、WeKnora 缺省 top_k 一致
 QID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
 SAMPLE_NOTICE = "流程样例，不是评测结论：金标为合成数据，只证明脚本流程与指标计算。"
 REAL_NOTICE = "M1 结论由人定：页面优先未达标时，以切块检索为主路径进入封测（KGE V1.1 第九章）。"
 WEKNORA_NOTICE = ("WeKnora 路径（技术验证计划 V12）：同一份公共层切块导入测试知识库后检索；结果取决于 WeKnora 的嵌入、重排模型与配置，"
                   "报告里的数字只对这次的配置成立，结论由人定。")
+RANK_NOTICE = (f"排序指标（Recall@{RANK_K}、nDCG@{RANK_K}、MRR、Hit@{RANK_K}）只作辅助诊断，不改 M1 口径；"
+               "页面优先路径的块按页面段落顺序排、不按相关度排，它的 MRR 与 nDCG 反映要点在页面里的位置，与另两条路径不完全同口径。")
+RANK_KEYS = rm.keys(RANK_K)
+NDCG = RANK_KEYS["ndcg"]
+RANK_LABELS = [(f"Recall@{RANK_K}", RANK_KEYS["recall"]), (f"nDCG@{RANK_K}", NDCG), ("MRR", RANK_KEYS["mrr"]),
+               (f"Hit@{RANK_K}", RANK_KEYS["hit"])]
 _NORM_DROP = re.compile(r"[\s　，。、；：！？,.;:!?（）()《》“”\"'【】\[\]—\-·…]+")
 _TOKEN = re.compile(r"[㐀-䶿一-鿿]|[0-9A-Za-z]+|[^\s0-9A-Za-z㐀-䶿一-鿿]")
 
@@ -144,6 +155,16 @@ def _covered(context: str, points: Sequence[str]) -> int:
     return sum(1 for p in points if _norm(p) in c)
 
 
+def segment_hits(pack: ContextPack, points: Sequence[str]) -> list[set[int]]:
+    """上下文包每一块覆盖了哪些要点（要点序号），按块的先后排；规范化与判定规则相同"""
+    normed = [_norm(p) for p in points]
+    out = []
+    for seg in pack.segments:
+        t = _norm(seg.text)
+        out.append({i for i, p in enumerate(normed) if p in t})
+    return out
+
+
 def all_points(context: str, points: Sequence[str]) -> Judgement:
     n = _covered(context, points)
     return Judgement(n == len(points), n, len(points))
@@ -205,7 +226,7 @@ def evaluate(gold: Gold, corpus: Corpus, *, judge: str = "all_points", runs: int
     paths = PATHS + ((WEKNORA,) if WEKNORA in retrievers else ())
     rows: list[dict[str, Any]] = []
     agg: dict[str, dict[str, list]] = {p: {"correct": [], "covered": [], "total": [], "cons": [], "tok": [], "chars": [],
-                                           "hit": [], "fallback": []} for p in paths}
+                                           "hit": [], "fallback": [], "rank": []} for p in paths}
     for q in gold.questions:
         row: dict[str, Any] = {"id": q.id}
         for path in paths:
@@ -216,6 +237,7 @@ def evaluate(gold: Gold, corpus: Corpus, *, judge: str = "all_points", runs: int
             cons = consistency(packs)
             tok, chars = estimate_tokens(main.text), len(main.text)
             hit = None if q.node_id is None else (main.node_id == q.node_id)
+            ranks = rm.score(segment_hits(main, q.answer_points), len(q.answer_points), RANK_K)
             a = agg[path]
             a["correct"].append(int(j.correct)); a["covered"].append(j.covered); a["total"].append(j.total)
             a["cons"].append(cons); a["tok"].append(tok); a["chars"].append(chars)
@@ -223,8 +245,10 @@ def evaluate(gold: Gold, corpus: Corpus, *, judge: str = "all_points", runs: int
                 a["hit"].append(int(hit))
             if main.fallback_reason:
                 a["fallback"].append(main.fallback_reason)
+            a["rank"].append(ranks)
             cell = {"correct": j.correct, "points_covered": j.covered, "points_total": j.total, "consistency": _dec(cons),
-                    "context_tokens": tok, "context_chars": chars, "segments": len(main.segments), "node_hit": hit}
+                    "context_tokens": tok, "context_chars": chars, "segments": len(main.segments), "node_hit": hit,
+                    **rm.as_report(ranks, RANK_K)}
             if path == "page_first":
                 cell["fallback"] = main.fallback_reason
             row[path] = cell
@@ -238,7 +262,8 @@ def evaluate(gold: Gold, corpus: Corpus, *, judge: str = "all_points", runs: int
              "consistency_mean": _dec(_mean(a["cons"])),
              "context_tokens_mean": _dec(_mean(a["tok"])), "context_tokens_max": max(a["tok"]),
              "context_chars_mean": _dec(_mean(a["chars"])),
-             "node_hit_rate": _dec(Fraction(sum(a["hit"]), len(a["hit"]))) if a["hit"] else None}
+             "node_hit_rate": _dec(Fraction(sum(a["hit"]), len(a["hit"]))) if a["hit"] else None,
+             **rm.macro_mean(a["rank"], RANK_K)}
         if path == "page_first":
             s["fallback"] = {r: a["fallback"].count(r) for r in REASONS}
         summary[path] = s
@@ -249,6 +274,7 @@ def evaluate(gold: Gold, corpus: Corpus, *, judge: str = "all_points", runs: int
     notices = [SAMPLE_NOTICE] if gold.synthetic else [REAL_NOTICE]
     if len(gold.questions) < MIN_REAL_QUESTIONS:
         notices.append(f"题量 {len(gold.questions)} 少于 {MIN_REAL_QUESTIONS}（spec 待人确认 #8 的默认下限），不足以支撑 M1 结论。")
+    notices.append(RANK_NOTICE)
     extra: dict[str, Any] = {}
     if WEKNORA in summary:
         notices.append(WEKNORA_NOTICE)
@@ -256,9 +282,12 @@ def evaluate(gold: Gold, corpus: Corpus, *, judge: str = "all_points", runs: int
         extra["delta_weknora_minus_chunk"] = {
             "accuracy": round(wk["accuracy"] - ch["accuracy"], 4),
             "consistency_mean": round(wk["consistency_mean"] - ch["consistency_mean"], 4),
-            "context_tokens_mean_ratio": round(wk["context_tokens_mean"] / ch["context_tokens_mean"], 4) if ch["context_tokens_mean"] else None}
+            "context_tokens_mean_ratio": round(wk["context_tokens_mean"] / ch["context_tokens_mean"], 4) if ch["context_tokens_mean"] else None,
+            NDCG: round(wk[NDCG] - ch[NDCG], 4)}
     method = {"judge": judge, "runs": runs, "retrieval_version": RETRIEVAL_VERSION, "tokenizer_version": TOKENIZER_VERSION,
-              "token_estimate": "每个汉字 1、每串连续字母数字 1、其余每个非空白符号 1"}
+              "token_estimate": "每个汉字 1、每串连续字母数字 1、其余每个非空白符号 1",
+              "rank_metrics": {"k": RANK_K, "relevance": "answer_points",
+                               "formulas": "参考 DeepTutor metrics.py@a3bbcc70，本仓实现"}}
     if WEKNORA in summary:
         method[WEKNORA] = dict(weknora_method or {})
     return {
@@ -301,7 +330,8 @@ def render_markdown(rep: Mapping[str, Any]) -> str:
     lines += ["", "## 汇总", "", "| 指标 | " + " | ".join(LABELS[p] for p in paths) + " |", "|---" * (len(paths) + 1) + "|"]
     labels = [("正确率", "accuracy"), ("正确题数", "correct"), ("要点覆盖率", "point_coverage"), ("讲法一致性（平均 Jaccard）", "consistency_mean"),
               ("上下文 token（平均）", "context_tokens_mean"), ("上下文 token（最大）", "context_tokens_max"),
-              ("上下文字符（平均）", "context_chars_mean"), ("定位命中率", "node_hit_rate")]
+              ("上下文字符（平均）", "context_chars_mean"), ("定位命中率", "node_hit_rate")] + \
+             [(f"排序：{label}", key) for label, key in RANK_LABELS]
     for label, k in labels:
         lines.append(f"| {label} | " + " | ".join(_fmt(s[p][k]) for p in paths) + " |")
     d = rep["delta_page_first_minus_chunk"]
@@ -310,7 +340,7 @@ def render_markdown(rep: Mapping[str, Any]) -> str:
     if wk:
         w = rep["delta_weknora_minus_chunk"]
         lines.append(f"- WeKnora − 切块：正确率 {w['accuracy']:+.4f}；一致性 {w['consistency_mean']:+.4f}；"
-                     f"平均 token 之比 {_fmt(w['context_tokens_mean_ratio'])}")
+                     f"平均 token 之比 {_fmt(w['context_tokens_mean_ratio'])}；nDCG@{RANK_K} {w[NDCG]:+.4f}")
     heads = {"page_first": ["页面优先：正确", "要点", "一致性", "token", "兜底"], "chunk": ["切块：正确", "要点", "一致性", "token"],
              WEKNORA: ["WeKnora：正确", "要点", "一致性", "token"]}
     cols = [h for p in paths for h in heads[p]]
