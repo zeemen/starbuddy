@@ -2,8 +2,8 @@
   "format": "persona-prompts-lock/1",
   "note": "由 make persona-lock 生成，不要手改；PR 里由人审 diff",
   "lexicon": {
-    "version": "0.4.0",
-    "sha256": "sha256:323cc2583762a04c7a2675526bcd7ded3ee05555bf184d54cb0f261b2f90cba9"
+    "version": "0.5.0",
+    "sha256": "sha256:40c89e2c91e487a9f5be2e6801a8ec80ee93f19b3ca5f12b600d1db84e6e4498"
   },
   "prompts": {
     "kge-compile-kp": {

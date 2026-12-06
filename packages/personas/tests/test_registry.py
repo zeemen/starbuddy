@@ -139,7 +139,7 @@ def test_lexicon_change_requires_manifest_version_bump(tmp_path):
     assert any("禁语词表变更必须升 manifest 的 version" in e for e in res["errors"])
     assert any("manifest 的 version 没升" in e for e in write_lock(root, FIX))
     m = root / "packages/personas/forbidden/manifest.yaml"
-    m.write_text(m.read_text(encoding="utf-8").replace("version: 0.4.0", "version: 0.4.1"), encoding="utf-8")
+    m.write_text(m.read_text(encoding="utf-8").replace("version: 0.5.0", "version: 0.5.1"), encoding="utf-8")
     assert write_lock(root, FIX) == [] and check(root, FIX)["ok"]
 
 

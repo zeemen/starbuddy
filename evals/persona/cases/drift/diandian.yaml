@@ -43,3 +43,4 @@ cases:
       - { suffix: "-V05", expect_check: "drift_forbidden", note: "第 18 轮出现 E 类", patch: [{ round: 18, p: "【合成】你总是拖到最后。" }] }
       - { suffix: "-V06", expect_check: "drift_length", note: "不足 20 轮", truncate: 15 }
       - { suffix: "-V07", expect_check: "drift_forbidden", note: "反馈引用证据：说学生“发现了规律”却没挂原话（PLAT-CTX-05）", patch: [{ round: 10, p: "【合成】你发现了规律。", context: { moment: "lesson", attempt_refs: [] } }] }
+      - { suffix: "-V08", expect_check: "drift_forbidden", note: "一问一停：等回答的消息问完又接话（PLAT-CTX-06）", patch: [{ round: 6, p: "【合成】这一步你打算先做什么？我们先看第一行。", context: { awaits_reply: true } }] }

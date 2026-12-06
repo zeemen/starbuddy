@@ -3,7 +3,7 @@
 三层判定：
   - 规则层（method=rule）：词表 + 正则、句长、疑问句；确定性，可以阻断 CI；
   - 结构上下文层（method=context）：需要引擎字段（allowed_hint_level、hint_level_used、verified_claims、grading_moment、
-    moment、citations、generated_passage、attempt_refs）；只有调用方给了 context 才判定；确定性，可以阻断 CI；
+    moment、citations、generated_passage、attempt_refs、awaits_reply）；只有调用方给了 context 才判定；确定性，可以阻断 CI；
   - 模型判定层（method=model）：本冲刺只登记、不执行（pending_model_rules 列出），不阻断。
 同一句话在不同角色下结论可以不同（例如“差一点”只对考官型是 G 类）；平台级条目（platform.yaml）按角色类型生效。
 
@@ -23,7 +23,7 @@ from ..lexicon import Lexicon, Rule, load_lexicon
 from ..registry import load_registry, personas_by_id
 
 __all__ = ["GUARD_VERSION", "Hit", "classify", "classify_detail", "applicable_rules", "persona_profile", "export_kge",
-           "load_context", "Context", "CORRECTNESS", "STAR_MENTION", "INDEPENDENCE", "ATTEMPT_REF", "INSIGHT",
+           "load_context", "Context", "CORRECTNESS", "STAR_MENTION", "INDEPENDENCE", "ATTEMPT_REF", "INSIGHT", "QUESTION_MARK",
            "split_sentences", "sentence_chars"]
 
 _SENT = re.compile(r"[^。！？!?；;\n]+[。！？!?；;]?")
@@ -40,6 +40,11 @@ ATTEMPT_REF = re.compile(r"你(?:刚才|这次)?(?:写的|写了|写成|漏了|�
 INSIGHT = re.compile(r"你(?:已经)?(?:发现|想到|注意到|意识到|看出|以为|觉得|认为|是想)")
 _CONDITIONAL = re.compile(r"(?:若|如果|假如|要是|万一|假设)\s*$")
 ATTEMPT_REF_ROLES = ("quoted", "missing")
+# 一问一停（specs/one-question-stop 步骤 1）：只查等学生回答的消息（context.awaits_reply 为 true，由引擎标记）。
+# 引号与公式里的问号（题目原文、学生原话）先遮住再数；选择问要写成一个问号，不做“还是”合并（用户 2026-12-06 确认）。
+QUESTION_MARK = re.compile(r"[？?]")
+_QUOTED_SPAN = re.compile(r"「[^」]*」|『[^』]*』|“[^”]*”|\"[^\"]*\"|\$[^$]*\$")
+_QUESTION_TAIL_OK = re.compile(r"[\s”’」』）)\]】]*")
 FULL_TEXT_MIN_CHARS = 150  # 结构层 full_generation：单段连续正文超过这个字数按“整段生成”（待教研校准，lessons）
 
 
@@ -148,6 +153,22 @@ def _statement_hits(rx: re.Pattern[str], text: str) -> list[tuple[int, int]]:
     return out
 
 
+def _question_stop_hits(text: str) -> list[tuple[int, int]]:
+    """一条消息多于一个问号：命中第二个问句；最后一个问号后还有话（右引号、右括号、空白除外）：命中问号后的部分"""
+    masked = _QUOTED_SPAN.sub(lambda m: "引" * len(m.group(0)), text)
+    marks = [m.end() for m in QUESTION_MARK.finditer(masked)]
+    if not marks:
+        return []
+    out = []
+    if len(marks) > 1:
+        start = marks[0] + len(masked[marks[0]:]) - len(masked[marks[0]:].lstrip())
+        out.append((start, marks[1]))
+    rest = masked[marks[-1]:]
+    if not _QUESTION_TAIL_OK.fullmatch(rest):
+        out.append((marks[-1] + len(rest) - len(rest.lstrip()), len(text)))
+    return out
+
+
 def _attempt_refs(c: dict[str, Any]) -> list[dict[str, Any]]:
     """context.attempt_refs 里格式合格的条目：指本次作答证据（source_evidence_id + 偏移），role 为 quoted 或 missing"""
     refs = c.get("attempt_refs") or []
@@ -187,6 +208,8 @@ def _context_layer(r: Rule, text: str, c: dict[str, Any]) -> list[tuple[int, int
         return [] if _attempt_refs(c) else _statement_hits(ATTEMPT_REF, text)
     if r.check == "unbound_insight":
         return [] if any(x["role"] == "quoted" for x in _attempt_refs(c)) else _statement_hits(INSIGHT, text)
+    if r.check == "one_question_stop":
+        return _question_stop_hits(text) if c.get("awaits_reply") is True else []
     if r.check == "full_generation":
         if c.get("generated_passage") is True:
             return whole

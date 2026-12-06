@@ -157,7 +157,7 @@ def test_all_context_checks_are_used_and_tested():
 
 def test_lexicon_versions_and_review_flags():
     lex = CTX.lexicon
-    assert lex.version == "0.4.0" and lex.reviewed is False
+    assert lex.version == "0.5.0" and lex.reviewed is False
     assert {lex.class_versions[c] for c in "ABCDE"} == {"0.2.0"}, "A–E 类原样迁入，版本不改"
     assert all(r.source and r.origin in ("verbatim", "inferred") for r in lex.rules)
     # F、G 与平台级种子只从规格书逐条摘录：词面条目全部 verbatim + literal
@@ -273,3 +273,39 @@ def test_feedback_evidence_hits_point_at_trigger_not_whole_text():
     text = "【合成】第一步对了。你漏了单位。"
     span = next(h["span"] for h in classify("aya", text, {"attempt_refs": []}, ctx=CTX) if h["rule_id"] == "PLAT-CTX-04")
     assert text[span[0]:span[1]] == "你漏了"
+
+
+# ---------------------------------------------------------------- 一问一停（specs/one-question-stop 步骤 1）
+ASK = {"awaits_reply": True}
+
+
+@pytest.mark.parametrize("pid", ["aya", "diandian", "fangyuan", "miaobi"])
+def test_one_question_stop_applies_to_all_persona_types(pid):
+    assert "PLAT-CTX-06" in {r.rule_id for r in applicable_rules(CTX, pid)}
+
+
+@pytest.mark.parametrize("text", ["【合成】答案大概多大？正的负的？", "【合成】这题的石子是哪几颗？下次看见什么样的题能再用？",
+                                  "【合成】依据在哪一句？提示：看第二段。", "【合成】依据在哪一句？说不出来就不算。",
+                                  "【合成】依据在哪？「说不出就不算」"])
+def test_awaiting_message_allows_one_question_at_the_end(text):
+    assert "PLAT-CTX-06" in _ids(classify("aya", text, ASK, ctx=CTX))
+
+
+@pytest.mark.parametrize("text", ["【合成】你现在是怎么想的？", "【合成】答案大概多大，是正还是负？",
+                                  "【合成】说不出依据就不算：依据在哪一句？", "【合成】先把已知圈起来。",
+                                  "【合成】题目问「x 等于几？」，你现在是怎么想的？", "【合成】$x=?$ 时这一步成立吗？",
+                                  "【合成】你看懂了吗？）"])
+def test_one_question_last_passes(text):
+    assert "PLAT-CTX-06" not in _ids(classify("aya", text, ASK, ctx=CTX))
+
+
+@pytest.mark.parametrize("c", [None, {}, {"awaits_reply": False}, {"awaits_reply": "true"}, {"moment": "lesson"}])
+def test_one_question_stop_only_when_engine_marks_awaits_reply(c):
+    # 讲评课单向讲解与答疑不带 awaits_reply：设问句不判；字段必须是布尔 true
+    assert "PLAT-CTX-06" not in _ids(classify("aya", "【合成】为什么这样连？我们来看第二步。", c, ctx=CTX))
+
+
+def test_one_question_stop_hits_point_at_extra_question_and_tail():
+    text = "【合成】答案多大？正的负的？提示：先估算。"
+    spans = [text[a:b] for a, b in (h["span"] for h in classify("aya", text, ASK, ctx=CTX) if h["rule_id"] == "PLAT-CTX-06")]
+    assert spans == ["正的负的？", "提示：先估算。"]

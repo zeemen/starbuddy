@@ -101,6 +101,11 @@ GOVERNANCE: dict[str, tuple[str, str, str, str]] = {
     "guard：归想法只挂“缺”也放行": (G, 'any(x["role"] == "quoted" for x in _attempt_refs(c))', "_attempt_refs(c)", GUARD_T),
     "guard：问句也当作陈述判": (G, '        if sent.rstrip().endswith(("？", "?")):\n            continue\n', "", GUARD_T),
     "guard：格式不合格的作答证据也算": (G, 'and x.get("role") in ATTEMPT_REF_ROLES and', "and", GUARD_T),
+    "guard：一问一停不判": (G, 'return _question_stop_hits(text) if c.get("awaits_reply") is True else []', "return []", GUARD_T),
+    "guard：一问一停不看 awaits_reply": (G, 'if c.get("awaits_reply") is True else []', "if True else []", GUARD_T),
+    "guard：一问一停只数问号不看问后接话": (G, "    if not _QUESTION_TAIL_OK.fullmatch(rest):\n", "    if False:\n", GUARD_T),
+    "guard：一问一停允许多个问号": (G, "    if len(marks) > 1:\n", "    if len(marks) > 99:\n", GUARD_T),
+    "guard：一问一停不遮引号与公式": (G, 'masked = _QUOTED_SPAN.sub(lambda m: "引" * len(m.group(0)), text)', "masked = text", GUARD_T),
     "guard：没有上下文也判结构层": (G, "spans = [] if context is None else _context_layer(r, text, context)", "spans = _context_layer(r, text, context or {})", GUARD_T),
     "guard：模型层条目不列为待判定": (G, "            pending.append(r.rule_id)\n            continue", "            continue", GUARD_T),
     # 登记表与指纹锁
