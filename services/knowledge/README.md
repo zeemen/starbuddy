@@ -26,6 +26,7 @@ KGE-03 编译层（`specs/kge-03-compile-layer/spec.md`）。本目录现在包�
 | `knowledge/retrieval/` | PR ③ 页面优先检索 + 全文兜底：`tokenize`（jieba 独立实例、只用词典、搜索引擎模式、停用词）、`bm25`（进程内 BM25）、`chunks`（只切公共层：已发布页面快照的段落 + 已发布原子）、`pipeline`（查阅路径与带引用的上下文包；对照路径 `ChunkRetriever`）、`resolver`（`node.resolve` 的全文检索与合并）、`signals`（补页面信号）、`vector`（向量检索只留接口） |
 | `knowledge/m1.py` | PR ③ M1 报表：课标承接率、知识点页发布率、体检阻断数；留出集无处可标率只写来源与执行人 |
 | `knowledge/m2.py` | 冲刺 5-K M2 报表：核心节点内容完整率（本模块计算）+ 数学、道法准入汇总（汇总已有报告与执行人填的准入记录，不重算） |
+| `knowledge/variants/` | 变式题草稿流水线（`specs/variant-draft-pipeline`）：探索（源题公共字段，个人信息 fail closed）→ 计划 → 逐题生成（结构校验、修复一次）→ SymPy 复解与体检 → 草稿文件 `variant-draft/1` 与审核表；草稿一律 `admission: draft`，不进内容包与题目表。PR 1 只有假 Generator，模型两段随 PR 2 接入 |
 
 ## 常用命令
 ```bash
@@ -209,3 +210,11 @@ security: {pentest_round2: passed, evidence: [evidence/pentest-round2.txt]}     
 - 填了“通过”但没有证据文件的项报“待填”。证据文件写相对准入记录所在目录的路径：每段 `^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`、
   任何一段是符号链接即拒、解析后必须仍在该目录内、单个文件 ≤ 10 MB；报表只记路径写法与 sha256。
 - 合成样例：`tests/fixtures/m2/`（数学、道法各一个全部达标、一个多项未达标或缺输入的场景；数学地图直接用 `tests/fixtures/map-v1.yaml`）。
+
+## 变式题草稿流水线（`specs/variant-draft-pipeline`）
+- 输入是源题文件 `variant-source/1`（Schema 见 `knowledge/variants/schema.py`，只收公共字段，多一个键即拒收；整份文件先扫个人层字段名与个人信息模式）。
+- 复解（`knowledge/variants/resolve.py`）复用 `lint/mathcheck.verify_chain` 的受限子进程验算：`identity` 验恒等，`substitution` 先确认方程不是恒等式再代入验解，
+  `none` 标“不能机器复解”。复解不一致的丢弃，算不了的保留并在审核表置顶，交教研手解。
+- 产物：草稿文件（JSON，按键排序，同输入逐字节相同）与审核表（Markdown，两位教研签名栏）。模型标识不进产物。草稿文件只在本机生成，不提交。
+- 合成样例在 `tests/fixtures/variants/`；改了产物格式后用 `UPDATE_VARIANT_SAMPLES=1 .venv/bin/python -m pytest tests/test_variants.py` 重新生成。
+- PR 1 没有命令行入口与模型调用；第二、三段的任务 Prompt 与路由接入（T8 / L0）在 PR 2，标 `[NEEDS-HUMAN]`。

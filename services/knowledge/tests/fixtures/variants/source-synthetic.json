@@ -1,0 +1,35 @@
+{
+  "format": "variant-source/1",
+  "subject": "aya",
+  "synthetic": true,
+  "traps": [
+    {"code": "E-ALG-001", "root_cause": "表征错误"},
+    {"code": "E-ALG-002", "root_cause": "运算错误"}
+  ],
+  "items": [
+    {
+      "item_ref": "Q-SYN-FILL-01",
+      "format": "fill",
+      "stem": "【合成】化简：$3(a+2)-a=$____",
+      "answer": ["2a+6", "6+2a"],
+      "wrong_answer_traps": [{"pattern": ["3a+6", "2a+2"], "traps": ["E-ALG-002"]}],
+      "main_node": {"id": "P-SYN-0101", "name": "整式的加减", "includes": ["去括号与合并同类项"], "excludes": ["整式的乘法"]},
+      "difficulty": 0.4,
+      "license_status": "original"
+    },
+    {
+      "item_ref": "Q-SYN-SINGLE-01",
+      "format": "single",
+      "stem": "【合成】方程 $2x+3=7$ 的解是",
+      "options": [
+        {"key": "A", "content": "x=2"},
+        {"key": "B", "content": "x=5", "traps": ["E-ALG-002"]},
+        {"key": "C", "content": "x=-2", "traps": ["E-ALG-001"]},
+        {"key": "D", "content": "x=10", "traps": ["E-ALG-002"]}
+      ],
+      "answer": ["A"],
+      "main_node": {"id": "P-SYN-0201", "name": "一元一次方程"},
+      "license_status": "unverified"
+    }
+  ]
+}
