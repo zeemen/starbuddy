@@ -1,0 +1,118 @@
+# BFF ↔ 统一壳前端的点点课堂外入口意图判断接口（specs/diandian-entry-intent PR 3b）。
+# 服务内部接口，不是学科插件契约，不放 packages/contracts（与 lesson.v0.yaml 同一做法）。
+# 后面接的是学习服务的内部接口 services/learning/openapi/entry-internal.v0.yaml（只认 BFF 的会话令牌）。
+openapi: 3.1.0
+info:
+  title: StarBuddy BFF · diandian entry intent (v0, prototype)
+  version: 0.1.0
+  description: >
+    学生在课堂外打字带一道题来找点点：判断学生想要什么（要提示、好好学、先不弄、别的），回直接路由或出选择卡的结构化决定。
+    挂在功能开关 entry_intent 上，默认关闭：关闭时路由不注册，与表外路径同一个 404（STARBUDDY_ENTRY_INTENT=entry_intent，只在 dev / test）。
+    只认学生本人（x-sb-auth: student）：家长会话在任何查询之前 403；兄妹、另一户学生、不存在的学生、路径参数不合法一律同一个 404
+    （x-sb-not-self: 404），越权请求不到达学习服务。
+    请求体只有学生原文（1–500 字，全是空白或超长 422 INVALID）；科目由平台按这个学生在读的数学、语文、道德与法治给，前端不传。
+    没有在读任何一科：409 ENTRY_NO_SUBJECTS，不调学习服务。宵禁中 402 QUOTA_UNAVAILABLE（reason = curfew），不调学习服务。
+    决定：route 直接交给老师（hint 进该知识点的同类题练习，learn 进讲评课或诊断，由前端按科目与知识点跳转）；
+    choose 出选择卡（要提示 / 好好学 / 先不弄），带上模型给的科目与知识点（有才带；没有时学生选了提示或好好学就引到科目选择）；
+    close 关掉；referral 说登记表里的转介话术；back_to_study 一句固定话术引回学习。
+    返回里没有任何给学生看的文字（话术是点点规格书 4.15 的人写人审占位，由前端按决定取用），也没有通往答案的路径；不含关于学生的陈述（规则 11）。
+    学生原文不落库、不进日志；意图与选择不汇总成偏好、不进画像。不计量：不扣学生额度、不预留，只记模型成本（学习服务的路由账本与成本护栏）。
+    不重试：学习服务结果未知时 503 UPSTREAM_UNAVAILABLE，前端出选择卡。
+    身份只来自会话（请求头 x-sb-session）；改变状态的请求另要 Origin 等于壳的来源、带与会话绑定的 x-csrf-token（见 shell.v0.yaml）。
+    限流：按每会话桶 entry.session.minute（config/auth.json，每分钟 10 次，每次都是一次模型调用）。请求体上限 16 KB。
+servers:
+  - url: http://127.0.0.1:8787
+paths:
+  /bff/v0/students/{student_id}/entry/intent:
+    parameters:
+      - $ref: '#/components/parameters/StudentId'
+      - $ref: '#/components/parameters/Session'
+    post:
+      x-sb-auth: student
+      x-sb-rate-buckets: [entry.session.minute]
+      x-sb-not-self: 404
+      operationId: entryIntent
+      description: 判断学生带题来问的意图，回直接路由或出选择卡的决定。不扣次。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 500, description: 学生打的原文（按 Unicode 码点计数；不落库、不进日志） }
+      responses:
+        '200':
+          description: 决定
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryDecision' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '402':
+          description: 宵禁中（reason = curfew）；不调学习服务
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/QuotaProblem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: ENTRY_NO_SUBJECTS（没有在读任何可带题来问的科目）、TEST_EXITED（LT-06）,
+                 content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { description: ENTRY_UNAVAILABLE（没配学习服务或学习服务没开）、UPSTREAM_UNAVAILABLE（结果未知或回了不合格的决定；前端出选择卡）,
+                 content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+components:
+  parameters:
+    StudentId:
+      name: student_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Session:
+      name: x-sb-session
+      in: header
+      required: true
+      description: 会话令牌（64 位十六进制），不进 URL 与日志
+      schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+  schemas:
+    EntryDecision:
+      type: object
+      additionalProperties: false
+      required: [decision, intent, subject, node_id]
+      properties:
+        decision: { enum: [route, choose, close, referral, back_to_study] }
+        intent: { enum: [hint, learn, null], description: 只在 route 时有 }
+        subject: { enum: [math, chinese, politics, null], description: 前端学科码；route 时必有；choose 时模型给了才有；其余为 null }
+        node_id: { type: [string, 'null'], pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$', description: 已发布地图里的知识节点；route 时必有，choose 时模型给了才有 }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code:
+          enum: [UNAUTHENTICATED, FORBIDDEN, CSRF, NOT_FOUND, METHOD_NOT_ALLOWED, TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, INVALID, TOO_MANY_REQUESTS,
+                 INTERNAL, ENTRY_UNAVAILABLE, UPSTREAM_UNAVAILABLE, ENTRY_NO_SUBJECTS, QUOTA_UNAVAILABLE, TEST_EXITED]
+    QuotaProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [reason]
+          properties:
+            reason: { const: curfew }
+  responses:
+    Problem:
+      description: 错误（problem+json；只有错误码，不回显原文与内部细节）
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: 不是本人、学生不存在、路径参数不合法、开关关闭（同一个 404）
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }

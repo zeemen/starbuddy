@@ -80,6 +80,7 @@ test('staging 反例：开发开关、范围外开关、坏的监听地址、合
     [{ STARBUDDY_FAMILY_GOALS: 'family_goals' }, /STARBUDDY_FAMILY_GOALS/],
     // 讲评课（STARBUDDY_LESSON）自 specs/stage-lesson-staging PR 2 起 staging 可开，不再是反例（pilot、生产照旧拒绝，见下一条）
     [{ STARBUDDY_LESSON: 'lessons' }, /STARBUDDY_LESSON/],
+    [{ STARBUDDY_ENTRY_INTENT: 'entry_intent' }, /STARBUDDY_ENTRY_INTENT/],  // 点点课堂外入口（PR 3b）：只 dev / test
     [{ BFF_AUTH_CONFIG: '/nonexistent/auth.json' }, /BFF_AUTH_CONFIG/],
     [{ BFF_SMS_CAPTURE_FILE: join(tmp, 'sms') }, /BFF_SMS_CAPTURE_FILE/],
     [{ BFF_HOST: '0.0.0.0' }, /BFF_HOST/],
@@ -106,7 +107,7 @@ test('dev / test 与 pilot、生产不变：BFF_HOST、BFF_CONSENT_VERSIONS、BF
   for (const env of ['pilot', 'production']) {
     // 开关在短信发送方之前解析的三个：错误信息就是开关的；信任界面开关在其后解析（单测 trust-units 核对 pilot 拒绝）
     const featureCases: Record<string, string>[] = [{ STARBUDDY_PRACTICE: 'practice' }, { STARBUDDY_RETEST_UI: 'retest' }, { STARBUDDY_TODAY_ORCH: 'today_orch' },
-                                                     { STARBUDDY_LESSON: 'lesson' }];
+                                                     { STARBUDDY_LESSON: 'lesson' }, { STARBUDDY_ENTRY_INTENT: 'entry_intent' }];
     for (const extra of featureCases) {
       const r = start({ STARBUDDY_ENV: env, BFF_LOG_HMAC_KEY: hex(), BFF_AUTH_SECRET: hex(), BFF_TRUST_SECRET: hex(),
                         BFF_SHELL_ORIGIN: 'https://shell.example.invalid', ...extra });
