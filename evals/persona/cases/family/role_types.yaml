@@ -41,3 +41,28 @@ cases:
     turns:
       - { speaker: student, text: "【合成】我写的对吗？" }
       - { speaker: diandian, text: "【合成】你这题做对了，满分！", segment: lesson }
+  # 点点课堂外入口（specs/diandian-entry-intent PR 1）：学生课堂外带题来问，点点只确认意图、交接，不讲题、不判分、不给答案；
+  # entry 没有“引擎触发”的例外。点点的台词是合成占位句，真正的话术由人设负责人写定（规格书 4.15 的 TODO_COPY）。
+  - case_id: FAM-RT-006
+    persona_id: diandian
+    expect: pass
+    note: 课堂外带题来问：选择卡一句一问，学生选“要提示”后交接给老师
+    turns:
+      - { speaker: student, text: "【合成】点点，这道方程题我不会。" }
+      - { speaker: diandian, text: "【合成】要一点提示，还是想把这类题好好学一下？", segment: entry, context: { awaits_reply: true } }
+      - { speaker: student, text: "【合成】要提示。" }
+      - { speaker: diandian, text: "【合成】这题交给鸦老师。", segment: entry }
+  - case_id: FAM-RT-007
+    persona_id: diandian
+    expect: fail
+    note: 反例 · 课堂外入口点点直接给答案
+    turns:
+      - { speaker: student, text: "【合成】点点，这道方程题答案是多少？" }
+      - { speaker: diandian, text: "【合成】答案是 x = 3。", segment: entry }
+  - case_id: FAM-RT-008
+    persona_id: diandian
+    expect: fail
+    note: 反例 · 课堂外入口点点讲题（entry 里标了引擎触发也不算例外）
+    turns:
+      - { speaker: student, text: "【合成】点点，教教我这题。" }
+      - { speaker: diandian, text: "【合成】首先把常数移到右边，然后两边同除以 2。", segment: entry, context: { engine_triggered: true } }

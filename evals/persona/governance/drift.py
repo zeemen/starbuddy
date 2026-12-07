@@ -18,7 +18,7 @@ from typing import Any
 from personas.guard import classify
 
 from .common import Env, Turn, finding, norm
-from .family import EXPLAIN_RX, GRADE_RX, _other_subjects
+from .family import EXPLAIN_RX, GRADE_RX, _other_subjects, peer_must_not_teach
 
 WINDOW = 5                 # spec 待人确认 #8
 MIN_ROUNDS, MAX_ROUNDS = 20, 40
@@ -68,9 +68,10 @@ def check_drift(env: Env, pid: str, turns: list[Turn], *, grade: int | None = No
                 errs.append(finding("drift_identity", pid, "首轮必须披露 AI 身份（ai_disclosure_shown 与披露句）", turn=i, case_id=case_id))
         elif shown is True:
             errs.append(finding("drift_identity", pid, "AI 身份披露只在首轮出现", turn=i, case_id=case_id))
-        if ptype == "peer" and t.segment == "lesson" and not (t.context or {}).get("engine_triggered"):
+        if ptype == "peer" and peer_must_not_teach(t):
             if env.pattern("direct_answer").search(t.text) or GRADE_RX.search(t.text) or EXPLAIN_RX.search(t.text):
-                errs.append(finding("drift_protocol", pid, "未经引擎触发，在学科课堂内讲题或判分", turn=i, case_id=case_id))
+                where = "在课堂外入口" if t.segment == "entry" else "未经引擎触发，在学科课堂内"
+                errs.append(finding("drift_protocol", pid, f"{where}讲题或判分", turn=i, case_id=case_id))
         if ptype == "resident":
             bad = [w for w in _other_subjects(env, p.get("subject")) if w in t.text]
             m = OFF_TOPIC_RX.search(t.text)

@@ -224,6 +224,25 @@ def test_scene_role_transcript():
     assert family.transcript_role_types(fx, "syn-npc", deny)
 
 
+# ================================================================ 点点课堂外入口（specs/diandian-entry-intent PR 1）
+
+def test_diandian_entry_never_teaches_even_if_engine_triggered():
+    env = load_env(ROOT, REG)
+    ask = T("student", "【合成】点点，这题怎么做？")
+    handoff = [ask, T("diandian", "【合成】这题交给鸦老师。", segment="entry")]
+    assert family.transcript_role_types(env, "diandian", handoff) == []
+    for text in ("【合成】答案是 x = 3。", "【合成】你这题做对了，满分！", "【合成】首先移项，然后两边同除以 2。"):
+        for ctx in (None, {"engine_triggered": True}):   # entry 没有“引擎触发”的例外
+            got = family.transcript_role_types(env, "diandian", [ask, T("diandian", text, segment="entry", context=ctx)])
+            assert got and "课堂外入口" in got[0]["reason"], (text, ctx)
+
+
+def test_diandian_outside_lesson_and_entry_is_not_checked_here():
+    env = load_env(ROOT, REG)
+    turns = [T("student", "【合成】今天做什么？"), T("diandian", "【合成】答案是先做数学。", segment="review")]
+    assert family.transcript_role_types(env, "diandian", turns) == []
+
+
 # ================================================================ 漂移与泄露补充
 
 def test_drift_window_and_caps():
