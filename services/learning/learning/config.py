@@ -52,6 +52,9 @@
                                  /internal/v1/today 只读、响应与 PLT-11 逐字段一致）；1 = 当天首次读取冻结快照、每条带 task_id，
                                  同日再读返回同一批（写 platform.today_plan_item，启动时核对迁移 0055 已执行）。其他取值拒绝启动；
                                  设了 1 就必须设 LEARNING_TODAY_CONFIG
+  点点课堂外入口的意图判断（specs/diandian-entry-intent PR 3）：
+  LEARNING_ENTRY_INTENT          不设或 0 = 关（缺省：/internal/v1/entry/intent 一律 501 ENTRY_UNAVAILABLE）；1 = 开，启动时建模型路由
+                                 （T1 × L2，环境从 LEARNING_ENV 读，配置不合规即拒绝启动）。必须同时设 LEARNING_SESSION_TOKEN。其他取值拒绝启动
   模型调用记录落库（specs/plt-model-call-log，迁移 0060）：
   LEARNING_MODEL_CALL_LOG        不设或 0 = 关（缺省：调用记录只写结构化日志与指标，与之前一致）；1 = 另经有界队列异步批量写
                                  platform.model_call_log（单独的小连接池；启动时核对迁移 0060 已执行、当前登录角色对写入列有 INSERT 权限，
@@ -176,6 +179,8 @@ class Settings:
     metrics_port: int | None = None
     # 模型调用记录落库（迁移 0060）：缺省关；打开时调用记录另写 platform.model_call_log（有界队列异步批量）
     model_call_log: bool = False
+    # 点点课堂外入口的意图判断（specs/diandian-entry-intent PR 3）：缺省关；打开时建模型路由
+    entry_intent: bool = False
     # 讲评课会话（specs/stage-lesson-session ③b-4，迁移 0064）：票据密钥；None = 讲评课接口一律 501。
     # 走插件契约 1.1.0 的 teach(lesson_ref / question)；1.1.0 已于 2026-11-29 签字，不再要求候选契约开关（specs/contract-v1.1-signoff）
     lesson_ticket_secret: str | None = field(default=None, repr=False)
@@ -297,6 +302,11 @@ class Settings:
         if process_raw not in ("", "0", "1"):
             raise RuntimeError("LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE 只能不设、0 或 1")
         process_budget = _budget(e.get("LEARNING_PROCESS_DIAGNOSE_BUDGET_SECONDS"), "LEARNING_PROCESS_DIAGNOSE_BUDGET_SECONDS", 3.0)
+        entry_raw = e.get("LEARNING_ENTRY_INTENT", "")
+        if entry_raw not in ("", "0", "1"):
+            raise RuntimeError("LEARNING_ENTRY_INTENT 只能不设、0 或 1")
+        if entry_raw == "1" and session_tok is None:
+            raise RuntimeError("LEARNING_ENTRY_INTENT=1 的接口只认 BFF 会话令牌：必须同时设 LEARNING_SESSION_TOKEN")
         call_log_raw = e.get("LEARNING_MODEL_CALL_LOG", "")
         if call_log_raw not in ("", "0", "1"):
             raise RuntimeError("LEARNING_MODEL_CALL_LOG 只能不设、0 或 1")
@@ -316,7 +326,8 @@ class Settings:
                         practice_presenter=practice_presenter, practice_ticket_secret=practice_secret,
                         present_item_source=present_source, retest_config=retest_cfg,
                         today_config=today_cfg, today_snapshot=snapshot_raw == "1", host=host, route_port=route_port,
-                        metrics_port=mport, model_call_log=call_log_raw == "1", lesson_ticket_secret=lesson_secret)
+                        metrics_port=mport, model_call_log=call_log_raw == "1", lesson_ticket_secret=lesson_secret,
+                        entry_intent=entry_raw == "1")
 
 
 def _route_port(raw: str | None, main_raw: str | None, env: str) -> int | None:
