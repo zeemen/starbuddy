@@ -501,6 +501,29 @@ function zxStep(z: ZxSession, op: string, b: Record<string, unknown>) {
   return { status: 200, replayed: false, body: { attempt_id: id('9a1'), probe_id: null, status: 'finished', usage_id: z.usage } };
 }
 
+// 点点课堂外入口（specs/diandian-entry-intent PR 4；e2e/entry.spec.ts）：按原文里的合成标记回固定的结构化决定，不调任何模型。
+// 科目只从 BFF 给的开通科目里挑（P1 只开数学，即 aya）；知识点是合成编码（前端不用）。
+//   E2E-HINT → 直接路由“要提示”；E2E-LEARN → 直接路由“好好学”；E2E-CHOOSE → 带科目的选择卡；E2E-OTHER → 引回学习；
+//   E2E-FEEL → 转介；E2E-DOWN → 503（BFF 回 503，前端出不带科目的选择卡）；
+//   E2E-LEAK → 多带一个答案字段（BFF 白名单不认、回 503，答案到不了浏览器）；其余 → 不带科目的选择卡。
+const LEAKED_ANSWER = '合成答案 4217';
+function entryIntent(b: Record<string, unknown>): { status: number; body: unknown } {
+  const subjects = Array.isArray(b['subjects']) ? b['subjects'].filter((x): x is string => typeof x === 'string') : [];
+  const text = b['text'];
+  if (typeof b['student_ref'] !== 'string' || typeof text !== 'string' || subjects.length === 0) return problem(400, 'INVALID_REQUEST');
+  const subject = subjects.includes('aya') ? 'aya' : subjects[0]!;
+  const d = (decision: string, intent: string | null = null, subj: string | null = null, node: string | null = null) =>
+    ({ status: 200, body: { decision, intent, subject: subj, node_id: node } });
+  if (text.includes('E2E-HINT')) return d('route', 'hint', subject, 'syn.entry.node');
+  if (text.includes('E2E-LEARN')) return d('route', 'learn', subject, 'syn.entry.node');
+  if (text.includes('E2E-CHOOSE')) return d('choose', null, subject);
+  if (text.includes('E2E-OTHER')) return d('back_to_study');
+  if (text.includes('E2E-FEEL')) return d('referral');
+  if (text.includes('E2E-DOWN')) return problem(503, 'MODEL_UNAVAILABLE', true);
+  if (text.includes('E2E-LEAK')) return { status: 200, body: { decision: 'route', intent: 'hint', subject, node_id: null, answer: LEAKED_ANSWER } };
+  return d('choose');
+}
+
 const SLOW_ANSWER = 'SLOW-SYN';
 const SLOW_MS = 5_000;  // 比过程状态显示秒数的 3 秒阈值长（specs/process-status），也够第二页在占位期间被拒
 const DIAG_BASE = '/internal/v1/diagnosis/sessions';
@@ -513,10 +536,13 @@ createServer((req, res) => {
     let out: { status: number; body: unknown; replayed?: boolean };
     const path = req.url ?? '';
     if (REQUEST_LOG) appendFileSync(REQUEST_LOG, `${JSON.stringify({ method: req.method ?? '', path: path.slice(0, 200) })}\n`);
-    const sessionPath = /^\/internal\/v1\/(diagnosis|practice|retest|today|lesson)(\/|\?|$)/.test(path);  // 与学习服务的会话接口一致（③b-4 起含讲评课）
+    const sessionPath = /^\/internal\/v1\/(diagnosis|practice|retest|today|lesson|entry)(\/|\?|$)/.test(path);  // 与学习服务的会话接口一致（③b-4 起含讲评课，点点入口同用会话令牌）
     const auth = req.headers['authorization'];
     if (auth !== `Bearer ${sessionPath ? TOKEN : WRITE_TOKEN}`) out = problem(401, 'UNAUTHENTICATED');
-    else if (req.method === 'POST' && path === '/internal/v1/today') {
+    else if (req.method === 'POST' && path === '/internal/v1/entry/intent') {
+      const b = await readBody(req);
+      out = b ? entryIntent(b) : problem(400, 'INVALID_REQUEST');
+    } else if (req.method === 'POST' && path === '/internal/v1/today') {
       const b = await readBody(req);
       out = b ? today(b) : problem(400, 'INVALID_REQUEST');
     } else if (req.method === 'POST' && (path === '/internal/v1/lesson/open' || path === '/internal/v1/lesson/ask' || path === '/internal/v1/lesson/catalog')) {
