@@ -223,3 +223,13 @@ tasks:
         prompt_version: 0.1.0
         version_symbol: PROMPT_VERSION
         template_symbol: PROMPT_TEMPLATE
+  - task_id: diandian-intent
+    type: task
+    owner: services/learning
+    prompts:
+      - prompt_id: diandian-intent
+        path: services/learning/learning/entry/intent_prompt.py
+        symbols: [SYSTEM_PROMPT, build_messages]
+        prompt_version: 0.1.0
+        version_symbol: PROMPT_VERSION
+        template_symbol: PROMPT_TEMPLATE

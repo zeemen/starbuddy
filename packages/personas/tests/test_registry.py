@@ -25,7 +25,7 @@ LONG = "一位合成的测试助手，只用来验证未登记 Prompt 的启发�
 def test_repo_registry_passes():
     res = check(ROOT)
     assert res["ok"], res["errors"]
-    assert res["prompts"] == ["kge-compile-kp", "kge-variant-aya", "wenli-essay-grade", "zhixing-m3-grade"]
+    assert res["prompts"] == ["diandian-intent", "kge-compile-kp", "kge-variant-aya", "wenli-essay-grade", "zhixing-m3-grade"]
     reg = load_registry(ROOT)
     ids = [p["persona_id"] for p in reg["personas"]]
     assert ids == ["diandian", "aya", "miaobi", "fangyuan", "chunqiu", "athena", "aji", "xboshi"]
