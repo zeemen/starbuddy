@@ -49,6 +49,7 @@ from .route_api import MAX_ROUTE_BODY, RouteApiError, parse_request
 from .route_api import route as route_call
 from .service import IngestService
 from .today import api as today_api
+from .entry import api as entry_api
 from .today import config as today_config
 
 log = logging.getLogger("starbuddy.learning")
@@ -379,8 +380,8 @@ def create_app(
             # 今日计划跨科编排（PLT-11）：只读汇总 plan、再练与复测（运行时从 state 取；没启动的来源标 source_unavailable）
             from .today.service import TodayService
             state["today"] = TodayService(settings=settings, cfg=today_cfg, state=state)
-        # 有路由客户端时才建模型路由：环境从 LEARNING_ENV 读，配置不合规（出境、未批准供应商等）即拒绝启动
-        own_router = state["router"] is None and bool(settings.route_clients)
+        # 有路由客户端或打开了点点入口意图判断时才建模型路由：环境从 LEARNING_ENV 读，配置不合规（出境、未批准供应商等）即拒绝启动
+        own_router = state["router"] is None and (bool(settings.route_clients) or settings.entry_intent)
         call_log_sink, own_call_log_pool = None, None
         if own_router:
             # 调用记录：日志 + 指标；LEARNING_MODEL_CALL_LOG=1 时另经有界队列异步批量写库（单独的小连接池，不占业务池）
@@ -475,6 +476,7 @@ def create_app(
     retest_api.register(app, session_ok, state)        # 复测与验证题（KGE-05）
     today_api.register(app, session_ok, state)         # 今日计划跨科编排（PLT-11）
     lesson_api.register(app, session_ok, state)        # 讲评课会话（specs/stage-lesson-session ③b-4）
+    entry_api.register(app, session_ok, state, enabled=settings.entry_intent)  # 点点课堂外入口意图判断（specs/diandian-entry-intent）
     # learning-internal 1.1.0（KGE-04 第二步 PR 3）：掌握读取只认编排层令牌；验证任务与撤销只认洞察服务令牌（未配置即一律 401）；
     # BFF 服务令牌对这四个接口一律 401；档案页 ensure 认编排层（会话开始）与洞察服务（周报），read 只认编排层（PR 4）；
     # 星图节点星态只认 BFF 服务令牌（H5 星图 v1 PR 1）

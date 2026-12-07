@@ -295,6 +295,16 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
 - 本接口不预留、不结算、不按幂等键去重：调用方（适配器）的 usage_id / idempotency_key 由学习服务上游的计量预留覆盖。
 - 端到端：`tests/test_e2e_zhixing.py`（学习服务 → 知行适配器进程 → 本接口 → 假供应商 → 平台库）。
 
+## 点点课堂外入口意图判断（`POST /internal/v1/entry/intent`，`learning/entry/`，specs/diandian-entry-intent PR 2、PR 3）
+- 接口定义 `openapi/entry-internal.v0.yaml`。只认 BFF 会话令牌；开关 `LEARNING_ENTRY_INTENT=1`（缺省关，关着一律 501 `ENTRY_UNAVAILABLE`），
+  打开时启动即建模型路由（与路由客户端令牌无关）。
+- 请求：`student_ref`、`subjects`（这个学生开通的科目，BFF 给）、`text`（≤ 500 字）。学习服务先做处理判据（LT-06），再取已发布地图里
+  这几科的有效知识节点（超过 200 个就不给模型清单），经路由 T1 × L2 调任务型 Prompt `diandian-intent`，按 `decide` 回结构化决定：
+  `route` / `choose` / `close` / `referral` / `back_to_study`，带意图、科目、知识点；没有任何给学生看的文字。
+- 阈值 0.8（`CONFIDENCE_THRESHOLD`，待教研校准）；情绪信号不看置信度一律转介；坏输出、注入、未知或跨科节点、路由失败都落到选择卡。
+- 学生原文不落库、不进日志；日志只记接口名、状态码、错误码、耗时。不扣学生额度：usage_id / idempotency_key 每次新生成，只进路由账本（哈希）。
+- 测试：`tests/test_entry_intent_prompt.py`、`tests/test_entry_intent_api.py`；变异 `make entry-mutation`。评测：`evals/diandian-intent/`。
+
 ## 数学自适应诊断（`learning/diagnosis/`，specs/sie-02a-math-diagnosis，冲刺 3-L）
 - 内部接口 `/internal/v1/diagnosis/sessions[...]`（开始 / 续做、当前题、探针、作答、暂停、放弃），文档 `openapi/diagnosis-internal.v0.yaml`；只供 BFF 调用，服务间令牌鉴权。
 - 显式状态机与选题规则 `aya-diag-trace@0.1.0` 在 `engine.py`（纯函数，按步骤历史复算）；判分只经既有 v1 grade 写入流程（信封 `{request, ingest}`，键盘通道）调阿鸦验证器；只写迁移 0027 两张表、证据与复核队列。

@@ -45,7 +45,7 @@ CHECK_GROUP_CONTRACTS := contract-test contract-mutation taxonomy-check attack-s
 CHECK_GROUP_AYA := adapter-aya-test adapter-aya-mutation
 CHECK_GROUP_ADAPTERS := adapter-zhixing-test adapter-wenli-test adapter-client-mutation zhixing-rubric-check daofa-grading-eval-test content-register-test lesson-acceptance-check lesson-acceptance-mutation
 CHECK_GROUP_LEARNING_A := learning-test page-reconcile-test model-router-mutation diagnosis-mutation mastery-mutation practice-mutation
-CHECK_GROUP_LEARNING_B := internal-v1-mutation review-replace-mutation retest-mutation today-mutation review-console-mutation release-walkthrough loadtest-test cost-dashboard-test cost-dashboard-mutation mock-exam-test mock-exam-mutation deploy-check staging-mutation
+CHECK_GROUP_LEARNING_B := internal-v1-mutation review-replace-mutation retest-mutation today-mutation entry-mutation review-console-mutation release-walkthrough loadtest-test cost-dashboard-test cost-dashboard-mutation mock-exam-test mock-exam-mutation deploy-check staging-mutation
 CHECK_GROUP_BFF_WEB := bff-test bff-mutation internal-test-tool-test web-test web-claims-mutation stage-test stage-mutation
 CHECK_GROUP_KGE_TOOLS := kge-inventory-test kge-import-test kge-items-test kge-coverage-test kge-tagging-eval-test kge-daofa-import-test kge-chinese-import kge-chinese-mutation kge-dedupe-test kge-dedupe-mutation
 CHECK_GROUP_KGE_MODEL := kge-calibrate-test kge-calibrate-mutation kge-irt-test kge-irt-mutation
@@ -353,12 +353,21 @@ retest-mutation:
 
 # 今日计划跨科编排（PLT-11，specs/today-plan-orchestration-plt11）：把去重、排序、预算截断、来源失败降级、只取 due、只读、开关、鉴权与
 # 响应字段逐条改坏，断言今日编排测试能发现（纯函数组不连库；库上组每个变异一个一次性 Postgres）
-.PHONY: today-mutation
+.PHONY: today-mutation entry-mutation
 today-mutation:
 	@if $(LEARNING_MISSING); then \
 	  echo "today-mutation: 跳过（没有安装学习服务依赖；见 services/learning/README.md）"; \
 	  if [ "$(CONTRACT_STRICT)" = "1" ]; then exit 1; else exit 0; fi; fi
 	@$(call skip_rest,$(LEARNING_MISSING))services/learning/.venv/bin/python services/learning/scripts/today_mutations.py; rc=$$?; \
+	  if [ $$rc -eq 3 ] && [ "$(CONTRACT_STRICT)" != "1" ]; then exit 0; else exit $$rc; fi
+
+# 点点课堂外入口意图判断（specs/diandian-entry-intent PR 3）：决定规则、知识地图核对、输出解析、不记原文、鉴权与开关逐条改坏，
+# 断言 test_entry_intent_prompt / test_entry_intent_api / test_token_matrix 能发现（一次性 Postgres；没有时退出码 3）
+entry-mutation:
+	@if $(LEARNING_MISSING); then \
+	  echo "entry-mutation: 跳过（没有安装学习服务依赖；见 services/learning/README.md）"; \
+	  if [ "$(CONTRACT_STRICT)" = "1" ]; then exit 1; else exit 0; fi; fi
+	@$(call skip_rest,$(LEARNING_MISSING))services/learning/.venv/bin/python services/learning/scripts/entry_mutations.py; rc=$$?; \
 	  if [ $$rc -eq 3 ] && [ "$(CONTRACT_STRICT)" != "1" ]; then exit 0; else exit $$rc; fi
 
 # 模考限时整卷第一步（PLT-18，specs/mock-exam-plt18）：卷清单校验、限时状态机与会话票据、整卷汇总的纯函数（learning/mock_exam/，

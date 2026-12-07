@@ -1,0 +1,80 @@
+# 学习服务的点点课堂外入口意图判断内部接口（specs/diandian-entry-intent PR 3）。只供 BFF 调用。
+# 放在服务目录而不是 packages/contracts：与诊断、再练、复测、今日编排、讲评课的内部接口同一先例。
+openapi: 3.1.0
+info:
+  title: StarBuddy learning service · diandian entry intent (internal, v0 draft)
+  version: 0.1.0
+  description: >
+    学生在课堂外打字带一道题来找点点：学习服务经模型路由 T1 × L2（境内已备案模型）判断意图（任务型 Prompt diandian-intent），
+    只回结构化决定，不回任何给学生看的文字，也没有通往答案的路径（点点不讲题、不判分、不给答案）。
+    决定：route 直接交给老师（hint 进该知识点的同类题练习，learn 进讲评课或诊断，由前端按科目与知识点跳转）；
+    choose 出选择卡（要提示 / 好好学 / 先不弄），带上模型给的科目与知识点（有才带；没有时学生选了提示或好好学就引到科目选择）；
+    close 关掉、不记任何东西；referral 说登记表里的转介话术（情绪信号不看置信度）；back_to_study 一句固定话术引回学习。
+    置信度阈值 0.8（待教研校准），模型输出不合格、路由失败、知识点不在已发布地图里都按选择卡处理。
+    学生原文只在内存里经过：不落库、不进日志；意图与选择不汇总成偏好、不进画像。不扣学生额度：只记模型成本（路由账本与成本护栏）。
+    鉴权：Bearer 服务间令牌，只认 BFF 的会话令牌（LEARNING_SESSION_TOKEN）；BFF 负责“只认学生本人”。
+    请求体上限 64 KB，拒绝未知键、NaN、重复键。没开（LEARNING_ENTRY_INTENT 不是 1）一律 501 ENTRY_UNAVAILABLE。
+servers:
+  - url: http://127.0.0.1:8788
+security:
+  - bffSessionToken: []
+paths:
+  /internal/v1/entry/intent:
+    post:
+      operationId: entryIntent
+      description: 判断学生带题来问的意图，回直接路由或出选择卡的决定。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [student_ref, subjects, text]
+              properties:
+                student_ref: { type: string, format: uuid, description: 小写 UUID }
+                subjects:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  uniqueItems: true
+                  items: { enum: [aya, wenli, zhixing] }
+                  description: 这个学生已开通的科目（BFF 按 platform.subject_enrollment 给）；其余 400 SUBJECT_NOT_SUPPORTED
+                text: { type: string, minLength: 1, maxLength: 500, description: 学生打的原文（不落库、不进日志）；全是空白或超长 400 }
+      responses:
+        '200':
+          description: 决定
+          content: { application/json: { schema: { $ref: '#/components/schemas/EntryDecision' } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '501': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bffSessionToken: { type: http, scheme: bearer }
+  schemas:
+    EntryDecision:
+      type: object
+      additionalProperties: false
+      required: [decision, intent, subject, node_id]
+      properties:
+        decision: { enum: [route, choose, close, referral, back_to_study] }
+        intent: { enum: [hint, learn, null], description: 只在 route 时有 }
+        subject: { enum: [aya, wenli, zhixing, null], description: route 时必有；choose 时模型给了才有 }
+        node_id: { type: [string, 'null'], maxLength: 64, description: 已发布地图里的知识节点；route 时必有，choose 时模型给了才有 }
+    Problem:
+      type: object
+      required: [type, title, status, code, retryable]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        retryable: { type: boolean }
+  responses:
+    Problem:
+      description: 错误（problem+json；detail 不含学生原文）
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
