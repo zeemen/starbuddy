@@ -42,6 +42,8 @@ import type { PracticeLearning } from '../src/practice/learning-client.ts';
 import { parseAnswer as parsePracticeAnswer } from '../src/practice/service.ts';
 import type { RetestLearning } from '../src/retest/learning-client.ts';
 import type { LessonLearning } from '../src/lesson/learning-client.ts';
+import type { EntryLearning } from '../src/entry/learning-client.ts';
+import { parseIntent as parseEntryIntent } from '../src/entry/service.ts';
 import { parseOpen as parseLessonOpen } from '../src/lesson/service.ts';
 import { parseRetestAnswer } from '../src/retest/service.ts';
 import type { MonthlyPlanClient } from '../src/family/monthly-plan.ts';
@@ -50,8 +52,8 @@ import { operations } from './openapi-ops.ts';
 import { callAs, ORIGIN, startShell, type Sess, type ShellHarness } from './shell-harness.ts';
 
 /** 本次部署可能注册的全部路由（信任界面开关全开，H5 星图 v1 开关全开，错题再练开关打开，复测与验证题开关打开，家长诉求与月度计划打开，
- *  内部测试运营打开（LT-06：反馈、退出状态、退出测试）） */
-const ALL: readonly Route[] = activeRoutes(new Set(TRUST_FEATURES), new Set(STAR_MAP_FEATURES), true, true, true, true, true, true);
+ *  内部测试运营打开（LT-06：反馈、退出状态、退出测试），讲评课与点点课堂外入口打开） */
+const ALL: readonly Route[] = activeRoutes(new Set(TRUST_FEATURES), new Set(STAR_MAP_FEATURES), true, true, true, true, true, true, true);
 const keyOf = (r: Route) => `${r.method} ${r.path}`;
 const OPS = operations();
 const opOf = (r: Route) => OPS.get(`${r.method} ${PREFIX}${r.path}`)!;
@@ -143,6 +145,8 @@ export const SAMPLES: Record<string, Sample> = {
                                                                                                         intent: 'why_step' }, idempotency_key: randomUUID() })),
   // 讲评课目录（specs/lesson-catalog PR C）：学习服务（假实现）回空目录
   'GET /students/{student_id}/lessons/catalog/{subject}': none,
+  // 点点课堂外入口（specs/diandian-entry-intent PR 3b，开关 entry_intent）：学习服务（假实现）回选择卡；只给学生本人
+  'POST /students/{student_id}/entry/intent': b(() => ({ text: '合成题目：一个数加 3 等于 5，这个数是几？' })),
   // 家长诉求（PLT-14 第 1 步，开关 family_goals）：只给家长，学生会话一律 404（guardianOnly404）；样例只设关注学科（S 在读数学）
   'GET /students/{student_id}/family-goals': none,
   'PUT /students/{student_id}/family-goals': b(() => ({ focus_subjects: ['aya'], target_scores: [], school_id: null, note: null })),
@@ -264,11 +268,16 @@ const lessonLearning: LessonLearning = {
   async ask(b) { lessonCalls.push(`ask:${b.student_ref}`); return { kind: 'failure', status: 404, problem: { code: 'SESSION_NOT_FOUND' } }; },
   async catalog(b) { lessonCalls.push(`catalog:${b.student_ref}`); return { kind: 'ok', status: 200, replayed: false, body: { subject: b.subject, lessons: [] } }; },
 };
+/** 点点课堂外入口的学习服务意图判断（越权请求一次也不能到达；阳性对照回选择卡） */
+const entryCalls: string[] = [];
+const entryLearning: EntryLearning = {
+  async intent(b) { entryCalls.push(`intent:${b.student_ref}`); return { kind: 'ok', status: 200, replayed: false, body: { decision: 'choose', intent: null, subject: null, node_id: null } }; },
+};
 /** 月度计划生成（洞察服务）：按“没有权益”回答，不写任何快照 */
 const monthlyCalls: string[] = [];
 const monthlyPlanClient: MonthlyPlanClient = { async generate(student) { monthlyCalls.push(student); return 'not_available'; } };
 const callCount = () => calls.plan.length + calls.diagnosis.length + calls.dispute + calls.exams + starCalls.length + readCalls + practiceCalls.length
-  + retestCalls.length + monthlyCalls.length + lessonCalls.length;
+  + retestCalls.length + monthlyCalls.length + lessonCalls.length + entryCalls.length;
 const practiceLogCount = async (): Promise<number> => (await h.su.query(`SELECT count(*)::int AS n FROM platform.practice_log`)).rows[0].n;
 
 // ---------------------------------------------------------------- 合成家庭、账号与二级资源
@@ -424,6 +433,7 @@ before(async () => {
     monthlyPlan: { enabled: true, client: monthlyPlanClient },
     internalTest: { enabled: true },
     lesson: { enabled: true, learning: lessonLearning, retryDelaysMs: [1] },
+    entry: { enabled: true, learning: entryLearning },
   });
   // 会话都在改状态之前拿到（学生会话经 gF 打开学生模式）
   for (const a of [A.gF, A.gO, A.gU, A.gR, A.gD2, A.gX, A.aS, A.aS2, A.aT]) await sess(a);
@@ -859,6 +869,13 @@ test('H6 计量入口（静态）：只有登记的文件导入消耗类计量�
   for (const extra of [{ usage_id: randomUUID() }, { quantity: 2 }, { resource_type: 'mistake_analysis' }, { answer_submitted: true }, { student_ref: MISSING },
                        { skill_node: 'aya:K-1' }, { item_ref: 'aya:SYN-1' }]) {
     assert.equal(parseLessonOpen({ ...okOpen, ...extra }), null, `讲评课打开拒收 ${Object.keys(extra)[0]}`);
+  }
+  // 点点课堂外入口（specs/diandian-entry-intent PR 3b）：不计量（规格第六节第 3 条），请求体只收原文，
+  // 不收 usage_id、幂等键、数量、资源类型、学生、科目与知识点（科目由平台按在读学科给）
+  assert.ok(parseEntryIntent({ text: '合成题目' }));
+  for (const extra of [{ usage_id: randomUUID() }, { idempotency_key: randomUUID() }, { quantity: 1 }, { resource_type: 'mistake_analysis' },
+                       { student_ref: MISSING }, { subjects: ['aya'] }, { node_id: 'MATH.SYN.T1.N1' }]) {
+    assert.equal(parseEntryIntent({ text: '合成题目', ...extra }), null, `点点入口拒收 ${Object.keys(extra)[0]}`);
   }
   const pr = readFileSync(new URL('../src/practice/service.ts', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.match(pr, /'SELECT platform\.meter_practice\(\$1::uuid, \$2\) AS r', \[student, key\]/);

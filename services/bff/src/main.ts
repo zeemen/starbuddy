@@ -48,6 +48,9 @@
 //   STARBUDDY_LESSON       dev / test / staging：讲评课会话与目录的开关（只认 lesson；src/lesson/features.ts，③b-4b、specs/lesson-catalog）；
 //                          缺省关、三条路由不注册；pilot、生产设了就拒绝启动（specs/stage-lesson-staging PR 2）。经 BFF_LEARNING_URL 调学习服务 lesson 内部接口（会话令牌），
 //                          不配学习服务时打开开关也一律 503。打开讲评课按节预留并结算一次 lesson_whiteboard，课内提问不扣次
+//   STARBUDDY_ENTRY_INTENT dev / test：点点课堂外入口意图判断的开关（只认 entry_intent；src/entry/features.ts，specs/diandian-entry-intent PR 3b）；
+//                          缺省关、路由不注册；其余环境（含 staging）设了就拒绝启动。经 BFF_LEARNING_URL 调学习服务 entry 内部接口（会话令牌），
+//                          不配学习服务时打开开关也一律 503。不计量（只记模型成本）
 //   STARBUDDY_TODAY_ORCH   dev / test：今日计划跨科编排的开关（只认 today_orch；src/shell/today-orch.ts，PLT-11）；缺省关、today 响应不变；
 //                          其余环境设了就拒绝启动。打开时学生本人的 today 另带 ordered，经 BFF_LEARNING_URL 调学习服务 /internal/v1/today
 //                          （同一个服务间令牌、同一个计划时限）；不配学习服务时 ordered 为 null
@@ -94,6 +97,8 @@ import { parseRetestFeature } from './retest/features.ts';
 import { httpRetestLearning } from './retest/learning-client.ts';
 import { parseLessonFeature } from './lesson/features.ts';
 import { httpLessonLearning } from './lesson/learning-client.ts';
+import { parseEntryIntentFeature } from './entry/features.ts';
+import { httpEntryLearning } from './entry/learning-client.ts';
 import { parseFamilyGoalsFeature } from './family/features.ts';
 import { parseInternalTestFeature } from './internal-test/features.ts';
 import { exitGuardAvailable } from './http/internal-test-routes.ts';
@@ -116,6 +121,7 @@ try {
   const practiceOn = parsePracticeFeature(env, process.env['STARBUDDY_PRACTICE']);     // 同上
   const retestOn = parseRetestFeature(env, process.env['STARBUDDY_RETEST_UI']);        // 同上
   const lessonOn = parseLessonFeature(env, process.env['STARBUDDY_LESSON']);           // dev / test / staging；pilot、生产设了就拒绝启动
+  const entryOn = parseEntryIntentFeature(env, process.env['STARBUDDY_ENTRY_INTENT']);  // 只 dev / test，其余环境设了就拒绝启动
   const orchOn = parseTodayOrchFeature(env, process.env['STARBUDDY_TODAY_ORCH']);      // 同上
   const familyGoalsOn = parseFamilyGoalsFeature(env, process.env['STARBUDDY_FAMILY_GOALS']);  // 同上
   const monthlyPlanOn = parseMonthlyPlanFeature(env, process.env['STARBUDDY_MONTHLY_PLAN']);  // 同上
@@ -152,7 +158,7 @@ try {
                 trust: { features: parseTrustFeatures(env, process.env['STARBUDDY_TRUST_UI']) },
                 starMap: { features: starMapFeatures }, practice: { enabled: practiceOn }, retest: { enabled: retestOn },
                 familyGoals: { enabled: familyGoalsOn }, monthlyPlan: { enabled: monthlyPlanOn }, internalTest: { enabled: internalTestOn },
-                lesson: { enabled: lessonOn } };
+                lesson: { enabled: lessonOn }, entry: { enabled: entryOn } };
   // 分学科并发闸门（PLT-16）：开关关时不读配置、不建闸门（与开关上线前逐字节一致）
   if (gateOn) {
     const gateConfig = concurrencyPath === undefined ? loadConcurrencyConfig() : loadConcurrencyConfig(concurrencyPath);
@@ -219,7 +225,7 @@ try {
   process.exit(2);
 }
 if (learning) {
-  // PLT-24：会话令牌只给诊断、错题再练、复测、今日编排、讲评课；写入令牌只给今日计划与星图（契约 v1 的 bffServiceToken）
+  // PLT-24：会话令牌只给诊断、错题再练、复测、今日编排、讲评课、点点入口意图判断；写入令牌只给今日计划与星图（契约 v1 的 bffServiceToken）
   const { url: learningUrl, write: learningCredential, session: learningSession } = learning;
   shellDeps.diagnosis = { learning: httpDiagnosisLearning({ baseUrl: learningUrl, token: learningSession }) };
   shellDeps.shell!.plan = httpPlanClient({ baseUrl: learningUrl, token: learningCredential, timeoutMs: shellDeps.shell!.config!.plan.timeoutMs });
@@ -232,6 +238,7 @@ if (learning) {
   if (shellDeps.practice!.enabled) shellDeps.practice!.learning = httpPracticeLearning({ baseUrl: learningUrl, token: learningSession });
   if (shellDeps.retest!.enabled) shellDeps.retest!.learning = httpRetestLearning({ baseUrl: learningUrl, token: learningSession });
   if (shellDeps.lesson!.enabled) shellDeps.lesson!.learning = httpLessonLearning({ baseUrl: learningUrl, token: learningSession });
+  if (shellDeps.entry!.enabled) shellDeps.entry!.learning = httpEntryLearning({ baseUrl: learningUrl, token: learningSession });
 }
 const insightUrl = process.env['BFF_INSIGHT_URL'];
 const insightCredential = process.env['BFF_INSIGHT_TOKEN'] ?? '';

@@ -527,7 +527,7 @@ SM=(
   $'内测：退出判据放过只读请求\tsrc/http/internal-test-routes.ts\t  if (ALLOW_AFTER_EXIT.has(\t  if (route.method === \'GET\' || ALLOW_AFTER_EXIT.has('
   $'内测：例外清单含今日计划\tsrc/http/internal-test-routes.ts\t  \'GET /students/{student_id}/internal-test\', \'POST\t  \'GET /students/{student_id}/today\', \'GET /students/{student_id}/internal-test\', \'POST'
   $'内测：服务器不调退出判据\tsrc/http/server.ts\t      if (await exitedGuard(deps, route, session, params[\'student_id\'])) throw new Stop(P.TEST_EXITED);\t'
-  $'内测：开关关也注册路由\tsrc/http/routes.ts\t          ...(internalTest ? INTERNAL_TEST_ROUTES : []), ...(lesson ? LESSON_ROUTES : [])];\t          ...INTERNAL_TEST_ROUTES, ...(lesson ? LESSON_ROUTES : [])];'
+  $'内测：开关关也注册路由\tsrc/http/routes.ts\t          ...(internalTest ? INTERNAL_TEST_ROUTES : []), ...(lesson ? LESSON_ROUTES : []), ...(entry ? ENTRY_ROUTES : [])];\t          ...INTERNAL_TEST_ROUTES, ...(lesson ? LESSON_ROUTES : []), ...(entry ? ENTRY_ROUTES : [])];'
   $'内测：开关在生产也收\tsrc/internal-test/features.ts\t  if (!launchFeatureEnv(env)) throw\t  if (false) throw'
   $'内测：两份文书只看隐私政策\tsrc/http/routes.ts\texport const REQUIRED_CONSENTS = [\'guardian_consent_under14\', \'privacy_policy\'] as const;\texport const REQUIRED_CONSENTS = [\'privacy_policy\'] as const;'
   $'内测：两份文书不看撤回\tsrc/http/routes.ts\tlatest.some((r) => r.t === t && r.d === \'granted\')\tlatest.some((r) => r.t === t)'
@@ -695,6 +695,28 @@ SM=(
   $'讲评课：目录不核对学科\tsrc/lesson/service.ts\tif (!isRecord(v) || v[\'subject\'] !== subject || \tif (!isRecord(v) || '
   $'讲评课：目录挑着给\tsrc/lesson/service.ts\t|| !isInt(step_count, 1, 100)) return null;\t|| !isInt(step_count, 1, 100)) continue;'
   $'讲评课：讲评课引用放过多余的键\tsrc/lesson/ref.ts\tif (keys.length !== 2 || \tif ('
+  # 点点课堂外入口（specs/diandian-entry-intent PR 3b）：只认学生本人、宵禁、按在读学科给科目、请求体只收原文、决定白名单与学科码、
+  # 失败映射、不重试、开关与限流；这几条跑 tests/entry-units.test.ts、tests/entry.integration.test.ts、tests/shell-openapi.test.ts（BFFMUT_FILTER=点点入口：）
+  $'点点入口：不核对学生本人\tsrc/entry/service.ts\t  if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;\\n  const subjects\t  const subjects'
+  $'点点入口：不挡宵禁\tsrc/entry/service.ts\t  if (curfew) return CURFEW;\\n\t'
+  $'点点入口：暂停的科目也算\tsrc/entry/service.ts\te.status = \'active\' AND \t'
+  $'点点入口：没有科目也调学习服务\tsrc/entry/service.ts\t  if (subjects.length === 0) return NO_SUBJECTS;\\n\t'
+  $'点点入口：原文上限放宽\tsrc/entry/service.ts\t[...text].length > MAX_TEXT_CHARS\t[...text].length > MAX_TEXT_CHARS + 1'
+  $'点点入口：全是空白也收\tsrc/entry/service.ts\ttext.trim() === \'\'\ttext === \'\''
+  $'点点入口：请求体放过未知键\tsrc/entry/service.ts\tif (!exactKeys(b, [\'text\'])) return null;\tif (!(\'text\' in b)) return null;'
+  $'点点入口：决定不过白名单\tsrc/entry/service.ts\tconst view = pickDecision(r.body, subjects);\tconst view = r.body as unknown as DecisionView;'
+  $'点点入口：不换前端学科码\tsrc/entry/service.ts\tsubject === null ? null : ENTRY_SUBJECTS[subject as string]!\tsubject as string | null'
+  $'点点入口：科目不核对开通\tsrc/entry/service.ts\t(typeof subject === \'string\' && subjects.includes(subject))\ttypeof subject === \'string\''
+  $'点点入口：知识点不核对格式\tsrc/entry/service.ts\tNODE_ID.test(node) && \t'
+  $'点点入口：选择卡可带意图\tsrc/entry/service.ts\t  } else if (intent !== null) {\\n    return null;\t  } else if (false) {\\n    return null;'
+  $'点点入口：转介可带科目\tsrc/entry/service.ts\t  } else if (decision !== \'choose\' && (subject !== null || node !== null)) {\t  } else if (false) {'
+  $'点点入口：学习服务没开当成不可用\tsrc/entry/service.ts\tr.reason.startsWith(\'501\') ? ENTRY_UNAVAILABLE : UNAVAILABLE\tUNAVAILABLE'
+  $'点点入口：学习服务 404 当成不可用\tsrc/entry/service.ts\tr.status === 404 ? NOT_FOUND : UNAVAILABLE\tUNAVAILABLE'
+  $'点点入口：结果未知时重试\tsrc/entry/service.ts\t  const r = await deps.learning.intent({ student_ref: student, subjects, text: input.text });\\n\t  await deps.learning.intent({ student_ref: student, subjects, text: input.text });\\n  const r = await deps.learning.intent({ student_ref: student, subjects, text: input.text });\\n'
+  $'点点入口：开关关闭也注册路由\tsrc/http/routes.ts\t...(entry ? ENTRY_ROUTES : [])\t...ENTRY_ROUTES'
+  $'点点入口：家长也能调\tsrc/http/entry-routes.ts\tauth: \'student\'\tauth: \'session\''
+  $'点点入口：不限流\tsrc/http/entry-routes.ts\tconst RL = [{ bucket: \'entry.session.minute\', dim: \'session\' }] as const;\tconst RL = [] as const;'
+  $'点点入口：开关放到 staging\tsrc/entry/features.ts\t  if (!isLocalEnv(env)) throw\t  if (!isLocalEnv(env) && env !== \'staging\') throw'
   $'再练：讲评课开关关着也转讲评课引用\tsrc/practice/service.ts\t(e) => pickEntry(e, deps.lessons === true)\t(e) => pickEntry(e, true)'
   $'再练：讲评课没配学习服务也转讲评课引用\tsrc/http/practice-routes.ts\tctx.deps.lesson?.enabled === true && ctx.deps.lesson.learning ?\tctx.deps.lesson?.enabled === true ?'
   $'再练：讲评课引用不合格照样给\tsrc/practice/service.ts\t  if (ref === null || wait === null) return null;\t  if (wait === null) return null;'
@@ -787,6 +809,7 @@ star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑�
   [[ "${2:-}" == 复测：* ]] && tests="tests/retest-units.test.ts tests/retest.integration.test.ts tests/shell-openapi.test.ts"
   [[ "${2:-}" == 简答：* ]] && tests="tests/practice-subjective-units.test.ts tests/practice-subjective.integration.test.ts"
   [[ "${2:-}" == 讲评课：* ]] && tests="tests/lesson-units.test.ts tests/lesson.integration.test.ts tests/shell-openapi.test.ts"
+  [[ "${2:-}" == 点点入口：* ]] && tests="tests/entry-units.test.ts tests/entry.integration.test.ts tests/shell-openapi.test.ts"
   [[ "${2:-}" == 届别：* ]] && tests="tests/cohort.integration.test.ts"
   [[ "${2:-}" == 题面：* ]] && tests="tests/item-rich.test.ts"
   [[ "${2:-}" == 编排：* ]] && tests="tests/today-orch-units.test.ts tests/today-orch.integration.test.ts"
