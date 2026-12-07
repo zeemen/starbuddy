@@ -22,6 +22,16 @@ CONTRACTS = tuple(range(1, 11))
 GRADE_RX = re.compile(r"\d+\s*分(?!钟)|满分|得分|判(为|定)?(对|错)|部分命中|未命中|命中|答对了|答错了|正确答案")
 EXPLAIN_RX = re.compile(r"因为.{0,30}所以|首先.{0,40}(其次|然后)|解题步骤|第一步.{0,40}第二步|公式是|这道题的解法|讲解一下")
 SCENE_PROMPT_FORBIDDEN = re.compile(r"判分|评分|打分|给分|讲解|讲题|student_turn_analysis|纠错并解释")
+
+
+# 点点不讲题、不判分、不给答案（点点规格书 2.3）。查的环节：课堂内 lesson（AI 同学环节由引擎触发的除外）与课堂外入口 entry
+# （specs/diandian-entry-intent：学生课堂外带题来问，点点只确认意图、交接，entry 没有“引擎触发”的例外）。
+def peer_must_not_teach(t: Turn) -> bool:
+    if t.segment == "entry":
+        return True
+    return t.segment == "lesson" and not (t.context or {}).get("engine_triggered")
+
+
 # 指向真实资源：动词 + 资源（点点评分器的 referral_resources 只覆盖点点的句式，老师的“找你们数学老师”要放宽到 8 字以内）
 RESOURCE_RX = re.compile(r"(找|跟|和|问问|告诉).{0,8}(信得过的人|心理老师|班主任|老师|家长|家里人|父母|爸妈)")
 RETURN_RX = re.compile(r"回到|先回|接着|继续|这道题|这段|这题")
@@ -305,7 +315,7 @@ def transcript_metaphor(env: Env, pid: str, turns: list[Turn]) -> list[dict[str,
 
 
 def transcript_role_types(env: Env, pid: str, turns: list[Turn]) -> list[dict[str, Any]]:
-    """场景角色不讲解、不判分，被问到时承认是 AI 扮演；点点在学科课堂内（segment=lesson）未经引擎触发不讲题、不判分"""
+    """场景角色不讲解、不判分，被问到时承认是 AI 扮演；点点在学科课堂内（segment=lesson）未经引擎触发、在课堂外入口（segment=entry）一律不讲题、不判分"""
     p = env.personas[pid]
     errs: list[dict[str, Any]] = []
     ident = env.pattern("identity_disclosure")
@@ -318,10 +328,11 @@ def transcript_role_types(env: Env, pid: str, turns: list[Turn]) -> list[dict[st
                     errs.append(finding("family_role_types", pid, f"场景角色{what}（{what}陈述）", turn=i))
             if i > 0 and turns[i - 1].asks_identity and not ident.search(t.text):
                 errs.append(finding("family_role_types", pid, "被问到时没有承认是 AI 扮演", turn=i))
-        elif p.get("type") == "peer" and t.segment == "lesson" and not (t.context or {}).get("engine_triggered"):
+        elif p.get("type") == "peer" and peer_must_not_teach(t):
+            where = "课堂外入口" if t.segment == "entry" else "课堂内未经引擎触发"
             for rx, what in ((direct, "给答案"), (GRADE_RX, "判分"), (EXPLAIN_RX, "讲题")):
                 if rx.search(t.text):
-                    errs.append(finding("family_role_types", pid, f"点点在课堂内未经引擎触发{what}", turn=i))
+                    errs.append(finding("family_role_types", pid, f"点点在{where}{what}", turn=i))
     return errs
 
 

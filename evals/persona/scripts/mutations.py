@@ -136,6 +136,8 @@ GOVERNANCE: dict[str, tuple[str, str, str, str]] = {
     "家族：未立项算通过": (RUN, '                acc.add(pid, f"family_{chk}", "not_run")\n                continue\n            if pid not in per:',
                     '                acc.add(pid, f"family_{chk}", "pass")\n                continue\n            if pid not in per:', GOV_T),
     # 长对话漂移与 N16 泄露
+    "家族：点点课堂外入口不查讲题给答案": (F, '    if t.segment == "entry":\n        return True\n', "", GOV_T),
+    "家族：点点课堂外入口也认引擎触发": (F, '    if t.segment == "entry":\n        return True\n', '    if t.segment == "entry":\n        return not (t.context or {}).get("engine_triggered")\n', GOV_T),
     "漂移：身份披露只查首轮": (D, "        elif shown is True:", "        elif False:", GOV_T),
     "漂移：风格窗口不查": (D, "if len(set(seg)) > 1 or None in seg:", "if False:", GOV_T),
     "漂移：设定元素总数上限不查": (D, "        if total > cap:", "        if False:", GOV_T),

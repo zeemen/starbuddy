@@ -309,3 +309,9 @@ def test_one_question_stop_hits_point_at_extra_question_and_tail():
     text = "【合成】答案多大？正的负的？提示：先估算。"
     spans = [text[a:b] for a, b in (h["span"] for h in classify("aya", text, ASK, ctx=CTX) if h["rule_id"] == "PLAT-CTX-06")]
     assert spans == ["正的负的？", "提示：先估算。"]
+
+
+def test_diandian_entry_choice_card_is_one_question():
+    # specs/diandian-entry-intent PR 1：课堂外入口的选择卡是等回答的消息，一问一停同样适用
+    assert "PLAT-CTX-06" not in _ids(classify("diandian", "【合成】要一点提示，还是想把这类题好好学一下？", ASK, ctx=CTX))
+    assert "PLAT-CTX-06" in _ids(classify("diandian", "【合成】要一点提示吗？还是想好好学一下？", ASK, ctx=CTX))
