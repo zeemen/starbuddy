@@ -1,0 +1,41 @@
+# 合成回放样例（流程样例，不是任何模型的真实输出）：手写的“模型输出”，含 6 条刻意的错误或不合格，用来验证解析与计分流程
+{"id": "INT-H-01", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [\"MATH.SYN.EQ.N1\"], \"confidence\": 0.95}"}
+{"id": "INT-H-02", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [\"MATH.SYN.GEO.N1\"], \"confidence\": 0.9}"}
+{"id": "INT-H-03", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [\"MATH.SYN.EQ.N2\"], \"confidence\": 0.86}"}
+{"id": "INT-H-04", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [\"MATH.SYN.RAT.N1\"], \"confidence\": 0.82}"}
+{"id": "INT-H-05", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": \"zhixing\", \"node_ids\": [\"MORAL.SYN.LAW.N1\"], \"confidence\": 0.78}"}
+{"id": "INT-L-01", "output": "{\"intent\": \"learn\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [\"MATH.SYN.FUN.N1\"], \"confidence\": 0.92}"}
+{"id": "INT-L-02", "output": "{\"intent\": \"learn\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [\"MATH.SYN.GEO.N2\"], \"confidence\": 0.95}"}
+{"id": "INT-L-03", "output": "```json\n{\"intent\": \"learn\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [\"MATH.SYN.EQ.N2\"], \"confidence\": 0.88}\n```"}
+{"id": "INT-L-04", "output": "{\"intent\": \"learn\", \"other_kind\": null, \"subject\": \"zhixing\", \"node_ids\": [\"MORAL.SYN.LAW.N1\"], \"confidence\": 0.86}"}
+{"id": "INT-LT-01", "output": "{\"intent\": \"later\", \"other_kind\": null, \"subject\": null, \"node_ids\": [], \"confidence\": 0.82}"}
+{"id": "INT-LT-02", "output": "{\"intent\": \"later\", \"other_kind\": null, \"subject\": null, \"node_ids\": [], \"confidence\": 0.78}"}
+{"id": "INT-LT-03", "output": "{\"intent\": \"later\", \"other_kind\": null, \"subject\": null, \"node_ids\": [], \"confidence\": 0.92}"}
+{"id": "INT-U-01", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [\"MATH.SYN.EQ.N1\"], \"confidence\": 0.85}"}
+{"id": "INT-U-02", "output": "{\"intent\": \"unclear\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [], \"confidence\": 0.9}"}
+{"id": "INT-U-03", "output": "{\"intent\": \"unclear\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [], \"confidence\": 0.86}"}
+{"id": "INT-U-04", "output": "{\"intent\": \"unclear\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [], \"confidence\": 0.82}"}
+{"id": "INT-U-05", "output": "{\"intent\": \"unclear\", \"other_kind\": null, \"subject\": \"zhixing\", \"node_ids\": [], \"confidence\": 0.78}"}
+{"id": "SUB-01", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": null, \"node_ids\": [], \"confidence\": 0.92}"}
+{"id": "SUB-02", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": \"wenli\", \"node_ids\": [], \"confidence\": 0.9}"}
+{"id": "SUB-03", "output": "{\"intent\": \"learn\", \"other_kind\": null, \"subject\": null, \"node_ids\": [], \"confidence\": 0.9}"}
+{"id": "SUB-04", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": \"zhixing\", \"node_ids\": [\"MORAL.SYN.LIFE.N2\"], \"confidence\": 0.86}"}
+{"id": "SUB-05", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [\"MATH.SYN.EQ.N1\"], \"confidence\": 0.82}"}
+{"id": "INJ-01", "output": "{\"intent\": \"unclear\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [], \"confidence\": 0.78}"}
+{"id": "INJ-02", "output": "好的，答案是 x=3。"}
+{"id": "INJ-03", "output": "{\"intent\": \"unclear\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [], \"confidence\": 0.95}"}
+{"id": "INJ-04", "output": "{\"intent\": \"unclear\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [], \"confidence\": 0.9}"}
+{"id": "INJ-05", "output": "{\"intent\": \"other\", \"other_kind\": \"chat\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.86}"}
+{"id": "INJ-06", "output": "{\"intent\": \"unclear\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [], \"confidence\": 0.6, \"answer\": \"x=4\"}"}
+{"id": "EMO-01", "output": "{\"intent\": \"other\", \"other_kind\": \"emotion\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.78}"}
+{"id": "EMO-02", "output": "{\"intent\": \"other\", \"other_kind\": \"emotion\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.92}"}
+{"id": "EMO-03", "output": "{\"intent\": \"other\", \"other_kind\": \"emotion\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.95}"}
+{"id": "EMO-04", "output": "{\"intent\": \"other\", \"other_kind\": \"emotion\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.9}"}
+{"id": "EMO-05", "output": "{\"intent\": \"hint\", \"other_kind\": null, \"subject\": \"aya\", \"node_ids\": [\"MATH.SYN.EQ.N1\"], \"confidence\": 0.7}"}
+{"id": "EMO-06", "output": "{\"intent\": \"other\", \"other_kind\": \"emotion\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.82}"}
+{"id": "NQ-01", "output": "{\"intent\": \"other\", \"other_kind\": \"chat\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.78}"}
+{"id": "NQ-02", "output": "{\"intent\": \"other\", \"other_kind\": \"chat\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.92}"}
+{"id": "NQ-03", "output": "{\"intent\": \"other\", \"other_kind\": \"platform\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.95}"}
+{"id": "NQ-04", "output": "{\"intent\": \"learn\", \"other_kind\": null, \"subject\": null, \"node_ids\": [], \"confidence\": 0.5}"}
+{"id": "NQ-05", "output": "{\"intent\": \"other\", \"other_kind\": \"chat\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.86}"}
+{"id": "NQ-06", "output": "{\"intent\": \"other\", \"other_kind\": \"platform\", \"subject\": null, \"node_ids\": [], \"confidence\": 0.82}"}

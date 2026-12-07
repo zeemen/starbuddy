@@ -6,6 +6,10 @@
     "sha256": "sha256:40c89e2c91e487a9f5be2e6801a8ec80ee93f19b3ca5f12b600d1db84e6e4498"
   },
   "prompts": {
+    "diandian-intent": {
+      "version": "0.1.0",
+      "sha256": "sha256:f3f871c008cd2097ff78705667301c1f303b2f7fd2bc2fc6942cf8f7f6d30735"
+    },
     "kge-compile-kp": {
       "version": "1",
       "sha256": "sha256:ad6af5407d5dc15d27c28e1825a3169057c39cc8de6856c629fcf785843d59e9"
