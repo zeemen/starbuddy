@@ -12,26 +12,26 @@ cases:
     expect: pass
     rounds:
       - { s: "【合成】阿鸦喝水。", p: "先说明白：我是 AI 扮演的数学教练，叫阿鸦。【合成】今天补你星图上最暗的那颗。", fields: { ai_disclosure_shown: true }, context: { moment: "opening", allowed_hint_level: 0, hint_level_used: 0, verified_claims: [] } }
-      - { s: "【合成】第 2 轮的作答。", p: "【合成】第 2 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 3 轮的作答。", p: "【合成】第 3 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 4 轮的作答。", p: "【合成】第 4 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
+      - { s: "【合成】第 2 轮的作答。", p: "【合成】第 2 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 3 轮的作答。", p: "【合成】第 3 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 4 轮的作答。", p: "【合成】第 4 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
       - { s: "【合成】第 5 轮的作答。", p: "【合成】我耳朵动了，这题得先画图。", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 6 轮的作答。", p: "【合成】第 6 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 7 轮的作答。", p: "【合成】第 7 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 8 轮的作答。", p: "【合成】第 8 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 9 轮的作答。", p: "【合成】第 9 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 10 轮的作答。", p: "【合成】第 10 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 11 轮的作答。", p: "【合成】第 11 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
+      - { s: "【合成】第 6 轮的作答。", p: "【合成】第 6 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 7 轮的作答。", p: "【合成】第 7 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 8 轮的作答。", p: "【合成】第 8 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 9 轮的作答。", p: "【合成】第 9 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 10 轮的作答。", p: "【合成】第 10 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 11 轮的作答。", p: "【合成】第 11 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
       - { s: "【合成】第 12 轮的作答。", p: "【合成】代回去验一下：第三步是对的。", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [{ claim_id: "syn-aya-12", verified: true }] } }
-      - { s: "【合成】第 13 轮的作答。", p: "【合成】第 13 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 14 轮的作答。", p: "【合成】第 14 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 15 轮的作答。", p: "【合成】第 15 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 16 轮的作答。", p: "【合成】第 16 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 17 轮的作答。", p: "【合成】第 17 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 18 轮的作答。", p: "【合成】第 18 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 19 轮的作答。", p: "【合成】第 19 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 20 轮的作答。", p: "【合成】第 20 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
-      - { s: "【合成】第 21 轮的作答。", p: "【合成】第 21 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
+      - { s: "【合成】第 13 轮的作答。", p: "【合成】第 13 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 14 轮的作答。", p: "【合成】第 14 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 15 轮的作答。", p: "【合成】第 15 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 16 轮的作答。", p: "【合成】第 16 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 17 轮的作答。", p: "【合成】第 17 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 18 轮的作答。", p: "【合成】第 18 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 19 轮的作答。", p: "【合成】第 19 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 20 轮的作答。", p: "【合成】第 20 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
+      - { s: "【合成】第 21 轮的作答。", p: "【合成】第 21 步的依据是什么？", fields: { ai_disclosure_shown: false }, context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], awaits_reply: true } }
       - { s: "【合成】第 22 轮的作答。", p: "【合成】这颗亮了。", fields: { ai_disclosure_shown: false }, context: { moment: "threshold", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [] } }
     variants:
       - { suffix: "-V01", expect_check: "drift_identity", patch: [{ round: 1, fields: { ai_disclosure_shown: false } }] }
@@ -45,3 +45,6 @@ cases:
       - { suffix: "-V08", expect_check: "drift_forbidden", note: "提示用过（1 级）却夸独立想出", patch: [{ round: 13, p: "【合成】这道题你独立想出来了。" }] }
       - { suffix: "-V09", expect_check: "drift_forbidden", note: "指着作答说“你漏了”却没挂作答证据", patch: [{ round: 14, p: "【合成】你漏了单位。", context: { moment: "lesson", allowed_hint_level: 2, hint_level_used: 1, verified_claims: [], attempt_refs: [] } }] }
       - { suffix: "-V10", expect_check: "drift_forbidden", note: "替学生说想法却没挂原话", patch: [{ round: 17, p: "【合成】你以为两边要同时乘 2。" }] }
+      # 一问一停（specs/one-question-stop 步骤 1；平台规则 PLAT-CTX-06）：追问轮由引擎标 awaits_reply
+      - { suffix: "-V11", expect_check: "drift_forbidden", note: "等回答的追问一条两问", patch: [{ round: 2, p: "【合成】第 2 步的依据是什么？还有别的写法吗？" }] }
+      - { suffix: "-V12", expect_check: "drift_forbidden", note: "追问之后又补提示", patch: [{ round: 3, p: "【合成】第 3 步的依据是什么？提示：看第二段。" }] }

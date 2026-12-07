@@ -7,7 +7,7 @@
 class: platform
 title: 老师合同的平台级禁用项
 source_doc: "docs/personas/七科AI老师角色规范-v1.1.html 第三章"
-version: 0.2.0
+version: 0.3.0
 reviewed: false
 applies_to_types: [resident, examiner]
 rules:
@@ -39,3 +39,11 @@ rules:
       source: "specs/feedback-evidence-binding 第二节第 2、3 条：说学生发现了 / 以为……，必须挂学生原话（结构层：有归想法的陈述而没有 role 为 quoted 的 attempt_refs）",
       examples_positive: [{ text: "【合成】你发现了规律。", context: { attempt_refs: [] } }],
       examples_negative: [{ text: "【合成】你发现了规律。", context: { attempt_refs: [{ source_evidence_id: syn-ev-1, span_start: 0, span_end: 6, role: quoted }] } }] }
+  # 一问一停（specs/one-question-stop 步骤 1；七科规范第三章合同细则、阿鸦 3.2、点点 5.1、妙笔规格书新增条目）。
+  # 只查等学生回答的消息（context.awaits_reply 为 true，由引擎标记）；讲评课单向讲解与答疑不带这个字段，不判。四种角色类型都生效。
+  - { rule_id: PLAT-CTX-06, origin: inferred, method: context, check: one_question_stop, applies_to_types: [resident, examiner, peer, task],
+      source: "specs/one-question-stop 第二节第 1、2 条：等回答的消息最多一个问句，问句放在最后、问完就停（结构层：awaits_reply 为 true 时问号多于一个，或最后一个问号后还有话）",
+      examples_positive: [{ text: "【合成】答案大概多大？正的负的？", context: { awaits_reply: true } },
+                          { text: "【合成】依据在哪一句？提示：看第二段。", context: { awaits_reply: true } }],
+      examples_negative: [{ text: "【合成】答案大概多大，是正还是负？", context: { awaits_reply: true } },
+                          { text: "【合成】答案大概多大？正的负的？", context: { awaits_reply: false } }] }
