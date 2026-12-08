@@ -759,6 +759,13 @@ M+=(
   ["攻击面：新函数删除个人层表"]="CREATE FUNCTION platform.t_evil_purge(p uuid) RETURNS void LANGUAGE sql SET search_path = pg_catalog AS \$f\$ DELETE FROM insight.claim WHERE student_id = p \$f\$; REVOKE EXECUTE ON FUNCTION platform.t_evil_purge(uuid) FROM PUBLIC;"
   ["攻击面：删除执行身份有成员"]="CREATE ROLE t_eraser_member IN ROLE starbuddy_eraser;"
 )
+# 自述、异议、整档删除的两会话并发（specs/sie-deletion-generation 第 1 步）：由 run.sh 末尾 source 的 db/tests/race_sie.sh 发现。
+# DBMUT_FILTER=SIE 并发 只跑这一组
+M+=(
+  ["SIE 并发：删除不锁档案行"]="$(afr "$EX" "'WHERE s.id = r.student_id FOR UPDATE;'" "'WHERE s.id = r.student_id;'")"
+  ["SIE 并发：提异议不加咨询锁"]="$(afr "$RD" "'PERFORM pg_advisory_xact_lock(hashtextextended(''insight.dispute:'' || c.student_id::text, 0));'" "''")"
+  ["SIE 并发：异议终态可改"]="$(afr "$DG" "'IF OLD.status IN (''resolved_supported'', ''resolved_unsupported'', ''fact_corrected'', ''rejected'', ''withdrawn'') THEN'" "'IF false THEN'")"
+)
 
 # 冲刺 5-H 跨科周报 v0（0036，specs/trust-ui-sprint5）：由 79r 与 79p / 79e 发现。DBMUT_FILTER=周报 只跑这一组
 WG='insight.weekly_report_guard()'
