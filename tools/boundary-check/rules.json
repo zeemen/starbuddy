@@ -1,0 +1,104 @@
+{
+  "_doc": "架构边界检查的规则（specs/boundary-check/spec.md 第二节）。每条规则：范围（相对仓库根的 glob）、对应 CLAUDE.md 规则、若干模式；模式可带 allow（允许出现的文件，登记即评审点）。注释与测试不算，见 check.py。",
+  "rules": [
+    {
+      "id": "B1",
+      "claude_rule": "1",
+      "summary": "适配器不碰数据库：不导入数据库驱动、不读连接串、代码里不出现平台与两个核心的表名",
+      "include": ["adapters/*/src/**", "adapters/*/scripts/**"],
+      "patterns": [
+        {
+          "id": "db-driver",
+          "regex": "(?:from\\s+|require\\(\\s*|import\\(\\s*|import\\s+)['\"](?:pg|pg-promise|postgres|knex|kysely|mysql2?|better-sqlite3|sqlite3|@prisma/client|typeorm|sequelize|drizzle-orm)(?:/[^'\"]*)?['\"]|^\\s*(?:import|from)\\s+(?:asyncpg|psycopg2?|psycopg|sqlalchemy|sqlite3|pymysql)\\b",
+          "why": "适配器不得导入数据库驱动：读写数据经契约，由学习服务落库"
+        },
+        {
+          "id": "db-url",
+          "regex": "\\b[A-Z][A-Z0-9_]*DATABASE_URL\\b|\\bPG(?:HOST|PORT|USER|PASSWORD|DATABASE|SERVICE)\\b|postgres(?:ql)?://",
+          "why": "适配器不得读数据库连接串"
+        },
+        {
+          "id": "core-table",
+          "regex": "(?i:\\b(?:from|into|update|join|table|truncate|copy)\\s+)(?:platform|insight|kge|policy)\\.[a-z][a-z0-9_]*|\\b(?:platform|insight|kge|policy)\\.[a-z][a-z0-9_]*\\s*\\(",
+          "why": "适配器不得写访问平台与两个核心的表或函数的 SQL（只按 SQL 上下文匹配：FROM / INTO / UPDATE / JOIN 之后的表名，或 schema.函数( 调用；错误提示里说“kge.node_id 格式”这类口径不算）"
+        }
+      ]
+    },
+    {
+      "id": "B2",
+      "claude_rule": "1、11",
+      "summary": "适配器、点点、舞台包不直连学习服务、洞察服务、知识服务",
+      "include": ["adapters/*/src/**", "adapters/*/scripts/**", "packages/personas/**", "packages/stage/**"],
+      "patterns": [
+        {
+          "id": "internal-path",
+          "regex": "/internal/v1/(?!model/route\\b)|/v0/(?:insight|node|page|item|rubric|evidence|mastery|standard)\\.[a-z_]+",
+          "why": "不得直连学习服务、洞察服务、知识服务的内部接口：经契约提交证据、经洞察服务接口读画像（由平台转交）。唯一例外是学习服务的模型路由 /internal/v1/model/route（ADR 04 第 1 条：适配器不持有模型供应商的地址与 Key，经学习服务调模型；只回模型文本，不碰数据）"
+        },
+        {
+          "id": "service-env",
+          "regex": "\\b(?:BFF_)?(?:LEARNING|INSIGHT|KNOWLEDGE)_[A-Z0-9_]*(?:URL|TOKEN)\\b",
+          "why": "不得读学习服务、洞察服务、知识服务的地址与令牌"
+        }
+      ]
+    },
+    {
+      "id": "B3",
+      "claude_rule": "11",
+      "summary": "洞察服务接口只许登记的调用方调用（今天只有 BFF 的洞察客户端）",
+      "include": ["services/**"],
+      "patterns": [
+        {
+          "id": "insight-call",
+          "regex": "/v0/insight\\.[a-z_]+",
+          "why": "调洞察服务接口的文件须在规则文件里登记（规则 11：判断只由洞察服务写入，调用方要能逐个说清）",
+          "allow": [
+            "services/bff/src/shell/insight-client.ts",
+            "services/bff/src/trust/report.ts",
+            "services/bff/src/trust/clients.ts",
+            "services/insight/**"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B4",
+      "claude_rule": "1、11",
+      "summary": "前端不直连学习服务、洞察服务、知识服务；fetch 只在登记的传输文件里",
+      "include": ["apps/web/src/**"],
+      "patterns": [
+        {
+          "id": "internal-path",
+          "regex": "/internal/v1/|/v0/(?:insight|node|page|item|rubric|evidence|mastery|standard)\\.[a-z_]+",
+          "why": "前端只经 BFF，不直连学习服务、洞察服务、知识服务的内部接口"
+        },
+        {
+          "id": "service-env",
+          "regex": "\\b(?:BFF_)?(?:LEARNING|INSIGHT|KNOWLEDGE)_[A-Z0-9_]*(?:URL|TOKEN)\\b",
+          "why": "前端不得读学习服务、洞察服务、知识服务的地址与令牌"
+        },
+        {
+          "id": "fetch",
+          "regex": "(?<![\\w.$])fetch\\s*\\(",
+          "why": "前端的网络请求只放在登记的传输文件里（新增传输文件须在规则文件里登记）",
+          "allow": [
+            "apps/web/src/lib/bff.ts",
+            "apps/web/src/lib/diagnosis.ts",
+            "apps/web/src/lib/entry-api.ts",
+            "apps/web/src/lib/events.ts",
+            "apps/web/src/lib/lesson-api.ts",
+            "apps/web/src/lib/practice-api.ts",
+            "apps/web/src/lib/retest-api.ts",
+            "apps/web/src/lib/review.ts",
+            "apps/web/src/internal-test/api.ts",
+            "apps/web/src/family-goals/api.ts",
+            "apps/web/src/monthly-plan/api.ts",
+            "apps/web/src/trust/DataPanels.tsx",
+            "apps/web/src/behavior/SessionBeacon.tsx",
+            "apps/web/src/pwa/sw-source.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}
