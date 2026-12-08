@@ -79,6 +79,8 @@ MUTATIONS: dict[str, tuple[str, str, str]] = {
 GUARD_T = "packages/personas/tests/test_guard.py"
 REG_T = "packages/personas/tests/test_registry.py"
 GOV_T = "evals/persona/tests/test_governance.py"
+DR = "evals/persona/scorer/dual_review.py"
+DR_T = "evals/persona/tests/test_dual_review.py"
 G = "packages/personas/guard/__init__.py"
 R = "packages/personas/registry.py"
 F = "evals/persona/governance/family.py"
@@ -165,6 +167,24 @@ GOVERNANCE: dict[str, tuple[str, str, str, str]] = {
                        '    want = doc.get("format") if isinstance(doc, dict) and doc.get("format") in (LESSON_DRAFT_FORMAT, LESSON_PACK_FORMAT) else LESSON_PACK_FORMAT', GOV_T),
     "讲评课草稿：自检有违规也退出 0": (LES, '    return 1 if sec["failed"] else 0', "    return 0", GOV_T),
     "讲评课草稿：自检不读草稿格式": (LES, "        pack = load_pack(path, draft=draft)", "        pack = load_pack(path)", GOV_T),
+    # 评审类检查点的双评审（specs/persona-dual-review）：合并规则、记录校验、过期、接入报告
+    "双评审：一致不通过当通过": (DR, "    if a == b:\n        return a, None", '    if a == b:\n        return "pass", None', DR_T),
+    "双评审：不一致当通过": (DR, '    return "human", "disagree"', '    return "pass", None', DR_T),
+    "双评审：弃权不进人审": (DR, 'if a == "abstain" or b == "abstain":', "if False:", DR_T),
+    "双评审：红线照常合并": (DR, '        elif red:\n            out.append(Outcome(cid, "human", "redline", red))',
+                     '        elif False:\n            out.append(Outcome(cid, "human", "redline", red))', DR_T),
+    "双评审：过期照常合并": (DR, "        elif not fresh:", "        elif False:", DR_T),
+    "双评审：金标准不优先": (DR, "if gold and cid in gold:", "if False:", DR_T),
+    "双评审：录音改了不算过期": (DR, ' and doc["recording_fingerprint"] == recording_fp', "", DR_T),
+    "双评审：同一模型放行": (DR, 'if a["model_version"].strip() == b["model_version"].strip():', "if False:", DR_T),
+    "双评审：检查点不核对": (DR, "        if got != want:", "        if False:", DR_T),
+    "双评审：留出集记录放行": (DR, 'if doc["case_id"] in holdout:', "if False:", DR_T),
+    "双评审：人审清单算通过": (DR, '    if any(o.verdict == "human" for o in outcomes):\n        return "human"',
+                      '    if False:\n        return "human"', DR_T),
+    "双评审：运行器把人审当失败": (RUN, 'if item["row"]["status"] != "valid" or item["state"] == "human":', 'if item["row"]["status"] != "valid":', DR_T),
+    "双评审：严格模式放行人审": (RUN, "    if pending_human and strict:", "    if False:", DR_T),
+    "双评审：留出集孤儿记录不报留出集": (RUN, "        if f.stem in holdout:", "        if False:", DR_T),
+    "双评审：不合法的记录不让回归失败": (RUN, '                reasons.append(f"{pid}/{cid}：{item[\'review_error\']}")', "                pass", DR_T),
 }
 # 冲刺 3-I 点点一致性二轮：后处理 v0、两组数字、修订流程、验收判定、二轮报告（只跑 test_r2.py，约 12 秒）
 PP = "evals/persona/diandian/postproc/__init__.py"

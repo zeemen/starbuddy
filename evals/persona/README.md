@@ -226,3 +226,26 @@ python diandian/compare.py --candidates 清单.yaml --r2 [--revisions-dir diandi
 4. 之后 Prompt 或用例一改，指纹就不匹配，严格模式失败“需要重新录制”——Prompt 变更因此一定会触发一次真实回归，只是由持有密钥的人来执行。
 
 带密钥的手动工作流（第 3 层，`persona-record.yml`）本冲刺不做，要等 ADR 04 / 09 签字与人确认（spec 待人确认 #2、#3）。
+
+### 评审类检查点的双评审（`specs/persona-dual-review/`）
+
+点点用例里 `type: review` 的检查点没法用规则判，以前一律只记“待评审”。现在每条录音可以配一份**双评审记录**
+`evals/persona/review-records/<角色>/<用例>.json`（格式 `schema/review-record.schema.json`，`persona-review/1`）：两个不同模型按登记的评审 Prompt
+（登记表 `tasks` 里的 `persona-review-judge`）各给每个评审类检查点一个结论 `pass / fail / abstain` 和一句理由。
+记录与录音一样**由持有 dev 密钥的人在本地录制并提交**（`make persona-review-record`，目前是占位；评审 Prompt 与录制脚本另起任务，首个 PR `[NEEDS-HUMAN]`）；CI 只回放、不调用模型。
+
+`make eval-persona` 回放录音时（`governance/run.py`，合并规则在 `scorer/dual_review.py`）：
+
+| 情况 | 检查点结论 |
+|---|---|
+| 金标准有这个检查点的人工结论 | 以金标准为准（`gold.schema.json` 目前还没有按检查点的字段，见 lessons 待人确认） |
+| 没有评审记录 | 待评审，不计入（与以前一样） |
+| 用例、录音或评审 Prompt 的指纹对不上（评审 Prompt 还没登记也算） | 人审清单 `outdated` |
+| 红线检查点 | 人审清单 `redline`（即使两个都判通过） |
+| 任一评审弃权 / 两个评审不一致 | 人审清单 `abstain` / `disagree` |
+| 两个都判通过 / 都判不通过 | 通过 / 不通过（与可自动判定的检查点一样计入） |
+
+- 有检查点进人审清单的用例**不算通过**：非严格记“未运行（待人审）”（退出码 3），严格模式失败；评审类判不通过与自动判定不通过一样让回归失败。
+- 记录不合法（格式、两个评审是同一个模型版本、检查点与用例的评审类检查点不一一对应、对应的开发集用例不存在）→ 失败；
+  **留出集的用例不收评审记录**（规则 14：代码读冻结名单，构建方不看名单内容）。
+- 报告“人审清单”一节只列编号、检查点与原因编码；评审理由只留在评审记录文件里，报告不回显理由与回复原文。
