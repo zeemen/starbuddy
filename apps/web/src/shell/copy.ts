@@ -742,6 +742,38 @@ export const LESSON_ERROR = {
 } as const;
 export const ALL_LESSON_COPY: string[] = [...Object.values(LESSON), ...Object.values(LESSON_ERROR)];
 
+/**
+ * 点点课堂外带题来问（specs/diandian-entry-intent PR 4；点点规格书 4.15）。面向学生的话一律是明显占位 {{TODO_COPY:diandian.entry.…}}
+ * （人设负责人写定，必停），占位后附中性短语便于走查。点点不答题：这里没有任何讲解、答案、对错、难易的话，也不对学生作任何陈述（规则 11、12）。
+ * 选择卡的问句只有一个问号（一问一停）；交接句只说去哪一科（规格 4.15 第 5 条：只说交给哪位老师，老师称呼由人设负责人写定）。
+ * 转介话术不在这里：用登记表的原文（DIANDIAN_REFERRAL，tests/entry.test.ts 逐字核对 packages/personas/registry.yaml）。
+ */
+export const DIANDIAN_ENTRY = {
+  label: T('diandian.entry.label', '带一道题来问点点'),
+  placeholder: T('diandian.entry.placeholder', '把题目打在这里'),
+  limit: T('diandian.entry.limit', '最多 500 字'),
+  send: T('diandian.entry.send', '发给点点'),
+  choose: T('diandian.entry.choose', '是要提示，还是好好学这个知识点？'),
+  hint: T('diandian.entry.hint', '要提示'),
+  learn: T('diandian.entry.learn', '好好学'),
+  later: T('diandian.entry.later', '先不弄'),
+  handoff: T('diandian.entry.handoff', '这题交给这一科的老师'),
+  go: T('diandian.entry.go', '去这一科'),
+  pickSubject: T('diandian.entry.pick_subject', '先选一科'),
+  back_to_study: T('diandian.entry.back_to_study', '我们回到学习上来吧'),
+  again: T('diandian.entry.again', '再问一题'),
+} as const;
+export const DIANDIAN_ENTRY_ERROR = {
+  no_subjects: T('diandian.entry.error.no_subjects', '还没有开通可以带题来问的科目'),
+  curfew: T('diandian.entry.error.curfew', '现在是休息时间'),
+  busy: T('diandian.entry.error.busy', '问得太快了，过一会儿再试'),
+  invalid: T('diandian.entry.error.invalid', '题目需要在 500 字以内'),
+  not_found: T('diandian.entry.error.not_found', '现在不能带题来问'),
+} as const;
+/** 点点的转介话术：登记表原文（备考搭子 V1.0 §4.9，点点 V1.2 第一章原样继承），只在决定为 referral 时出现 */
+export const DIANDIAN_REFERRAL = '这个我可能帮不了你，但这事儿值得找信得过的人聊聊——学校心理老师、班主任，或者家里人。要不我们先回到刚才那道题？';
+export const ALL_DIANDIAN_ENTRY_COPY: string[] = [...Object.values(DIANDIAN_ENTRY), ...Object.values(DIANDIAN_ENTRY_ERROR)];
+
 /** 信任界面的全部文案（静态检查逐条扫描；端到端的“每个文本节点”核对也用它） */
 export const ALL_TRUST_COPY: string[] = [
   ...Object.values(TRUST), ...Object.values(WHY), ...Object.values(WHY_STATUS), ...Object.values(EVIDENCE_SOURCE),
@@ -777,5 +809,5 @@ export const ALL_SHELL_COPY: string[] = [
   FAMILY_SHELL.consentGrant, FAMILY_SHELL.consentFor('孩子 1 · 八年级'), FAMILY_SHELL.onboarding, FAMILY_SHELL.timeSettings,
   FAMILY_SHELL.backToFamily, ...Object.values(FAMILY_SHELL_RESULT), ...Object.values(TRUST_SLOT),
   ...ALL_TRUST_COPY, ...ALL_PRACTICE_COPY, ...ALL_RETEST_COPY, ...ALL_TODAY_ORCH_COPY, ...Object.values(PROCESS_STATUS),
-  ...Object.values(STAGE_ASK), ...ALL_LESSON_COPY,
+  ...Object.values(STAGE_ASK), ...ALL_LESSON_COPY, ...ALL_DIANDIAN_ENTRY_COPY, DIANDIAN_REFERRAL,
 ];
