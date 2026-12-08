@@ -1,0 +1,4 @@
+{
+    "_doc": "已有违例的冻结基线（specs/boundary-check/spec.md 第二节）：只减不增。每条记规则、模式、文件与匹配到的文字（不记行号）。",
+    "violations": []
+}
