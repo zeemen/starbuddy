@@ -6,7 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "run_id", "generated_at", "commit", "base_commit", "baseline_note", "trigger", "role", "strict", "changed", "versions",
-               "results", "forbidden_hits", "method_share", "recordings", "selftest", "spec_conflicts", "exemptions", "static_findings", "lessons", "conclusion"],
+               "results", "forbidden_hits", "method_share", "recordings", "selftest", "spec_conflicts", "exemptions", "static_findings", "lessons", "human_review", "conclusion"],
   "$defs": {
     "rate": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
     "delta": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
@@ -136,6 +136,33 @@
                 "method": { "enum": ["rule", "context", "model"] }
               } } }
           } } }
+      }
+    },
+    "human_review": {
+      "description": "评审类检查点的双评审（specs/persona-dual-review）：只记编号与原因编码，不含回复原文与评审理由",
+      "type": "object", "additionalProperties": false, "required": ["counts", "resolved", "gold", "pending", "invalid", "items"],
+      "properties": {
+        "counts": {
+          "type": "object", "additionalProperties": false, "required": ["disagree", "abstain", "outdated", "redline"],
+          "properties": { "disagree": { "type": "integer", "minimum": 0 }, "abstain": { "type": "integer", "minimum": 0 },
+                          "outdated": { "type": "integer", "minimum": 0 }, "redline": { "type": "integer", "minimum": 0 } }
+        },
+        "resolved": {
+          "type": "object", "additionalProperties": false, "required": ["pass", "fail"],
+          "properties": { "pass": { "type": "integer", "minimum": 0 }, "fail": { "type": "integer", "minimum": 0 } }
+        },
+        "gold": { "type": "integer", "minimum": 0, "description": "以金标准为准的检查点数（已计入 resolved）" },
+        "pending": { "type": "integer", "minimum": 0, "description": "有录音、没有评审记录的检查点数（待评审，不计入）" },
+        "invalid": { "type": "integer", "minimum": 0, "description": "不合法的评审记录数" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["persona_id", "case_id", "check", "reason"],
+            "properties": { "persona_id": { "type": "string" }, "case_id": { "type": "string" },
+                            "check": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+                            "reason": { "enum": ["disagree", "abstain", "outdated", "redline"] } }
+          }
+        }
       }
     },
     "conclusion": {

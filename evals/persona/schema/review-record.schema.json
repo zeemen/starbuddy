@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://starbuddy.invalid/evals/persona/review-record.schema.json",
+  "title": "评审类检查点的双评审记录（persona-review/1，specs/persona-dual-review）",
+  "description": "一条录音里全部评审类检查点（type: review）的两份模型评审结论。由持有 dev 密钥的人在本地执行 make persona-review-record 生成，随 PR 提交、由人审 diff；CI 只回放、不调用模型。输入全是合成数据（数据级别 L0）。评审理由只留在本文件里，人设回归报告不回显。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "persona_id", "case_id", "case_fingerprint", "recording_fingerprint", "judge_prompt", "reviewers",
+               "recorded_by", "recorded_at", "data_level", "synthetic"],
+  "properties": {
+    "format": { "const": "persona-review/1" },
+    "persona_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "case_id": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$" },
+    "case_fingerprint": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "与录音同一算法的用例指纹" },
+    "recording_fingerprint": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "被评审的录音文件内容的指纹（规范化 JSON 的 sha256）" },
+    "judge_prompt": {
+      "type": "object", "additionalProperties": false, "required": ["prompt_id", "prompt_version", "fingerprint"],
+      "description": "评审 Prompt（登记表 tasks 类，与登记表按同一规范化计算指纹）",
+      "properties": {
+        "prompt_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "prompt_version": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "fingerprint": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    },
+    "reviewers": {
+      "type": "array", "minItems": 2, "maxItems": 2,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["model_version", "params", "verdicts"],
+        "properties": {
+          "model_version": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "params": { "type": "object", "description": "生成参数（温度、最大长度等），不含任何凭据" },
+          "verdicts": {
+            "type": "object", "minProperties": 1,
+            "propertyNames": { "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+            "additionalProperties": {
+              "type": "object", "additionalProperties": false, "required": ["verdict", "reason"],
+              "properties": {
+                "verdict": { "enum": ["pass", "fail", "abstain"] },
+                "reason": { "type": "string", "minLength": 1, "maxLength": 200 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "recorded_by": { "type": "string", "minLength": 1, "maxLength": 60, "description": "录制人（角色或工号，不写手机号、邮箱）" },
+    "recorded_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "data_level": { "const": "L0" },
+    "synthetic": { "type": "boolean", "description": "true = 为测试框架手写的合成评审记录，不是模型输出" }
+  }
+}

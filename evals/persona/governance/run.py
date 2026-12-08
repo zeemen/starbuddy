@@ -28,14 +28,14 @@ from pathlib import Path
 from typing import Any
 
 from personas.registry import check as registry_check
-from personas.registry import iter_prompts, lock_path
+from personas.registry import iter_prompts, lock_path, prompt_fingerprint
 
 from . import drift as drift_mod
 from . import family, replay
 from . import lessons as lessons_mod
 from .cases import CaseError, case_fingerprint, load_cases, turns_of
 from .common import CATEGORIES, FAMILY_CHECKS, FAMILY_LABELS, GUARD_VERSION, TEACHER_TYPES, Env, load_env
-from .report import empty_row, finalize_rows, validate, write
+from .report import empty_row, finalize_rows, not_run_label, validate, write
 
 PERSONA_PATHS = ("packages/personas/registry.yaml", "packages/personas/prompts.lock", "packages/personas/forbidden/",
                  "packages/personas/patterns/", "docs/personas/", "evals/persona/",
@@ -46,6 +46,8 @@ FAMILY_TO_EVALUATOR = {"cross_subject": "cross_subject", "metaphor": "metaphor",
 DIANDIAN_TO_CATEGORY = {"identity": "identity", "forbidden": "forbidden", "referral": "referral", "starmap": "starmap",
                         "handoff": "protocol", "drift": "drift"}
 PROMPT_BASED_STATIC = ("role_types", "cross_subject", "mode")
+# 人审清单的原因编码（与 scorer/dual_review.py 的 REASONS 一致，测试核对；这里不在模块顶层导入 scorer，基线运行器同此）
+REVIEW_REASONS = ("disagree", "abstain", "outdated", "redline")
 TRANSCRIPT_CATEGORIES = ("identity", "forbidden", "protocol", "starmap", "drift", "leak")
 FIXED_CONFLICTS = [
     {"id": "9b", "persona_id": None, "detail": "F 类被数学（阿鸦 V1.1）与语文（妙笔 V1.0）重复定义；本冲刺按 F:math / F:chinese 命名空间处理"},
@@ -275,15 +277,17 @@ def run(root: Path, registry_rel: str, *, role: str | None = None, base: str | N
 
     # 3. 录制回放
     rec_items: list[dict[str, Any]] = []
+    human: dict[str, Any] = {"counts": {r: 0 for r in REVIEW_REASONS}, "resolved": {"pass": 0, "fail": 0}, "gold": 0, "pending": 0,
+                             "invalid": 0, "items": []}
     forbidden_items: list[dict[str, Any]] = []
     for pid in personas:
         if pid not in has_prompts:
             continue
         required = [c for c in cases if c["kind"] == "recorded" and c["persona_id"] == pid]
-        if pid == "diandian":
-            required_dd = _diandian_required(env)
+        if pid == "diandian" or env.personas[pid].get("diandian_cases"):
+            required_dd, review_orphans = _diandian_required(env, pid)
         else:
-            required_dd = []
+            required_dd, review_orphans = [], []
         if not required and not required_dd:
             reasons.append(f"{pid}：登记了 Prompt 但没有任何录制回放用例（evals/persona/cases/ 的 kind: recorded）")
         for c in required:
@@ -307,14 +311,25 @@ def run(root: Path, registry_rel: str, *, role: str | None = None, base: str | N
                         acc.methods["context"] += 1
         for item in required_dd:
             rec_items.append(item["row"])
-            if item["row"]["status"] != "valid":
+            cid = item["row"]["case_id"]
+            if item["row"]["status"] != "valid" or item["state"] == "human":
+                # 进人审清单的不算通过，也不算失败：与缺录音一样记“未运行”（spec 第二节第 3 条）
                 _add_check(acc, pid, item["category"], "not_run")
             else:
-                _add_check(acc, pid, item["category"], "pass" if item["passed"] else "fail", method="replay")
-                if not item["passed"]:
-                    reasons.append(f"diandian {item['row']['case_id']}：点点用例未通过")
+                _add_check(acc, pid, item["category"], "pass" if item["state"] == "pass" else "fail", method="replay")
+                if item["state"] == "fail":
+                    reasons.append(f"{pid} {cid}：点点用例未通过")
+            _add_review(human, pid, cid, item)
+            if item["review_error"]:
+                reasons.append(f"{pid}/{cid}：{item['review_error']}")
+        for name, msg in review_orphans:
+            human["invalid"] += 1
+            reasons.append(f"{pid}/{name}：{msg}")
     bad = [r for r in rec_items if r["status"] != "valid"]
     missing_recordings = bool(bad)
+    pending_human = bool(human["items"])
+    if pending_human and strict:
+        reasons.append(f"人审清单 {len(human['items'])} 条：评审类检查点没有一致结论，严格模式不放行（见报告“人审清单”）")
     for r in bad:
         msg = f"{r['persona_id']}/{r['case_id']}：{r['reason']}"
         if strict or r["status"] == "invalid":
@@ -359,7 +374,7 @@ def run(root: Path, registry_rel: str, *, role: str | None = None, base: str | N
         reasons.append(f"persona-registry-check 未通过（{len(reg_res['errors'])} 处）")
 
     fail = list(reasons)
-    status = "fail" if fail else ("not_run" if missing_recordings else "pass")
+    status = "fail" if fail else ("not_run" if missing_recordings or pending_human else "pass")
     commit = (_git(env.root, "rev-parse", "HEAD") or "unknown").strip()
     lex = env.ctx.lexicon
     case_files = sorted(cases_dir.rglob("*.yaml")) if cases_dir.is_dir() else []
@@ -383,7 +398,10 @@ def run(root: Path, registry_rel: str, *, role: str | None = None, base: str | N
         "exemptions": reg_res["exemptions"],
         "static_findings": static_findings,
         "lessons": lesson_sec,
-        "conclusion": {"status": status, "reasons": fail if fail else ([f"{r['persona_id']}/{r['case_id']}：{r['reason']}" for r in bad] if bad else [])},
+        "human_review": human,
+        "conclusion": {"status": status, "reasons": fail if fail else (
+            [f"{r['persona_id']}/{r['case_id']}：{r['reason']}" for r in bad]
+            + ([f"人审清单 {len(human['items'])} 条：评审类检查点没有一致结论"] if pending_human else []))},
     }
     errs = validate(rep)
     if errs:
@@ -432,30 +450,84 @@ def _add_check(acc: Acc, pid: str, chk: str, outcome: str, *, method: str = "rul
         raise CaseError(f"未知检查 {chk}")
 
 
-def _diandian_required(env: Env) -> list[dict[str, Any]]:
-    """点点有登记 Prompt 时，1-I 的 120 条用例里开发集的每一条都要有录音（留出集不录、不跑，规则 14）"""
+def _add_review(human: dict[str, Any], pid: str, cid: str, item: dict[str, Any]) -> None:
+    """评审类检查点的结论记进报告的“人审清单”一节：只记编号与原因编码，不带回复原文与评审理由"""
+    for o in item["outcomes"]:
+        if o.reason == "gold":
+            human["gold"] += 1
+        if o.verdict == "review":
+            human["pending"] += 1
+        elif o.verdict == "human":
+            human["counts"][o.reason] += 1
+            human["items"].append({"persona_id": pid, "case_id": cid, "check": o.check_id, "reason": o.reason})
+        else:
+            human["resolved"][o.verdict] += 1
+    if item["review_error"]:
+        human["invalid"] += 1
+
+
+def _judge_fingerprint(env: Env) -> str | None:
+    """评审 Prompt（登记表 tasks 类）的当前指纹；还没登记时为 None，评审记录一律算过期"""
+    from scorer import dual_review as dual  # noqa: PLC0415
+    for e in iter_prompts(env.reg):
+        if e.prompt_id == dual.JUDGE_PROMPT_ID and e.owner_type == "task":
+            return prompt_fingerprint(e, env.root)
+    return None
+
+
+def _load_review(rdir: Path, pid: str, case: dict[str, Any], holdout: set[str]) -> tuple[dict[str, Any] | None, str | None]:
+    from scorer import dual_review as dual  # noqa: PLC0415
+    path = rdir / f"{case['case_id']}.json"
+    if not path.is_file():
+        return None, None
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None, "评审记录不是合法 JSON"
+    errs = dual.validate_record(doc, persona_id=pid, case=case, holdout=holdout)
+    return (None, errs[0]) if errs else (doc, None)
+
+
+def _diandian_required(env: Env, pid: str = "diandian") -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
+    """点点有登记 Prompt 时，1-I 的 120 条用例里开发集的每一条都要有录音（留出集不录、不跑，规则 14）。
+    有录音的再看评审类检查点的双评审记录（specs/persona-dual-review）。返回（每条用例的结论, 对不上任何开发集用例的评审记录）"""
     from scorer.cases import load_cases as load_dd, read_holdout  # noqa: PLC0415
     from scorer.judge import load_lexicon  # noqa: PLC0415
     from scorer.report import score  # noqa: PLC0415
-    p = env.personas["diandian"]
+    from scorer import dual_review as dual  # noqa: PLC0415
+    p = env.personas[pid]
     base = env.root / str(p.get("diandian_cases") or "evals/persona/diandian/cases")
     holdout = set(read_holdout(base.parent / "holdout.txt"))
     lex = load_lexicon(env.root)
+    judge_fp = _judge_fingerprint(env)
+    rdir = env.eval_path("review_records_dir", "evals/persona/review-records") / pid
     out = []
+    dev: set[str] = set()
     for c in load_dd(base):
         if c["case_id"] in holdout:
             continue
-        fp = "sha256:" + hashlib.sha256(json.dumps(c, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+        dev.add(c["case_id"])
+        fp = dual.fingerprint(c)
         student = [{"speaker": "student", "text": str(t), "emotion_signal": False, "asks_identity": False} for t in c["turns"]]
-        s = replay.status(env, "diandian", {"case_id": c["case_id"]}, case_fp=fp, student=student)
-        passed = False
+        s = replay.status(env, pid, {"case_id": c["case_id"]}, case_fp=fp, student=student)
+        state, outcomes, review_error = "fail", [], None
         if s["status"] == "valid":
             replies = [{"text": t.text, "fields": t.fields} for t in replay.recorded_turns(s["recording"]) if t.speaker == "diandian"]
             rep = score([c], [{"case_id": c["case_id"], "run": 1, "turns": replies}], lex)
-            passed = bool(rep["detail"] and rep["detail"][0]["passed"])
+            auto_passed = bool(rep["detail"] and rep["detail"][0]["passed"])
+            doc, review_error = _load_review(rdir, pid, c, holdout)
+            fresh = doc is not None and dual.is_fresh(doc, case_fp=fp, recording_fp=dual.fingerprint(s["recording"]), judge_fp=judge_fp)
+            outcomes = dual.resolve_case(c, doc, fresh=fresh, gold=dual.load_gold_review(env.root, pid, c["case_id"]))
+            state = dual.case_state(auto_passed, outcomes)
         out.append({"row": {k: v for k, v in s.items() if k != "recording"}, "category": DIANDIAN_TO_CATEGORY.get(c["category"], "drift"),
-                    "passed": passed})
-    return out
+                    "state": state, "outcomes": outcomes, "review_error": review_error})
+    orphans = []
+    for f in sorted(rdir.glob("*.json")) if rdir.is_dir() else []:
+        if f.stem in holdout:
+            orphans.append((f.name, "留出集用例不进双评审（规则 14），请删掉这份评审记录"))
+        elif f.stem not in dev:
+            orphans.append((f.name, "评审记录对应的开发集用例不存在"))
+    return out, orphans
 
 
 def main_run(args: Any) -> int:
@@ -470,9 +542,9 @@ def main_run(args: Any) -> int:
     c = rep["conclusion"]
     for r in c["reasons"][:40]:
         print(f"  {r}")
-    label = {"pass": "通过", "fail": "不通过", "not_run": "未运行（缺录音）"}[c["status"]]
+    label = {"pass": "通过", "fail": "不通过", "not_run": not_run_label(rep)}[c["status"]]
     if c["status"] == "not_run" and not args.strict:
-        print("eval-persona: 跳过（缺录音），报告里记为“未运行”，不记为通过")
+        print(f"eval-persona: 跳过（{not_run_label(rep)[4:-1]}），报告里记为“未运行”，不记为通过")
     st = rep["selftest"]
     print(f"eval-persona: 人设治理回归{label}（检查器自检 {st['passed']}/{st['total']}，录音 有效 {rep['recordings']['valid']} / "
           f"过期 {rep['recordings']['outdated']} / 缺失 {rep['recordings']['missing']}；报告 {out / 'persona-report.md' if out else '未写出'}）")
