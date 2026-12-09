@@ -137,10 +137,12 @@ export default async function OnboardingPage({ params, searchParams }: {
       <h1>建档 · {who}</h1>
       <p className="muted">第 {n} / {steps.length} 页</p>
       {sp.error === '1' ? <p role="alert" data-testid="error">这一页的填写不完整或格式不对，请再看一下，或者直接跳过。</p> : null}
+      {sp.error === 'stale' ? <p role="alert" data-testid="stale">这一题刚在别处改过，下面已换成最新的答案，请看一下再提交。</p> : null}
       <form action={stepAction}>
         <input type="hidden" name="student" value={studentId} />
         <input type="hidden" name="csrf" value={ps.session.csrf} />
         <input type="hidden" name="step" value={n} />
+        {'field' in step ? <input type="hidden" name="generation" value={view.generations?.[step.field] ?? 0} /> : null}
         <Fields step={step} view={view} />
         <p>
           {n > 1 ? <><a href={`/onboarding/${studentId}?step=${n - 1}`}>上一步</a>{' '}</> : null}

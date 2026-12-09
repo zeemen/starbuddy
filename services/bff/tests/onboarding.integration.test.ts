@@ -65,11 +65,11 @@ const call = (method: string, u: string, account?: string, body?: unknown) => fe
 const view = async (student: string, account: string) => (await (await call('GET', url(student), account)).json()) as any;
 
 test('学生写自述、家长写家长观察；互不可见', { skip: !HAS_DB }, async () => {
-  let r = await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: 'through.g9.near_term_goal', value: { text: '合成：期末数学提高十分' } });
+  let r = await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: 'through.g9.near_term_goal', value: { text: '合成：期末数学提高十分' }, expected_generation: 0 });
   assert.equal(r.status, 200);
-  r = await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: 'outer.g1.weekly_available_time', value: { minutes: 300 } });
+  r = await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: 'outer.g1.weekly_available_time', value: { minutes: 300 }, expected_generation: 0 });
   assert.equal(r.status, 200);
-  r = await call('PUT', url(ID.S1, '/answers'), ID.gS, { field_id: 'outer.g1.weekly_available_time', value: { minutes: 120 } });
+  r = await call('PUT', url(ID.S1, '/answers'), ID.gS, { field_id: 'outer.g1.weekly_available_time', value: { minutes: 120 }, expected_generation: 0 });
   assert.equal(r.status, 200);
   const me = await view(ID.S1, ID.S1acc);
   assert.equal(me.role, 'self');
@@ -80,8 +80,32 @@ test('学生写自述、家长写家长观察；互不可见', { skip: !HAS_DB }
   assert.equal(parent.reports['outer.g1.weekly_available_time'].minutes, 120);
   assert.ok(!JSON.stringify(parent).includes('期末数学'), '家长看不到学生自述原文');
   // 同一题，家长用学生专属字段、学生用家长专属字段：取值不合要求
-  assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.gS, { field_id: 'through.g9.near_term_goal', value: { text: 'x' } })).status, 422);
-  assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: 'outer.g8.cooperation_capacity', value: { level: 'regular' } })).status, 422);
+  assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.gS, { field_id: 'through.g9.near_term_goal', value: { text: 'x' }, expected_generation: 0 })).status, 422);
+  assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: 'outer.g8.cooperation_capacity', value: { level: 'regular' }, expected_generation: 0 })).status, 422);
+});
+
+test('代号（迁移 0068）：视图带出代号；带旧代号 409 STALE_GENERATION、不写入；不带或不合规 422', { skip: !HAS_DB }, async () => {
+  const field = 'middle.g6.stated_interests';
+  const g0 = (await view(ID.S1, ID.S1acc)).generations[field] ?? 0;
+  let r = await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: field, value: { text: '合成兴趣：天文' }, expected_generation: g0 });
+  assert.equal(r.status, 200);
+  const v1 = await view(ID.S1, ID.S1acc);
+  assert.equal(v1.generations[field], g0 + 1, '写入后视图里的代号加一');
+  r = await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: field, value: { text: '合成兴趣：过期页面' }, expected_generation: g0 });
+  assert.equal(r.status, 409);
+  const body = (await r.json()) as any;
+  assert.equal(body.code, 'STALE_GENERATION');
+  assert.ok(!JSON.stringify(body).includes('过期页面'), '错误体不回显输入');
+  assert.equal((await view(ID.S1, ID.S1acc)).reports[field].text, '合成兴趣：天文', '旧代号的提交没有盖掉答案');
+  for (const bad of [undefined, null, -1, 1.5, '1', g0 + 1e10]) {
+    const b: Record<string, unknown> = { field_id: field, value: { text: '合成兴趣：坏代号' } };
+    if (bad !== undefined) b['expected_generation'] = bad;
+    assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.S1acc, b)).status, 422, String(bad));
+  }
+  r = await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: field, value: { text: '合成兴趣：围棋' }, expected_generation: g0 + 1 });
+  assert.equal(r.status, 200, '带上新代号可以再改');
+  // 家长那一方的代号各计各的，不出现在学生视图里（互不可见）
+  assert.ok(!(field in (await view(ID.S1, ID.gS)).generations), '家长视图里没有学生字段的代号');
 });
 
 test('兄妹、另一户家长、不存在、非法 ID：同一个 404', { skip: !HAS_DB }, async () => {
@@ -93,7 +117,7 @@ test('兄妹、另一户家长、不存在、非法 ID：同一个 404', { skip:
     assert.equal(r.status, 404, `${student} ${account}`);
     assert.equal(await r.text(), refBody);
   }
-  const w = await call('PUT', url(ID.S1, '/answers'), ID.gO, { field_id: 'outer.g1.devices', value: { devices: ['phone'] } });
+  const w = await call('PUT', url(ID.S1, '/answers'), ID.gO, { field_id: 'outer.g1.devices', value: { devices: ['phone'] }, expected_generation: 0 });
   assert.equal(w.status, 404);
   assert.equal(await w.text(), refBody);
 });
@@ -124,17 +148,17 @@ test('考试记录、教材版本、进度；学生看不到排名区间', { ski
 test('请求体：不是 JSON 对象 422，超过 16 KB 413；方法不对 405；未登录 401', { skip: !HAS_DB }, async () => {
   assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.S1acc, '{"field_id":')).status, 422);
   assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.S1acc, '[1,2]')).status, 422);
-  assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: 'through.g9.near_term_goal', value: { text: 'x'.repeat(20000) } })).status, 413);
+  assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: 'through.g9.near_term_goal', value: { text: 'x'.repeat(20000) }, expected_generation: 0 })).status, 413);
   assert.equal((await call('POST', url(ID.S1, '/answers'), ID.S1acc, {})).status, 405);
   assert.equal((await call('GET', url(ID.S1, '/exams'), ID.S1acc)).status, 405);
   assert.equal((await call('GET', url(ID.S1))).status, 401);
   const plain = await fetchAs(shell, 'PUT', url(ID.S1, '/answers'), ID.S1acc,
-    JSON.stringify({ field_id: 'through.g9.near_term_goal', value: { text: '合成' } }), { 'content-type': 'text/plain' });
+    JSON.stringify({ field_id: 'through.g9.near_term_goal', value: { text: '合成' }, expected_generation: 0 }), { 'content-type': 'text/plain' });
   assert.equal(plain.status, 415, 'Content-Type 必须是 application/json');
 });
 
 test('写入要 CSRF：缺令牌、令牌属于别的会话、Origin 不符都 403 CSRF，库里不变（H2 挂到路由表后与认证路由同一套）', { skip: !HAS_DB }, async () => {
-  const body = { field_id: 'through.g9.near_term_goal', value: { text: '合成：CSRF 探测' } };
+  const body = { field_id: 'through.g9.near_term_goal', value: { text: '合成：CSRF 探测' }, expected_generation: 0 };
   const other = await shell.sessionFor(ID.S2acc);
   for (const extra of [{ 'x-csrf-token': '' }, { 'x-csrf-token': other.csrf }, { origin: 'http://evil.test' }] as Record<string, string>[]) {
     const r = await fetchAs(shell, 'PUT', url(ID.S1, '/answers'), ID.S1acc, body, extra);
@@ -146,10 +170,11 @@ test('写入要 CSRF：缺令牌、令牌属于别的会话、Origin 不符都 4
   assert.equal(rows[0].n, 0);
 });
 
-test('同一字段并发提交：不出 500，最后只有一条当前答案', { skip: !HAS_DB }, async () => {
-  const body = (i: number) => ({ field_id: 'middle.g6.learning_mode_preference', value: { mode: i % 2 ? 'challenge' : 'independent' } });
+test('同一字段并发提交（都带同一个代号）：不出 500，只有一个成功，其余 409，最后只有一条当前答案', { skip: !HAS_DB }, async () => {
+  const body = (i: number) => ({ field_id: 'middle.g6.learning_mode_preference', value: { mode: i % 2 ? 'challenge' : 'independent' }, expected_generation: 0 });
   const statuses = (await Promise.all(Array.from({ length: 8 }, (_, i) => call('PUT', url(ID.S2, '/answers'), ID.S2acc, body(i))))).map((r) => r.status);
   assert.ok(statuses.every((s) => s === 200 || s === 409), statuses.join(','));
+  assert.equal(statuses.filter((s) => s === 200).length, 1, statuses.join(','));
   const { rows } = await su.query(`SELECT count(*)::int AS n FROM insight.self_report
     WHERE student_id = $1 AND field_id = 'middle.g6.learning_mode_preference' AND superseded_at IS NULL`, [ID.S2]);
   assert.equal(rows[0].n, 1);

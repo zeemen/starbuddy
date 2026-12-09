@@ -123,7 +123,39 @@
 3. **没有 `student_id` 的子表不挂**：判断历史、诊断步骤、判分维度、改判记录、查看记录都经外键挂在父表上，父行已删，插入会被外键拒绝（2026-12-09 按个人层表清单逐张核过）。
 4. **模型调用记录（platform.model_call_log）不挂，留口子**：它没有外键，靠 usage_ref（计量 usage_id 的摘要）对到计量预留与自练计次的 student_id；计量表是豁免、删除后仍在。学习服务的记录器攒批写入，删除前开始的模型调用，记录可能在删除提交后才落库，这一行会留下来。行里没有内容与学生列（只有任务、模型、token、费用），180 天留存删除会清掉。见下方待人确认。
 
+## 第 2 步 PR 2b 实现记录（2026-12-09）：代号与过期版本拒绝
+
+### 做了什么
+1. 迁移 0068（`db/migrations/0068_insight__report_generation.{up,down}.sql`）：
+   - `insight.self_report`、`insight.guardian_report` 加 `generation`（≥1，不为空），同一键下唯一索引：
+     学生自述的键是（学生、字段），家长观察的键是（学生、家长账号、字段）。
+   - 回填：按 `created_at, id` 给每个键下的历史行编 1、2、3…。0022 的 `guard_fact_update` 会拦下这次 UPDATE，
+     回填前后在同一迁移里 DISABLE / ENABLE 这个触发器；之后代号列与其他列一样只能改 `superseded_at`。
+   - 两个写入函数换成四参数（多 `p_expected_generation integer`），三参数旧签名删掉：
+     参数为空或小于 0 报 22023；拿到字段锁后读该键最大代号（无记录为 0），对不上报 55000 `STALE_GENERATION`；
+     新行代号 = 旧代号 + 1。权限（authz 所有、SECURITY DEFINER、固定 search_path、只授给 BFF）照旧。
+   - `insight.onboarding_view` 新增 `generations`：学生看自己的自述代号，家长只看自己写的观察代号。
+2. BFF：答题接口必须带 `expected_generation`（0 到 2^31-1 的整数，否则 422）；55000 `STALE_GENERATION` 转 409
+   `STALE_GENERATION`（不回显输入），与原来的 409 `CONFLICT` 分开。OpenAPI（BFF 自有，不是学科插件契约）同步。
+3. 前端：每题带隐藏字段 `generation`；提交 409 时回到同一题并显示“这一题刚在别处改过……”，输入框里换成最新答案。
+4. 测试：
+   - 库：新增 `db/tests/79zo_report_generation.sql`；`race_sie.sh` 新增 S8（两会话带同一代号并发提交，后者被拒、结果只一行）；
+     原有调用点都改成四参数。前面的测试文件已在共享夹具上提交过数据，所以用 `t.gen_self` / `t.gen_guardian` 读当前代号，不写死 0。
+   - BFF：`onboarding.integration.test.ts` 新增代号用例（过期 409、六种坏值 422、家长看不到学生的代号）；其余答题请求补上 `expected_generation: 0`。
+   - e2e：`onboarding.spec.ts` 新增两页同时改同一题的用例。
+   - 权限快照 `privileges.txt` 重新生成（两个函数换签名）；`docs/security/pentest/scope.md`、`docs/adr/erd.md` 同步。
+5. 渗透测试夹具 `db/pentest/fixtures.sql` 直接 INSERT 两张表，补上 `generation = 1`；否则一次性库加载夹具失败，
+   攻击面变异全挂（第一次跑就是这样发现的）。
+
+### 验证
+- 回填在一次性库里实测：同一学生同一字段三条历史编成 1–3；两位家长分开计；视图代号正确；回填后带 3 写入成功；触发器恢复为启用。
+- 库变异“代号”组 7/7、“攻击面：自述写入不固定 pg_temp”1/1 被发现；BFF 变异“建档：过期代号当成 CONFLICT”“建档：不校验代号类型”见下。
+- `make db-test`、`make bff-test`、`make pentest-env-test` 通过。
+
+### 部署顺序
+旧签名删掉了，迁移 0068 与 BFF 要一起上；先上迁移、BFF 还是旧版的那段时间建档答题会 500。前端旧页面不带代号时 BFF 回 422。
+
 ## 待人确认
 
 - ~~**删除后迟到的模型调用记录**~~ **已定（2026-12-09 用户确认：接受，靠 180 天留存删除兜底，不加代码）**。原记录（2a 发现）：删除提交后才落库的 platform.model_call_log 行不会被删，最长留 180 天。可选做法：(a) 接受，靠 180 天留存删除兜底（默认）；(b) 删除执行后由调度服务隔一段时间对已删除学生再跑一次该表的谓词删除；(c) 记录器写入前按 usage_ref 查预留所属学生是否已删除（要给预留表加摘要索引，碰计量，属必停区）。
-- 第 2b、3 步开工前仍按规格第七节的五条默认，各自先停等确认。
+- 第 2b 步三处口径已于 2026-12-09 经菜单确认（见规格第二节第 2 步）；第 3 步开工前仍先停等确认。

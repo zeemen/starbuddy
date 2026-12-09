@@ -22,15 +22,15 @@ GRANT EXECUTE ON FUNCTION t.ob(uuid, text) TO PUBLIC;
 \set gC '''cc000000-0000-4000-8000-0000000000cc'''
 
 -- ================= 学生自述：只有学生本人能写 =================
-SELECT t.ok(t.ob(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.focus_subject', '{"subject": "aya"}')::text$$, :S1)) IS NOT NULL,
+SELECT t.ok(t.ob(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.focus_subject', '{"subject": "aya"}', 0)::text$$, :S1)) IS NOT NULL,
             '学生本人可以写自述');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.focus_subject', '{"subject": "aya"}')::text$$, :S2)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.focus_subject', '{"subject": "aya"}', 0)::text$$, :S2)),
                 '42501', '学生不能给别的学生写自述');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :gA, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成目标"}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :gA, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成目标"}', 0)::text$$, :S1)),
                 '42501', '家长不能冒充学生写自述');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}', 0)::text$$, :S1)),
                 '22023', '家长观察字段不能由学生写');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'middle.g6.personality', '{"text": "x"}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'middle.g6.personality', '{"text": "x"}', 0)::text$$, :S1)),
                 '22023', '字典以外的字段一律拒绝');
 
 -- ================= 取值形状 =================
@@ -51,28 +51,28 @@ SELECT t.ok(insight.valid_report_value('middle.g6.self_pain_points', '{"points":
             AND insight.valid_report_value('middle.g6.self_pain_points', '{"points": []}')
             AND NOT insight.valid_report_value('middle.g6.self_pain_points', '{"points": ["lazy"]}'), '自评痛点：五类之内，可附说明');
 SELECT t.ok(insight.valid_report_value('middle.g6.stated_interests', '{"text": "合成兴趣"}'), '兴趣：自由文本');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'middle.g6.learning_mode_preference', '{"mode": "fast"}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'middle.g6.learning_mode_preference', '{"mode": "fast"}', 0)::text$$, :S1)),
                 '22023', '取值不合形状被拒');
 
 -- ================= 家长观察：只有已绑定家长能写 =================
-SELECT t.ok(t.ob(:gA, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.weekly_available_time', '{"minutes": 120}')::text$$, :S1)) IS NOT NULL,
+SELECT t.ok(t.ob(:gA, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.weekly_available_time', '{"minutes": 120}', 0)::text$$, :S1)) IS NOT NULL,
             '已绑定家长可以写家长观察');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :gB, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.weekly_available_time', '{"minutes": 120}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :gB, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.weekly_available_time', '{"minutes": 120}', 0)::text$$, :S1)),
                 '42501', '别家的家长不能写');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :gC, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.devices', '{"devices": ["phone"]}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :gC, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.devices', '{"devices": ["phone"]}', 0)::text$$, :S1)),
                 '42501', '没有绑定的家长不能写');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.devices', '{"devices": ["phone"]}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.devices', '{"devices": ["phone"]}', 0)::text$$, :S1)),
                 '42501', '学生不能冒充家长写家长观察');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :gA, format($$SELECT insight.submit_guardian_report(%L, 'through.g9.near_term_goal', '{"text": "x"}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :gA, format($$SELECT insight.submit_guardian_report(%L, 'through.g9.near_term_goal', '{"text": "x"}', 0)::text$$, :S1)),
                 '22023', '学生自述字段不能由家长写');
 
 -- ================= 两边说法不同都存；改答案保留轨迹 =================
-SELECT t.ob(:aS1, format($$SELECT insight.submit_self_report(%L, 'outer.g1.weekly_available_time', '{"minutes": 300}')::text$$, :S1));
+SELECT t.ob(:aS1, format($$SELECT insight.submit_self_report(%L, 'outer.g1.weekly_available_time', '{"minutes": 300}', 0)::text$$, :S1));
 SELECT t.ok((SELECT count(*) FROM insight.self_report WHERE student_id = :S1 AND field_id = 'outer.g1.weekly_available_time') = 1
             AND (SELECT count(*) FROM insight.guardian_report WHERE student_id = :S1 AND field_id = 'outer.g1.weekly_available_time') = 1,
             '同一字段学生说 300 分钟、家长说 120 分钟：两边都存，不合并');
-SELECT t.ob(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成目标一"}')::text$$, :S1));
-SELECT t.ob(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成目标二"}')::text$$, :S1));
+SELECT t.ob(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成目标一"}', 0)::text$$, :S1));
+SELECT t.ob(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成目标二"}', 1)::text$$, :S1));
 SELECT t.ok((SELECT count(*) FROM insight.self_report WHERE student_id = :S1 AND field_id = 'through.g9.near_term_goal') = 2
             AND (SELECT value ->> 'text' FROM insight.self_report WHERE student_id = :S1 AND field_id = 'through.g9.near_term_goal' AND superseded_at IS NULL) = '合成目标二',
             '改答案：旧行保留（标为已替换），新行为当前');
@@ -214,7 +214,7 @@ RESET ROLE;
 -- 临时把 gC 绑定到 S1（超级用户身份），写一条 gA 没写过的字段，再解除
 INSERT INTO platform.guardian_student_link (guardian_account_id, student_id, granted_via)
 VALUES ('cc000000-0000-4000-8000-0000000000cc', 'c1000000-0000-4000-8000-0000000000c1', 'invite');
-SELECT t.ok(t.ob(:gC, format($$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}')::text$$, :S1)) IS NOT NULL,
+SELECT t.ok(t.ob(:gC, format($$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}', 0)::text$$, :S1)) IS NOT NULL,
             '第二位家长也能写观察');
 SELECT t.ok((t.ob(:gA, format('SELECT insight.onboarding_view(%L)::text', :S1))::jsonb #> '{reports}') ? 'outer.g8.cooperation_capacity' = false
             AND (t.ob(:gC, format('SELECT insight.onboarding_view(%L)::text', :S1))::jsonb #> '{reports}') ? 'outer.g1.weekly_available_time' = false,
@@ -223,7 +223,7 @@ UPDATE platform.guardian_student_link SET status = 'revoked'
  WHERE guardian_account_id = 'cc000000-0000-4000-8000-0000000000cc' AND student_id = 'c1000000-0000-4000-8000-0000000000c1';
 -- ================= 已解除绑定的家长、已停用的账号 =================
 SELECT t.ok(t.ob(:gC, format('SELECT insight.onboarding_view(%L)::text', :S1)) IS NULL, '解除绑定后家长读不到建档内容');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :gC, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.devices', '{"devices": ["phone"]}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :gC, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.devices', '{"devices": ["phone"]}', 0)::text$$, :S1)),
                 '42501', '解除绑定后家长不能写观察');
 SELECT t.throws(format('SELECT t.ob(%L, %L)', :gC, format($$SELECT insight.submit_exam_record(%L, 'aya', 'final', '2026-12-10', 100, 80, NULL, NULL, NULL)::text$$, :S1)),
                 '42501', '解除绑定后家长不能录考试记录');
@@ -235,8 +235,8 @@ BEGIN;
 UPDATE platform.account SET status = 'disabled' WHERE id IN (:aS1, :gA);
 SELECT t.ok(t.ob(:aS1, format('SELECT insight.onboarding_view(%L)::text', :S1)) IS NULL
             AND t.ob(:gA, format('SELECT insight.onboarding_view(%L)::text', :S1)) IS NULL, '账号停用后学生、家长都读不到');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.focus_subject', '{"subject": "aya"}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.focus_subject', '{"subject": "aya"}', 0)::text$$, :S1)),
                 '42501', '停用的学生账号不能写自述');
-SELECT t.throws(format('SELECT t.ob(%L, %L)', :gA, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.devices', '{"devices": ["phone"]}')::text$$, :S1)),
+SELECT t.throws(format('SELECT t.ob(%L, %L)', :gA, format($$SELECT insight.submit_guardian_report(%L, 'outer.g1.devices', '{"devices": ["phone"]}', 0)::text$$, :S1)),
                 '42501', '停用的家长账号不能写观察');
 ROLLBACK;

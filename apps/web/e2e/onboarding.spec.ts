@@ -77,6 +77,32 @@ test('学生版返回改答案：旧答案保留为历史，页面显示新答�
   await expect(page.getByTestId('error')).toBeVisible();
 });
 
+test('两个页面同时改同一题（迁移 0068 代号）：后提交的旧页面被拒，不覆盖，提示后显示最新答案', async ({ page }) => {
+  await as(page, ACC.S1, STU.S1);
+  await page.goto(`/onboarding/${STU.S1}?step=2`);
+  await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'goal');
+  // 同一会话的另一个页面（另一台设备的同一账号同理）先改并提交
+  const other = await page.context().newPage();
+  await other.goto(`/onboarding/${STU.S1}?step=2`);
+  await other.getByLabel(/目标/).fill('合成：另一页先改的目标');
+  await other.getByRole('button', { name: /下一步|完成/ }).click();
+  await expect(other.getByTestId('onboarding')).toHaveAttribute('data-step', 'time');
+  await other.close();
+  const before = sql(`SELECT count(*) FROM insight.self_report WHERE student_id = '${STU.S1}' AND field_id = 'through.g9.near_term_goal'`);
+  // 旧页面还拿着改之前的代号：提交被拒，回到本步提示，库里不多一行
+  await page.getByLabel(/目标/).fill('合成：旧页面的目标');
+  await next(page);
+  await expect(page.getByTestId('stale')).toBeVisible();
+  await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'goal');
+  await expect(page.getByLabel(/目标/)).toHaveValue('合成：另一页先改的目标');
+  expect(sql(`SELECT count(*) FROM insight.self_report WHERE student_id = '${STU.S1}' AND field_id = 'through.g9.near_term_goal'`)).toBe(before);
+  // 看过最新答案后再提交：带的是新代号，可以写
+  await page.getByLabel(/目标/).fill('合成：确认后的目标'); await next(page);
+  await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'time');
+  expect(sql(`SELECT value->>'text' FROM insight.self_report WHERE student_id = '${STU.S1}' AND field_id = 'through.g9.near_term_goal'
+               AND superseded_at IS NULL`)).toBe('合成：确认后的目标');
+});
+
 test('家长版：对 S1 填不同的可用时间；两方互不可见', async ({ page }) => {
   await as(page, ACC.gS, STU.S1);
   await expect(page.getByTestId('onboarding')).toHaveAttribute('data-role', 'guardian');
@@ -87,6 +113,7 @@ test('家长版：对 S1 填不同的可用时间；两方互不可见', async (
   for (const n of [1, 2, 3, 4, 5, 6]) {
     await page.goto(`/onboarding/${STU.S1}?step=${n}`);
     expect(await page.content()).not.toContain('先把函数学扎实');
+    expect(await page.content()).not.toContain('确认后的目标');
   }
   // 两边的“每周可用时间”各存各的
   expect(sql(`SELECT (SELECT value->>'minutes' FROM insight.self_report WHERE student_id = '${STU.S1}' AND field_id = 'outer.g1.weekly_available_time' AND superseded_at IS NULL)

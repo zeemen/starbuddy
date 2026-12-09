@@ -634,10 +634,10 @@ func|insight.submit_exam_score(uuid,uuid,numeric)|starbuddy_authz|EXECUTE|starbu
 func|insight.submit_exam_score(uuid,uuid,numeric)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|insight.submit_guardian_goal(uuid,platform.subject[],jsonb,uuid,text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|insight.submit_guardian_goal(uuid,platform.subject[],jsonb,uuid,text)|starbuddy_bff|EXECUTE|starbuddy_authz
-func|insight.submit_guardian_report(uuid,text,jsonb)|starbuddy_authz|EXECUTE|starbuddy_authz
-func|insight.submit_guardian_report(uuid,text,jsonb)|starbuddy_bff|EXECUTE|starbuddy_authz
-func|insight.submit_self_report(uuid,text,jsonb)|starbuddy_authz|EXECUTE|starbuddy_authz
-func|insight.submit_self_report(uuid,text,jsonb)|starbuddy_bff|EXECUTE|starbuddy_authz
+func|insight.submit_guardian_report(uuid,text,jsonb,integer)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|insight.submit_guardian_report(uuid,text,jsonb,integer)|starbuddy_bff|EXECUTE|starbuddy_authz
+func|insight.submit_self_report(uuid,text,jsonb,integer)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|insight.submit_self_report(uuid,text,jsonb,integer)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|insight.valid_behavior_payload(text,jsonb)|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.valid_code_set(text[],text[])|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.valid_code_set(text[],text[])|starbuddy_insight|EXECUTE|SUPERUSER
@@ -1031,8 +1031,8 @@ owner|insight.submit_exam_plan(uuid,platform.subject,text,date,numeric,text[])|s
 owner|insight.submit_exam_record(uuid,platform.subject,text,date,numeric,numeric,text,text,text)|starbuddy_authz
 owner|insight.submit_exam_score(uuid,uuid,numeric)|starbuddy_authz
 owner|insight.submit_guardian_goal(uuid,platform.subject[],jsonb,uuid,text)|starbuddy_authz
-owner|insight.submit_guardian_report(uuid,text,jsonb)|starbuddy_authz
-owner|insight.submit_self_report(uuid,text,jsonb)|starbuddy_authz
+owner|insight.submit_guardian_report(uuid,text,jsonb,integer)|starbuddy_authz
+owner|insight.submit_self_report(uuid,text,jsonb,integer)|starbuddy_authz
 owner|insight.verify_actor(uuid,text,uuid)|starbuddy_authz
 owner|kge.current_staff()|starbuddy_authz
 owner|kge.decide_tag_candidate(uuid,text)|starbuddy_authz
@@ -1653,8 +1653,8 @@ secdef|insight.submit_exam_plan(uuid,platform.subject,text,date,numeric,text[])
 secdef|insight.submit_exam_record(uuid,platform.subject,text,date,numeric,numeric,text,text,text)
 secdef|insight.submit_exam_score(uuid,uuid,numeric)
 secdef|insight.submit_guardian_goal(uuid,platform.subject[],jsonb,uuid,text)
-secdef|insight.submit_guardian_report(uuid,text,jsonb)
-secdef|insight.submit_self_report(uuid,text,jsonb)
+secdef|insight.submit_guardian_report(uuid,text,jsonb,integer)
+secdef|insight.submit_self_report(uuid,text,jsonb,integer)
 secdef|insight.verify_actor(uuid,text,uuid)
 secdef|kge.current_staff()
 secdef|kge.decide_tag_candidate(uuid,text)

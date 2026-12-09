@@ -62,6 +62,8 @@ export const STEPS: Record<Role, readonly Step[]> = {
 export interface OnboardingView {
   role: Role;
   reports: Record<string, Record<string, unknown>>;
+  /** 自己那一方各字段的最大代号（迁移 0068）；没写过的字段不出现，按 0。提交答案时原样带回，别处改过就 409 */
+  generations: Record<string, number>;
   exams: Record<string, unknown>[];
   textbooks: Record<string, string | null>;
   progress: { step: string; status: string }[];
@@ -84,8 +86,14 @@ async function call<T>(account: BffSession, method: string, student: string, sub
 }
 
 export const getOnboarding = (account: BffSession, student: string) => call<OnboardingView>(account, 'GET', student, '');
-export const putAnswer = (account: BffSession, student: string, field: string, value: unknown) =>
-  call<unknown>(account, 'PUT', student, '/answers', { field_id: field, value });
+export const putAnswer = (account: BffSession, student: string, field: string, value: unknown, expectedGeneration: number) =>
+  call<unknown>(account, 'PUT', student, '/answers', { field_id: field, value, expected_generation: expectedGeneration });
+/** 页面读到的这个字段的代号（隐藏字段 generation）：非负整数才收，否则当成没带（BFF 回 422） */
+export function generationFrom(form: FormData): number | null {
+  const raw = form.get('generation');
+  if (typeof raw !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(raw)) return null;
+  return Number(raw);
+}
 export const putTextbook = (account: BffSession, student: string, subject: string, version: string | null) =>
   call<unknown>(account, 'PUT', student, '/textbooks', { subject, textbook_version: version });
 export const postExam = (account: BffSession, student: string, exam: Record<string, unknown>) => call<unknown>(account, 'POST', student, '/exams', exam);

@@ -58,6 +58,9 @@ SM=(
   $'事件重放不标响应头\tsrc/http/feature-routes.ts\t{ \'idempotent-replayed\': r.replayed ? \'true\' : \'false\' }\t{ \'idempotent-replayed\': \'false\' }'
   $'事件写入上限不映射 429\tsrc/events/query.ts\tif (code === \'54000\') return { kind: \'too_many\' };\t'
   $'幂等键冲突复用 CONFLICT 文案\tsrc/http/feature-routes.ts\tP.PROBE_LINKED, () => OK\tP.CONFLICT, () => OK'
+  # 建档答案的代号（迁移 0068，specs/sie-deletion-generation PR 2b）：过期代号回 409 STALE_GENERATION（不是可原样重试的 CONFLICT）；代号必须是非负整数
+  $'建档：过期代号当成 CONFLICT\tsrc/onboarding/query.ts\treturn { kind: \'stale\' };\treturn { kind: \'conflict\' };'
+  $'建档：不校验代号类型\tsrc/onboarding/query.ts\t|| typeof expectedGeneration !== \'number\' || !Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0 || expectedGeneration > 2147483647\t'
   # 计量（plugin-api-v1.0-step2）：预留过期后只查询重放接口，不发原请求；这几条跑计量测试
   $'计量：过期后仍发原请求\tsrc/metering/meter.ts\tif (r.state === \'expired\') return replayAfterExpiry(\t if (false) return replayAfterExpiry('
   $'计量：重放没有结果当成功\tsrc/metering/meter.ts\tif (out.kind === \'found\') {\tif (out.kind !== \'busy\') {'

@@ -210,7 +210,7 @@ BEGIN
       RETURNING 'ok'$f$, t.q_id(s, 'diagnosis.step'), t.q_id(s, 'diagnosis'), t.q_id(s, 'diagnosis.step.key')));
   -- ---- 学生本人入口（BFF 函数）：教材、自述、建档进度、行为事件、信心探针、计量预留 → 结算、自练计次
   PERFORM t.p_bff(acct, format($f$SELECT platform.set_subject_textbook(%L, 'wenli', 'suke-2024')::text$f$, s));
-  PERFORM t.p_bff(acct, format($f$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', %L)::text$f$, s,
+  PERFORM t.p_bff(acct, format($f$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', %L, 0)::text$f$, s,
                                jsonb_build_object('text', '合成目标-' || p_token)));
   PERFORM t.p_bff(acct, format($f$SELECT insight.record_onboarding_step(%L, 'onboarding', 'started')::text$f$, s));
   PERFORM t.p_bff(acct, format($f$SELECT (insight.record_behavior_event(%L, 'session_start', '{"entry": "today"}', now(), %L)).id::text$f$,
@@ -278,7 +278,7 @@ BEGIN
                  format('SELECT platform.resolve_review_task_regrade(%L, ''correct'', 2, ''answer_misread'')::text', t.q_id(s, 'review.regrade')));
   PERFORM t.ok((SELECT count(*) FROM platform.review_regrade WHERE review_task_id = t.q_id(s, 'review.regrade')) = 1,
                format('学生 %s：staff 查看原文后改判结案（写一行改判记录）', p_n));
-  PERFORM t.p_bff(g, format($f$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}')::text$f$, s));
+  PERFORM t.p_bff(g, format($f$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}', 0)::text$f$, s));
   -- ---- 考试安排 → 预测 → 冻结 → 成绩 → 对账卡
   v_plan := t.p_bff(acct, format($f$SELECT insight.submit_exam_plan(%L, 'aya', 'midterm', %L, 100, ARRAY['MATH.FUNC.QUAD.GRAPH'])::text$f$,
                                  s, v_today + 5))::uuid;

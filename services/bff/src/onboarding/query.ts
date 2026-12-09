@@ -5,11 +5,14 @@ import type { Pool } from 'pg';
 import { withAccount } from '../metering/db.ts';
 import { isUuid } from '../star-map/query.ts';
 
-export type Outcome<T = null> = { kind: 'ok'; value: T } | { kind: 'not_found' } | { kind: 'invalid' } | { kind: 'conflict' } | { kind: 'too_many' };
+export type Outcome<T = null> = { kind: 'ok'; value: T } | { kind: 'not_found' } | { kind: 'invalid' } | { kind: 'conflict' } | { kind: 'too_many' }
+  | { kind: 'stale' };
 
 export interface OnboardingView {
   role: 'self' | 'guardian';
   reports: Record<string, unknown>;
+  /** 调用者自己那一方各字段的最大代号（迁移 0068）；没写过的字段不出现，提交时按 0 */
+  generations: Record<string, number>;
   exams: Record<string, unknown>[];
   textbooks: Record<string, string | null>;
   progress: { step: string; status: string }[];
@@ -40,6 +43,8 @@ async function run<T>(pool: Pool, account: string, student: string, fn: (c: impo
     // 23505：同一字段并发提交撞上“当前行唯一”（库里已按字段加锁，这里兜底）→ 409；54000：写入量超上限 → 429
     if (code === '23505') return { kind: 'conflict' };
     if (code === '54000') return { kind: 'too_many' };
+    // 55000 STALE_GENERATION：带的代号不是当前最大代号（迁移 0068）→ 409，调用方重新读取后再提交
+    if (code === '55000' && (e as Error).message === 'STALE_GENERATION') return { kind: 'stale' };
     throw e;
   }
 }
@@ -55,8 +60,10 @@ export async function getOnboarding(pool: Pool, account: string, student: string
 }
 
 /** 提交一题：按调用者身份写学生自述或家长观察（身份由库判断，BFF 不看请求自报） */
-export async function submitAnswer(pool: Pool, account: string, student: string, fieldId: string, value: unknown): Promise<Outcome> {
-  if (typeof fieldId !== 'string' || !/^[a-z]+\.g[1-9]\.[a-z0-9_]{2,48}$/.test(fieldId) || value === null || typeof value !== 'object' || Array.isArray(value)) {
+export async function submitAnswer(pool: Pool, account: string, student: string, fieldId: string, value: unknown,
+  expectedGeneration: unknown): Promise<Outcome> {
+  if (typeof fieldId !== 'string' || !/^[a-z]+\.g[1-9]\.[a-z0-9_]{2,48}$/.test(fieldId) || value === null || typeof value !== 'object' || Array.isArray(value)
+      || typeof expectedGeneration !== 'number' || !Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0 || expectedGeneration > 2147483647) {
     return { kind: 'invalid' };
   }
   const r = await run(pool, account, student, async (c) => {
@@ -64,7 +71,7 @@ export async function submitAnswer(pool: Pool, account: string, student: string,
     const role = rows[0]?.v?.role;
     if (!role) return false;
     const fn = role === 'self' ? 'insight.submit_self_report' : 'insight.submit_guardian_report';
-    await c.query(`SELECT ${fn}($1, $2, $3::jsonb)`, [student, fieldId, JSON.stringify(value)]);
+    await c.query(`SELECT ${fn}($1, $2, $3::jsonb, $4::integer)`, [student, fieldId, JSON.stringify(value), expectedGeneration]);
     return true;
   });
   if (r.kind !== 'ok') return r;

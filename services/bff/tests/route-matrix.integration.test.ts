@@ -85,7 +85,7 @@ export const SAMPLES: Record<string, Sample> = {
   'GET /students/{student_id}/star-map': none,
   'GET /students/{student_id}/star-map/v1': none,  // H5，开关 starmap_v1
   'GET /students/{student_id}/onboarding': none,
-  'PUT /students/{student_id}/onboarding/answers': b(() => ({ field_id: 'outer.g1.weekly_available_time', value: { minutes: 300 } })),
+  'PUT /students/{student_id}/onboarding/answers': b(() => ({ field_id: 'outer.g1.weekly_available_time', value: { minutes: 300 }, expected_generation: 0 })),
   'POST /students/{student_id}/onboarding/exams': b(() => ({ subject: 'aya', exam_type: 'midterm', exam_date: '2026-11-10', full_score: 100, raw_score: 92 })),
   'PUT /students/{student_id}/onboarding/textbooks': b(() => ({ subject: 'aya', textbook_version: 'suke-2024' })),
   'POST /students/{student_id}/onboarding/progress': b(() => ({ step: 'onboarding', status: 'started' })),

@@ -42,6 +42,9 @@ export const P = {
   SUBJECT_BUSY: problem(503, 'SUBJECT_BUSY', 'this subject is busy right now, retry later'),
   // LT-06 内部测试（开关 STARBUDDY_INTERNAL_TEST，缺省关）：档案已退出测试——拒绝一切新写入与触发模型处理的请求（数据权利与退出状态除外）
   TEST_EXITED: problem(409, 'TEST_EXITED', 'this profile has left the internal test'),
+  // 建档答案的代号（迁移 0068，specs/sie-deletion-generation PR 2b）：提交带的代号不是当前最大代号（别处已改过，或页面过期），
+  // 不写入；重新读取后再提交。与并发撞锁的 CONFLICT（原样重试即可）区分
+  STALE_GENERATION: problem(409, 'STALE_GENERATION', 'answer changed elsewhere, reload before submitting'),
 } as const;
 
 export type ProblemBody = (typeof P)[keyof typeof P];

@@ -37,7 +37,7 @@ const starMap: Handler = async (ctx) => {
 
 const onboardingReply = (o: Outcome<unknown>): Reply =>
   o.kind === 'not_found' ? problem(P.NOT_FOUND) : o.kind === 'invalid' ? problem(P.INVALID)
-    : o.kind === 'conflict' ? problem(P.CONFLICT) : o.kind === 'too_many' ? problem(P.WRITE_CAP)
+    : o.kind === 'conflict' ? problem(P.CONFLICT) : o.kind === 'stale' ? problem(P.STALE_GENERATION) : o.kind === 'too_many' ? problem(P.WRITE_CAP)
       : o.value === null ? OK : json(200, o.value);
 
 const onboardingGet: Handler = async (ctx) => onboardingReply(await getOnboarding(ctx.deps.pool, account(ctx), student(ctx)));
@@ -45,7 +45,7 @@ const onboardingGet: Handler = async (ctx) => onboardingReply(await getOnboardin
 const onboardingAnswer: Handler = async (ctx) => {
   const field = str(ctx.body!['field_id']);
   if (!field) return problem(P.INVALID);
-  return onboardingReply(await submitAnswer(ctx.deps.pool, account(ctx), student(ctx), field, ctx.body!['value']));
+  return onboardingReply(await submitAnswer(ctx.deps.pool, account(ctx), student(ctx), field, ctx.body!['value'], ctx.body!['expected_generation']));
 };
 
 const onboardingTextbook: Handler = async (ctx) => {
