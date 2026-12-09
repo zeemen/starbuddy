@@ -9,6 +9,8 @@ info:
     九个工具与 SIE V1.1 第九章“接口”一一对应，`operationId` 即工具名（点换成下划线）。
     另有第十个工具 `insight.report`（首份画像报告，SIE-02b 第二步在本草稿内追加，签字范围随之扩大；
     specs/sie-02b-claims-first-report/spec.md“第二步补充”默认方案第 2 条）。
+    第十一个工具 `insight.dispute_withdraw`（撤回异议）由 specs/sie-deletion-generation 第二节第 3 步 3c 在本草稿内追加，
+    同样在 SIE 第九章九个工具之外，签字范围随之扩大（sie-03 lessons 契约差异 8）。
     洞察服务是判断账本（insight.claim）的唯一写入方（ADR 13 草稿）。学科插件的 diagnose、plan、report 经编排层
     调用本接口读画像；grade、teach 只经知识服务的 `evidence.write` 写证据，不调用本接口的写入工具。
 
@@ -32,10 +34,11 @@ info:
     - `caller = bff` 时受众只能是 `student` 或 `guardian`，并且必须带 `actor`（当前登录的学生本人或家长、以及授权依据的
       `guardian_student_link`）；洞察服务按 `actor` 与 `student_ref` 再核对一次授权（与 BFF 的检查重叠是有意的，规则 5）。
     - `caller = orchestrator` 时受众只能是 `agent`。`insight.context`、`insight.claims` 只给编排层；
-      `insight.export`、`insight.erase` 只给家长（`caller = bff`、`audience = guardian`）；`insight.report` 只给 BFF（学生本人或已绑定家长）。
+      `insight.export`、`insight.erase` 只给家长（`caller = bff`、`audience = guardian`）；`insight.report` 只给 BFF（学生本人或已绑定家长）；
+      `insight.dispute_withdraw` 只给 BFF，且只能撤回 `actor` 本人提出的异议。
     - 洞察服务的再核对经迁移 0044（草稿）`insight.verify_actor` 按库里的档案与有效绑定完成；核对不通过与“没有可出的报告”“对象不存在”是同一个 404。
       v0.9 的 `insight.predict`、`insight.reconcile` 只给编排层：考试预测在字段字典里只给 Agent，对学生家长展示要等对账卡上线（SIE-03）由人确认。
-    - 按对象 ID 取数的工具（`insight.explain`、`insight.dispute`、`insight.reconcile`）必须核对对象属于 `student_ref`；
+    - 按对象 ID 取数的工具（`insight.explain`、`insight.dispute`、`insight.dispute_withdraw`、`insight.reconcile`）必须核对对象属于 `student_ref`；
       不属于时的响应与“对象不存在”完全相同（同一 status、code、title，不带 detail）。
 
     ## 错误与日志
@@ -43,7 +46,7 @@ info:
     - 服务日志只记 `request_id`、`caller` 与工具名，不记请求体里的 `value`、`student_ref`、`actor`。
 
     ## 幂等与计量
-    - 写入类工具（`insight.dispute`、`insight.predict`、`insight.record`、`insight.export`、`insight.erase`）必须带 `idempotency_key`：
+    - 写入类工具（`insight.dispute`、`insight.dispute_withdraw`、`insight.predict`、`insight.record`、`insight.export`、`insight.erase`）必须带 `idempotency_key`：
       同 key 同体返回原结果（导出返回当前状态），同 key 异体返回 409 `IDEMPOTENCY_CONFLICT`；key 的作用域是“调用方 + 工具 + 学生”，
       不同学生之间的 key 冲突不会返回别人的结果。
     - 本接口不计次，所以没有 `usage_id`：验证题由后续的 `grade` 计量（规则 4）。模型参与的工具只用境内已备案模型（规则 13）；
@@ -129,6 +132,31 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/InsightDisputeResponse' }
               examples: { basic: { $ref: '#/components/examples/InsightDisputeResponse' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v0/insight.dispute_withdraw:
+    post:
+      operationId: insight_dispute_withdraw
+      summary: 撤回自己提出的异议（3c 追加）
+      description: |
+        只给 BFF，代表学生本人或已绑定家长；洞察服务先按 actor 与 student_ref 再核对授权（迁移 0044 草稿）。
+        只能撤回 `actor` 本人提出（`raised_by` 是当前账号、身份一致）、还没有结束（`open` / `verifying`）的异议，结论码 `withdrawn_by_raiser`
+        （迁移 0032 的流转表）。异议不存在、不属于 `student_ref`、不是本人提出的、核对不通过：同一个 404（不暴露存在性）。
+        已被本人撤回的异议返回现状（同样形状，天然幂等）；以其他方式结束的（验证有结论、事实已更正、判断已不可见）返回 409。
+        撤回只结束这张异议单：不改判断（“我其实会”已把判断转为待验证的，判断照常按证据与到期走），不撤销已建的验证任务、
+        不关闭复核任务（复核任务按判断建，可能还有别人对同一判断的异议）。不产生任何关于学生的文字，只回编码与时间。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InsightDisputeWithdrawRequest' }
+            examples: { basic: { $ref: '#/components/examples/InsightDisputeWithdrawRequest' } }
+      responses:
+        '200':
+          description: 已撤回（或已被本人撤回）的异议
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InsightDisputeWithdrawResponse' }
+              examples: { basic: { $ref: '#/components/examples/InsightDisputeWithdrawResponse' } }
         default: { $ref: '#/components/responses/Problem' }
   /v0/insight.predict:
     post:
@@ -371,6 +399,12 @@ components:
       allOf:
         - $ref: '#/components/schemas/InsightWriteContext'
         - properties: { caller: { const: bff }, audience: { const: guardian } }
+    InsightFrontWriteContext:
+      description: 只给 BFF 的写入工具（insight.dispute_withdraw）：代表学生本人或已绑定家长，`idempotency_key` 必填。
+      allOf:
+        - $ref: '#/components/schemas/InsightWriteContext'
+        - properties: { caller: { const: bff } }
+          required: [actor]
     InsightFrontContext:
       description: 只给 BFF 的读取工具（insight.report）：代表学生本人或已绑定家长，受众与身份一致、必须带 actor（由 InsightContext 强制）。
       allOf:
@@ -597,6 +631,28 @@ components:
                   then: { required: [verification_item_refs, verify_by], properties: { verification_item_refs: { minItems: 1 } } }
                 - if: { properties: { next_step: { const: open_fact_for_correction } }, required: [next_step] }
                   then: { required: [fact_ref] }
+      unevaluatedProperties: false
+
+    # ---------- insight.dispute_withdraw（3c 追加） ----------
+    InsightDisputeWithdrawRequest:
+      type: object
+      required: [context, dispute_id]
+      additionalProperties: false
+      properties:
+        context: { $ref: '#/components/schemas/InsightFrontWriteContext' }
+        dispute_id: { type: string, format: uuid, description: 必须属于 student_ref、由 actor 本人提出；否则按“对象不存在”响应。 }
+    InsightDisputeWithdrawResponse:
+      allOf:
+        - $ref: '#/components/schemas/ServiceResultBase'
+        - properties:
+            result:
+              type: object
+              required: [dispute_id, status, withdrawn_at]
+              additionalProperties: false
+              properties:
+                dispute_id: { type: string, format: uuid }
+                status: { type: string, const: withdrawn }
+                withdrawn_at: { type: string, format: date-time, description: 撤回生效的时间（insight.dispute.resolved_at）。 }
       unevaluatedProperties: false
 
     # ---------- insight.predict / insight.reconcile ----------
@@ -999,6 +1055,30 @@ components:
         confidence: 1
         source_version: 'algo:sie-dispute@0.1.0'
         model_version: 'algo:sie-dispute@0.1.0'
+        human_review_required: false
+    InsightDisputeWithdrawRequest:
+      value:
+        context:
+          request_id: 00000000-0000-4000-8000-00000000d00b
+          contract_version: 0.9.0
+          caller: bff
+          data_class: L2
+          student_ref: 00000000-0000-4000-8000-00000000a001
+          audience: student
+          actor: { role: student, actor_ref: 00000000-0000-4000-8000-00000000a101 }
+          idempotency_key: synthetic-withdraw-0001
+        dispute_id: 00000000-0000-4000-8000-00000000f101
+    InsightDisputeWithdrawResponse:
+      value:
+        contract_version: 0.9.0
+        result:
+          dispute_id: 00000000-0000-4000-8000-00000000f101
+          status: withdrawn
+          withdrawn_at: '2026-10-09T09:00:00Z'
+        evidence_ids: []
+        confidence: 1
+        source_version: 'algo:sie-dispute-withdraw@0.1.0'
+        model_version: 'algo:sie-dispute-withdraw@0.1.0'
         human_review_required: false
     InsightPredictRequest:
       value:

@@ -1,4 +1,4 @@
--- 0070 洞察服务写入工具的持久幂等（specs/sie-deletion-generation 第二节第 3 步 3b）。
+-- 0070 洞察服务写入工具的持久幂等（specs/sie-deletion-generation 第二节第 3 步 3b）；0071 撤回工具的记录（3c）。
 -- 全部合成数据（规则 8）：79m 已提交的两条异议（S1、S2 各一条），本文件在事务里给 S1 补一条考试预测。整个文件在一个事务里，结束回滚。
 -- 过期的做法：超级用户以 session_replication_role = replica 跳过守卫，把 created_at / expires_at 一起改到过去（与 79p 改时钟同一思路）。
 \set S1 '''c1000000-0000-4000-8000-0000000000c1'''
@@ -6,6 +6,8 @@
 \set aS1 '''a1000000-0000-4000-8000-0000000000a1'''
 \set K1 '''syn-idem-key-0000000001'''
 \set K2 '''syn-idem-key-0000000002'''
+\set K3 '''syn-idem-key-0000000003'''
+\set K4 '''syn-idem-key-0000000004'''
 \set DG1 '''1111111111111111111111111111111111111111111111111111111111111111'''
 \set DG2 '''2222222222222222222222222222222222222222222222222222222222222222'''
 BEGIN;
@@ -53,6 +55,16 @@ SELECT t.throws(format($$SELECT t.m_as('starbuddy_insight', NULL, %L)$$,
                                  result_id, expires_at) VALUES ('bff', 'insight.predict', %L, %L, %L, 'dispute', %L, now()) RETURNING 'ok'$f$,
                               :S1, :K2, :DG1, :'d1')),
                 '23514', '工具与结果类型对不上（预测工具记异议）：拒绝');
+-- 0071：撤回工具 insight.dispute_withdraw 的记录也是异议 ID（3c）
+SELECT t.ok(t.m_as('starbuddy_insight', NULL, format($$INSERT INTO insight.tool_idempotency (caller, tool, student_id, idempotency_key,
+              request_digest, result_kind, result_id, expires_at)
+              VALUES ('bff', 'insight.dispute_withdraw', %L, %L, %L, 'dispute', %L, now()) RETURNING 'ok'$$,
+              :S1, :K3, :DG1, :'d1')) = 'ok', '撤回工具记一条异议的幂等记录（0071）');
+SELECT t.throws(format($$SELECT t.m_as('starbuddy_insight', NULL, %L)$$,
+                       format($f$INSERT INTO insight.tool_idempotency (caller, tool, student_id, idempotency_key, request_digest, result_kind,
+                                 result_id, expires_at) VALUES ('bff', 'insight.dispute_withdraw', %L, %L, %L, 'dispute', %L, now()) RETURNING 'ok'$f$,
+                              :S1, :K4, :DG1, :'d2')),
+                '23503', '撤回工具的结果也要属于同一学生（S2 的异议记在 S1 名下）：拒绝');
 SELECT t.throws(format($$SELECT t.m_as('starbuddy_insight', NULL, %L)$$,
                        format($f$INSERT INTO insight.tool_idempotency (caller, tool, student_id, idempotency_key, request_digest, result_kind,
                                  result_id, expires_at) VALUES ('bff', 'insight.dispute', %L, 'short', %L, 'dispute', %L, now()) RETURNING 'ok'$f$,
@@ -119,6 +131,13 @@ SELECT t.throws(format($$SELECT t.m_as('starbuddy_insight', NULL, %L)$$,
                                  result_id, expires_at) VALUES ('orchestrator', 'insight.predict', %L, %L, %L, 'prediction', %L, now()) RETURNING 'ok'$f$,
                               :S2, :K2, :DG1, :'p1')),
                 '23503', '别的学生名下记这条预测：拒绝');
+
+-- 0071：撤回工具不能记预测（守卫先核对预测属于 S1，再由约束拒绝这一对）
+SELECT t.throws(format($$SELECT t.m_as('starbuddy_insight', NULL, %L)$$,
+                       format($f$INSERT INTO insight.tool_idempotency (caller, tool, student_id, idempotency_key, request_digest, result_kind,
+                                 result_id, expires_at) VALUES ('bff', 'insight.dispute_withdraw', %L, %L, %L, 'prediction', %L, now()) RETURNING 'ok'$f$,
+                              :S1, :K4, :DG1, :'p1')),
+                '23514', '撤回工具记预测：拒绝（0071 只多放行撤回 → 异议这一对）');
 
 -- ================= 五、保留期清理：只删过期的 =================
 -- 此时：K1（S1，异议）已过期；K2（S1，预测）未过期

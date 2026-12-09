@@ -4,7 +4,8 @@
 由 check_contract.py 在默认运行时一起调用；变异测试见 tests/test_mutations.py 的 SERVICE_MUTATIONS。
 检查项：
 1. OpenAPI 3.1 合法，跨文件 $ref 可解析；
-2. KGE 第八章 10 个工具、SIE 第九章 9 个工具加首份报告 insight.report（SIE-02b 第二步）各有路径，operationId 与工具名对应；
+2. KGE 第八章 10 个工具、SIE 第九章 9 个工具加首份报告 insight.report（SIE-02b 第二步）与撤回异议 insight.dispute_withdraw
+   （sie-deletion-generation 3c）各有路径，operationId 与工具名对应；
 3. 每个 200 响应基于统一信封 ServiceResultBase，信封外不允许额外字段；版本号三处一致；
 4. 写入类工具的上下文要求 idempotency_key；公共层工具的上下文不带学生标识；两份契约都没有 usage_id；
 5. 响应树没有无约束文本（允许清单之外；洞察服务的允许清单正好 5 项、含 RenderedStatement.text、每项在契约里真实存在）；公共层工具的请求与响应没有个人层字段名；
@@ -59,6 +60,7 @@ TOOLS = {
         "insight.claims": ("InsightClaimsRequest", "InsightClaimsResponse"),
         "insight.explain": ("InsightExplainRequest", "InsightExplainResponse"),
         "insight.dispute": ("InsightDisputeRequest", "InsightDisputeResponse"),
+        "insight.dispute_withdraw": ("InsightDisputeWithdrawRequest", "InsightDisputeWithdrawResponse"),  # 3c 追加（撤回异议）
         "insight.predict": ("InsightPredictRequest", "InsightPredictResponse"),
         "insight.reconcile": ("InsightReconcileRequest", "InsightReconcileResponse"),
         "insight.record": ("InsightRecordRequest", "InsightRecordResponse"),
@@ -69,7 +71,7 @@ TOOLS = {
 }
 WRITE_TOOLS = {
     "knowledge": {"evidence.write"},
-    "insight": {"insight.dispute", "insight.predict", "insight.record", "insight.export", "insight.erase"},
+    "insight": {"insight.dispute", "insight.dispute_withdraw", "insight.predict", "insight.record", "insight.export", "insight.erase"},
 }
 PUBLIC_TOOLS = {"node.resolve", "node.get", "node.path", "page.get", "item.search", "item.similar", "rubric.get"}
 # 响应里允许的自由文本：(owner, prop)。公共层是教研审核过的内容；洞察服务只允许模板渲染的陈述。

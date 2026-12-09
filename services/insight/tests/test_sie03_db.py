@@ -313,6 +313,107 @@ async def test_dispute_identity_and_existence_hiding(sie03db):
     assert q(db, f"SELECT status FROM insight.claim WHERE id = '{cid}'") == "hypothesis"
 
 
+# ---------- 撤回异议（insight.dispute_withdraw，sie-deletion-generation 3c） ----------
+def withdraw_body(ctx: dict, dispute_id: str) -> dict:
+    return {"context": ctx, "dispute_id": dispute_id}
+
+
+async def test_dispute_withdraw_only_by_raiser_and_only_while_open(sie03db):
+    """只撤回本人提出、还没有结束的异议：别人（同一学生的家长、别的学生、不属于 student_ref、不存在）一律同一个 404 且不改任何行；
+    撤回只结束异议单（判断仍待验证、验证任务引用不动）；同 key 重放、换 key 重试都回同一结果，同 key 异体 409；
+    以其他方式结束的异议 409；家长撤回自己提出的异议，学生撤不了家长的"""
+    db = sie03db
+    reset(db)
+    reset(db, (S5,))
+    now = await db_now(db)
+    await sync(db, [mr(0, NODE_A, "execute", (0, 1), now), mr(1, NODE_B, "execute", (2, 3), now), mr(2, NODE_C, "execute", (4,), now)])
+    cid, cid_b, cid_c = claim_of(db, NODE_A), claim_of(db, NODE_B), claim_of(db, NODE_C)
+    async with running_app(db, verifier=VERIFIER, sie03=P3) as client:
+        r = await call(client, "insight.dispute", dispute_body(stu("syn-withdraw-raise-0001"), cid, "i_know"), "bff")
+        assert r.status_code == 200, r.text
+        did = r.json()["result"]["dispute_id"]
+        refs = q(db, f"SELECT verification_task_refs::text FROM insight.dispute WHERE id = '{did}'")
+        missing = await call(client, "insight.dispute_withdraw", withdraw_body(stu("syn-withdraw-miss-0001"), str(uuid.uuid4())), "bff")
+        assert missing.status_code == 404 and C.problem_errors(missing.json()) == []
+        for b in [
+            withdraw_body(gua("syn-withdraw-case-0001"), did),                           # 同一学生的家长：不是本人提出的
+            withdraw_body(gua("syn-withdraw-case-0002", actor=SA4), did),                # 学生账号自称家长：身份对不上
+            withdraw_body(stu("syn-withdraw-case-0003", actor=SA5), did),                # 别的学生的账号（再核对不通过）
+            withdraw_body(stu("syn-withdraw-case-0004", student=S5, actor=SA5), did),    # 异议不属于 student_ref
+        ]:
+            got = await call(client, "insight.dispute_withdraw", b, "bff")
+            assert got.status_code == 404
+            g, w = got.json(), missing.json()
+            g.pop("request_id", None), w.pop("request_id", None)
+            assert g == w and "detail" not in g
+        assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{did}'") == "verifying"
+        # 编排层不能撤回（契约只给 BFF）
+        orch = await call(client, "insight.dispute_withdraw", withdraw_body(stu("syn-withdraw-orch-0001"), did), "orchestrator")
+        assert orch.status_code == 403
+
+        body = withdraw_body(stu("syn-withdraw-own-0001"), did)
+        r = await call(client, "insight.dispute_withdraw", body, "bff")
+        assert r.status_code == 200, r.text
+        out = r.json()
+        assert C.validate("InsightDisputeWithdrawResponse", out) == []
+        assert out["result"]["dispute_id"] == did and out["result"]["status"] == "withdrawn" and out["evidence_ids"] == []
+        assert q(db, f"SELECT status || '|' || result_note_code || '|' || (resolved_at = '{out['result']['withdrawn_at']}'::timestamptz) "
+                     f"FROM insight.dispute WHERE id = '{did}'") == "withdrawn|withdrawn_by_raiser|true"
+        # 只结束异议单：判断仍待验证，验证任务引用不动
+        assert q(db, f"SELECT status FROM insight.claim WHERE id = '{cid}'") == "to_verify"
+        assert q(db, f"SELECT verification_task_refs::text FROM insight.dispute WHERE id = '{did}'") == refs
+        assert idem_row(db, "syn-withdraw-own-0001") == f"bff|insight.dispute_withdraw|dispute|{did}|86400|64"
+        retry = copy.deepcopy(body)
+        retry["context"]["request_id"] = str(uuid.uuid4())
+        assert (r2 := await call(client, "insight.dispute_withdraw", retry, "bff")).status_code == 200 and r2.json() == out
+        r3 = await call(client, "insight.dispute_withdraw", withdraw_body(stu("syn-withdraw-own-0002"), did), "bff")
+        assert r3.status_code == 200 and r3.json()["result"] == out["result"]  # 换 key：已被本人撤回 → 现状
+        other = copy.deepcopy(retry)
+        other["dispute_id"] = str(uuid.uuid4())
+        r4 = await call(client, "insight.dispute_withdraw", other, "bff")
+        assert r4.status_code == 409 and r4.json()["code"] == "IDEMPOTENCY_CONFLICT"
+        # 撤回的异议之后不再参与“我其实会”的结案
+        res = await sync(db, [mr(0, NODE_A, "stable", (0, 1, 5), await db_now(db)), mr(1, NODE_B, "execute", (2, 3), now),
+                              mr(2, NODE_C, "execute", (4,), now)])
+        assert did not in {d for d, _ in res.settled}
+        assert q(db, f"SELECT status || '|' || result_note_code FROM insight.dispute WHERE id = '{did}'") == "withdrawn|withdrawn_by_raiser"
+
+        # 以其他方式结束的（“那次只是失误”观察期满）：409，状态不变
+        r = await call(client, "insight.dispute", dispute_body(stu("syn-withdraw-slip-0001"), cid_b, "one_off_slip"), "bff")
+        slip = r.json()["result"]["dispute_id"]
+        db.psql(f"SET session_replication_role = replica; UPDATE insight.dispute SET created_at = now() - interval '15 days' WHERE id = '{slip}';")
+        async with Ops(db) as ops:
+            assert (await ops.sweep_disputes(P3))["slip_recorded"] == 1
+        closed = await call(client, "insight.dispute_withdraw", withdraw_body(stu("syn-withdraw-closed-0001"), slip), "bff")
+        assert closed.status_code == 409 and C.problem_errors(closed.json()) == []
+        assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{slip}'") == "resolved_unsupported"
+
+        # 家长提出的异议：学生撤不了（404），家长本人能撤
+        r = await call(client, "insight.dispute", dispute_body(gua("syn-withdraw-graise-0001"), cid_c, "i_know"), "bff")
+        assert r.status_code == 200, r.text
+        gd = r.json()["result"]["dispute_id"]
+        assert (await call(client, "insight.dispute_withdraw", withdraw_body(stu("syn-withdraw-gcase-0001"), gd), "bff")).status_code == 404
+        g = await call(client, "insight.dispute_withdraw", withdraw_body(gua("syn-withdraw-gown-0001"), gd), "bff")
+        assert g.status_code == 200 and g.json()["result"]["status"] == "withdrawn"
+    assert q(db, f"SELECT status || '|' || raised_by_role FROM insight.dispute WHERE id = '{gd}'") == "withdrawn|guardian"
+
+
+async def test_dispute_withdraw_replay_of_missing_dispute_is_not_found(sie03db):
+    """幂等记录指向的异议已不存在：重放按“不存在”回 404，不重新执行"""
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    await sync(db, [mr(0, NODE_A, "execute", (0, 1), now)])
+    cid = claim_of(db, NODE_A)
+    async with running_app(db, verifier=VERIFIER, sie03=P3) as client:
+        did = (await call(client, "insight.dispute", dispute_body(stu("syn-wmiss-raise-0001"), cid, "one_off_slip"), "bff")).json()["result"]["dispute_id"]
+        body = withdraw_body(stu("syn-wmiss-withdraw-0001"), did)
+        assert (await call(client, "insight.dispute_withdraw", body, "bff")).status_code == 200
+        db.psql(f"SET session_replication_role = replica; DELETE FROM insight.dispute WHERE id = '{did}';")
+        r = await call(client, "insight.dispute_withdraw", body, "bff")
+        assert r.status_code == 404 and C.problem_errors(r.json()) == []
+
+
 # ---------- 异议：那次只是失误 ----------
 async def test_one_off_slip_records_self_statement_only(sie03db):
     db = sie03db

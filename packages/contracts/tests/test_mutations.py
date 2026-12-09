@@ -158,6 +158,14 @@ SERVICE_MUTATIONS = {
     "洞察写入上下文不要求幂等键": svc("insight", assign(f"{S}.InsightWriteContext.allOf.1.required", [])),
     "异议改用普通上下文": svc("insight", assign(f"{S}.InsightDisputeRequest.properties.context",
                                             {"$ref": "#/components/schemas/InsightContext"})),
+    "撤回改用普通写入上下文": svc("insight", assign(f"{S}.InsightDisputeWithdrawRequest.properties.context",
+                                                {"$ref": "#/components/schemas/InsightWriteContext"})),
+    "撤回结果状态不限": svc("insight", assign(
+        f"{S}.InsightDisputeWithdrawResponse.allOf.1.properties.result.properties.status", {"type": "string"})),
+    "撤回结果加自由文本 note": svc("insight", assign(
+        f"{S}.InsightDisputeWithdrawResponse.allOf.1.properties.result.properties.note", {"type": "string"})),
+    "撤回上下文不要求幂等键": svc("insight", assign(f"{S}.InsightFrontWriteContext.allOf.0",
+                                                {"$ref": "#/components/schemas/InsightContext"})),
     "受众改为可选": svc("insight", assign(f"{S}.InsightContext.required",
                                           ["request_id", "contract_version", "caller", "data_class", "student_ref"])),
     "洞察上下文加 usage_id": svc("insight", assign(f"{S}.InsightContext.properties.usage_id", {"type": "string", "format": "uuid"})),
