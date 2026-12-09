@@ -86,6 +86,7 @@ export const SAMPLES: Record<string, Sample> = {
   'GET /students/{student_id}/star-map/v1': none,  // H5，开关 starmap_v1
   'GET /students/{student_id}/onboarding': none,
   'PUT /students/{student_id}/onboarding/answers': b(() => ({ field_id: 'outer.g1.weekly_available_time', value: { minutes: 300 }, expected_generation: 0 })),
+  'POST /students/{student_id}/onboarding/answers/delete': b(() => ({ field_id: 'outer.g1.weekly_available_time', expected_generation: 0 })),
   'POST /students/{student_id}/onboarding/exams': b(() => ({ subject: 'aya', exam_type: 'midterm', exam_date: '2026-11-10', full_score: 100, raw_score: 92 })),
   'PUT /students/{student_id}/onboarding/textbooks': b(() => ({ subject: 'aya', textbook_version: 'suke-2024' })),
   'POST /students/{student_id}/onboarding/progress': b(() => ({ step: 'onboarding', status: 'started' })),
@@ -175,6 +176,7 @@ export const RATE_EXEMPT: Record<string, string> = {
   'GET /students/{student_id}/star-map/v1': '只读，开关 starmap_v1 只在 dev / test；每个在读且有已发布地图的学科调一次学习服务，陈述受 insight_explain.session.minute 限频（AA：建议加每会话桶，必停）',
   'GET /students/{student_id}/onboarding': '只读（AA）',
   'PUT /students/{student_id}/onboarding/answers': '库里没有 24 小时写入上限，改答案只追加历史行（AA-1：建议加桶，必停）',
+  'POST /students/{student_id}/onboarding/answers/delete': '每次删除让代号加一、只留一条墓碑，行数不增长；同一页面重复点击第二次即 409 或 404（0069）',
   'POST /students/{student_id}/onboarding/exams': '库里 24 小时写入上限（0022：每个录入方 50 条）',
   'PUT /students/{student_id}/onboarding/textbooks': '按（学生、学科、填写账号）upsert，行数有界，但没有频率上限（AA）',
   'POST /students/{student_id}/onboarding/progress': '库里 24 小时写入上限（0022：每个账号 500 条）',

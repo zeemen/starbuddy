@@ -67,6 +67,38 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '429': { description: 写入量超上限（考试记录每个录入方 24 小时 50 条；进度每个账号 24 小时 500 条）, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '403': { description: 账号类型不对，或改变状态的请求 Origin / CSRF 令牌不符, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /bff/v0/students/{student_id}/onboarding/answers/delete:
+    parameters:
+      - $ref: '#/components/parameters/StudentId'
+      - $ref: '#/components/parameters/Session'
+    post:
+      x-sb-auth: session
+      x-sb-rate-buckets: []
+      operationId: postOnboardingAnswerDelete
+      description: >-
+        删除一题（迁移 0069）：学生本人删自己的自述，家长删自己写的观察（由库判断）；家长不能删孩子的自述，也不能删另一位家长的观察。
+        这一题的历史全部物理删除，只留一条不带值的墓碑，代号加一；之后再写要带新代号（重新读取建档视图）。
+        必须带上读到的代号 expected_generation，不是当前最大代号时 409 STALE_GENERATION，不删除；这一题当前没有值（没写过或已删过）时 404。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [field_id, expected_generation]
+              properties:
+                field_id: { type: string, pattern: '^[a-z]+\.g[1-9]\.[a-z0-9_]{2,48}$', description: 须是调用者这一方的字段（学生自述 / 家长观察） }
+                expected_generation: { type: integer, minimum: 0, maximum: 2147483647, description: 读到的这个字段的代号（OnboardingView.generations） }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { description: 无权、学生不存在，或这一题当前没有值（与不存在同样处理）, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '405': { $ref: '#/components/responses/Problem' }
+        '409': { description: STALE_GENERATION（代号不是当前最大代号，重新读取后再删）, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { description: Content-Type 不是 application/json, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+        '403': { description: 账号类型不对，或改变状态的请求 Origin / CSRF 令牌不符, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /bff/v0/students/{student_id}/onboarding/exams:
     parameters:
       - $ref: '#/components/parameters/StudentId'

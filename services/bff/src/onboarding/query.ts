@@ -45,6 +45,8 @@ async function run<T>(pool: Pool, account: string, student: string, fn: (c: impo
     if (code === '54000') return { kind: 'too_many' };
     // 55000 STALE_GENERATION：带的代号不是当前最大代号（迁移 0068）→ 409，调用方重新读取后再提交
     if (code === '55000' && (e as Error).message === 'STALE_GENERATION') return { kind: 'stale' };
+    // P0002 NOTHING_TO_DELETE：逐条删除时这一题当前没有值（没写过或已删过，迁移 0069）→ 与不存在同样 404
+    if (code === 'P0002' && (e as Error).message === 'NOTHING_TO_DELETE') return { kind: 'not_found' };
     throw e;
   }
 }
@@ -72,6 +74,24 @@ export async function submitAnswer(pool: Pool, account: string, student: string,
     if (!role) return false;
     const fn = role === 'self' ? 'insight.submit_self_report' : 'insight.submit_guardian_report';
     await c.query(`SELECT ${fn}($1, $2, $3::jsonb, $4::integer)`, [student, fieldId, JSON.stringify(value), expectedGeneration]);
+    return true;
+  });
+  if (r.kind !== 'ok') return r;
+  return r.value ? { kind: 'ok', value: null } : { kind: 'not_found' };
+}
+
+/** 删除一题（迁移 0069）：学生删自己的自述，家长删自己写的观察（身份由库判断）；历史全删，只留墓碑，代号加一 */
+export async function deleteAnswer(pool: Pool, account: string, student: string, fieldId: unknown, expectedGeneration: unknown): Promise<Outcome> {
+  if (typeof fieldId !== 'string' || !/^[a-z]+\.g[1-9]\.[a-z0-9_]{2,48}$/.test(fieldId)
+      || typeof expectedGeneration !== 'number' || !Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0 || expectedGeneration > 2147483647) {
+    return { kind: 'invalid' };
+  }
+  const r = await run(pool, account, student, async (c) => {
+    const { rows } = await c.query<{ v: OnboardingView | null }>('SELECT insight.onboarding_view($1) AS v', [student]);
+    const role = rows[0]?.v?.role;
+    if (!role) return false;
+    const fn = role === 'self' ? 'insight.delete_self_report' : 'insight.delete_guardian_report';
+    await c.query(`SELECT ${fn}($1, $2, $3::integer)`, [student, fieldId, expectedGeneration]);
     return true;
   });
   if (r.kind !== 'ok') return r;

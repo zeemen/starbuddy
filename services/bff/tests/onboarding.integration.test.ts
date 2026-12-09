@@ -108,6 +108,44 @@ test('代号（迁移 0068）：视图带出代号；带旧代号 409 STALE_GENE
   assert.ok(!(field in (await view(ID.S1, ID.gS)).generations), '家长视图里没有学生字段的代号');
 });
 
+test('逐条删除（迁移 0069）：带代号删掉自己的答案，只留墓碑；旧代号 409、已删 404；家长删不了孩子的自述', { skip: !HAS_DB }, async () => {
+  const field = 'middle.g6.self_pain_points';
+  const g0 = (await view(ID.S1, ID.S1acc)).generations[field] ?? 0;
+  assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: field, value: { points: ['concept'] }, expected_generation: g0 })).status, 200);
+  let r = await call('POST', url(ID.S1, '/answers/delete'), ID.S1acc, { field_id: field, expected_generation: g0 });
+  assert.equal(r.status, 409, '拿写入前的旧代号删：409');
+  assert.equal(((await r.json()) as any).code, 'STALE_GENERATION');
+  assert.deepEqual((await view(ID.S1, ID.S1acc)).reports[field], { points: ['concept'] }, '被拒的删除不动答案');
+  r = await call('POST', url(ID.S1, '/answers/delete'), ID.gS, { field_id: field, expected_generation: g0 + 1 });
+  assert.equal(r.status, 422, '家长删孩子的自述：家长端删除只走家长观察，这一方没有这个字段（422）；孩子的答案不动');
+  assert.deepEqual((await view(ID.S1, ID.S1acc)).reports[field], { points: ['concept'] });
+  for (const bad of [undefined, null, -1, 1.5, '1']) {
+    const b: Record<string, unknown> = { field_id: field };
+    if (bad !== undefined) b['expected_generation'] = bad;
+    assert.equal((await call('POST', url(ID.S1, '/answers/delete'), ID.S1acc, b)).status, 422, String(bad));
+  }
+  assert.equal((await call('POST', url(ID.S1, '/answers/delete'), ID.S1acc, { field_id: 7, expected_generation: g0 + 1 })).status, 422, '字段不是字符串');
+  r = await call('POST', url(ID.S1, '/answers/delete'), ID.S1acc, { field_id: field, expected_generation: g0 + 1 });
+  assert.equal(r.status, 200, '带上读到的代号可以删');
+  const v = await view(ID.S1, ID.S1acc);
+  assert.ok(!(field in v.reports), '视图里不再有这个答案');
+  assert.equal(v.generations[field], g0 + 2, '代号是墓碑的代号');
+  const rows = await su.query(`SELECT count(*)::int AS n, bool_and(value IS NULL) AS tomb FROM insight.self_report WHERE student_id = $1 AND field_id = $2`, [ID.S1, field]);
+  assert.deepEqual(rows.rows[0], { n: 1, tomb: true }, '库里这个字段只剩一条墓碑');
+  r = await call('POST', url(ID.S1, '/answers/delete'), ID.S1acc, { field_id: field, expected_generation: g0 + 2 });
+  assert.equal(r.status, 404, '已经删过再删：404');
+  r = await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: field, value: { points: ['time'] }, expected_generation: g0 + 1 });
+  assert.equal(r.status, 409, '删除前打开的页面拿旧代号提交：409，删掉的值不复活');
+  // 家长删自己写的观察
+  const gf = 'outer.g8.cooperation_capacity';
+  const h0 = (await view(ID.S1, ID.gS)).generations[gf] ?? 0;
+  assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.gS, { field_id: gf, value: { level: 'regular' }, expected_generation: h0 })).status, 200);
+  assert.equal((await call('POST', url(ID.S1, '/answers/delete'), ID.S1acc, { field_id: gf, expected_generation: h0 + 1 })).status, 422,
+    '学生删家长的字段：不合要求（自述没有这个字段）');
+  assert.equal((await call('POST', url(ID.S1, '/answers/delete'), ID.gS, { field_id: gf, expected_generation: h0 + 1 })).status, 200);
+  assert.ok(!(gf in (await view(ID.S1, ID.gS)).reports), '家长视图里不再有这个答案');
+});
+
 test('兄妹、另一户家长、不存在、非法 ID：同一个 404', { skip: !HAS_DB }, async () => {
   const ref = await call('GET', url(ID.missing), ID.S1acc);
   assert.equal(ref.status, 404);
