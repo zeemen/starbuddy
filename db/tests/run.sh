@@ -905,5 +905,8 @@ psql_run -1 < "$U57" >/dev/null 2>"$WORK/up57.err" || { echo "db-test: 失败（
 echo "ok - 0057 回滚后重新执行：已有计划事件回填为 self，约束与写入函数回到 0057" >> "$OUT"
 psql_run </dev/null -c "DELETE FROM insight.behavior_event WHERE student_id = '$PE_S1' AND idempotency_key IN ($PE_KEYS)" >/dev/null
 
+# 学生自述、异议、整档删除的两会话并发测试（specs/sie-deletion-generation 第 1 步）。放在最后：删除竞态会真的删掉一名专用合成学生
+. "$ROOT/db/tests/race_sie.sh"
+
 n=$(grep -c 'ok - ' "$OUT" || true)
 echo "db-test: 通过（${n} 项断言）"
