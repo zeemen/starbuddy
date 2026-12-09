@@ -88,6 +88,9 @@ async function call<T>(account: BffSession, method: string, student: string, sub
 export const getOnboarding = (account: BffSession, student: string) => call<OnboardingView>(account, 'GET', student, '');
 export const putAnswer = (account: BffSession, student: string, field: string, value: unknown, expectedGeneration: number) =>
   call<unknown>(account, 'PUT', student, '/answers', { field_id: field, value, expected_generation: expectedGeneration });
+/** 删除一题（迁移 0069）：学生删自己的自述、家长删自己写的观察；代号对不上 409，当前没有值 404 */
+export const deleteAnswer = (account: BffSession, student: string, field: string, expectedGeneration: number) =>
+  call<unknown>(account, 'POST', student, '/answers/delete', { field_id: field, expected_generation: expectedGeneration });
 /** 页面读到的这个字段的代号（隐藏字段 generation）：非负整数才收，否则当成没带（BFF 回 422） */
 export function generationFrom(form: FormData): number | null {
   const raw = form.get('generation');

@@ -103,6 +103,34 @@ test('两个页面同时改同一题（迁移 0068 代号）：后提交的旧�
                AND superseded_at IS NULL`)).toBe('合成：确认后的目标');
 });
 
+test('删掉一题的答案（迁移 0069）：旧页面删不掉别处改过的答案；删完只留墓碑，可以重新填', async ({ page }) => {
+  const goal = `SELECT count(*) || ':' || count(*) FILTER (WHERE value IS NULL) FROM insight.self_report WHERE student_id = '${STU.S1}' AND field_id = 'through.g9.near_term_goal'`;
+  await as(page, ACC.S1, STU.S1);
+  await page.goto(`/onboarding/${STU.S1}?step=2`);
+  await expect(page.getByTestId('delete-answer')).toBeVisible();
+  // 另一个页面先改：旧页面带着旧代号删，被拒，答案还在
+  const other = await page.context().newPage();
+  await other.goto(`/onboarding/${STU.S1}?step=2`);
+  await other.getByLabel(/目标/).fill('合成：删除前另一页改的目标');
+  await other.getByRole('button', { name: /下一步|完成/ }).click();
+  await expect(other.getByTestId('onboarding')).toHaveAttribute('data-step', 'time');
+  await other.close();
+  await page.getByTestId('delete-answer').click();
+  await expect(page.getByTestId('stale')).toBeVisible();
+  await expect(page.getByLabel(/目标/)).toHaveValue('合成：删除前另一页改的目标');
+  // 看过最新答案后再删：删掉，留在本步，输入框空了，按钮不再出现；库里这个字段只剩一条墓碑
+  await page.getByTestId('delete-answer').click();
+  await expect(page.getByTestId('deleted')).toBeVisible();
+  await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'goal');
+  await expect(page.getByLabel(/目标/)).toHaveValue('');
+  await expect(page.getByTestId('delete-answer')).toHaveCount(0);
+  expect(sql(goal)).toBe('1:1');
+  // 重新填：带墓碑的代号，可以写
+  await page.getByLabel(/目标/).fill('合成：删后重填的目标'); await next(page);
+  await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'time');
+  expect(sql(goal)).toBe('2:1');
+});
+
 test('家长版：对 S1 填不同的可用时间；两方互不可见', async ({ page }) => {
   await as(page, ACC.gS, STU.S1);
   await expect(page.getByTestId('onboarding')).toHaveAttribute('data-role', 'guardian');
@@ -114,6 +142,7 @@ test('家长版：对 S1 填不同的可用时间；两方互不可见', async (
     await page.goto(`/onboarding/${STU.S1}?step=${n}`);
     expect(await page.content()).not.toContain('先把函数学扎实');
     expect(await page.content()).not.toContain('确认后的目标');
+    expect(await page.content()).not.toContain('删后重填的目标');
   }
   // 两边的“每周可用时间”各存各的
   expect(sql(`SELECT (SELECT value->>'minutes' FROM insight.self_report WHERE student_id = '${STU.S1}' AND field_id = 'outer.g1.weekly_available_time' AND superseded_at IS NULL)

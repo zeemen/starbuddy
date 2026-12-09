@@ -791,6 +791,24 @@ M+=(
   ["攻击面：自述写入不固定 pg_temp"]="ALTER FUNCTION $GS SET search_path = pg_catalog, insight, platform;"
 )
 
+# 建档答案逐条删除（0069，specs/sie-deletion-generation 3a）：由 79zp 与 race_sie.sh 的场景 S9 发现。DBMUT_FILTER=删除： 只跑这一组
+DS='insight.delete_self_report(uuid, text, integer)'
+DG='insight.delete_guardian_report(uuid, text, integer)'
+M+=(
+  ["删除：自述删除不核对代号"]="$(afr "$DS" "'IF v_gen <> p_expected_generation THEN'" "'IF false THEN'")"
+  ["删除：家长删除不核对代号"]="$(afr "$DG" "'IF v_gen <> p_expected_generation THEN'" "'IF false THEN'")"
+  ["删除：自述删除可不带代号"]="$(afr "$DS" "' OR p_expected_generation IS NULL OR p_expected_generation < 0 THEN'" "' THEN'")"
+  ["删除：自述删除不加字段锁"]="$(afr "$DS" "'PERFORM pg_advisory_xact_lock('" "'PERFORM abs('")"
+  ["删除：墓碑代号不加一"]="$(afr "$DS" "'VALUES (p_student, p_field, NULL, platform.current_account_id(), v_gen + 1);'" "'VALUES (p_student, p_field, NULL, platform.current_account_id(), v_gen);'")"
+  ["删除：自述历史不物理删除"]="$(afr "$DS" "'DELETE FROM insight.self_report WHERE student_id = p_student AND field_id = p_field;'" "'UPDATE insight.self_report SET superseded_at = now() WHERE student_id = p_student AND field_id = p_field AND superseded_at IS NULL;'")"
+  ["删除：已删过还能再删"]="$(afr "$DS" "'IF NOT EXISTS (SELECT 1 FROM insight.self_report r WHERE'" "'IF false AND NOT EXISTS (SELECT 1 FROM insight.self_report r WHERE'")"
+  ["删除：放行参数用完不清空"]="$(afr "$DS" "'PERFORM set_config(''starbuddy.report_delete'', '''', true);'" "''")"
+  ["删除：家长删除不限本人"]="$(afr "$DG" "'DELETE FROM insight.guardian_report WHERE student_id = p_student AND guardian_account_id = v_me AND field_id = p_field;'" "'DELETE FROM insight.guardian_report WHERE student_id = p_student AND field_id = p_field;'")"
+  ["删除：守卫不核对放行参数里的字段"]="$(afr 'insight.guard_fact_update()' "'= ''self_report:'' || OLD.student_id::text || '':'' || OLD.field_id THEN'" "'LIKE ''self_report:%'' THEN'")"
+  ["删除：视图列出墓碑"]="$(afr 'insight.onboarding_view(uuid)' "'WHERE r.student_id = p_student AND r.superseded_at IS NULL AND r.value IS NOT NULL)'" "'WHERE r.student_id = p_student AND r.superseded_at IS NULL)'")"
+  ["攻击面：自述删除不固定 pg_temp"]="ALTER FUNCTION $DS SET search_path = pg_catalog, insight, platform;"
+)
+
 # 冲刺 5-H 跨科周报 v0（0036，specs/trust-ui-sprint5）：由 79r 与 79p / 79e 发现。DBMUT_FILTER=周报 只跑这一组
 WG='insight.weekly_report_guard()'
 WS='insight.valid_weekly_sentences(jsonb, text)'
@@ -1791,6 +1809,7 @@ declare -A EXPECT=(
   ["攻击面：今日计划守卫不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
   ["攻击面：删除封口守卫不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
   ["攻击面：自述写入不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
+  ["攻击面：自述删除不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
 )
 declare -A KEEP_SNAPSHOT=(["攻击面：可转授的授权"]=1)
 for name in "${!EXPECT[@]}"; do [ -n "${M[$name]+x}" ] || { echo "db-mutation: EXPECT 里的 $name 不是变异"; exit 1; }; done

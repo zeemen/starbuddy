@@ -2,6 +2,7 @@
 # 用它的 psql_run、$WORK、$OUT。S1–S4 是第 1 步补的现有保证；S5–S7 是第 2 步 PR 2a（0067 删除封口）补上的缺口：
 # 删除进行中开始的学生与家长写入不复活、删除完成后家长侧入口与周报一律被拒（规格 lessons 缺口 1–3）；
 # S8 是 PR 2b（0068 代号）：拿着旧代号的并发提交被拒。
+# S9 是 PR 3a（0069 逐条删除）：删除进行中拿着旧代号的写入被拒，删掉的值不复活。
 # 全部合成数据（CLAUDE.md 规则 8）。删除竞态会真的删掉学生，所以不用共享夹具 S1，另建一户：家长 gR，学生 R1（被删除）、R2（异议）。
 # 不靠固定睡眠排先后（与 run.sh 场景 3b 同一写法）：会话 A 写入后不提交，在事务里等到会话 B 因锁进入等待
 # （pg_stat_activity 的 wait_event_type = 'Lock'）或 B 已经提交，才提交；B 在 A 进入等待循环之后才开始。
@@ -236,3 +237,25 @@ grep -q 'STALE_GENERATION' "$WORK/sr_gb.err" || sr_fail "代号竞态：后到�
              FROM insight.self_report WHERE student_id = '$SR_S2' AND field_id = 'middle.g6.stated_interests'")" = "1:1:合成兴趣 A" ] \
   || sr_fail "代号竞态：最后的状态不对，后到的提交留下了行或盖掉了先到的答案"
 echo "ok - 并发：两处拿着同一个旧代号提交，后到的等锁后读到新代号被拒（STALE_GENERATION），先到的答案不被覆盖" >> "$OUT"
+
+# ---------- 场景 S9（0069）：删除与拿着同一代号的写入同时到，删除先到时写入被拒，删掉的值不复活 ----------
+# 接着 S8：R2 的这个字段现在是代号 1 的“合成兴趣 A”。会话 A 用代号 1 删除后不提交，等到会话 B 因同一把字段锁进入等待；
+# 会话 B 是删除前打开的页面，同样拿代号 1 提交新值。A 提交后 B 读到最大代号已是 2（墓碑），按 STALE_GENERATION 拒绝；
+# 最后只剩一条墓碑。删除不加字段锁时 B 不等锁、照样写入（变异“删除：自述删除不加字段锁”）
+printf '%s\n' "SET application_name = 'sr_del_a'; BEGIN; $(sr_bff "$SR_A2")
+  SELECT insight.delete_self_report('$SR_S2', 'middle.g6.stated_interests', 1) \\g /dev/null
+  RESET ROLE;
+  $(sr_wait sr_del_b false)
+  COMMIT;" | psql_run >/dev/null 2>"$WORK/sr_da.err" &
+SR_PID=$!
+sr_until_looping sr_del_a "$SR_PID" || { wait; sr_fail "删除竞态：会话 A 没有进入等待循环：$(cat "$WORK/sr_da.err")"; }
+if printf '%s\n' "SET application_name = 'sr_del_b'; $(sr_bff "$SR_A2")
+  SELECT insight.submit_self_report('$SR_S2', 'middle.g6.stated_interests', '{\"text\": \"合成兴趣 C\"}', 1);" | psql_run >/dev/null 2>"$WORK/sr_db.err"; then
+  wait || true; sr_fail "删除竞态：删除进行中拿着旧代号的写入成功了"
+fi
+wait "$SR_PID" || sr_fail "删除竞态：删除失败：$(cat "$WORK/sr_da.err")"
+grep -q 'STALE_GENERATION' "$WORK/sr_db.err" || sr_fail "删除竞态：写入不是被代号核对拒绝：$(cat "$WORK/sr_db.err")"
+[ "$(sr_q "SELECT count(*) || ':' || max(generation) || ':' || coalesce(max(value ->> 'text'), '墓碑')
+             FROM insight.self_report WHERE student_id = '$SR_S2' AND field_id = 'middle.g6.stated_interests'")" = "1:2:墓碑" ] \
+  || sr_fail "删除竞态：最后的状态不对，应只剩一条代号 2 的墓碑"
+echo "ok - 并发：删除与拿着同一代号的写入同时到，写入等锁后读到墓碑代号被拒，删掉的值不复活" >> "$OUT"

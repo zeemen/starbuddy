@@ -4,7 +4,7 @@
 // 表单只收步骤定义里的选项（valueFor），库里再按字段形状校验一次。出错只带一个固定的提示标记回到本步，不回显输入。
 import { notFound, redirect } from 'next/navigation';
 import type { BffSession } from '../../lib/bff.ts';
-import { EXAM_TYPES, generationFrom, getOnboarding, postExam, postProgress, putAnswer, putTextbook, RANK_BANDS, STEPS, SUBJECT_OPTIONS,
+import { deleteAnswer, EXAM_TYPES, generationFrom, getOnboarding, postExam, postProgress, putAnswer, putTextbook, RANK_BANDS, STEPS, SUBJECT_OPTIONS,
   TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS, valueFor } from '../../lib/onboarding.ts';
 import { actionSession } from '../../lib/session.ts';
 import { isUuid } from '../../lib/star-map.ts';
@@ -35,6 +35,13 @@ export async function stepAction(f: FormData): Promise<void> {
   const step = Number.isInteger(n) && n >= 1 && n <= steps.length ? steps[n - 1]! : null;
   if (!step) redirect(`/onboarding/${student}`);
   const here = `/onboarding/${student}?step=${n}`;
+  if (text(f, 'op') === 'delete') {
+    // 删除这一题的答案（迁移 0069）：带页面读到的代号；别处已改过回 409，回到本步显示最新答案；删完留在本步，不记进度
+    const generation = generationFrom(f);
+    const r = 'field' in step && generation !== null ? await deleteAnswer(account, student, step.field, generation) : null;
+    if (r && !r.ok && r.status === 409) redirect(`${here}&error=stale`);
+    redirect(r !== null && r.ok ? `${here}&deleted=1` : `${here}&error=1`);
+  }
   if (text(f, 'op') === 'skip') {
     await postProgress(account, student, step.key, 'skipped');
   } else {

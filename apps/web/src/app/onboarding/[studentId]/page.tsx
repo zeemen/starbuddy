@@ -90,7 +90,7 @@ function Fields({ step, view }: { step: Step; view: OnboardingView }) {
 
 export default async function OnboardingPage({ params, searchParams }: {
   params: Promise<{ studentId: string }>;
-  searchParams: Promise<{ step?: string; error?: string }>;
+  searchParams: Promise<{ step?: string; error?: string; deleted?: string }>;
 }) {
   const { studentId } = await params;
   // 身份只来自真实会话（4-H H2）：没有或失效去登录页；学生版、家长版由 BFF 按会话身份判断
@@ -138,6 +138,7 @@ export default async function OnboardingPage({ params, searchParams }: {
       <p className="muted">第 {n} / {steps.length} 页</p>
       {sp.error === '1' ? <p role="alert" data-testid="error">这一页的填写不完整或格式不对，请再看一下，或者直接跳过。</p> : null}
       {sp.error === 'stale' ? <p role="alert" data-testid="stale">这一题刚在别处改过，下面已换成最新的答案，请看一下再提交。</p> : null}
+      {sp.deleted === '1' ? <p role="status" data-testid="deleted">这一题的答案已经删掉了，可以重新填，也可以跳过。</p> : null}
       <form action={stepAction}>
         <input type="hidden" name="student" value={studentId} />
         <input type="hidden" name="csrf" value={ps.session.csrf} />
@@ -149,6 +150,12 @@ export default async function OnboardingPage({ params, searchParams }: {
           <button type="submit" name="op" value="skip" formNoValidate>跳过</button>{' '}
           <button type="submit" name="op" value="answer">{n === steps.length ? '完成' : '下一步'}</button>
         </p>
+        {'field' in step && step.field in view.reports ? (
+          <p>
+            <button type="submit" name="op" value="delete" formNoValidate data-testid="delete-answer">删掉这一题的答案</button>{' '}
+            <span className="muted">删掉后以前填过的也一并删除，不能恢复。</span>
+          </p>
+        ) : null}
       </form>
     </main>
   );
