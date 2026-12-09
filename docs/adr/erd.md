@@ -120,6 +120,7 @@ erDiagram
 | `insight.claim_template` | 人工登记（必停项） | insight、learning、bff（只看已审核） | 可见范围上限；对学生或家长可见的必须有文本模板 |
 | `insight.claim` | 只有 `starbuddy_insight`（无 DELETE，UPDATE 限定列） | bff 按学生本人 / 绑定家长与可见范围；learning 只看含 agent 的；都只看未过期、模板仍有效的非终态判断 | 五种状态，推翻与撤回为终态；每次写入带原因（行内 change_reason）；推断必须有证据、模型版本与依据行；到期时间不超过模板最长有效期 |
 | `insight.claim_history` | 触发器（属主 `starbuddy_authz`） | 只有 insight | 每次新建与修改一行（原因加快照）；只能追加；只随判断级联删除 |
+| `insight.tool_idempotency`（0070） | 只有 `starbuddy_insight`（无 DELETE；只能改写已过期的行） | 只有 insight | 写入工具（异议、预测）的幂等记录：键 = 调用方 + 工具 + 学生 + 幂等键；只存请求指纹与结果 ID，不存响应内容；有效期固定 24 小时（守卫设定），结果须属于同一学生；过期行由 `retention_purge_tool_idempotency`（只授 scheduler）按批删除；随删除请求删除 |
 
 状态机：假设 → 成立 → 待验证 → 成立 / 推翻；任何非终态 → 撤回。每次写入都要在行里带原因，原因必须与流转匹配；不改状态的修改只能是 revised 或 visibility_changed；假设不能直接推翻（SIE-00 待人确认 #1）。判断是陈述层，不是第二真相源（规则 2）。
 
