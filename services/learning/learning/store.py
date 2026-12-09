@@ -98,6 +98,12 @@ async def claim(pool, *, method, key, subject, student_id, fingerprint, attempt_
             return Claim("takeover", list(row["attempt_ids"]), token)
     except asyncpg.ForeignKeyViolationError:
         raise IngestError(404, "STUDENT_NOT_FOUND", "student_ref is not a registered student") from None
+    except asyncpg.InsufficientPrivilegeError as e:
+        # 删除封口守卫（迁移 0067）先于外键检查：档案不存在或已执行删除都是 42501 not allowed，同样当作学生不存在。
+        # 别的权限错误（授权配错）照常抛出
+        if getattr(e, "message", None) != "not allowed":
+            raise
+        raise IngestError(404, "STUDENT_NOT_FOUND", "student_ref is not a registered student") from None
 
 
 @dataclass

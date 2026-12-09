@@ -792,6 +792,7 @@ func|platform.enqueue_claim_dispute(uuid)|starbuddy_insight|EXECUTE|starbuddy_au
 func|platform.enroll_subject(uuid,platform.subject)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.enroll_subject(uuid,platform.subject)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|platform.ensure_partitions_ahead(timestamp with time zone)|starbuddy_scheduler|EXECUTE|SUPERUSER
+func|platform.erasure_fence()|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.erasure_in_progress(uuid)|starbuddy_eraser|EXECUTE|SUPERUSER
 func|platform.evidence_payload_ok(text,jsonb)|PUBLIC|EXECUTE|SUPERUSER
 func|platform.evidence_source_type(text)|starbuddy_learning|EXECUTE|SUPERUSER
@@ -1067,6 +1068,7 @@ owner|platform.create_guardian_invite(uuid,interval)|starbuddy_authz
 owner|platform.create_student(uuid,smallint,text,text,date)|starbuddy_authz
 owner|platform.enqueue_claim_dispute(uuid)|starbuddy_authz
 owner|platform.enroll_subject(uuid,platform.subject)|starbuddy_authz
+owner|platform.erasure_fence()|starbuddy_authz
 owner|platform.execute_due_erasures(timestamp with time zone)|starbuddy_eraser
 owner|platform.exit_internal_test(uuid)|starbuddy_authz
 owner|platform.export_student_data(uuid)|starbuddy_authz
@@ -1689,6 +1691,7 @@ secdef|platform.create_student(uuid,smallint,text,text,date)
 secdef|platform.enqueue_claim_dispute(uuid)
 secdef|platform.enroll_subject(uuid,platform.subject)
 secdef|platform.ensure_partitions_ahead(timestamp with time zone)
+secdef|platform.erasure_fence()
 secdef|platform.execute_due_erasures(timestamp with time zone)
 secdef|platform.exit_internal_test(uuid)
 secdef|platform.export_student_data(uuid)
