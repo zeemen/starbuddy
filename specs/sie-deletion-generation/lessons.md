@@ -149,8 +149,9 @@
 
 ### 验证
 - 回填在一次性库里实测：同一学生同一字段三条历史编成 1–3；两位家长分开计；视图代号正确；回填后带 3 写入成功；触发器恢复为启用。
-- 库变异“代号”组 7/7、“攻击面：自述写入不固定 pg_temp”1/1 被发现；BFF 变异“建档：过期代号当成 CONFLICT”“建档：不校验代号类型”见下。
-- `make db-test`、`make bff-test`、`make pentest-env-test` 通过。
+- 库变异“代号”组 7/7、“攻击面：自述写入不固定 pg_temp”1/1 被发现；BFF 变异“建档：”组 6/6 被发现（含新增的“过期代号当成 CONFLICT”“不校验代号类型”）。
+- `make check-fast`、`make db-test`、`make bff-test`、`make pentest-env-test`、`make web-test`（210 通过、1 跳过）通过。
+  本机 Playwright 锁定版本的 headless_shell 没装，用 `PW_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium` 指向预装浏览器跑。
 
 ### 部署顺序
 旧签名删掉了，迁移 0068 与 BFF 要一起上；先上迁移、BFF 还是旧版的那段时间建档答题会 500。前端旧页面不带代号时 BFF 回 422。
