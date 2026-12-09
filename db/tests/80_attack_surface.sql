@@ -150,6 +150,8 @@ SELECT t.ok(NOT EXISTS (
      -- 0069（3a）：逐条删除只删本人一个字段的历史并留墓碑（学生本人 / 已绑定家长本人，只授 BFF；79zp）
      AND NOT (p.oid = 'insight.delete_self_report(uuid, text, integer)'::regprocedure AND g.nspname = 'insight' AND g.relname = 'self_report')
      AND NOT (p.oid = 'insight.delete_guardian_report(uuid, text, integer)'::regprocedure AND g.nspname = 'insight' AND g.relname = 'guardian_report')
+     -- 0070（3b）：幂等记录保留期清理只删已过期的行（不按学生删，只授调度器；79zq）
+     AND NOT (p.oid = 'insight.retention_purge_tool_idempotency(timestamptz, integer)'::regprocedure AND g.nspname = 'insight' AND g.relname = 'tool_idempotency')
      AND (p.prosrc ~* ('delete\s+from\s+(only\s+)?"?' || g.nspname || '"?\s*\.\s*"?' || g.relname || '"?(\s|;|$)')
           OR p.prosrc ~* 'delete\s+from\s+%[is]')),
   '攻击面：除删除执行函数外，没有函数删除个人层清单里的表');

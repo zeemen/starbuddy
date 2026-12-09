@@ -80,6 +80,7 @@ def reset(db, students: tuple[str, ...] = (S4,)) -> None:
     """清掉这些学生的 SIE-03 行与判断（超级用户 replica 模式，只为夹具；守卫不许应用角色删）"""
     ids = ", ".join(f"'{s}'" for s in students)
     db.psql(f"""SET session_replication_role = replica;
+      DELETE FROM insight.tool_idempotency WHERE student_id IN ({ids});
       DELETE FROM insight.exam_reconciliation WHERE student_id IN ({ids});
       DELETE FROM insight.exam_prediction WHERE student_id IN ({ids});
       DELETE FROM insight.intervention_log WHERE student_id IN ({ids});

@@ -72,6 +72,17 @@ col|insight.intervention_log.student_id|starbuddy_insight|INSERT|SUPERUSER
 col|insight.monthly_plan.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|insight.onboarding_progress.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|insight.self_report.student_id|starbuddy_eraser|SELECT|SUPERUSER
+col|insight.tool_idempotency.caller|starbuddy_authz|SELECT|SUPERUSER
+col|insight.tool_idempotency.created_at|starbuddy_insight|UPDATE|SUPERUSER
+col|insight.tool_idempotency.expires_at|starbuddy_authz|SELECT|SUPERUSER
+col|insight.tool_idempotency.expires_at|starbuddy_insight|UPDATE|SUPERUSER
+col|insight.tool_idempotency.idempotency_key|starbuddy_authz|SELECT|SUPERUSER
+col|insight.tool_idempotency.request_digest|starbuddy_insight|UPDATE|SUPERUSER
+col|insight.tool_idempotency.result_id|starbuddy_insight|UPDATE|SUPERUSER
+col|insight.tool_idempotency.result_kind|starbuddy_insight|UPDATE|SUPERUSER
+col|insight.tool_idempotency.student_id|starbuddy_authz|SELECT|SUPERUSER
+col|insight.tool_idempotency.student_id|starbuddy_eraser|SELECT|SUPERUSER
+col|insight.tool_idempotency.tool|starbuddy_authz|SELECT|SUPERUSER
 col|insight.weekly_report.algorithm_version|starbuddy_insight|INSERT|SUPERUSER
 col|insight.weekly_report.audience|starbuddy_bff|SELECT|SUPERUSER
 col|insight.weekly_report.audience|starbuddy_insight|INSERT|SUPERUSER
@@ -628,6 +639,8 @@ func|insight.record_onboarding_step(uuid,text,text)|starbuddy_authz|EXECUTE|star
 func|insight.record_onboarding_step(uuid,text,text)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|insight.retention_purge_behavior_event(timestamp with time zone,integer)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|insight.retention_purge_behavior_event(timestamp with time zone,integer)|starbuddy_scheduler|EXECUTE|starbuddy_authz
+func|insight.retention_purge_tool_idempotency(timestamp with time zone,integer)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|insight.retention_purge_tool_idempotency(timestamp with time zone,integer)|starbuddy_scheduler|EXECUTE|starbuddy_authz
 func|insight.save_monthly_plan(uuid,date,jsonb)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|insight.save_monthly_plan(uuid,date,jsonb)|starbuddy_insight|EXECUTE|starbuddy_authz
 func|insight.submit_exam_plan(uuid,platform.subject,text,date,numeric,text[])|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1032,6 +1045,7 @@ owner|insight.record_behavior_event(uuid,text,jsonb,timestamp with time zone,uui
 owner|insight.record_confidence_probe(uuid,platform.subject,text,text,timestamp with time zone,uuid)|starbuddy_authz
 owner|insight.record_onboarding_step(uuid,text,text)|starbuddy_authz
 owner|insight.retention_purge_behavior_event(timestamp with time zone,integer)|starbuddy_authz
+owner|insight.retention_purge_tool_idempotency(timestamp with time zone,integer)|starbuddy_authz
 owner|insight.save_monthly_plan(uuid,date,jsonb)|starbuddy_authz
 owner|insight.submit_exam_plan(uuid,platform.subject,text,date,numeric,text[])|starbuddy_authz
 owner|insight.submit_exam_record(uuid,platform.subject,text,date,numeric,numeric,text,text,text)|starbuddy_authz
@@ -1235,6 +1249,10 @@ rel|insight.self_report|starbuddy_authz|UPDATE|SUPERUSER
 rel|insight.self_report|starbuddy_eraser|DELETE|SUPERUSER
 rel|insight.self_report|starbuddy_insight|SELECT|SUPERUSER
 rel|insight.self_report|starbuddy_learning|SELECT|SUPERUSER
+rel|insight.tool_idempotency|starbuddy_authz|DELETE|SUPERUSER
+rel|insight.tool_idempotency|starbuddy_eraser|DELETE|SUPERUSER
+rel|insight.tool_idempotency|starbuddy_insight|INSERT|SUPERUSER
+rel|insight.tool_idempotency|starbuddy_insight|SELECT|SUPERUSER
 rel|insight.weekly_report|starbuddy_authz|SELECT|SUPERUSER
 rel|insight.weekly_report|starbuddy_eraser|DELETE|SUPERUSER
 rel|insight.weekly_report|starbuddy_insight|SELECT|SUPERUSER
@@ -1658,6 +1676,7 @@ secdef|insight.record_behavior_event(uuid,text,jsonb,timestamp with time zone,uu
 secdef|insight.record_confidence_probe(uuid,platform.subject,text,text,timestamp with time zone,uuid)
 secdef|insight.record_onboarding_step(uuid,text,text)
 secdef|insight.retention_purge_behavior_event(timestamp with time zone,integer)
+secdef|insight.retention_purge_tool_idempotency(timestamp with time zone,integer)
 secdef|insight.save_monthly_plan(uuid,date,jsonb)
 secdef|insight.submit_exam_plan(uuid,platform.subject,text,date,numeric,text[])
 secdef|insight.submit_exam_record(uuid,platform.subject,text,date,numeric,numeric,text,text,text)

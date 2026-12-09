@@ -153,6 +153,66 @@ async def test_i_know_supported_end_to_end(sie03db):
     assert m["i_know_total"] >= 1 and m["stub_scheduled"] >= 1 and m["valid"] is False and m["rate"] is None
 
 
+# ---------- 幂等记录在库里（迁移 0070，sie-deletion-generation 3b） ----------
+def idem_row(db, key: str, student: str = S4) -> str:
+    return q(db, f"SELECT caller || '|' || tool || '|' || result_kind || '|' || result_id || '|' || extract(epoch FROM expires_at - created_at)::int "
+                 f"|| '|' || length(request_digest) FROM insight.tool_idempotency WHERE student_id = '{student}' AND idempotency_key = '{key}'")
+
+
+async def test_idempotency_record_survives_restart(sie03db):
+    """换一个服务实例（相当于重启或多实例）：同 key 同体照样返回原结果、同 key 异体 409；记录只有指纹与结果 ID；
+    过期之后同一个键按新请求处理（库里的天然幂等返回同一条未结束异议），记录随之刷新"""
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    await sync(db, [mr(0, NODE_A, "execute", (0, 1), now)])
+    cid = claim_of(db, NODE_A)
+    key = "syn-idem-restart-0001"
+    body = dispute_body(stu(key), cid, "one_off_slip")
+    async with running_app(db, verifier=VERIFIER, sie03=P3) as client:
+        r1 = await call(client, "insight.dispute", body, "bff")
+        assert r1.status_code == 200, r1.text
+    out = r1.json()
+    did = out["result"]["dispute_id"]
+    assert idem_row(db, key) == f"bff|insight.dispute|dispute|{did}|86400|64"
+    cols = q(db, "SELECT string_agg(column_name, ',' ORDER BY ordinal_position) FROM information_schema.columns "
+                 "WHERE table_schema = 'insight' AND table_name = 'tool_idempotency'")
+    assert cols == "caller,tool,student_id,idempotency_key,request_digest,result_kind,result_id,created_at,expires_at"  # 不存响应内容
+    async with running_app(db, verifier=VERIFIER, sie03=P3) as client:  # 新实例：进程内什么都没有
+        retry = copy.deepcopy(body)
+        retry["context"]["request_id"] = str(uuid.uuid4())
+        r2 = await call(client, "insight.dispute", retry, "bff")
+        assert r2.status_code == 200 and r2.json() == out
+        other = copy.deepcopy(retry)
+        other["kind"] = "data_error"
+        r3 = await call(client, "insight.dispute", other, "bff")
+        assert r3.status_code == 409 and r3.json()["code"] == "IDEMPOTENCY_CONFLICT" and C.problem_errors(r3.json()) == []
+    assert q(db, f"SELECT count(*) FROM insight.dispute WHERE claim_id = '{cid}'") == "1"
+    db.psql(f"SET session_replication_role = replica; UPDATE insight.tool_idempotency SET created_at = now() - interval '25 hours', "
+            f"expires_at = now() - interval '1 hour' WHERE student_id = '{S4}' AND idempotency_key = '{key}';")
+    async with running_app(db, verifier=VERIFIER, sie03=P3) as client:
+        r4 = await call(client, "insight.dispute", other, "bff")  # 过期：不再 409，按新请求执行
+        assert r4.status_code == 200, r4.text
+        assert r4.json()["result"]["dispute_id"] != did and r4.json()["result"]["next_step"] == "open_fact_for_correction"
+    assert idem_row(db, key).startswith(f"bff|insight.dispute|dispute|{r4.json()['result']['dispute_id']}|86400")
+    assert q(db, f"SELECT expires_at > now() FROM insight.tool_idempotency WHERE student_id = '{S4}' AND idempotency_key = '{key}'") == "t"
+
+
+async def test_idempotency_replay_of_missing_result_is_not_found(sie03db):
+    """记录指向的异议已不存在（只可能来自人工清理，删除请求会连记录一起删）：重放按“不存在”回 404，不重新执行"""
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    await sync(db, [mr(0, NODE_A, "execute", (0, 1), now)])
+    cid = claim_of(db, NODE_A)
+    body = dispute_body(stu("syn-idem-missing-0001"), cid, "one_off_slip")
+    async with running_app(db, verifier=VERIFIER, sie03=P3) as client:
+        assert (await call(client, "insight.dispute", body, "bff")).status_code == 200
+        db.psql(f"SET session_replication_role = replica; DELETE FROM insight.dispute WHERE claim_id = '{cid}';")
+        r = await call(client, "insight.dispute", body, "bff")
+        assert r.status_code == 404 and C.problem_errors(r.json()) == []
+    assert q(db, f"SELECT count(*) FROM insight.dispute WHERE claim_id = '{cid}'") == "0"
+
 async def test_i_know_not_supported_needs_signed_policy(sie03db):
     db = sie03db
     reset(db)
@@ -398,6 +458,37 @@ async def freeze_today(db, plan: str) -> int:
     finally:
         await conn.close()
 
+
+async def test_predict_replay_returns_current_state(sie03db):
+    """预测的幂等重放（0070）：按记录里的预测 ID 回库重读——同一场考试冻结前被另一个 key 的预测更新过，重放返回更新后的当前值
+    （同一条预测、同一条判断）；编排层的记录 caller = orchestrator"""
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    await sync(db, [mr(0, NODE_A, "stable", (0, 1), now), mr(1, NODE_B, "execute", (2, 3), now)])
+    tomorrow = await shanghai_today(db) + timedelta(days=1)
+    await plan_exam(db, "monthly", tomorrow, 100, [NODE_A, NODE_B])
+    few = StaticMastery([mr(0, NODE_A, "stable", (0, 1), now), mr(1, NODE_B, "execute", (2, 3), now)])
+    many = StaticMastery([mr(0, NODE_A, "stable", tuple(range(0, 8)), now), mr(1, NODE_B, "execute", tuple(range(8, 16)), now)])
+    first = exam_body("syn-idem-predict-0001", "monthly", tomorrow, 100, [NODE_A, NODE_B])
+    async with running_app(db, verifier=VERIFIER, sie03=P3, mastery=few) as client:
+        r1 = await call(client, "insight.predict", first)
+        assert r1.status_code == 200, r1.text
+    pid = r1.json()["result"]["prediction_id"]
+    assert idem_row(db, "syn-idem-predict-0001") == f"orchestrator|insight.predict|prediction|{pid}|86400|64"
+    async with running_app(db, verifier=VERIFIER, sie03=P3, mastery=many) as client:
+        r2 = await call(client, "insight.predict", exam_body("syn-idem-predict-0002", "monthly", tomorrow, 100, [NODE_A, NODE_B]))
+        assert r2.status_code == 200 and r2.json()["result"]["prediction_id"] == pid
+        retry = copy.deepcopy(first)
+        retry["context"]["request_id"] = str(uuid.uuid4())
+        r3 = await call(client, "insight.predict", retry)
+        assert r3.status_code == 200 and C.validate("InsightPredictResponse", r3.json()) == []
+        assert r3.json() == r2.json()  # 同一条预测的当前值（证据更多、区间更窄），不是首次调用时的旧值
+        assert r3.json()["result"]["high"] - r3.json()["result"]["low"] < r1.json()["result"]["high"] - r1.json()["result"]["low"]
+        bad = copy.deepcopy(first)
+        bad["exam"]["full_score"] = 120
+        r4 = await call(client, "insight.predict", bad)
+        assert r4.status_code == 409 and r4.json()["code"] == "IDEMPOTENCY_CONFLICT"
 
 async def test_predict_freeze_and_reconcile_end_to_end(sie03db):
     db = sie03db

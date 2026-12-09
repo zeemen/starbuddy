@@ -381,16 +381,18 @@ async def test_partition_ensure_semantics():
 
 @pytest.mark.anyio
 async def test_retention_purge_loop_semantics():
-    """保留期清理（0063，PLT-23）：五张表依次、每张表一批不满即停；任何一张表到了批次上限 more_due"""
-    c = FakeConn([1000, 5, 0, 3, 0, 1000, 7])
+    """保留期清理（0063，PLT-23；0070 幂等记录）：六张表依次、每张表一批不满即停；任何一张表到了批次上限 more_due"""
+    c = FakeConn([1000, 5, 0, 3, 0, 1000, 7, 2])
     per, batches, more = await scheduled.purge_retention(c)
-    assert per == {"ingest_request": 1005, "auth_otp_challenge": 0, "auth_session": 3, "auth_rate_counter": 0, "behavior_event": 1007}
-    assert batches == 7 and more is False
+    assert per == {"ingest_request": 1005, "auth_otp_challenge": 0, "auth_session": 3, "auth_rate_counter": 0, "behavior_event": 1007,
+                   "tool_idempotency": 2}
+    assert batches == 8 and more is False
     funcs = [sql.split("(")[0].removeprefix("SELECT ") for sql, _ in c.calls]
     assert funcs == ["platform.retention_purge_ingest_request"] * 2 + ["platform.retention_purge_auth_otp", "platform.retention_purge_auth_session",
-                     "platform.retention_purge_auth_rate_counter"] + ["insight.retention_purge_behavior_event"] * 2
+                     "platform.retention_purge_auth_rate_counter"] + ["insight.retention_purge_behavior_event"] * 2 \
+        + ["insight.retention_purge_tool_idempotency"]
     assert all(sql.endswith("(now(), $1::integer)") and args == (1000,) for sql, args in c.calls)
-    per, batches, more = await scheduled.purge_retention(FakeConn([3, 3, 0, 0, 0, 0]), 3, max_batches=2)
+    per, batches, more = await scheduled.purge_retention(FakeConn([3, 3, 0, 0, 0, 0, 0]), 3, max_batches=2)
     assert per["ingest_request"] == 6 and more is True                # 第一张表到了上限，其余照常清理
     with pytest.raises(scheduled.SchedulerRoleError):
         await scheduled.purge_retention(FakeConn([5], role_ok=False))
@@ -430,7 +432,8 @@ def test_data_maintenance_on_local_db(scheddb):
         assert p.returncode == 0, p.stderr
         out = json.loads(p.stdout)
         assert out["job"] == "retention-purge" and out["purged"]["auth_rate_counter"] >= 1 and out["more_due"] is False
-        assert sorted(out["purged"]) == ["auth_otp_challenge", "auth_rate_counter", "auth_session", "behavior_event", "ingest_request"]
+        assert sorted(out["purged"]) == ["auth_otp_challenge", "auth_rate_counter", "auth_session", "behavior_event", "ingest_request",
+                                       "tool_idempotency"]
         assert not UUID_ANY.search(p.stdout) and len(p.stdout.splitlines()) == 1
         left = db.psql("SELECT count(*) FILTER (WHERE key_digest = sha256('syn-dm-old')) || ',' || count(*) FILTER (WHERE key_digest = sha256('syn-dm-new'))"
                        " FROM platform.auth_rate_counter WHERE bucket = 'syn.dm.day'").strip()
