@@ -253,7 +253,7 @@ class ToolCore:
             kind, id_field = RESULT_KINDS[tool]
             try:
                 await self.idempotency.put(idem[0], idem[1], kind, str(result[id_field]))
-            except (asyncpg.PostgresError, OSError) as e:
+            except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as e:
                 # 写入已经完成：记录失败不改结果，只记编码（重试由库里的天然幂等兜底，见 insight.idempotency）
                 log.error(json.dumps({"event": "idempotency_put_failed", "tool": tool, "error_class": type(e).__name__[:48]},
                                      ensure_ascii=False))
