@@ -1,7 +1,7 @@
 """洞察服务工具的唯一实现层（HTTP 只调 ToolCore.call）。
 
 处理顺序：调用方准入（令牌决定 caller，按工具限定为契约允许的调用方）→ 契约版本 → 请求体 caller 与令牌一致 →
-按契约严格校验请求 → insight.record 回 501（见下）→ 写入类工具查幂等缓存 → 执行 → 组统一信封 →
+按契约严格校验请求 → insight.record 回 501（见下）→ 写入类工具查幂等记录 → 执行（命中则按记录重放） → 组统一信封 →
 按契约校验响应，不合格回 500（不把不合契约的数据交出去）。
 
 SIE-03（specs/sie-03-dispute-reconcile，PR②）：
@@ -13,9 +13,10 @@ SIE-03（specs/sie-03-dispute-reconcile，PR②）：
   ToolCore 单独构造时缺省没有掌握行 → 证据不足 409）。
 - insight.reconcile（只给编排层，只读）：读对账卡，陈述只由判断渲染（每句带 claim_id，只取 agent 可见的判断）。
 - insight.export / insight.erase（只给家长）：经 GuardianRequests；0035 的库函数只授 BFF 会话，缺省实现不通（501，lessons）。
-- 幂等：契约要求同 key 同体返回原结果、同 key 异体 409。本步用进程内缓存（作用域 调用方 + 工具 + 学生 + key，24 小时，
-  最多 10000 条）；跨进程与重启后的保证靠库里的天然幂等（同一人同一判断同一类的未结束异议返回原异议、每场考试一条预测、
-  导出与删除请求的库函数），持久的幂等表需要迁移（lessons 待人确认）。
+- 幂等：契约要求同 key 同体返回原结果、同 key 异体 409。insight.dispute 与 insight.predict 的记录存在库里（迁移 0070
+  insight.tool_idempotency，sie-deletion-generation 3b；作用域 调用方 + 工具 + 学生 + key，24 小时），只存请求指纹与结果 ID，
+  重放时按 ID 回库重组（返回那条异议 / 预测的当前状态，见 insight.idempotency）。导出与删除（未接线，501）、record（501）
+  不记录，导出与删除请求靠 0035 库函数的天然幂等。
 
 - insight.claims、insight.context 只给编排层（受众 agent）；insight.explain 给 BFF（学生本人 / 家长）与编排层。
 - 前端受众（student / guardian）只看到可见范围含该受众的非终态、未到期、模板已审核的判断；看不到的判断与“不存在”
@@ -33,12 +34,10 @@ SIE-03（specs/sie-03-dispute-reconcile，PR②）：
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import re
 import time
-from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Mapping, Protocol
 
@@ -47,6 +46,7 @@ import yaml
 
 from ..claims import NODE_ID
 from ..dispute import UnavailableVerificationScheduler, VerificationScheduler
+from ..idempotency import RESULT_KINDS, IdempotencyStore, MemoryIdempotencyStore, request_digest
 from ..guardian_requests import GuardianRequests, NotWired, UnwiredGuardianRequests, erase_result, export_result
 from ..metrics import METRIC_DEFS
 from ..policy import Policy
@@ -58,7 +58,7 @@ from ..report import build_first_report
 from ..shared import ROOT, Forbidden, consistency
 from ..sie03_policy import Sie03Policy
 from ..store import VisibleClaim
-from ..store_sie03 import Sie03Store, StoreError
+from ..store_sie03 import DisputeOutcome, PredictOutcome, Sie03Store, StoreError
 from .contract import CONTRACT_VERSION, NOT_IMPLEMENTED, Contract
 from .errors import ServiceError, forbidden, internal, invalid, not_found, not_implemented
 
@@ -145,42 +145,12 @@ def load_field_dictionary(path: Path = FIELD_DICTIONARY) -> dict[str, dict[str, 
             for f in doc["fields"]}
 
 
-class IdempotencyCache:
-    """进程内幂等缓存：键 = (调用方, 工具, 学生, idempotency_key)，值 = (请求摘要, 响应)。摘要不含 request_id（重试会换）"""
-
-    def __init__(self, max_entries: int = 10_000, ttl_seconds: float = 24 * 3600) -> None:
-        self.max_entries = max_entries
-        self.ttl = ttl_seconds
-        self._d: OrderedDict[tuple[str, ...], tuple[str, dict, float]] = OrderedDict()
-
-    @staticmethod
-    def digest(body: Mapping[str, Any]) -> str:
-        b = dict(body)
-        b["context"] = {k: v for k, v in dict(body["context"]).items() if k != "request_id"}
-        return hashlib.sha256(json.dumps(b, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
-
-    def get(self, key: tuple[str, ...], digest: str) -> dict | None:
-        hit = self._d.get(key)
-        if hit is None or time.monotonic() - hit[2] > self.ttl:
-            self._d.pop(key, None)
-            return None
-        if hit[0] != digest:
-            raise ServiceError(409, "IDEMPOTENCY_CONFLICT", "idempotency key was used with a different request")
-        return hit[1]
-
-    def put(self, key: tuple[str, ...], digest: str, response: dict) -> None:
-        self._d[key] = (digest, response, time.monotonic())
-        self._d.move_to_end(key)
-        while len(self._d) > self.max_entries:
-            self._d.popitem(last=False)
-
-
 class ToolCore:
     def __init__(self, store: ClaimReader, contract: Contract, policy: Policy, forbidden: Forbidden,
                  verifier: ActorVerifier | None = None, fields: Mapping[str, Mapping[str, Any]] | None = None, *,
                  sie03: Sie03Policy | None = None, ops: Sie03Store | None = None, scheduler: VerificationScheduler | None = None,
                  mastery: MasterySource | None = None, guardian: GuardianRequests | None = None,
-                 check_cfg: "consistency.CheckConfig | None" = None) -> None:
+                 check_cfg: "consistency.CheckConfig | None" = None, idempotency: IdempotencyStore | None = None) -> None:
         self.store = store
         self.check_cfg = check_cfg  # 首份报告一致性检查词表（insight.report；不配置时 501）
         self.contract = contract
@@ -193,7 +163,8 @@ class ToolCore:
         self.scheduler = scheduler or UnavailableVerificationScheduler()  # 接口桩只由 create_app 在 test 环境注入（F2）
         self.mastery = mastery or NoMasterySource()
         self.guardian = guardian or UnwiredGuardianRequests()
-        self.idempotency = IdempotencyCache()
+        # 幂等记录：create_app 注入库实现（0070 insight.tool_idempotency）；单独构造时是进程内实现
+        self.idempotency = idempotency or MemoryIdempotencyStore()
         self.handlers: dict[str, Callable[[dict, str], Awaitable[tuple[dict, dict]]]] = {
             "insight.claims": self.claims, "insight.context": self.context, "insight.explain": self.explain,
             "insight.dispute": self.dispute, "insight.predict": self.predict, "insight.reconcile": self.reconcile,
@@ -249,18 +220,25 @@ class ToolCore:
             raise not_implemented("no write path for this event in the insight service yet")
         # BFF 代表学生 / 家长的写入：先核对 actor（按账号、受众与学生在库里再核；link_id 只经契约校验存在，不进核对；
         # 核对不可用时一律不通过，与 explain 同一口径），
-        # 再查幂等缓存——命中缓存也要先过这一道（安全审查 F4、F6）
+        # 再查幂等记录——命中记录也要先过这一道（安全审查 F4、F6）
         if caller == "bff" and tool in WRITE_TOOLS and not await self.verifier.verify(ctx.get("actor") or {}, ctx["audience"],
                                                                                     ctx["student_ref"]):
             raise not_found()
+        # 幂等（0070）：同 key 同体 → 按记录里的结果 ID 回库重组响应（不重新执行）；同 key 异体 → 409
         idem = None
-        if tool in WRITE_TOOLS and ctx.get("idempotency_key"):
-            idem = ((caller, tool, ctx["student_ref"], ctx["idempotency_key"]), IdempotencyCache.digest(body))
-            cached = self.idempotency.get(*idem)
-            if cached is not None:
-                return cached
+        replay_of: str | None = None
+        if tool in RESULT_KINDS and ctx.get("idempotency_key"):
+            idem = ((caller, tool, ctx["student_ref"], ctx["idempotency_key"]), request_digest(body))
+            hit = await self.idempotency.get(idem[0])
+            if hit is not None:
+                if hit.digest != idem[1] or hit.result_kind != RESULT_KINDS[tool][0]:
+                    raise ServiceError(409, "IDEMPOTENCY_CONFLICT", "idempotency key was used with a different request")
+                replay_of = hit.result_id
         try:
-            result, meta = await self.handlers[tool](body, caller)
+            if replay_of is not None:
+                result, meta = await self._replay(tool, body, replay_of)
+            else:
+                result, meta = await self.handlers[tool](body, caller)
         except StoreError as e:
             raise _store_error(e) from None
         envelope: dict[str, Any] = {"contract_version": CONTRACT_VERSION, "result": result,
@@ -271,9 +249,23 @@ class ToolCore:
         if bad:
             log.error(json.dumps({"tool": tool, "response_contract_errors": bad[:20]}, ensure_ascii=False))
             raise internal()
-        if idem is not None:
-            self.idempotency.put(idem[0], idem[1], envelope)
+        if idem is not None and replay_of is None:
+            kind, id_field = RESULT_KINDS[tool]
+            try:
+                await self.idempotency.put(idem[0], idem[1], kind, str(result[id_field]))
+            except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as e:
+                # 写入已经完成：记录失败不改结果，只记编码（重试由库里的天然幂等兜底，见 insight.idempotency）
+                log.error(json.dumps({"event": "idempotency_put_failed", "tool": tool, "error_class": type(e).__name__[:48]},
+                                     ensure_ascii=False))
         return envelope
+
+    async def _replay(self, tool: str, body: dict, result_id: str) -> tuple[dict, dict]:
+        """幂等重放：按结果 ID 回库重读，与首次执行用同一套结果组装（见 insight.idempotency）"""
+        assert self.ops is not None and self.sie03 is not None
+        student = body["context"]["student_ref"]
+        if tool == "insight.dispute":
+            return self._dispute_result(await self.ops.replay_dispute(student, result_id, self.scheduler, self.sie03))
+        return self._predict_result(await self.ops.read_prediction(student, result_id))
 
     # ---------- 公共 ----------
     def _source(self, tool: str) -> str:
@@ -399,6 +391,9 @@ class ToolCore:
             raise not_implemented("verification tasks are not available in this environment")
         out = await self.ops.raise_dispute(ctx["student_ref"], body["claim_id"], body["kind"], actor["role"], actor["actor_ref"],
                                            self.scheduler, self.sie03)
+        return self._dispute_result(out)
+
+    def _dispute_result(self, out: "DisputeOutcome") -> tuple[dict, dict]:
         result: dict[str, Any] = {"dispute_id": out.dispute_id, "next_step": out.next_step}
         if out.verification_item_refs:
             result["verification_item_refs"] = list(out.verification_item_refs)
@@ -416,6 +411,9 @@ class ToolCore:
         student, exam = body["context"]["student_ref"], body["exam"]
         rows = await self.mastery.rows(student, exam["subject"], list(exam["scope_node_ids"]))
         out = await self.ops.predict(student, exam, rows, self.sie03)
+        return self._predict_result(out)
+
+    def _predict_result(self, out: "PredictOutcome") -> tuple[dict, dict]:
         result = {"prediction_id": out.prediction_id, "claim_id": out.claim_id, "low": out.low, "high": out.high,
                   "interval_level": 0.8, "frozen_at": (out.frozen_at or out.freeze_at).isoformat(),
                   "basis": {"node_count": out.node_count, "evidence_count": out.evidence_count}}

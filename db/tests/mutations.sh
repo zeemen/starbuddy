@@ -809,6 +809,23 @@ M+=(
   ["攻击面：自述删除不固定 pg_temp"]="ALTER FUNCTION $DS SET search_path = pg_catalog, insight, platform;"
 )
 
+# 洞察服务写入工具的持久幂等（0070，specs/sie-deletion-generation 3b）：由 79zq、79zn、79p 与 80 发现。DBMUT_FILTER=幂等： 只跑这一组
+TI='insight.tool_idempotency_guard()'
+RTI='insight.retention_purge_tool_idempotency(timestamp with time zone, integer)'
+M+=(
+  ["幂等：守卫不核对结果属于该学生"]="$(afr "$TI" "' AND d.student_id = NEW.student_id'" "''")"
+  ["幂等：有效期可由洞察服务指定"]="ALTER TABLE insight.tool_idempotency DROP CONSTRAINT tool_idempotency_ttl; $(afr "$TI" "'NEW.expires_at := now() + interval ''24 hours'';'" "'NULL;'")"
+  ["幂等：可改写未过期的记录"]="$(afr "$TI" "'IF OLD.expires_at > now() THEN'" "'IF false THEN'")"
+  ["幂等：过期后键可改"]="$(afr "$TI" "'IF (NEW.caller, NEW.tool'" "'IF false AND (NEW.caller, NEW.tool'")"
+  ["幂等：清理不看过期"]="$(afr "$RTI" "'WHERE x.expires_at <= p_now'" "'WHERE true'")"
+  ["幂等：清理不核对时钟与批量"]="$(afr "$RTI" "'PERFORM platform.retention_args_ok(p_now, p_batch);'" "''")"
+  ["幂等：洞察服务可以删除"]="GRANT DELETE ON insight.tool_idempotency TO starbuddy_insight;"
+  ["幂等：清理授给洞察服务"]="GRANT EXECUTE ON FUNCTION $RTI TO starbuddy_insight;"
+  ["幂等：不登记进个人层表清单"]="DELETE FROM platform.personal_table_registry WHERE nspname = 'insight' AND relname = 'tool_idempotency';"
+  ["幂等：不挂删除封口"]="DROP TRIGGER erasure_fence ON insight.tool_idempotency;"
+  ["攻击面：幂等清理不固定 pg_temp"]="ALTER FUNCTION $RTI SET search_path = pg_catalog, insight;"
+)
+
 # 冲刺 5-H 跨科周报 v0（0036，specs/trust-ui-sprint5）：由 79r 与 79p / 79e 发现。DBMUT_FILTER=周报 只跑这一组
 WG='insight.weekly_report_guard()'
 WS='insight.valid_weekly_sentences(jsonb, text)'
@@ -1810,6 +1827,7 @@ declare -A EXPECT=(
   ["攻击面：删除封口守卫不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
   ["攻击面：自述写入不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
   ["攻击面：自述删除不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
+  ["攻击面：幂等清理不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
 )
 declare -A KEEP_SNAPSHOT=(["攻击面：可转授的授权"]=1)
 for name in "${!EXPECT[@]}"; do [ -n "${M[$name]+x}" ] || { echo "db-mutation: EXPECT 里的 $name 不是变异"; exit 1; }; done

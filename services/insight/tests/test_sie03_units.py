@@ -17,7 +17,7 @@ from insight.policy import CONFIG_DIR, PolicyError
 from insight.predict import EXAM_TYPES, PredictInputError, SentenceClaim, check_sentences, predict_interval, reconcile_plan
 from insight.service.contract import contract
 from insight.service.errors import ServiceError
-from insight.service.tools import IdempotencyCache
+from insight.idempotency import MemoryIdempotencyStore, request_digest
 from insight.shared import ROOT, forbidden_matcher
 from insight.sie03_policy import (ACTIONS, ADJUSTMENTS, DIRECTIONS, ERASE_SCOPES, NEXT_STEPS, check_copy, parse_sie03,
                                   synthetic_sie03)
@@ -356,21 +356,24 @@ def test_export_and_erase_mapping_is_contract_shaped():
             ticket_from_erasure(bad, P3.erase_scopes)
 
 
-# ---------- 幂等缓存 ----------
-def test_idempotency_cache():
-    cache = IdempotencyCache(max_entries=2)
+# ---------- 幂等记录（进程内实现；库实现见 test_sie03_db 与 db/tests/79zq） ----------
+@pytest.mark.anyio
+async def test_idempotency_memory_store():
+    store = MemoryIdempotencyStore(max_entries=2)
     body = {"context": {"request_id": "r1", "idempotency_key": "k" * 16}, "claim_id": "x"}
     key = ("bff", "insight.dispute", STUDENT, "k" * 16)
-    d = IdempotencyCache.digest(body)
-    assert cache.get(key, d) is None
-    cache.put(key, d, {"ok": 1})
+    d = request_digest(body)
+    assert await store.get(key) is None
+    await store.put(key, d, "dispute", "id-1")
     retry = copy.deepcopy(body)
-    retry["context"]["request_id"] = "r2"  # 重试换 request_id：同一个请求
-    assert cache.get(key, IdempotencyCache.digest(retry)) == {"ok": 1}
+    retry["context"]["request_id"] = "r2"  # 重试换 request_id：同一个请求，指纹不变
+    assert request_digest(retry) == d
+    hit = await store.get(key)
+    assert hit is not None and (hit.digest, hit.result_kind, hit.result_id) == (d, "dispute", "id-1")
     other = copy.deepcopy(body)
     other["claim_id"] = "y"
-    with pytest.raises(ServiceError) as e:
-        cache.get(key, IdempotencyCache.digest(other))
-    assert e.value.status == 409 and e.value.code == "IDEMPOTENCY_CONFLICT"
-    cache.put(("a",), d, {}), cache.put(("b",), d, {})
-    assert cache.get(key, d) is None  # 超出容量：最早的被淘汰
+    assert request_digest(other) != d  # 异体：指纹不同（409 由工具层判定）
+    await store.put(key, request_digest(other), "dispute", "id-2")
+    assert (await store.get(key)).result_id == "id-1"  # 同一个键还有效：不覆盖
+    await store.put(("a", "t", STUDENT, "a" * 16), d, "dispute", "a"), await store.put(("b", "t", STUDENT, "b" * 16), d, "dispute", "b")
+    assert await store.get(key) is None  # 超出容量：最早的被淘汰

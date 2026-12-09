@@ -122,8 +122,13 @@ M=(
   $'未签字也下发\tinsight/store_sie03.py\t        if not params.signed:\t        if False:\ttests/test_sie03_db.py'
   $'SIE-03 占位文案不过词表\tinsight/sie03_policy.py\t    hits = check_copy(copy, forbidden or forbidden_matcher())\t    hits = []\ttests/test_sie03_units.py'
   $'调度器角色不断言\tinsight/scheduled.py\t    if row["predefined"] or row["others"] or not row["is_scheduler"] or row["cur"] != ROLE:\t    if False:\ttests/test_sie03_db.py'
-  $'幂等同 key 异体不报 409\tinsight/service/tools.py\t        if hit[0] != digest:\t        if False:\ttests/test_sie03_units.py tests/test_sie03_db.py'
-  $'幂等摘要含 request_id\tinsight/service/tools.py\t        b["context"] = {k: v for k, v in dict(body["context"]).items() if k != "request_id"}\t        b["context"] = dict(body["context"])\ttests/test_sie03_units.py'
+  $'幂等同 key 异体不报 409\tinsight/service/tools.py\t                if hit.digest != idem[1] or hit.result_kind != RESULT_KINDS[tool][0]:\t                if False:\ttests/test_sie03_db.py'
+  $'幂等摘要含 request_id\tinsight/idempotency.py\t    b["context"] = {k: v for k, v in dict(body["context"]).items() if k != "request_id"}\t    b["context"] = dict(body["context"])\ttests/test_sie03_units.py'
+  # 持久幂等（0070，sie-deletion-generation 3b）：记录在库里、命中按 ID 重放、过期不算
+  $'幂等记录不写库（只进程内）\tinsight/service/app.py\t                                       idempotency=DbIdempotencyStore(p)))\t                                       idempotency=None))\ttests/test_sie03_db.py'
+  $'幂等命中不重放（重新执行）\tinsight/service/tools.py\t                replay_of = hit.result_id\t                replay_of = None\ttests/test_sie03_db.py'
+  $'幂等记录过期仍算命中\tinsight/idempotency.py\t AND idempotency_key = $4 AND expires_at > now()\t AND idempotency_key = $4\ttests/test_sie03_db.py'
+  $'进程内幂等覆盖仍有效的键\tinsight/idempotency.py\t        if old is not None:  # 同一个键还有效：不覆盖（与库里的写法一致）\n            return\t        if False:\n            return\ttests/test_sie03_units.py'
   $'导出缺省不接线却放行\tinsight/guardian_requests.py\t        raise NotWired("export library function is granted to the BFF session only")\t        return ExportTicket("00000000-0000-4000-8000-000000000000", "queued")\ttests/test_service_unit.py'
   # SIE-03 PR② 审查修改（安全审查 F1–F6、契约审查 M2、M3、6–8）
   $'预测可见范围为空时回退到模板上限\tinsight/store_sie03.py\t                if not vis:\n                    raise Unavailable("prediction visibility")\t                if not vis:\n                    vis = tpl.max_visibility[:1]\ttests/test_sie03_db.py'

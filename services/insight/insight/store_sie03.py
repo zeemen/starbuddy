@@ -213,6 +213,40 @@ class Sie03Store:
                 self.stats["verification_cancelled"] += len(ids) - failed
             raise
 
+    async def replay_dispute(self, student: str, dispute_id: str, scheduler: VerificationScheduler,
+                             params: Sie03Policy) -> DisputeOutcome:
+        """幂等重放（0070，sie-deletion-generation 3b）：按幂等记录里的异议 ID 回库重读、重组与提出时同样形状的结果。
+        幂等表只存指纹与 ID，不存响应内容（规则 2）；返回的是这条异议的当前状态（验证任务引用、事实引用、判断证据随库里现状）。
+        异议不属于该学生或已不存在 → NotFound（与“不存在”同一个 404）。只读，不改任何行"""
+        async with self.pool.acquire() as conn:
+            d = await conn.fetchrow(
+                """SELECT d.id, d.kind, d.verification_task_refs, d.created_at, d.fact_kind, d.fact_id,
+                          c.subject::text AS subject, c.evidence_ids
+                     FROM insight.dispute d JOIN insight.claim c ON c.id = d.claim_id
+                    WHERE d.id = $1::uuid AND d.student_id = $2::uuid""", dispute_id, student)
+        if d is None:
+            raise NotFound()
+        ev = tuple(dict.fromkeys(str(e) for e in d["evidence_ids"]))
+        if d["kind"] == "i_know":
+            refs = [str(x) for x in d["verification_task_refs"] or ()]
+            items = tuple(await scheduler.describe(d["subject"], refs)) if refs and d["subject"] is not None else ()
+            return DisputeOutcome(str(d["id"]), NEXT_STEP["i_know"], items, verify_by(d["created_at"], params.dispute.verify_within_hours),
+                                  evidence_ids=ev)
+        if d["kind"] == "data_error":
+            return DisputeOutcome(str(d["id"]), NEXT_STEP["data_error"], fact_ref=fact_ref(d["fact_kind"], str(d["fact_id"])), evidence_ids=ev)
+        return DisputeOutcome(str(d["id"]), NEXT_STEP[d["kind"]], evidence_ids=ev)
+
+    async def read_prediction(self, student: str, prediction_id: str) -> PredictOutcome:
+        """幂等重放（0070）：按 ID 读该学生的一条预测的当前值（冻结前可能已被同一场考试的新预测更新）。不存在 → NotFound"""
+        async with self.pool.acquire() as conn:
+            r = await conn.fetchrow(
+                """SELECT p.*, insight.exam_freeze_at(e.exam_date) AS freeze_at
+                     FROM insight.exam_prediction p JOIN insight.exam_record e ON e.id = p.exam_record_id
+                    WHERE p.id = $1::uuid AND p.student_id = $2::uuid""", prediction_id, student)
+        if r is None:
+            raise NotFound()
+        return self._outcome(r, r["freeze_at"])
+
     @staticmethod
     async def _visible_claim(conn: asyncpg.Connection, student: str, claim_id: str, audience: str) -> ClaimRow | None:
         r = await conn.fetchrow(

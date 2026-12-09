@@ -162,13 +162,15 @@ PARTITION_FUNC = "platform.ensure_partitions_ahead"
 HORIZON_FUNC = "platform.partition_horizon"
 MIN_MONTHS_AHEAD = 3                             # 续建之后，任何一张表已建到的最后一个月不足“当月 + 3 个月”即告警（spec 默认）
 PARTITIONED = ("attempt", "evidence_event", "model_call_log", "usage_ledger")
-# 表 → 库函数（保留期写在库函数里：写入幂等 30 天、验证码过期后 1 天、会话失效后 30 天、限流计数 2 天、行为事件 180 天）
+# 表 → 库函数（保留期写在库函数里：写入幂等 30 天、验证码过期后 1 天、会话失效后 30 天、限流计数 2 天、行为事件 180 天；
+# 0070 洞察服务幂等记录：过期（24 小时有效期）即删）
 RETENTION_FUNCS = {
     "ingest_request": "platform.retention_purge_ingest_request",
     "auth_otp_challenge": "platform.retention_purge_auth_otp",
     "auth_session": "platform.retention_purge_auth_session",
     "auth_rate_counter": "platform.retention_purge_auth_rate_counter",
     "behavior_event": "insight.retention_purge_behavior_event",
+    "tool_idempotency": "insight.retention_purge_tool_idempotency",
 }
 
 
@@ -186,7 +188,7 @@ async def ensure_partitions(conn: asyncpg.Connection) -> dict[str, Any]:
 
 
 async def purge_retention(conn: asyncpg.Connection, batch: int = 1000, max_batches: int = 10_000) -> tuple[dict[str, int], int, bool]:
-    """五张表依次清理：每张表每批一个事务、一批不满即停。返回（表 → 删除条数, 总批次数, 是否有表到了批次上限仍可能有到期）"""
+    """六张表依次清理（0063 的五张与 0070 的幂等记录）：每张表每批一个事务、一批不满即停。返回（表 → 删除条数, 总批次数, 是否有表到了批次上限仍可能有到期）"""
     if not 1 <= batch <= MAX_PURGE_BATCH or max_batches < 1:
         raise ValueError("batch must be 1-10000 and max_batches positive")
     await assert_scheduler_role(conn)

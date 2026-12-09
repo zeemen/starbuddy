@@ -284,6 +284,10 @@ BEGIN
                                  s, v_today + 5))::uuid;
   v_pred := t.m_as('starbuddy_insight', NULL, format($f$INSERT INTO insight.exam_prediction (student_id, exam_record_id, claim_id, interval_low,
       interval_high, basis, algorithm_version) VALUES (%L, %L, %L, 70, 85, '{}', 'sie-predict@0.1.0') RETURNING id::text$f$, s, v_plan, v_exam))::uuid;
+  -- 洞察服务写入工具的幂等记录（0070）：经 starbuddy_insight 写入，结果是上面这条预测；幂等键带该学生的内容标记
+  PERFORM t.m_as('starbuddy_insight', NULL, format($f$INSERT INTO insight.tool_idempotency (caller, tool, student_id, idempotency_key, request_digest,
+      result_kind, result_id, expires_at) VALUES ('orchestrator', 'insight.predict', %L, %L, %L, 'prediction', %L, now()) RETURNING 'ok'$f$,
+      s, 'syn-idem-' || p_token, encode(sha256(convert_to('idem-' || p_token, 'UTF8')), 'hex'), v_pred));
   -- 模拟考试日已到（与 79p 同一做法：超级用户临时停用只追加守卫，把考试日改到昨天），再由定时任务冻结
   ALTER TABLE insight.exam_record DISABLE TRIGGER guard_fact_update;
   UPDATE insight.exam_record SET exam_date = v_today - 1 WHERE id = v_plan;

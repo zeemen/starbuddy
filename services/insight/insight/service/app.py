@@ -25,6 +25,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..dispute import VerificationScheduler, default_scheduler
 from ..guardian_requests import GuardianRequests
+from ..idempotency import DbIdempotencyStore
 from ..monthly import MonthlyConfig, TemplateLibrary, load_monthly_config, load_templates
 from ..policy import Policy, load_check_config, load_policy
 from ..predict import DbMasterySource, MasterySource
@@ -184,7 +185,8 @@ def create_app(settings: Settings, *, pool: asyncpg.Pool | None = None, contract
                                        sie03=the_sie03, ops=ops,
                                        scheduler=scheduler or default_scheduler(settings.env, settings.learning),
                                        mastery=mastery or DbMasterySource(p),
-                                       guardian=guardian, check_cfg=check_cfg))
+                                       guardian=guardian, check_cfg=check_cfg,
+                                       idempotency=DbIdempotencyStore(p)))  # 0070 持久幂等记录（3b）
             state["ready_pool"] = p  # 就绪探针（LT-03）：角色断言与全部装配通过之后才放进来
             yield
         finally:
