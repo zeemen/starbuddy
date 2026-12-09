@@ -42,6 +42,10 @@ export const raiseDispute = (s: BffSession, student: string, claim: string, kind
   call<{ dispute_id: string; kind: string; next_step: string; verify_by: string | null }>(
     'dispute', s, 'POST', `${S(student)}/claims/${claim}/disputes`, { kind, idempotency_key: idempotencyKey });
 export const fetchDisputes = (s: BffSession, student: string) => call<unknown>('dispute', s, 'GET', `${S(student)}/disputes`);
+/** 撤回自己提出、还没有结束的异议（sie-deletion-generation 3c） */
+export const withdrawDispute = (s: BffSession, student: string, dispute: string, idempotencyKey: string) =>
+  call<{ dispute_id: string; status: string; withdrawn_at: string }>(
+    'dispute', s, 'POST', `${S(student)}/disputes/${dispute}/withdraw`, { idempotency_key: idempotencyKey });
 
 // ---------------------------------------------------------------- 考试（开关 reconcile）
 

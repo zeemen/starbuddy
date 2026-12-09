@@ -401,7 +401,7 @@ export function activeRoutes(features: ReadonlySet<TrustFeature> = new Set(), st
           ...(internalTest ? INTERNAL_TEST_ROUTES : []), ...(lesson ? LESSON_ROUTES : []), ...(entry ? ENTRY_ROUTES : [])];
 }
 
-/** 路由模板编译成正则：路径参数（student_id、session_id、probe_id、claim_id、exam_id、export_job_id、request_id、entry_id）一律只匹配小写 UUID；学科码 {subject} 只匹配小写字母（H4） */
+/** 路由模板编译成正则：路径参数（student_id、session_id、probe_id、claim_id、dispute_id、exam_id、export_job_id、request_id、entry_id）一律只匹配小写 UUID；学科码 {subject} 只匹配小写字母（H4） */
 export interface Compiled { route: Route; re: RegExp; names: string[] }
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const PARAM: Record<string, string> = { subject: '[a-z]{2,16}' };

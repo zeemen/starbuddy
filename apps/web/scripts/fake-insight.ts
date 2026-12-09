@@ -1,6 +1,6 @@
 // 端到端用的合成洞察服务桩（SIE-02b 第二步 PR 2：首份报告开发演示页，e2e/first-report.spec.ts）：只在 scripts/e2e.sh 的一次性环境里起，
 // 只监听 127.0.0.1，只认 BFF 的服务间令牌（FAKE_INSIGHT_TOKEN，每次随机生成、只经环境变量传）。
-// 只实现 insight.report、insight.explain 与 insight.dispute 三个工具，返回契约（packages/contracts/openapi/insight-service.v0.9.yaml）形状的统一信封：
+// 只实现 insight.report、insight.explain、insight.dispute 与 insight.dispute_withdraw 四个工具，返回契约（packages/contracts/openapi/insight-service.v0.9.yaml）形状的统一信封：
 // 学生 R1（db/seeds/dev/first-report-synthetic.sql）的四条合成判断（报告与解释）；学生 GT（db/seeds/dev/weekly-synthetic.sql）的六条合成判断
 // （解释与异议，specs/why-page-e2e：f1 成立、f2 假设、f3 已推翻、f4 已撤回、f5 待验证；f6 的解释故意回 503，核对读取不可用的降级）。
 // 其余学生、判断一律 404（与“没有报告”“无权”同一个），其他工具 501。异议只按契约形状受理（不落库、不模拟洞察服务的二次授权核对）。
@@ -108,7 +108,8 @@ createServer((req, res) => {
   void (async () => {
     let out: { status: number; body: unknown };
     if (req.headers['authorization'] !== `Bearer ${TOKEN}`) out = problem(401, 'UNAUTHENTICATED');
-    else if (req.method !== 'POST' || !['/v0/insight.report', '/v0/insight.explain', '/v0/insight.dispute'].includes(req.url ?? '')) {
+    else if (req.method !== 'POST'
+             || !['/v0/insight.report', '/v0/insight.explain', '/v0/insight.dispute', '/v0/insight.dispute_withdraw'].includes(req.url ?? '')) {
       out = problem(501, 'NOT_IMPLEMENTED');
     }
     else {
@@ -121,6 +122,12 @@ createServer((req, res) => {
           || typeof ctx['student_ref'] !== 'string' || !UUID.test(ctx['student_ref'])
           || (audience === 'guardian' && (typeof actor['link_id'] !== 'string' || !UUID.test(actor['link_id'])))) {
         out = problem(400, 'INVALID_REQUEST');
+      } else if (req.url === '/v0/insight.dispute_withdraw') {
+        // 撤回（sie-deletion-generation 3c）：BFF 已在库里核过“本人提出”；桩只核形状，回执带同一个异议 ID（不写库，列表状态不变）
+        const d = b?.['dispute_id'];
+        out = ctx['student_ref'] !== GT ? problem(404, 'NOT_FOUND')
+          : typeof d !== 'string' || !UUID.test(d) || typeof ctx['idempotency_key'] !== 'string' ? problem(400, 'INVALID_REQUEST')
+          : { status: 200, body: envelope({ dispute_id: d, status: 'withdrawn', withdrawn_at: new Date().toISOString() }) };
       } else if (ctx['student_ref'] === GT) {
         const c = GT_CLAIMS.find((x) => x.id === b?.['claim_id']);
         if (req.url === '/v0/insight.report' || !c) out = problem(404, 'NOT_FOUND');

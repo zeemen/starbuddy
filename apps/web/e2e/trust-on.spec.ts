@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ALL_SHELL_COPY, DISPUTE, WHY } from '../src/shell/copy.ts';
+import { ALL_SHELL_COPY, DISPUTE, DISPUTE_WITHDRAW_RESULT, WHY } from '../src/shell/copy.ts';
 import { targets } from './crawl-pages.ts';
 import { crawlClaimBinding, ledger, weeklyTexts } from './claim-binding.ts';
 import { domLeaks, expectNoDomLeak, FORBIDDEN_CODES } from './dom-leak.ts';
@@ -491,7 +491,27 @@ test('证据表与异议表：手机宽度按卡片排列、无横向滚动，�
   await loginGuardian(page, 'gH');
   await cardsMatchDesktop(page, `/family/${GT}/why/${F(1)}`, 'why-evidence', [WHY.colTime, WHY.colKind, WHY.colLevel, WHY.colNode]);
   await cardsMatchDesktop(page, `/family/${GT}/disputes`, 'disputes',
-    [DISPUTE.colKind, DISPUTE.colStatus, DISPUTE.colCreated, DISPUTE.colResolved, DISPUTE.colClaim]);
+    [DISPUTE.colKind, DISPUTE.colStatus, DISPUTE.colCreated, DISPUTE.colResolved, DISPUTE.colClaim, DISPUTE.colAction]);
   await loginStudent(page, GT);
   await cardsMatchDesktop(page, `/s/${GT}/why/${F(1)}`, 'why-evidence', [WHY.colTime, WHY.colKind, WHY.colLevel, WHY.colNode]);
+});
+
+test('撤回异议（sie-deletion-generation 3c）：只有进行中的行有撤回按钮；家长撤回自己提出的，结果只显示占位文案；学生看不到家长提出的', async ({ page }) => {
+  // 依赖上一个用例插入的两条家长异议（一条进行中、一条已处理）
+  await loginGuardian(page, 'gH');
+  await page.goto(`/family/${GT}/disputes`);
+  const open = page.locator('[data-dispute-status="open"]');
+  await expect(open).toHaveCount(1);
+  await expect(page.locator('[data-dispute-status="rejected"] [data-testid="dispute-withdraw"]')).toHaveCount(0);
+  const form = open.getByTestId('dispute-withdraw');
+  await expect(form).toHaveAttribute('data-hydrated', 'true');
+  await form.getByRole('button', { name: DISPUTE.withdraw }).click();
+  await expect(form.locator('[role="status"]')).toHaveAttribute('data-code', 'withdrawn');
+  await expect(form.locator('[role="status"]')).toHaveText(DISPUTE_WITHDRAW_RESULT['withdrawn']!);
+  await onlyCopyOrClaims(page);
+  await expectNoDomLeak(page);
+  await axe(page);
+  await loginStudent(page, GT);
+  await page.goto(`/s/${GT}/disputes`);
+  await expect(page.getByTestId('dispute-withdraw')).toHaveCount(0);
 });

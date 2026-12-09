@@ -1,7 +1,8 @@
 // SIE-03 PR③：信任界面的 BFF 读写接口（specs/sie-03-dispute-reconcile/spec.md 范围 3；页面随冲刺 5-H）。
 // 每条路由挂在一个功能开关上（src/trust/features.ts：dispute / reconcile / weekly / data_rights），默认关闭：关闭时不注册，
 // 与表外路径同一个 404（4-H“信任界面预留”验收继续成立）。
-//   异议（dispute）：提出 → 洞察服务 insight.dispute；查看自己提出的异议与状态（0032 RLS：只读自己提出的，家长须有效绑定）。
+//   异议（dispute）：提出 → 洞察服务 insight.dispute；查看自己提出的异议与状态（0032 RLS：只读自己提出的，家长须有效绑定）；
+//     撤回自己提出、还没有结束的异议 → insight.dispute_withdraw（sie-deletion-generation 3c）。
 //   考试（reconcile）：录入考试安排（insight.submit_exam_plan）、按安排录成绩（insight.submit_exam_score）；读预测与对账卡。
 //   周报（weekly，冲刺 5-H）：读最近一周已生成的周报（0036 insight.weekly_report，按受众只读），每句在库里再核判断。
 //   学情档案页（profile，KGE-04 第二步 PR 4）：经 0037 陈述视图读引用（不含待办），按调用者身份再核判断，文字经 insight.explain。
@@ -102,6 +103,47 @@ const disputeCreate: Handler = async (ctx) => {
     case 'ok':
       // 只有编码与时间：不转发 fact_ref（原始事实的内部引用）与验证题引用（接口桩的占位）
       return json(200, { dispute_id: out.value.dispute_id, kind, next_step: out.value.next_step, verify_by: out.value.verify_by });
+    case 'not_found': return problem(P.NOT_FOUND);
+    case 'conflict': return problem(P.STATE_CONFLICT);
+    case 'too_many': return problem(P.WRITE_CAP);
+    case 'invalid': return problem(P.INVALID);
+    default: return problem(P.TRUST_UNAVAILABLE);
+  }
+};
+
+/**
+ * 撤回自己提出的异议（sie-deletion-generation 3c）→ 洞察服务 insight.dispute_withdraw。
+ * 先在库里（会话 RLS：0032 只放行自己提出的，家长须有效绑定）再显式按提出人找这条异议：找不到一律同一个 404，不到洞察服务；
+ * 状态由洞察服务判（已被本人撤回返回现状，以其他方式结束的 409）。只回异议 ID、状态编码与撤回时间。
+ */
+const disputeWithdraw: Handler = async (ctx) => {
+  const b = ctx.body;
+  if (!exactKeys(b, ['idempotency_key'])) return problem(P.INVALID);
+  const key = b['idempotency_key'];
+  if (typeof key !== 'string' || !IDEMPOTENCY_KEY.test(key)) return problem(P.INVALID);
+  const s = ctx.session!;
+  const id = student(ctx);
+  const disputeId = ctx.params['dispute_id']!;
+  const audience = audienceOf(ctx);
+  const pre = await withAccount(ctx.deps.pool, s.accountId, async (c) => {
+    const q: Query = (sql, p) => c.query(sql, p);
+    if (!(await readable(q, id))) return null;
+    const { rows } = await c.query(
+      `SELECT 1 FROM insight.dispute d WHERE d.id = $1 AND d.student_id = $2 AND d.raised_by = platform.current_account_id()
+          AND d.raised_by_role = $3`, [disputeId, id, audience]);
+    if (rows.length === 0) return null;
+    return { linkId: audience === 'guardian' ? await linkIdFor(q, id) : undefined };
+  });
+  if (!pre || (audience === 'guardian' && !pre.linkId)) return problem(P.NOT_FOUND);
+  const client = ctx.deps.trust?.dispute;
+  if (!client) return problem(P.TRUST_UNAVAILABLE);
+  // 幂等键与提出异议同一做法（按账号派生，另一个用途标签，原键不出 BFF）
+  const idem = `bff.${trustMac(ctx.deps.keys, 'dispute-withdraw-idem', `${s.accountId}:${key}`).slice(0, 48)}`;
+  const who: Who = { studentRef: id, audience, actorRef: s.accountId, ...(pre.linkId ? { linkId: pre.linkId } : {}) };
+  const out = await client.withdraw({ ...who, disputeId, idempotencyKey: idem }, timeoutOf(ctx.deps));
+  ctx.note('outcome', out.kind);
+  switch (out.kind) {
+    case 'ok': return json(200, { dispute_id: out.value.dispute_id, status: out.value.status, withdrawn_at: out.value.withdrawn_at });
     case 'not_found': return problem(P.NOT_FOUND);
     case 'conflict': return problem(P.STATE_CONFLICT);
     case 'too_many': return problem(P.WRITE_CAP);
@@ -714,6 +756,7 @@ const write = (feature: Feature, path: string, auth: Route['auth'], body: boolea
 export const TRUST_ROUTES: readonly Route[] = [
   write('dispute', `${S}/claims/{claim_id}/disputes`, 'session', true, disputeCreate, [{ bucket: 'dispute.account.hour', dim: 'account' }], true),
   read('dispute', `${S}/disputes`, 'session', disputeList, [{ bucket: 'trust_read.session.minute', dim: 'session' }]),
+  write('dispute', `${S}/disputes/{dispute_id}/withdraw`, 'session', true, disputeWithdraw, [{ bucket: 'dispute.account.hour', dim: 'account' }], true),
   write('reconcile', `${S}/exams`, 'session', true, examPlan, [{ bucket: 'exam_write.account.hour', dim: 'account' }]),
   write('reconcile', `${S}/exams/{exam_id}/score`, 'session', true, examScore, [{ bucket: 'exam_write.account.hour', dim: 'account' }]),
   read('reconcile', `${S}/exams/{exam_id}/prediction`, 'session', prediction, [{ bucket: 'exam_view.session.minute', dim: 'session' }], true),

@@ -16,7 +16,7 @@ import type { Route } from '../src/http/routes.ts';
 import { TRUST_ROUTES } from '../src/http/trust-routes.ts';
 import { loadShellConfig, type ShellConfig } from '../src/shell/config.ts';
 import type { ExplainRequest, InsightClient, RenderedStatement } from '../src/shell/insight-client.ts';
-import type { DisputeClient, DisputeOutcome, DisputeRequest, ExamViewClient, ExamViewRequest } from '../src/trust/clients.ts';
+import type { DisputeClient, DisputeOutcome, DisputeRequest, ExamViewClient, ExamViewRequest, WithdrawOutcome, WithdrawRequest } from '../src/trust/clients.ts';
 import { CLAIM_HOLD_MS, MemoryExportStore } from '../src/trust/exports.ts';
 import { TRUST_FEATURES } from '../src/trust/features.ts';
 import { HASHED_FIELDS, LOG_FIELDS } from '../src/observability/log.ts';
@@ -39,6 +39,13 @@ const store = new MemoryExportStore(200, 64 * 1024 * 1024, 256 * 1024 * 1024);
 class FakeDispute implements DisputeClient {
   calls: DisputeRequest[] = [];
   next: DisputeOutcome | null = null;
+  withdrawals: WithdrawRequest[] = [];
+  nextWithdraw: WithdrawOutcome | null = null;
+  async withdraw(req: WithdrawRequest): Promise<WithdrawOutcome> {
+    this.withdrawals.push(req);
+    if (this.nextWithdraw) return this.nextWithdraw;
+    return { kind: 'ok', value: { dispute_id: req.disputeId, status: 'withdrawn', withdrawn_at: '2026-10-10T09:00:00.000Z' } };
+  }
   async dispute(req: DisputeRequest): Promise<DisputeOutcome> {
     this.calls.push(req);
     if (this.next) return this.next;
@@ -184,6 +191,7 @@ const pathFor = (r: Route, studentId: string) => r.path.replace('{student_id}', 
 const bodyFor = (r: Route): unknown => {
   if (!r.body) return undefined;
   if (r.path.endsWith('/disputes')) return { kind: 'data_error', idempotency_key: 'matrix-key-0000000001' };
+  if (r.path.endsWith('/withdraw')) return { idempotency_key: 'matrix-key-0000000002' };
   if (r.path.endsWith('/exams')) return { subject: 'aya', exam_type: 'monthly', exam_date: dayPlus(10), full_score: 100, scope_node_ids: ['MATH.TRU.T1.A'] };
   if (r.path.endsWith('/score')) return { raw_score: 90 };
   if (r.path.endsWith('/download')) return { download_ref: `dl_${'0'.repeat(64)}` };
@@ -387,6 +395,66 @@ test('异议列表：学生、家长各只看自己提出的；只有编码列�
     same(await get(coGuardian, `/students/${F.kid.id}/disputes`), await get(coGuardian, `/students/${MISSING}/disputes`), '解除绑定');
   } finally {
     await relink(coGuardian, F.kid.id);  // 绑定只能解除不能恢复：重新绑定一条
+  }
+});
+
+test('撤回异议：只撤回本人提出的（学生撤不了家长的、家长撤不了学生的和另一位家长的、另一户与不存在同一个 404，都不到洞察服务）；'
+  + '响应只有编码与时间；幂等键按账号派生', { skip: !HAS_DB }, async () => {
+  const c1 = await claim(F.kid);
+  const dS = await disputeRow(F.kid, c1, F.kid.account, 'student');
+  const dG = await disputeRow(F.kid, c1, F.guardian, 'guardian');
+  const dC = await disputeRow(F.kid, c1, coGuardian, 'guardian');
+  const dO = await disputeRow(O.kid, await claim(O.kid), O.kid.account, 'student');
+  const w = (d: string, student = F.kid.id) => `/students/${student}/disputes/${d}/withdraw`;
+  disputes.withdrawals.length = 0;
+  const missing = await post(F.kid.account, w(MISSING), { idempotency_key: 'withdraw-key-0000001' });
+  assert.equal(missing.status, 404);
+  same(await post(F.kid.account, w(dG), { idempotency_key: 'withdraw-key-0000001' }), missing, '学生撤家长的');
+  same(await post(F.guardian, w(dS), { idempotency_key: 'withdraw-key-0000001' }), missing, '家长撤学生的');
+  same(await post(F.guardian, w(dC), { idempotency_key: 'withdraw-key-0000001' }), missing, '家长撤另一位家长的');
+  same(await post(F.kid.account, w(dO), { idempotency_key: 'withdraw-key-0000001' }), missing, '另一户的异议（路径用自己的学生）');
+  same(await post(F.kid.account, w(dO, O.kid.id), { idempotency_key: 'withdraw-key-0000001' }), missing, '另一户的学生');
+  assert.equal(disputes.withdrawals.length, 0, '越权的撤回一次也没有到达洞察服务');
+  const a = await post(F.kid.account, w(dS), { idempotency_key: 'withdraw-key-0000001' });
+  assert.equal(a.status, 200, a.text);
+  assert.deepEqual(a.body, { dispute_id: dS, status: 'withdrawn', withdrawn_at: '2026-10-10T09:00:00.000Z' });
+  assert.equal(a.headers.get('cache-control'), 'no-store');
+  const call = disputes.withdrawals[0]!;
+  assert.deepEqual({ ...call, idempotencyKey: '' }, { studentRef: F.kid.id, audience: 'student', actorRef: F.kid.account, disputeId: dS, idempotencyKey: '' });
+  assert.match(call.idempotencyKey, /^bff\.[0-9a-f]{48}$/);
+  assert.ok(!call.idempotencyKey.includes('withdraw-key'));
+  // 与提出异议同一个原键也派生出不同的键（用途标签不同）
+  await post(F.kid.account, `/students/${F.kid.id}/claims/${c1}/disputes`, { kind: 'i_know', idempotency_key: 'withdraw-key-0000001' });
+  assert.notEqual(disputes.calls.at(-1)!.idempotencyKey, call.idempotencyKey);
+  const g = await post(F.guardian, w(dG), { idempotency_key: 'withdraw-key-0000001' });
+  assert.equal(g.status, 200);
+  const gc = disputes.withdrawals[1]!;
+  assert.equal(gc.audience, 'guardian');
+  assert.match(String(gc.linkId), /^[0-9a-f-]{36}$/, '家长带绑定关系');
+  assert.notEqual(gc.idempotencyKey, call.idempotencyKey, '别的账号同一个原键派生出不同的键');
+  // 多余的键、键格式不对、没有请求体：422
+  for (const body of [{ idempotency_key: 'short' }, { idempotency_key: 'withdraw-key-0000009', reason: 'x' }, {}]) {
+    assert.equal((await post(F.kid.account, w(dS), body)).status, 422, JSON.stringify(body));
+  }
+  // 洞察服务的结果映射
+  const cases: [WithdrawOutcome, string][] = [[{ kind: 'not_found' }, P.NOT_FOUND], [{ kind: 'conflict' }, P.STATE_CONFLICT],
+    [{ kind: 'too_many' }, P.WRITE_CAP], [{ kind: 'unavailable' }, P.TRUST_UNAVAILABLE]];
+  try {
+    for (const [out, want] of cases) {
+      disputes.nextWithdraw = out;
+      assert.equal((await post(F.kid.account, w(dS), { idempotency_key: 'withdraw-key-0000002' })).text, want, out.kind);
+    }
+  } finally {
+    disputes.nextWithdraw = null;
+  }
+  // 解除绑定的家长：与不存在相同
+  await h.su.query(`UPDATE platform.guardian_student_link SET status = 'revoked' WHERE guardian_account_id = $1 AND student_id = $2 AND status = 'active'`, [coGuardian, F.kid.id]);
+  try {
+    const before = disputes.withdrawals.length;
+    same(await post(coGuardian, w(dC), { idempotency_key: 'withdraw-key-0000003' }), missing, '解除绑定后撤自己的');
+    assert.equal(disputes.withdrawals.length, before);
+  } finally {
+    await relink(coGuardian, F.kid.id);
   }
 });
 

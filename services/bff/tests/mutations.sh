@@ -145,7 +145,12 @@ SM=(
   $'信任：写路由不开 CSRF\tsrc/http/trust-routes.ts\t({ feature, method: \'POST\', path, auth, csrf: \'session\',\t({ feature, method: \'POST\', path, auth, csrf: \'none\','
   $'信任：家长可提“那次只是失误”\tsrc/http/trust-routes.ts\tif (kind === \'one_off_slip\' && s.kind !== \'student\') return problem(P.FORBIDDEN);\t'
   $'信任：异议不核对判断可见\tsrc/http/trust-routes.ts\tif (!(await visibleClaims(q, id, audience, [claimId], DISPUTABLE)).has(claimId)) return null;\t'
-  $'信任：异议幂等键原样转发\tsrc/http/trust-routes.ts\tidempotencyKey: idem }\tidempotencyKey: key }'
+  $'信任：异议幂等键原样转发\tsrc/http/trust-routes.ts\tkind: kind as DisputeKind, idempotencyKey: idem }\tkind: kind as DisputeKind, idempotencyKey: key }'
+  # 撤回异议（sie-deletion-generation 3c）
+  $'信任：撤回不在库里找本人的异议\tsrc/http/trust-routes.ts\t    if (rows.length === 0) return null;\t'
+  $'信任：撤回幂等键原样转发\tsrc/http/trust-routes.ts\tdisputeId, idempotencyKey: idem }\tdisputeId, idempotencyKey: key }'
+  $'信任：撤回幂等键与提出异议同一个用途标签\tsrc/http/trust-routes.ts\t\'dispute-withdraw-idem\'\t\'dispute-idem\''
+  $'信任：撤回结果不核对是哪条异议\tsrc/trust/clients.ts\tif (r[\'dispute_id\'] !== disputeId || r[\'status\'] !== \'withdrawn\'\tif (r[\'status\'] !== \'withdrawn\''
   $'信任：异议结果转发 fact_ref\tsrc/trust/clients.ts\treturn { dispute_id: r[\'dispute_id\'], next_step: step as NextStep,\treturn { ...r, dispute_id: r[\'dispute_id\'], next_step: step as NextStep,'
   $'信任：考试录入无权回 403\tsrc/http/trust-routes.ts\tif (code === \'42501\') return problem(P.NOT_FOUND);\tif (code === \'42501\') return problem(P.FORBIDDEN);'
   $'信任：预测不核对判断可见\tsrc/http/trust-routes.ts\tconst view = p && shown.has(p.claim_id) ? p : null;\tconst view = p;'

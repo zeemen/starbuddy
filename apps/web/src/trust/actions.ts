@@ -1,12 +1,12 @@
 'use server';
-// 信任界面（冲刺 5-H）的写操作：提出异议、录入考试安排与成绩、家长导出与删除（申请、二次确认、撤回）。
+// 信任界面（冲刺 5-H）的写操作：提出与撤回异议、录入考试安排与成绩、家长导出与删除（申请、二次确认、撤回）。
 // 每个操作先过前端开关（关时直接按“没有找到”返回，不发请求），再做双重提交核对（表单 CSRF = cookie，actionSession），
 // 然后连同浏览器的 Origin 转交 BFF；授权在 BFF 与数据库。结果只回编码，页面按 copy.ts 的占位显示。
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { FormResult } from '../auth/ResultForm.tsx';
 import { actionSession } from '../lib/session.ts';
-import { cancelErasure, confirmErasure, createExport, raiseDispute, requestErasure, submitExamPlan, submitExamScore } from '../lib/trust-api.ts';
+import { cancelErasure, confirmErasure, createExport, raiseDispute, requestErasure, submitExamPlan, submitExamScore, withdrawDispute } from '../lib/trust-api.ts';
 import { trustEnabled, type TrustFeature } from '../shell/features.ts';
 import { CONFIRM_TOKEN, DISPUTE_KINDS, IDEMPOTENCY_KEY, NEXT_STEPS, parseExamPlan, parseScore, UUID } from './view.ts';
 
@@ -42,6 +42,20 @@ export async function raiseDisputeAction(_: FormResult | null, f: FormData): Pro
   revalidatePath(`${base(f, b.student)}/disputes`);
   // 只回下一步的编码（页面映射成占位文案）；契约外的编码按出错处理
   return { code: (NEXT_STEPS as readonly string[]).includes(r.value.next_step) ? r.value.next_step : 'INTERNAL' };
+}
+
+/** 撤回自己提出的异议（sie-deletion-generation 3c）：只回“已撤回”或错误码；成功后刷新异议列表 */
+export async function withdrawDisputeAction(_: FormResult | null, f: FormData): Promise<FormResult> {
+  const b = await begin('dispute', f);
+  if ('code' in b) return b;
+  const dispute = text(f, 'dispute');
+  const key = text(f, 'idempotency_key');
+  if (!UUID.test(dispute)) return { code: 'NOT_FOUND' };
+  if (!IDEMPOTENCY_KEY.test(key)) return { code: 'INVALID' };
+  const r = await withdrawDispute(b.s, b.student, dispute, key);
+  if (!r.ok) return fail(r.code);
+  revalidatePath(`${base(f, b.student)}/disputes`);
+  return { code: r.value.status === 'withdrawn' && r.value.dispute_id === dispute ? 'withdrawn' : 'INTERNAL' };
 }
 
 // ---------------------------------------------------------------- 考试
