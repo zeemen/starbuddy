@@ -236,15 +236,15 @@ RESET ROLE;
 SELECT t.m_raise('e1c00000-0000-4000-8000-000000000001', 'one_off_slip', :aS1, 'a7000000-0000-4000-8000-0000000000a7');
 SELECT t.m_raise('e1c00000-0000-4000-8000-000000000001', 'data_error', :gA, NULL, 'attempt', 'a7000000-0000-4000-8000-0000000000a7');
 SELECT t.m_raise('e2c00000-0000-4000-8000-000000000001', 'one_off_slip', :aS2);
-SELECT t.p_bff(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成目标"}')::text$$, :S1));
-SELECT t.p_bff(:gA, format($$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}')::text$$, :S1));
+SELECT t.p_bff(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成目标"}', %s)::text$$, :S1, t.gen_self(:S1, 'through.g9.near_term_goal')));
+SELECT t.p_bff(:gA, format($$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}', %s)::text$$, :S1, t.gen_guardian(:S1, :gA, 'outer.g8.cooperation_capacity')));
 SELECT t.p_bff(:aS1, format($$SELECT insight.record_onboarding_step(%L, 'onboarding', 'started')::text$$, :S1));
 SELECT t.p_bff(:aS1, format($$SELECT (insight.record_behavior_event(%L, 'session_start', '{"entry": "today"}', now(), gen_random_uuid())).id::text$$, :S1));
 -- “能做对吗”探针（W13 技术债 T20）：两名学生各一条。原先 S1 没有探针行，清单里 insight.confidence_probe 的谓词改坏时 79p 发现不了
 SELECT t.p_bff(:aS1, format($$SELECT (insight.record_confidence_probe(%L, 'aya', 'synthetic-0301-07', 'unsure', now(), gen_random_uuid())).id::text$$, :S1));
 SELECT t.p_bff(:aS2, format($$SELECT (insight.record_confidence_probe(%L, 'aya', 'synthetic-0301-07', 'yes', now(), gen_random_uuid())).id::text$$, :S2));
 SELECT t.p_bff(:aS1, format($$SELECT platform.set_subject_textbook(%L, 'wenli', 'suke-2024')::text$$, :S1));
-SELECT t.p_bff(:gB, format($$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "occasional"}')::text$$, :S2));
+SELECT t.p_bff(:gB, format($$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "occasional"}', %s)::text$$, :S2, t.gen_guardian(:S2, :gB, 'outer.g8.cooperation_capacity')));
 SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date AS today \gset
 SELECT t.p_bff(:aS1, format($$SELECT insight.submit_exam_plan(%L, 'aya', 'midterm', %L, 100, ARRAY['MATH.FUNC.QUAD.GRAPH'])::text$$, :S1, :'today'::date + 5))::uuid AS plan \gset
 SELECT t.m_as('starbuddy_insight', NULL, format($$INSERT INTO insight.exam_prediction (student_id, exam_record_id, claim_id, interval_low, interval_high, basis, algorithm_version)
@@ -318,7 +318,7 @@ SELECT t.ok((SELECT a.status = 'disabled' AND s.erased_at IS NOT NULL FROM platf
               WHERE s.id = :S1::uuid)
             AND (SELECT a.status = 'active' FROM platform.student_profile s JOIN platform.account a ON a.id = s.account_id WHERE s.id = :S2::uuid),
             '同一事务停用学生账号、档案标记已删除；别的学生不受影响');
-SELECT t.throws_like(format('SELECT t.p_bff(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "x"}')::text$$, :S1)),
+SELECT t.throws_like(format('SELECT t.p_bff(%L, %L)', :aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "x"}', %s)::text$$, :S1, t.gen_self(:S1, 'through.g9.near_term_goal'))),
                      '42501', 'not allowed', '删除后学生账号已停用：学生的写入口一律拒绝');
 SELECT t.throws_like(format('SELECT t.p_bff(%L, %L)', :gA, format('SELECT platform.request_erasure(%L)::text', :S1)), '23514', '已删除',
                      '删除后不能再发起删除');
@@ -352,7 +352,7 @@ ROLLBACK;
 
 -- ================= 四、绕过守卫的机制：只有删除函数的属主在删除进行中才能删 =================
 BEGIN;
-SELECT t.p_bff(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成目标"}')::text$$, :S1));
+SELECT t.p_bff(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成目标"}', %s)::text$$, :S1, t.gen_self(:S1, 'through.g9.near_term_goal')));
 SELECT set_config('starbuddy.erasure_student', :S1, true);
 SELECT t.throws_like(format('DELETE FROM insight.self_report WHERE student_id = %L', :S1), '42501', '只追加',
                      '设了删除变量的超级用户（不是删除执行身份）仍不能删建档事实');
@@ -385,8 +385,8 @@ ROLLBACK;
 
 -- ================= 五、导出 =================
 BEGIN;
-SELECT t.p_bff(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成自述不给家长"}')::text$$, :S1));
-SELECT t.p_bff(:gA, format($$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}')::text$$, :S1));
+SELECT t.p_bff(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成自述不给家长"}', %s)::text$$, :S1, t.gen_self(:S1, 'through.g9.near_term_goal')));
+SELECT t.p_bff(:gA, format($$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}', %s)::text$$, :S1, t.gen_guardian(:S1, :gA, 'outer.g8.cooperation_capacity')));
 SELECT t.p_bff(:gA, format('SELECT platform.export_student_data(%L)::text', :S1))::jsonb AS ex \gset
 SELECT t.ok((:'ex'::jsonb ->> 'format') = 'starbuddy-export@1' AND (:'ex'::jsonb ->> 'student_id') = :S1
             AND (:'ex'::jsonb ->> 'status') = 'ready' AND (:'ex'::jsonb ->> 'download_ref') ~ '^dl_[0-9a-f]{64}$'

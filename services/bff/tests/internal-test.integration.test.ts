@@ -162,7 +162,7 @@ test('退出：撤回同意、作废学生会话、写退出记录；重复提�
     ['POST', `/students/${F.S}/enrollments/politics`], ['PUT', `/students/${F.S}/time-guard`, { daily_cap_minutes: 30, curfew_start: null, curfew_end: null }],
     ['POST', `/students/${F.S}/consents`, { consent_type: 'privacy_policy', document_version: 'privacy-policy@synthetic-0', decision: 'granted' }],
     ['POST', `/students/${F.S}/student-session`], ['POST', `/students/${F.S}/feedback`, ok], ['GET', `/students/${F.S}/weekly-report`],
-    ['PUT', `/students/${F.S}/onboarding/answers`, { field_id: 'outer.g1.weekly_available_time', value: { minutes: 300 } }],
+    ['PUT', `/students/${F.S}/onboarding/answers`, { field_id: 'outer.g1.weekly_available_time', value: { minutes: 300 }, expected_generation: 0 }],
   ];
   for (const [m, p, b] of blocked) {
     const x = await call(m, p, F.guardian, b);

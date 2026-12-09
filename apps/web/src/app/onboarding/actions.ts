@@ -4,7 +4,7 @@
 // 表单只收步骤定义里的选项（valueFor），库里再按字段形状校验一次。出错只带一个固定的提示标记回到本步，不回显输入。
 import { notFound, redirect } from 'next/navigation';
 import type { BffSession } from '../../lib/bff.ts';
-import { EXAM_TYPES, getOnboarding, postExam, postProgress, putAnswer, putTextbook, RANK_BANDS, STEPS, SUBJECT_OPTIONS,
+import { EXAM_TYPES, generationFrom, getOnboarding, postExam, postProgress, putAnswer, putTextbook, RANK_BANDS, STEPS, SUBJECT_OPTIONS,
   TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS, valueFor } from '../../lib/onboarding.ts';
 import { actionSession } from '../../lib/session.ts';
 import { isUuid } from '../../lib/star-map.ts';
@@ -59,8 +59,12 @@ export async function stepAction(f: FormData): Promise<void> {
         && Number.isFinite(exam.full_score) && Number.isFinite(exam.raw_score)
         && (await postExam(account, student, exam)).ok;
     } else {
+      // 带上页面读到的代号（迁移 0068）：别处已改过这一题时 BFF 回 409 STALE_GENERATION，不写入，回到本步显示最新答案
       const value = valueFor(step, f);
-      ok = value !== null && (await putAnswer(account, student, step.field, value)).ok;
+      const generation = generationFrom(f);
+      const r = value !== null && generation !== null ? await putAnswer(account, student, step.field, value, generation) : null;
+      if (r && !r.ok && r.status === 409) redirect(`${here}&error=stale`);
+      ok = r !== null && r.ok;
     }
     if (!ok) redirect(`${here}&error=1`);
     await postProgress(account, student, step.key, 'completed');

@@ -49,7 +49,7 @@ SELECT t.ok(NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname LIKE 'starbuddy
 -- ================= 三、单会话行为：档案已执行删除时，各类写入一律 42501 =================
 UPDATE platform.student_profile SET erased_at = now() WHERE id = :S2;
 SELECT t.throws_like(format($$SELECT t.m_as('starbuddy_bff', %L, %L)$$, :gB,
-                            format($f$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}')::text$f$, :S2)),
+                            format($f$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}', %s)::text$f$, :S2, t.gen_guardian(:S2, :gB, 'outer.g8.cooperation_capacity'))),
                      '42501', 'not allowed', '已删除的档案：家长不能再写结构化观察');
 SELECT t.throws_like(format($$SELECT t.m_as('starbuddy_bff', %L, %L)$$, :gB,
                             format($f$INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content)
@@ -64,7 +64,7 @@ SELECT t.throws_like(format($$INSERT INTO platform.feedback (student_id) VALUES 
 SELECT t.throws_like($$INSERT INTO insight.behavior_event (student_id) VALUES ('00000000-0000-4000-8000-0000000000aa')$$,
                      '42501', 'not allowed', '不存在的档案与已删除同一个错误');
 UPDATE platform.student_profile SET erased_at = NULL WHERE id = :S2;
-SELECT t.ok(t.m_as('starbuddy_bff', :gB, format($f$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}')::text$f$, :S2))
+SELECT t.ok(t.m_as('starbuddy_bff', :gB, format($f$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}', %s)::text$f$, :S2, t.gen_guardian(:S2, :gB, 'outer.g8.cooperation_capacity')))
               IS NOT NULL,
             '未删除的档案：家长写结构化观察照常成功（守卫不误拦）');
 

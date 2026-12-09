@@ -1,6 +1,7 @@
 # 学生自述、异议、整档删除的两会话并发测试（specs/sie-deletion-generation 第 1 步）。由 run.sh 在全部 SQL 测试与其他检查之后 source，
 # 用它的 psql_run、$WORK、$OUT。S1–S4 是第 1 步补的现有保证；S5–S7 是第 2 步 PR 2a（0067 删除封口）补上的缺口：
-# 删除进行中开始的学生与家长写入不复活、删除完成后家长侧入口与周报一律被拒（规格 lessons 缺口 1–3）。
+# 删除进行中开始的学生与家长写入不复活、删除完成后家长侧入口与周报一律被拒（规格 lessons 缺口 1–3）；
+# S8 是 PR 2b（0068 代号）：拿着旧代号的并发提交被拒。
 # 全部合成数据（CLAUDE.md 规则 8）。删除竞态会真的删掉学生，所以不用共享夹具 S1，另建一户：家长 gR，学生 R1（被删除）、R2（异议）。
 # 不靠固定睡眠排先后（与 run.sh 场景 3b 同一写法）：会话 A 写入后不提交，在事务里等到会话 B 因锁进入等待
 # （pg_stat_activity 的 wait_event_type = 'Lock'）或 B 已经提交，才提交；B 在 A 进入等待循环之后才开始。
@@ -59,7 +60,7 @@ VALUES ('$SR_C', '$SR_S2', 'aya', 'node', 'K-QF-0301', 'test.race.node', 1, 0.6,
 RESET ROLE;
 SQL
 # R1 先有一条已提交的自述；删除请求已确认、冷静期已过（与 79p 同一写法）
-printf '%s\n' "$(sr_bff "$SR_A1") SELECT insight.submit_self_report('$SR_S1', 'through.g9.near_term_goal', '{\"text\": \"合成目标\"}');" \
+printf '%s\n' "$(sr_bff "$SR_A1") SELECT insight.submit_self_report('$SR_S1', 'through.g9.near_term_goal', '{\"text\": \"合成目标\"}', 0);" \
   | psql_run >/dev/null || sr_fail "SIE 并发测试夹具：R1 的自述"
 psql_run >/dev/null <<SQL || sr_fail "SIE 并发测试夹具：删除请求"
 INSERT INTO platform.erasure_request (id, student_id, requested_by, requested_at, confirmed_at, cooling_off_until)
@@ -72,7 +73,7 @@ SQL
 # 保证：不会出现“删除标了完成却留有行”；若删除整笔失败，请求仍待执行、等下次重试。
 # 去掉档案行锁时 B 不等 A：A 的行还没提交，删除与复核都看不见它，B 标完成后 A 才提交，留下一行（变异“SIE 并发：删除不锁档案行”）
 printf '%s\n' "SET application_name = 'sr_self_w'; BEGIN; $(sr_bff "$SR_A1")
-  SELECT insight.submit_self_report('$SR_S1', 'through.g9.focus_subject', '{\"subject\": \"aya\"}') \\g /dev/null
+  SELECT insight.submit_self_report('$SR_S1', 'through.g9.focus_subject', '{\"subject\": \"aya\"}', 0) \\g /dev/null
   RESET ROLE;
   $(sr_wait sr_erase "(SELECT status FROM platform.erasure_request WHERE id = '$SR_E') <> 'pending'")
   COMMIT;" | psql_run >/dev/null 2>"$WORK/sr_w.err" &
@@ -100,7 +101,7 @@ esac
 # ---------- 场景 S2：删除执行后，学生的写入口全部被拒（账号已停用） ----------
 # 只有场景 S1 走了“完成”分支才有意义；走了“整笔失败”分支时上面已断言请求仍待执行，这里跳过
 if [ "${SR_STATE%%:*}" = "executed" ]; then
-  for sql in "SELECT insight.submit_self_report('$SR_S1', 'through.g9.near_term_goal', '{\"text\": \"合成目标二\"}')" \
+  for sql in "SELECT insight.submit_self_report('$SR_S1', 'through.g9.near_term_goal', '{\"text\": \"合成目标二\"}', 0)" \
              "SELECT insight.record_onboarding_step('$SR_S1', 'onboarding', 'started')" \
              "SELECT insight.submit_exam_record('$SR_S1', 'aya', 'monthly', current_date, 100, 90, NULL, NULL, NULL)"; do
     if printf '%s\n' "$(sr_bff "$SR_A1") $sql;" | psql_run >/dev/null 2>"$WORK/sr_after.err"; then
@@ -187,11 +188,11 @@ SQL
 }
 sr_inflight e5ace000-0000-4000-8000-000000000023 e5ace000-0000-4000-8000-000000000013 e5ace000-0000-4000-8000-000000000043 \
   "删除进行中开始的学生自述" \
-  "$(sr_bff e5ace000-0000-4000-8000-000000000013) SELECT insight.submit_self_report('e5ace000-0000-4000-8000-000000000023', 'through.g9.focus_subject', '{\"subject\": \"aya\"}');" \
+  "$(sr_bff e5ace000-0000-4000-8000-000000000013) SELECT insight.submit_self_report('e5ace000-0000-4000-8000-000000000023', 'through.g9.focus_subject', '{\"subject\": \"aya\"}', 0);" \
   insight.self_report
 sr_inflight e5ace000-0000-4000-8000-000000000024 e5ace000-0000-4000-8000-000000000014 e5ace000-0000-4000-8000-000000000044 \
   "删除进行中开始的家长结构化观察" \
-  "$(sr_bff "$SR_G") SELECT insight.submit_guardian_report('e5ace000-0000-4000-8000-000000000024', 'outer.g8.cooperation_capacity', '{\"level\": \"regular\"}');" \
+  "$(sr_bff "$SR_G") SELECT insight.submit_guardian_report('e5ace000-0000-4000-8000-000000000024', 'outer.g8.cooperation_capacity', '{\"level\": \"regular\"}', 0);" \
   insight.guardian_report
 
 # ---------- 场景 S7（0067）：删除完成后，家长侧入口与周报写入一律被拒 ----------
@@ -200,7 +201,7 @@ sr_inflight e5ace000-0000-4000-8000-000000000024 e5ace000-0000-4000-8000-0000000
 if [ "${SR_STATE%%:*}" = "executed" ]; then
   SR_TODAY="$(sr_q "SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date")"
   SR_WS="$(sr_q "SELECT DATE '$SR_TODAY' - 13 - extract(isodow FROM DATE '$SR_TODAY')::int")"
-  for sql in "$(sr_bff "$SR_G") SELECT insight.submit_guardian_report('$SR_S1', 'outer.g8.cooperation_capacity', '{\"level\": \"regular\"}')" \
+  for sql in "$(sr_bff "$SR_G") SELECT insight.submit_guardian_report('$SR_S1', 'outer.g8.cooperation_capacity', '{\"level\": \"regular\"}', 0)" \
              "$(sr_bff "$SR_G") INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content) VALUES ('$SR_S1', '$SR_G', 'study_routine', '合成观察')" \
              "$(sr_bff "$SR_G") SELECT insight.submit_exam_plan('$SR_S1', 'aya', 'midterm', DATE '$SR_TODAY' + 10, 100, ARRAY['MATH.FUNC.QUAD.VERTEX_FORM'])" \
              "$(sr_bff "$SR_G") SELECT insight.submit_exam_record('$SR_S1', 'aya', 'monthly', current_date, 100, 90, NULL, NULL, NULL)" \
@@ -213,3 +214,25 @@ if [ "${SR_STATE%%:*}" = "executed" ]; then
     || sr_fail "删除完成后家长侧或周报写入留下了行"
   echo "ok - 删除完成后，家长的结构化观察、自由文本观察、考试安排、考试记录与洞察服务的周报写入都被删除封口拒绝，不留下行" >> "$OUT"
 fi
+
+# ---------- 场景 S8（0068）：两处拿着同一个旧代号同时提交，后到的被拒，不悄悄覆盖 ----------
+# 会话 A：R2 用代号 0 提交一条自述后不提交事务，在事务里等到会话 B 因字段级咨询锁进入等待；会话 B：同样用代号 0 提交。
+# A 提交后 B 拿到锁，读到最大代号已是 1，按 55000 STALE_GENERATION 拒绝；最后只有 A 的一行，代号 1。
+# 去掉代号核对时 B 照样写入、盖掉 A 的答案（变异“代号：自述不核对代号”）
+printf '%s\n' "SET application_name = 'sr_gen_a'; BEGIN; $(sr_bff "$SR_A2")
+  SELECT insight.submit_self_report('$SR_S2', 'middle.g6.stated_interests', '{\"text\": \"合成兴趣 A\"}', 0) \\g /dev/null
+  RESET ROLE;
+  $(sr_wait sr_gen_b false)
+  COMMIT;" | psql_run >/dev/null 2>"$WORK/sr_ga.err" &
+SR_PID=$!
+sr_until_looping sr_gen_a "$SR_PID" || { wait; sr_fail "代号竞态：会话 A 没有进入等待循环：$(cat "$WORK/sr_ga.err")"; }
+if printf '%s\n' "SET application_name = 'sr_gen_b'; $(sr_bff "$SR_A2")
+  SELECT insight.submit_self_report('$SR_S2', 'middle.g6.stated_interests', '{\"text\": \"合成兴趣 B\"}', 0);" | psql_run >/dev/null 2>"$WORK/sr_gb.err"; then
+  wait || true; sr_fail "代号竞态：拿着旧代号的并发提交成功了"
+fi
+wait "$SR_PID" || sr_fail "代号竞态：先到的提交失败：$(cat "$WORK/sr_ga.err")"
+grep -q 'STALE_GENERATION' "$WORK/sr_gb.err" || sr_fail "代号竞态：后到的提交不是被代号核对拒绝：$(cat "$WORK/sr_gb.err")"
+[ "$(sr_q "SELECT count(*) || ':' || max(generation) || ':' || max(value ->> 'text') FILTER (WHERE superseded_at IS NULL)
+             FROM insight.self_report WHERE student_id = '$SR_S2' AND field_id = 'middle.g6.stated_interests'")" = "1:1:合成兴趣 A" ] \
+  || sr_fail "代号竞态：最后的状态不对，后到的提交留下了行或盖掉了先到的答案"
+echo "ok - 并发：两处拿着同一个旧代号提交，后到的等锁后读到新代号被拒（STALE_GENERATION），先到的答案不被覆盖" >> "$OUT"

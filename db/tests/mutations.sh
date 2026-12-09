@@ -108,9 +108,9 @@ declare -A M=(
       ELSE (SELECT coalesce(jsonb_object_agg(r.field_id, r.value), ''{}'') FROM insight.self_report r'); END \$\$;"
   ["建档：学生能看到家长录的成绩"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.onboarding_view(uuid)'::regprocedure); BEGIN IF position('(v_role = ''guardian'' OR e.entered_by_account_id = v_me)' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, '(v_role = ''guardian'' OR e.entered_by_account_id = v_me)', 'true'); END \$\$;"
   ["建档：家长能看到别的家长写的观察"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.onboarding_view(uuid)'::regprocedure); BEGIN IF position('AND r.guardian_account_id = v_me AND r.superseded_at IS NULL' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'AND r.guardian_account_id = v_me AND r.superseded_at IS NULL', 'AND r.superseded_at IS NULL'); END \$\$;"
-  ["建档：自述不校验学生本人"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.submit_self_report(uuid, text, jsonb)'::regprocedure); BEGIN IF position('OR NOT platform.is_self_student(p_student) THEN' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'OR NOT platform.is_self_student(p_student) THEN', 'THEN'); END \$\$;"
-  ["建档：家长观察不校验绑定"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.submit_guardian_report(uuid, text, jsonb)'::regprocedure); BEGIN IF position('OR NOT platform.is_linked_guardian(p_student) THEN' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'OR NOT platform.is_linked_guardian(p_student) THEN', 'THEN'); END \$\$;"
-  ["建档：字段不查白名单"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.submit_self_report(uuid, text, jsonb)'::regprocedure); BEGIN IF position('IF NOT EXISTS (SELECT 1 FROM insight.report_field WHERE field_id = p_field AND respondent = ''self'')
+  ["建档：自述不校验学生本人"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.submit_self_report(uuid, text, jsonb, integer)'::regprocedure); BEGIN IF position('OR NOT platform.is_self_student(p_student) THEN' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'OR NOT platform.is_self_student(p_student) THEN', 'THEN'); END \$\$;"
+  ["建档：家长观察不校验绑定"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.submit_guardian_report(uuid, text, jsonb, integer)'::regprocedure); BEGIN IF position('OR NOT platform.is_linked_guardian(p_student) THEN' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'OR NOT platform.is_linked_guardian(p_student) THEN', 'THEN'); END \$\$;"
+  ["建档：字段不查白名单"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.submit_self_report(uuid, text, jsonb, integer)'::regprocedure); BEGIN IF position('IF NOT EXISTS (SELECT 1 FROM insight.report_field WHERE field_id = p_field AND respondent = ''self'')
      OR' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'IF NOT EXISTS (SELECT 1 FROM insight.report_field WHERE field_id = p_field AND respondent = ''self'')
      OR', 'IF'); END \$\$;"
   ["建档：改答案覆盖旧行"]="DROP TRIGGER guard_fact_update ON insight.self_report;"
@@ -776,6 +776,19 @@ M+=(
   ["删除封口：漏挂周报"]="DROP TRIGGER erasure_fence ON insight.weekly_report;"
   ["删除封口：守卫授给 BFF"]="GRANT EXECUTE ON FUNCTION platform.erasure_fence() TO starbuddy_bff;"
   ["攻击面：删除封口守卫不固定 pg_temp"]="ALTER FUNCTION platform.erasure_fence() SET search_path = pg_catalog, platform;"
+)
+# 代号与过期版本拒绝（0068，specs/sie-deletion-generation PR 2b）：由 79zo 与 race_sie.sh 的场景 S8 发现。DBMUT_FILTER=代号 只跑这一组
+GS='insight.submit_self_report(uuid, text, jsonb, integer)'
+GG='insight.submit_guardian_report(uuid, text, jsonb, integer)'
+M+=(
+  ["代号：自述不核对代号"]="$(afr "$GS" "'IF v_gen <> p_expected_generation THEN'" "'IF false THEN'")"
+  ["代号：家长观察不核对代号"]="$(afr "$GG" "'IF v_gen <> p_expected_generation THEN'" "'IF false THEN'")"
+  ["代号：自述可不带代号"]="$(afr "$GS" "' OR p_expected_generation IS NULL OR p_expected_generation < 0 THEN'" "' THEN'")"
+  ["代号：自述不加字段锁"]="$(afr "$GS" "'PERFORM pg_advisory_xact_lock('" "'PERFORM abs('")"
+  ["代号：家长代号不分家长"]="$(afr "$GG" "' AND r.guardian_account_id = v_me AND r.field_id = p_field;'" "' AND r.field_id = p_field;'")"
+  ["代号：视图里家长代号不分家长"]="$(afr 'insight.onboarding_view(uuid)' "'WHERE r.student_id = p_student AND r.guardian_account_id = v_me GROUP BY r.field_id'" "'WHERE r.student_id = p_student GROUP BY r.field_id'")"
+  ["代号：同一键下可重号"]="DROP INDEX insight.self_report_generation_key;"
+  ["攻击面：自述写入不固定 pg_temp"]="ALTER FUNCTION $GS SET search_path = pg_catalog, insight, platform;"
 )
 
 # 冲刺 5-H 跨科周报 v0（0036，specs/trust-ui-sprint5）：由 79r 与 79p / 79e 发现。DBMUT_FILTER=周报 只跑这一组
@@ -1777,6 +1790,7 @@ declare -A EXPECT=(
   ["攻击面：今日计划快照对 BFF 全开"]="攻击面：可见性矩阵——"
   ["攻击面：今日计划守卫不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
   ["攻击面：删除封口守卫不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
+  ["攻击面：自述写入不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
 )
 declare -A KEEP_SNAPSHOT=(["攻击面：可转授的授权"]=1)
 for name in "${!EXPECT[@]}"; do [ -n "${M[$name]+x}" ] || { echo "db-mutation: EXPECT 里的 $name 不是变异"; exit 1; }; done
