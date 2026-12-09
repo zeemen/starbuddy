@@ -1,5 +1,6 @@
 # 学生自述、异议、整档删除的两会话并发测试（specs/sie-deletion-generation 第 1 步）。由 run.sh 在全部 SQL 测试与其他检查之后 source，
-# 用它的 psql_run、$WORK、$OUT。只断言今天已经成立的保证；今天不成立的（删除后家长仍能写、在途写入复活等）记在该规格的 lessons，不写成测试。
+# 用它的 psql_run、$WORK、$OUT。S1–S4 是第 1 步补的现有保证；S5–S7 是第 2 步 PR 2a（0067 删除封口）补上的缺口：
+# 删除进行中开始的学生与家长写入不复活、删除完成后家长侧入口与周报一律被拒（规格 lessons 缺口 1–3）。
 # 全部合成数据（CLAUDE.md 规则 8）。删除竞态会真的删掉学生，所以不用共享夹具 S1，另建一户：家长 gR，学生 R1（被删除）、R2（异议）。
 # 不靠固定睡眠排先后（与 run.sh 场景 3b 同一写法）：会话 A 写入后不提交，在事务里等到会话 B 因锁进入等待
 # （pg_stat_activity 的 wait_event_type = 'Lock'）或 B 已经提交，才提交；B 在 A 进入等待循环之后才开始。
@@ -155,3 +156,60 @@ printf '%s\n' "SET ROLE starbuddy_insight; UPDATE insight.dispute SET status = '
   | psql_run >/dev/null 2>"$WORK/sr_tc.err" && sr_fail "已撤回的异议还能改回 open"
 grep -q '已结束的异议' "$WORK/sr_tc.err" || sr_fail "已撤回的异议改回 open 不是被终态守卫拒绝：$(cat "$WORK/sr_tc.err")"
 echo "ok - 并发：异议撤回与结案同时发生，结案等撤回提交后被终态守卫拒绝；撤回后也不能改回" >> "$OUT"
+
+# ---------- 场景 S5、S6（0067）：删除执行已持有档案行锁、尚未提交时开始的写入，不能复活 ----------
+# 会话 E：执行删除后不提交，在事务里等到会话 W 因锁进入等待；会话 W：此时开始写入。W 先过了身份检查（E 停用账号还没提交），
+# 插入时删除封口守卫对档案行 FOR KEY SHARE，等 E 提交后读到已删除，按 42501 拒绝；删除完成，名下为零。
+# 守卫不锁档案行时，W 在 E 提交前读到“未删除”，外键检查等 E 提交后照样插入（变异“删除封口：守卫不锁档案行”）
+sr_inflight() {  # $1 学生，$2 学生账号，$3 删除请求，$4 说明，$5 W 的写入 SQL，$6 写入的表
+  psql_run >/dev/null <<SQL || sr_fail "$4：夹具"
+INSERT INTO platform.account (id, kind) VALUES ('$2', 'student');
+INSERT INTO platform.student_profile (id, account_id, household_id, grade, region, textbook_version, birth_year_month)
+VALUES ('$1', '$2', '$SR_H', 9, 'nanjing', 'bubian-2024', '2012-05-01');
+INSERT INTO platform.guardian_student_link (guardian_account_id, student_id, granted_via) VALUES ('$SR_G', '$1', 'household_creator');
+INSERT INTO platform.erasure_request (id, student_id, requested_by, requested_at, confirmed_at, cooling_off_until)
+VALUES ('$3', '$1', '$SR_G', now() - interval '8 days', now() - interval '8 days', now() - interval '1 day');
+SQL
+  printf '%s\n' "SET application_name = 'sr_fence_e'; BEGIN; SET ROLE starbuddy_scheduler; SELECT platform.execute_due_erasures(now()); RESET ROLE;
+    $(sr_wait sr_fence_w false)
+    COMMIT;" | psql_run >/dev/null 2>"$WORK/sr_fe.err" &
+  local pid=$!
+  sr_until_looping sr_fence_e "$pid" || { wait; sr_fail "$4：删除会话没有进入等待循环：$(cat "$WORK/sr_fe.err")"; }
+  if printf '%s\n' "SET application_name = 'sr_fence_w'; $5" | psql_run >/dev/null 2>"$WORK/sr_fw.err"; then
+    wait || true; sr_fail "$4：删除进行中开始的写入成功了"
+  fi
+  wait "$pid" || sr_fail "$4：删除执行失败：$(cat "$WORK/sr_fe.err")"
+  grep -q 'not allowed' "$WORK/sr_fw.err" || sr_fail "$4：写入不是被删除封口按 42501 拒绝：$(cat "$WORK/sr_fw.err")"
+  [ "$(sr_q "SELECT r.status || ':' || (s.erased_at IS NOT NULL) || ':' || (SELECT count(*) FROM $6 x WHERE x.student_id = '$1')
+               FROM platform.erasure_request r JOIN platform.student_profile s ON s.id = r.student_id WHERE r.id = '$3'")" = "executed:true:0" ] \
+    || sr_fail "$4：删除后状态不对，或名下留有行"
+  echo "ok - 并发：$4等删除提交后被删除封口拒绝，删除完成、名下为零" >> "$OUT"
+}
+sr_inflight e5ace000-0000-4000-8000-000000000023 e5ace000-0000-4000-8000-000000000013 e5ace000-0000-4000-8000-000000000043 \
+  "删除进行中开始的学生自述" \
+  "$(sr_bff e5ace000-0000-4000-8000-000000000013) SELECT insight.submit_self_report('e5ace000-0000-4000-8000-000000000023', 'through.g9.focus_subject', '{\"subject\": \"aya\"}');" \
+  insight.self_report
+sr_inflight e5ace000-0000-4000-8000-000000000024 e5ace000-0000-4000-8000-000000000014 e5ace000-0000-4000-8000-000000000044 \
+  "删除进行中开始的家长结构化观察" \
+  "$(sr_bff "$SR_G") SELECT insight.submit_guardian_report('e5ace000-0000-4000-8000-000000000024', 'outer.g8.cooperation_capacity', '{\"level\": \"regular\"}');" \
+  insight.guardian_report
+
+# ---------- 场景 S7（0067）：删除完成后，家长侧入口与周报写入一律被拒 ----------
+# 家长绑定在删除后仍是有效（删除不解除绑定），这些入口只查绑定；删除封口守卫在表上拦下。周报用“暂不发布”状态
+# （句子为空、不引用判断），否则会先被周报守卫的“判断已不存在”拦下，测不到封口
+if [ "${SR_STATE%%:*}" = "executed" ]; then
+  SR_TODAY="$(sr_q "SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date")"
+  SR_WS="$(sr_q "SELECT DATE '$SR_TODAY' - 13 - extract(isodow FROM DATE '$SR_TODAY')::int")"
+  for sql in "$(sr_bff "$SR_G") SELECT insight.submit_guardian_report('$SR_S1', 'outer.g8.cooperation_capacity', '{\"level\": \"regular\"}')" \
+             "$(sr_bff "$SR_G") INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content) VALUES ('$SR_S1', '$SR_G', 'study_routine', '合成观察')" \
+             "$(sr_bff "$SR_G") SELECT insight.submit_exam_plan('$SR_S1', 'aya', 'midterm', DATE '$SR_TODAY' + 10, 100, ARRAY['MATH.FUNC.QUAD.VERTEX_FORM'])" \
+             "$(sr_bff "$SR_G") SELECT insight.submit_exam_record('$SR_S1', 'aya', 'monthly', current_date, 100, 90, NULL, NULL, NULL)" \
+             "SET ROLE starbuddy_insight; INSERT INTO insight.weekly_report (student_id, week_start, week_end, audience, status, sentences, objective, withheld_reasons, algorithm_version, policy_version) VALUES ('$SR_S1', DATE '$SR_WS', DATE '$SR_WS' + 6, 'guardian', 'withheld', '[]', NULL, '{no_claims}', 'sie-weekly@0.2.0', 'syn-race')"; do
+    if printf '%s\n' "$sql;" | psql_run >/dev/null 2>"$WORK/sr_g.err"; then sr_fail "删除完成后的写入仍然成功：$sql"; fi
+    grep -q 'not allowed' "$WORK/sr_g.err" || sr_fail "删除完成后的写入不是被删除封口按 42501 拒绝：$(cat "$WORK/sr_g.err")"
+  done
+  [ "$(sr_q "SELECT (SELECT count(*) FROM insight.guardian_report WHERE student_id = '$SR_S1') + (SELECT count(*) FROM platform.guardian_report WHERE student_id = '$SR_S1')
+                    + (SELECT count(*) FROM insight.exam_record WHERE student_id = '$SR_S1') + (SELECT count(*) FROM insight.weekly_report WHERE student_id = '$SR_S1')")" = "0" ] \
+    || sr_fail "删除完成后家长侧或周报写入留下了行"
+  echo "ok - 删除完成后，家长的结构化观察、自由文本观察、考试安排、考试记录与洞察服务的周报写入都被删除封口拒绝，不留下行" >> "$OUT"
+fi

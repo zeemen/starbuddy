@@ -766,6 +766,17 @@ M+=(
   ["SIE 并发：提异议不加咨询锁"]="$(afr "$RD" "'PERFORM pg_advisory_xact_lock(hashtextextended(''insight.dispute:'' || c.student_id::text, 0));'" "''")"
   ["SIE 并发：异议终态可改"]="$(afr "$DG" "'IF OLD.status IN (''resolved_supported'', ''resolved_unsupported'', ''fact_corrected'', ''rejected'', ''withdrawn'') THEN'" "'IF false THEN'")"
 )
+# 删除封口（0067，specs/sie-deletion-generation PR 2a）：由 79zn 与 race_sie.sh 的场景 S5–S7 发现。DBMUT_FILTER=删除封口 只跑这一组
+FZ='platform.erasure_fence()'
+M+=(
+  ["删除封口：守卫不锁档案行"]="$(afr "$FZ" "' FOR KEY SHARE;'" "';'")"
+  ["删除封口：守卫不查已删除"]="$(afr "$FZ" "'IF NOT FOUND OR v_erased IS NOT NULL THEN'" "'IF NOT FOUND THEN'")"
+  ["删除封口：守卫不查档案存在"]="$(afr "$FZ" "'IF NOT FOUND OR v_erased IS NOT NULL THEN'" "'IF v_erased IS NOT NULL THEN'")"
+  ["删除封口：漏挂家长观察"]="DROP TRIGGER erasure_fence ON insight.guardian_report;"
+  ["删除封口：漏挂周报"]="DROP TRIGGER erasure_fence ON insight.weekly_report;"
+  ["删除封口：守卫授给 BFF"]="GRANT EXECUTE ON FUNCTION platform.erasure_fence() TO starbuddy_bff;"
+  ["攻击面：删除封口守卫不固定 pg_temp"]="ALTER FUNCTION platform.erasure_fence() SET search_path = pg_catalog, platform;"
+)
 
 # 冲刺 5-H 跨科周报 v0（0036，specs/trust-ui-sprint5）：由 79r 与 79p / 79e 发现。DBMUT_FILTER=周报 只跑这一组
 WG='insight.weekly_report_guard()'
@@ -1765,6 +1776,7 @@ declare -A EXPECT=(
   ["攻击面：月度计划写入函数不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
   ["攻击面：今日计划快照对 BFF 全开"]="攻击面：可见性矩阵——"
   ["攻击面：今日计划守卫不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
+  ["攻击面：删除封口守卫不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
 )
 declare -A KEEP_SNAPSHOT=(["攻击面：可转授的授权"]=1)
 for name in "${!EXPECT[@]}"; do [ -n "${M[$name]+x}" ] || { echo "db-mutation: EXPECT 里的 $name 不是变异"; exit 1; }; done
