@@ -162,6 +162,7 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '404': { description: 无权、学生不存在，或这条记录不是调用者本人录入的当前记录（与不存在同样处理）, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '405': { $ref: '#/components/responses/Problem' }
+        '409': { description: TEST_EXITED（档案已退出内部测试，LT-06；internal-test.v0.yaml）, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '413': { $ref: '#/components/responses/Problem' }
         '415': { description: Content-Type 不是 application/json, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '422': { $ref: '#/components/responses/Problem' }
