@@ -80,7 +80,7 @@ export interface ExamItem {
   exam_date: string;
   full_score: number;
   raw_score?: number;
-  entered_by_role?: 'student' | 'guardian';
+  entered_by_role?: 'self' | 'guardian';  // 库里的录入方：学生本人是 self
   mine?: boolean;
 }
 

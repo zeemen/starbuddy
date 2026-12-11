@@ -96,7 +96,7 @@ function ExamRecords({ view }: { view: OnboardingView }) {
     ...view.exams.map((item) => ({ item, plan: false })), ...(view.exam_plans ?? []).map((item) => ({ item, plan: true })),
   ];
   if (rows.length === 0) return null;
-  const by = (e: ExamItem): string => (e.mine ? (view.role === 'self' ? '你录的' : '您录的') : e.entered_by_role === 'student' ? '孩子录的' : '另一位家长录的');
+  const by = (e: ExamItem): string => (e.mine ? (view.role === 'self' ? '你录的' : '您录的') : e.entered_by_role === 'self' ? '孩子录的' : '另一位家长录的');
   return (
     <section aria-labelledby="exam-records-heading" data-testid="exam-records">
       <h2 id="exam-records-heading">已录的考试</h2>
