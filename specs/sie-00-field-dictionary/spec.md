@@ -44,7 +44,7 @@
 | `visibility` | 默认可见范围 | agent / student / guardian 的子集；外圈不含 student；中圈指标在效度检验通过前只有 agent |
 | `storage` | 落库位置 | 已有表写 `platform.表.列`；新增写 `insight.表.列` 并注明由哪个任务包建（SIE-01/02/03） |
 | `teaching_decision` | 它改变哪个教学决策 | 必填，非空；写不出来的字段不准入（SIE 风险表） |
-| `guardian_deletable` | 家长能否删除 | 外圈与自述字段必须为真 |
+| `guardian_deletable` | 家长能否删除 | 外圈与自述字段必须为真（2026-12-11 增补：只给学生看的自述字段可以为假，note 写明删除途径，见 specs/sie-deletion-generation lessons） |
 | `metric` | 中圈指标才有 | 可复算定义、最低样本、效度检验方法、`validated: false` |
 | `status` | 首期状态 | live / silent（静默采集）/ planned |
 | `legacy_sources` | 旧产品对应字段 | 来自 KGE-00 结论字段清单；只作追溯，不迁移数值 |
@@ -57,7 +57,7 @@
 - `docs/design/sie/check_field_dictionary.py`，接入 `make sie-dictionary-check` 并加入 `check-fast` 与 `check`（仿照 `taxonomy-check`）。检查：
   1. 结构与取值合法；`id` 唯一；每个组至少一个字段，九组都有；
   2. `teaching_decision` 非空；
-  3. 外圈 `visibility` 不含 student；外圈与自述字段 `guardian_deletable: true`；
+  3. 外圈 `visibility` 不含 student；外圈与自述字段 `guardian_deletable: true`（只给学生看的自述字段除外，2026-12-11 增补）；
   4. 中圈指标 `validated: false` 时 `visibility` 只能是 `[agent]`；`metric` 的定义、最低样本、效度检验三项齐全；
   5. `source_type: inferred` 的字段必须落在推断层，且只能通过判断账本对外（`storage` 指向 `insight.claim` 或 KGE 的掌握表）；
   6. `storage` 指向的已有表和列，必须在 `db/migrations` 里真实存在（文本解析，不连库）；
