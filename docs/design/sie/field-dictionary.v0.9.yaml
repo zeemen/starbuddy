@@ -390,7 +390,8 @@ fields:
     storage: insight.self_report.value
     status: live
     teaching_decision: 用于题目的情境包装，可随时删除
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 只由学生本人逐条删除（0069 insight.delete_self_report），家长不能逐条删、也不向家长透露填没填；家长经整档删除（0035）一并删除（2026-12-11 用户确认）
   - id: middle.g6.self_initiated_sessions
     name: 主动发起学习
     layer: inference
@@ -414,7 +415,8 @@ fields:
     storage: insight.self_report.value
     status: live
     teaching_decision: 首次教学的节奏（一步步引导 / 先讲再练 / 多独立尝试 / 闯关），之后以讲法响应为准
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 只由学生本人逐条删除（0069 insight.delete_self_report），家长不能逐条删、也不向家长透露填没填；家长经整档删除（0035）一并删除（2026-12-11 用户确认）
   - id: middle.g6.self_pain_points
     name: 学生自评痛点
     layer: fact
@@ -424,7 +426,8 @@ fields:
     storage: insight.self_report.value
     status: live
     teaching_decision: 冷启动时优先诊断学生自己说的卡点；与客观证据不同时两边都存
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 只由学生本人逐条删除（0069 insight.delete_self_report），家长不能逐条删、也不向家长透露填没填；家长经整档删除（0035）一并删除（2026-12-11 用户确认）
 
   # ================= 中圈 · ⑦ 学习策略与认知特点 =================
   - id: middle.g7.confidence_probe
