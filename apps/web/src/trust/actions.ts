@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { FormResult } from '../auth/ResultForm.tsx';
 import { actionSession } from '../lib/session.ts';
-import { cancelErasure, confirmErasure, createExport, raiseDispute, requestErasure, submitExamPlan, submitExamScore, withdrawDispute } from '../lib/trust-api.ts';
+import { cancelErasure, confirmErasure, createExport, deleteExamRecord, raiseDispute, requestErasure, submitExamPlan, submitExamScore, withdrawDispute } from '../lib/trust-api.ts';
 import { trustEnabled, type TrustFeature } from '../shell/features.ts';
 import { CONFIRM_TOKEN, DISPUTE_KINDS, IDEMPOTENCY_KEY, NEXT_STEPS, parseExamPlan, parseScore, UUID } from './view.ts';
 
@@ -82,6 +82,18 @@ export async function examScoreAction(_: FormResult | null, f: FormData): Promis
   if (!r.ok) return fail(r.code);
   revalidatePath(`${base(f, b.student)}/exams/${exam}`);
   return { code: 'saved' };
+}
+
+/** 删除这场考试安排（迁移 0072）：只能删本人录的（别人录的或已删过 NOT_FOUND）；删完回到录入页。
+ *  预测与对账随之删除，以它为对象的判断由洞察服务撤回（BFF 删后通知，失败时每天扫描兜底） */
+export async function examDeleteAction(_: FormResult | null, f: FormData): Promise<FormResult> {
+  const b = await begin('reconcile', f);
+  if ('code' in b) return b;
+  const exam = text(f, 'exam');
+  if (!UUID.test(exam)) return { code: 'NOT_FOUND' };
+  const r = await deleteExamRecord(b.s, b.student, exam);
+  if (!r.ok) return fail(r.code);
+  redirect(`${base(f, b.student)}/exams`);
 }
 
 // ---------------------------------------------------------------- 家长数据权利（只给家长；BFF 对学生会话 403）

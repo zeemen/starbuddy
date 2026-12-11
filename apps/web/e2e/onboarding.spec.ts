@@ -187,6 +187,43 @@ test('家长版全答：S1 的其余 5 页填完（含排名区间）；返回�
   await expect(page.getByLabel(/大致排名/)).toHaveCount(0);
 });
 
+test('删掉考试记录（迁移 0072 / 0073）：考试一步列出已录的；只有本人录的能删；删完库里没有这条', async ({ page }) => {
+  const rec = (role: string) => sql(`SELECT id FROM insight.exam_record WHERE student_id = '${STU.S1}' AND entered_by_role = '${role}' AND superseded_at IS NULL`);
+  const mine = rec('guardian');
+  const child = rec('self');
+  expect(mine).toMatch(/^[0-9a-f-]{36}$/);
+  expect(child).toMatch(/^[0-9a-f-]{36}$/);
+  // 家长：看到自己录的（能删）与孩子录的（标“孩子录的”，没有删除按钮）
+  await as(page, ACC.gS, STU.S1);
+  await page.goto(`/onboarding/${STU.S1}?step=6`);
+  await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'exam');
+  const list = page.getByTestId('exam-record');
+  await expect(list).toHaveCount(2);
+  await expect(page.locator(`[data-exam-id="${mine}"]`)).toHaveAttribute('data-mine', 'true');
+  await expect(page.locator(`[data-exam-id="${child}"]`)).toHaveAttribute('data-mine', 'false');
+  await expect(page.locator(`[data-exam-id="${child}"]`)).toContainText('孩子录的');
+  await expect(page.locator(`[data-exam-id="${child}"]`).getByTestId('delete-exam')).toHaveCount(0);
+  // 另一个页面先删掉同一条：旧页面再点删除，提示已不在，不报错
+  const other = await page.context().newPage();
+  await other.goto(`/onboarding/${STU.S1}?step=6`);
+  await other.locator(`[data-exam-id="${mine}"]`).getByTestId('delete-exam').click();
+  await expect(other.getByTestId('exam-deleted')).toBeVisible();
+  await expect(other.getByTestId('onboarding')).toHaveAttribute('data-step', 'exam');
+  await expect(other.locator(`[data-exam-id="${mine}"]`)).toHaveCount(0);
+  await other.close();
+  expect(sql(`SELECT count(*) FROM insight.exam_record WHERE id = '${mine}'`)).toBe('0');
+  await page.locator(`[data-exam-id="${mine}"]`).getByTestId('delete-exam').click();
+  await expect(page.getByTestId('exam-gone')).toBeVisible();
+  // 学生：只看到自己录的，能删；家长录的看不到
+  await as(page, ACC.S1, STU.S1);
+  await page.goto(`/onboarding/${STU.S1}?step=7`);
+  await expect(page.getByTestId('exam-record')).toHaveCount(1);
+  await page.locator(`[data-exam-id="${child}"]`).getByTestId('delete-exam').click();
+  await expect(page.getByTestId('exam-deleted')).toBeVisible();
+  await expect(page.getByTestId('exam-records')).toHaveCount(0);
+  expect(sql(`SELECT count(*) FROM insight.exam_record WHERE student_id = '${STU.S1}'`)).toBe('0');
+});
+
 test('家长版全跳过：S2 的 6 页都跳过也能完成，不写任何答案', async ({ page }) => {
   await as(page, ACC.gS, STU.S2);
   await page.getByRole('button', { name: '开始' }).click();

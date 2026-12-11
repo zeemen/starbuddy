@@ -26,6 +26,7 @@ import { MONTHLY_PLAN_ROUTES } from './monthly-plan-routes.ts';
 import { INTERNAL_TEST_ROUTES } from './internal-test-routes.ts';
 import { withAccount } from '../metering/db.ts';
 import type { MonthlyPlanClient, TemplateLibrary } from '../family/monthly-plan.ts';
+import type { ExamDeletedClient } from '../onboarding/exam-deleted.ts';
 import type { Lexicon } from '../trust/lexicon.ts';
 import type { PracticeOptions } from '../practice/service.ts';
 import type { RetestOptions } from '../retest/service.ts';
@@ -74,6 +75,9 @@ export interface ShellDeps {
    *  （按科 sections 用它附带的各科计划）并另带 ordered；打开但没配客户端时仍调 plan 排按科 sections，ordered 为 null */
   shell?: { config?: ShellConfig; plan?: PlanClient; insight?: InsightClient; rest?: RestStore;
             orch?: { enabled: boolean; client?: TodayOrchClient } };
+  /** 建档（feature-routes.ts）：考试记录删除后通知洞察服务撤回相关判断（specs/sie-guardian-item-deletion 第九节第 1 条）；
+   *  不配时照常删除，由洞察服务每天的扫描兜底 */
+  onboarding?: { examDeleted?: ExamDeletedClient };
   /** SIE-03 PR③ 信任界面（trust-routes.ts）：打开的开关（缺省全关，路由不注册）、洞察服务的异议工具、预测与对账卡的读取
    *  （契约没有 BFF 可用的工具，缺省不配，路由 503）、导出包暂存（缺省进程内） */
   trust?: { features?: ReadonlySet<TrustFeature>; dispute?: DisputeClient; exams?: ExamViewClient; exports?: ExportStore;

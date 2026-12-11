@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { withAccount } from '../src/metering/db.ts';
 import { fetchAs, startShell, type ShellHarness } from './shell-harness.ts';
 
 const HAS_DB = Boolean(process.env['PGHOST']);
@@ -25,6 +26,9 @@ let bff: pg.Pool;
 let shell: ShellHarness;
 let base = '';
 const logs: Record<string, unknown>[] = [];
+/** 考试记录删除后的通知（洞察服务客户端的替身）：记下参数，回答由 notifyOk 控制 */
+const notes: unknown[][] = [];
+let notifyOk = true;
 
 before(async () => {
   if (!HAS_DB) return;
@@ -49,7 +53,8 @@ before(async () => {
     }
   }
   bff = new pg.Pool({ user: 'bff_app', max: 5 });
-  shell = await startShell(bff, su, { log: (l) => logs.push(l) });
+  shell = await startShell(bff, su, { log: (l) => logs.push(l),
+    onboarding: { examDeleted: { notify: async (...a) => { notes.push(a); return notifyOk; } } } });
   base = shell.base;
 });
 
@@ -181,6 +186,51 @@ test('考试记录、教材版本、进度；学生看不到排名区间', { ski
   assert.deepEqual((await view(ID.S1, ID.S1acc)).progress, [{ step: 'onboarding', status: 'started' }]);
   assert.deepEqual((await view(ID.S1, ID.gS)).progress, [], '进度按填写人分开');
   assert.equal((await call('POST', url(ID.S1, '/progress'), ID.S1acc, { step: 'made_up', status: 'started' })).status, 422, '步骤名只收白名单');
+});
+
+test('删除考试记录（迁移 0072）：只能删本人录入的成绩与安排；删后通知洞察服务，通知失败不影响结果', { skip: !HAS_DB }, async () => {
+  const dayPlus = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const planId = await withAccount(bff, ID.gS, async (c) => (await c.query<{ id: string }>(
+    `SELECT insight.submit_exam_plan($1, 'aya'::platform.subject, 'final', $2::date, 120, ARRAY['MATH.TRU.T1.A']) AS id`, [ID.S1, dayPlus(30)])).rows[0]!.id);
+  const g = await view(ID.S1, ID.gS);
+  const mineScore = g.exams.find((e: any) => e.mine === true)!;
+  const childScore = g.exams.find((e: any) => e.mine === false)!;
+  assert.ok(mineScore && childScore, '家长视图里有自己录的与孩子录的成绩');
+  assert.deepEqual(g.exam_plans.map((p: any) => [p.id, p.mine]), [[planId, true]], '安排单列，带 mine');
+  assert.deepEqual((await view(ID.S1, ID.S1acc)).exam_plans, [], '学生看不到家长录的安排（与成绩同一可见范围）');
+  const del = (account: string, exam_id: unknown, student = ID.S1) => call('POST', url(student, '/exams/delete'), account, { exam_id });
+  const ref = await (await call('GET', url(ID.missing), ID.S1acc)).text();
+  // 不是本人录的、别家、兄妹档案、不存在：同一个 404，不通知
+  for (const [account, id, student] of [[ID.gS, childScore.id, ID.S1], [ID.S1acc, mineScore.id, ID.S1], [ID.S1acc, planId, ID.S1],
+                                         [ID.gO, mineScore.id, ID.S1], [ID.gS, mineScore.id, ID.S2], [ID.gS, ID.missing, ID.S1]] as const) {
+    const r = await del(account, id, student);
+    assert.equal(r.status, 404, `${account} ${id} ${student}`);
+    assert.equal(await r.text(), ref);
+  }
+  for (const bad of [undefined, 7, 'x', mineScore.id.toUpperCase(), null]) assert.equal((await del(ID.gS, bad)).status, 422, String(bad));
+  assert.equal(notes.length, 0, '没删成的不通知');
+  // 家长删自己录的成绩：200，记录没了，通知带家长身份与当前账号
+  assert.equal((await del(ID.gS, mineScore.id)).status, 200);
+  assert.deepEqual(notes, [[ID.S1, 'guardian', ID.gS]]);
+  assert.ok(!(await view(ID.S1, ID.gS)).exams.some((e: any) => e.id === mineScore.id));
+  assert.equal((await del(ID.gS, mineScore.id)).status, 404, '重复删除 404');
+  assert.equal(notes.length, 1);
+  // 通知失败：删除照样成功（每天的扫描兜底）
+  notifyOk = false;
+  try {
+    assert.equal((await del(ID.gS, planId)).status, 200);
+  } finally {
+    notifyOk = true;
+  }
+  assert.deepEqual(notes[1], [ID.S1, 'guardian', ID.gS]);
+  assert.deepEqual((await view(ID.S1, ID.gS)).exam_plans, []);
+  // 学生删自己录的：通知带学生身份
+  assert.equal((await del(ID.S1acc, childScore.id)).status, 200);
+  assert.deepEqual(notes[2], [ID.S1, 'student', ID.S1acc]);
+  const { rows } = await su.query('SELECT count(*)::int AS n FROM insight.exam_record WHERE id = ANY($1::uuid[])', [[mineScore.id, childScore.id, planId]]);
+  assert.equal(rows[0].n, 0, '物理删除');
+  assert.ok(logs.some((l) => l['route'] === 'POST /students/{student_id}/onboarding/exams/delete'));
+  assert.ok(!JSON.stringify(logs).includes(planId), '访问日志不带记录 ID');
 });
 
 test('请求体：不是 JSON 对象 422，超过 16 KB 413；方法不对 405；未登录 401', { skip: !HAS_DB }, async () => {

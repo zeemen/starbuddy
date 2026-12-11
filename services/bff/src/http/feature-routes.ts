@@ -8,7 +8,7 @@
 //   - 路径参数不是 UUID 时与“不存在”同一个 404（原来事件、诊断是 403）。
 // 这些 handler 复用原有的查询模块，各自在 withAccount 里开事务（ownTx），不占用中间件的事务。
 import { getStarMap } from '../star-map/query.ts';
-import { deleteAnswer, getOnboarding, recordStep, setTextbook, submitAnswer, submitExam, type ExamInput, type Outcome } from '../onboarding/query.ts';
+import { deleteAnswer, deleteExam, getOnboarding, recordStep, setTextbook, submitAnswer, submitExam, type ExamInput, type Outcome } from '../onboarding/query.ts';
 import { linkProbeAttempt, parseAttempt, parseEvent, parseProbe, recordEvent, recordProbe, type Recorded, type WriteOutcome } from '../events/query.ts';
 import {
   abandonSession, currentStep, parseAbandon, parseAnswer, parsePause, parseProbe as parseDiagnosisProbe, parseStart, pauseSession,
@@ -51,6 +51,14 @@ const onboardingAnswer: Handler = async (ctx) => {
 // 删除一题（迁移 0069）：没有 DELETE 路由的先例，与诊断“放弃”一样用 POST 子路径；必须带读到的代号
 const onboardingAnswerDelete: Handler = async (ctx) =>
   onboardingReply(await deleteAnswer(ctx.deps.pool, account(ctx), student(ctx), ctx.body!['field_id'], ctx.body!['expected_generation']));
+
+// 删除一条考试记录（迁移 0072）：库里提交之后通知洞察服务撤回以它为对象的判断；通知失败不改变回答（每天的扫描兜底）
+const onboardingExamDelete: Handler = async (ctx) => {
+  const o = await deleteExam(ctx.deps.pool, account(ctx), student(ctx), ctx.body!['exam_id']);
+  if (o.kind !== 'ok') return onboardingReply(o);
+  await ctx.deps.onboarding?.examDeleted?.notify(student(ctx), o.value === 'self' ? 'student' : 'guardian', account(ctx));
+  return OK;
+};
 
 const onboardingTextbook: Handler = async (ctx) => {
   const b = ctx.body!;
@@ -158,6 +166,7 @@ export const FEATURE_ROUTES: readonly Route[] = [
   write('PUT', '/students/{student_id}/onboarding/answers', 'session', onboardingAnswer),
   write('POST', '/students/{student_id}/onboarding/answers/delete', 'session', onboardingAnswerDelete),
   write('POST', '/students/{student_id}/onboarding/exams', 'session', onboardingExam),
+  write('POST', '/students/{student_id}/onboarding/exams/delete', 'session', onboardingExamDelete),
   write('PUT', '/students/{student_id}/onboarding/textbooks', 'session', onboardingTextbook),
   write('POST', '/students/{student_id}/onboarding/progress', 'session', onboardingProgress),
   write('POST', '/students/{student_id}/events', 'student', events),

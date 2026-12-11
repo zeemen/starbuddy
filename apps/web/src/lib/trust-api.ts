@@ -53,6 +53,9 @@ export const submitExamPlan = (s: BffSession, student: string, body: Record<stri
   call<{ exam_id: string }>('reconcile', s, 'POST', `${S(student)}/exams`, body);
 export const submitExamScore = (s: BffSession, student: string, exam: string, rawScore: number) =>
   call<{ score_id: string }>('reconcile', s, 'POST', `${S(student)}/exams/${exam}/score`, { raw_score: rawScore });
+/** 删除一条考试安排或成绩（迁移 0072；走建档的删除路由，BFF 不挂信任开关，这里仍先过 reconcile 开关）：只能删本人录的，否则 404 */
+export const deleteExamRecord = (s: BffSession, student: string, exam: string) =>
+  call<unknown>('reconcile', s, 'POST', `${S(student)}/onboarding/exams/delete`, { exam_id: exam });
 export const fetchPrediction = (s: BffSession, student: string, exam: string) => call<unknown>('reconcile', s, 'GET', `${S(student)}/exams/${exam}/prediction`);
 export const fetchReconciliation = (s: BffSession, student: string, exam: string) =>
   call<unknown>('reconcile', s, 'GET', `${S(student)}/exams/${exam}/reconciliation`);

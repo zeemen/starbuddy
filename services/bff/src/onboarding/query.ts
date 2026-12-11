@@ -13,7 +13,10 @@ export interface OnboardingView {
   reports: Record<string, unknown>;
   /** 调用者自己那一方各字段的最大代号（迁移 0068）；没写过的字段不出现，提交时按 0 */
   generations: Record<string, number>;
+  /** 已录成绩（迁移 0073 起每条带 mine：是调用者本人录入、可由本人删除） */
   exams: Record<string, unknown>[];
+  /** 还没出分的考试安排（迁移 0073）：id、学科、类型、日期、满分、录入方、mine */
+  exam_plans: Record<string, unknown>[];
   textbooks: Record<string, string | null>;
   progress: { step: string; status: string }[];
 }
@@ -96,6 +99,21 @@ export async function deleteAnswer(pool: Pool, account: string, student: string,
   });
   if (r.kind !== 'ok') return r;
   return r.value ? { kind: 'ok', value: null } : { kind: 'not_found' };
+}
+
+/** 删除一条考试记录（迁移 0072，成绩或安排）：只能删调用者本人录入的当前记录（身份与归属由库判断），物理删除；
+ *  删安排时对应成绩解除关联，预测与对账随之删除。成功时回调用者身份，供调用方通知洞察服务撤回以它为对象的判断 */
+export async function deleteExam(pool: Pool, account: string, student: string, examId: unknown): Promise<Outcome<'self' | 'guardian'>> {
+  if (typeof examId !== 'string' || !isUuid(examId)) return { kind: 'invalid' };
+  const r = await run(pool, account, student, async (c) => {
+    const { rows } = await c.query<{ v: OnboardingView | null }>('SELECT insight.onboarding_view($1) AS v', [student]);
+    const role = rows[0]?.v?.role;
+    if (!role) return null;
+    await c.query('SELECT insight.delete_exam_record($1, $2::uuid)', [student, examId]);
+    return role;
+  });
+  if (r.kind !== 'ok') return r;
+  return r.value ? { kind: 'ok', value: r.value } : { kind: 'not_found' };
 }
 
 export async function submitExam(pool: Pool, account: string, student: string, e: ExamInput): Promise<Outcome> {

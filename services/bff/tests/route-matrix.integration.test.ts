@@ -88,6 +88,8 @@ export const SAMPLES: Record<string, Sample> = {
   'PUT /students/{student_id}/onboarding/answers': b(() => ({ field_id: 'outer.g1.weekly_available_time', value: { minutes: 300 }, expected_generation: 0 })),
   'POST /students/{student_id}/onboarding/answers/delete': b(() => ({ field_id: 'outer.g1.weekly_available_time', expected_generation: 0 })),
   'POST /students/{student_id}/onboarding/exams': b(() => ({ subject: 'aya', exam_type: 'midterm', exam_date: '2026-11-10', full_score: 100, raw_score: 92 })),
+  // 用 S 的真实考试安排：越权请求拿着真实 ID 也只能 404（阳性对照另录一条自己的再删，不动这条安排）
+  'POST /students/{student_id}/onboarding/exams/delete': b((ids) => ({ exam_id: ids.exam_id ?? randomUUID() })),
   'PUT /students/{student_id}/onboarding/textbooks': b(() => ({ subject: 'aya', textbook_version: 'suke-2024' })),
   'POST /students/{student_id}/onboarding/progress': b(() => ({ step: 'onboarding', status: 'started' })),
   'POST /students/{student_id}/events': b(() => ({ kind: 'session_start', payload: { entry: 'today' }, occurred_at: now(), idempotency_key: randomUUID() })),
@@ -179,6 +181,7 @@ export const RATE_EXEMPT: Record<string, string> = {
   'PUT /students/{student_id}/onboarding/answers': '库里没有 24 小时写入上限，改答案只追加历史行（AA-1：建议加桶，必停）',
   'POST /students/{student_id}/onboarding/answers/delete': '每次删除让代号加一、只留一条墓碑，行数不增长；同一页面重复点击第二次即 409 或 404（0069）',
   'POST /students/{student_id}/onboarding/exams': '库里 24 小时写入上限（0022：每个录入方 50 条）',
+  'POST /students/{student_id}/onboarding/exams/delete': '只删本人录入的当前记录，行数只减不增；删掉之后再删即 404，次数以录入上限为界（0072）；成功后调一次洞察服务（不计量）',
   'PUT /students/{student_id}/onboarding/textbooks': '按（学生、学科、填写账号）upsert，行数有界，但没有频率上限（AA）',
   'POST /students/{student_id}/onboarding/progress': '库里 24 小时写入上限（0022：每个账号 500 条）',
   'POST /students/{student_id}/events': '库里 24 小时写入上限（0025）',
@@ -631,6 +634,14 @@ test('H6 阳性对照：本人用真实二级 ID 的同一请求能通过授权�
       }
       if (k === 'POST /students/{student_id}/disputes/{dispute_id}/withdraw' && owner === aS) {
         ids = { ...SEC.S, dispute_id: SEC.S.student_dispute_id };  // 撤回只认提出人：学生本人撤自己提出的那条
+      }
+      if (k === 'POST /students/{student_id}/onboarding/exams/delete') {
+        // 只能删本人录入的当前记录：现录一条成绩再删（SEC.S 的考试安排之后的用例还要用）
+        const made = await call('POST', `/students/${A.S}/onboarding/exams`, who,
+          { subject: 'aya', exam_type: 'monthly', exam_date: '2026-11-10', full_score: 100, raw_score: 80 });
+        assert.equal(made.status, 200, made.text);
+        const v = await call('GET', `/students/${A.S}/onboarding`, who);
+        ids = { ...SEC.S, exam_id: (v.body.exams as { id: string; mine: boolean }[]).find((e) => e.mine)!.id };
       }
       const x = await call(r.method, pathFor(r, A.S, ids, subject), who, bodyFor(r, ids));
       assert.ok(x.status !== 401 && !DENIALS.has(x.text), `阳性对照 ${k}（${who === aS ? '学生本人' : '家长'}）：${x.status} ${x.text}`);

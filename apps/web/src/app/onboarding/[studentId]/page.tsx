@@ -2,7 +2,7 @@
 // 只显示当前登录人自己填过的内容（互不可见由库保证）。不缓存，不用浏览器存储，进度只存服务端。文案是占位，待教研定稿。
 import { notFound, redirect } from 'next/navigation';
 import { EXAM_TYPES, getOnboarding, RANK_BANDS, STEPS, SUBJECT_OPTIONS, TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS,
-  type OnboardingView, type Step } from '../../../lib/onboarding.ts';
+  type ExamItem, type OnboardingView, type Step } from '../../../lib/onboarding.ts';
 import { pageSession } from '../../../lib/session.ts';
 import { isUuid } from '../../../lib/star-map.ts';
 import { startAction, stepAction } from '../actions.ts';
@@ -88,9 +88,38 @@ function Fields({ step, view }: { step: Step; view: OnboardingView }) {
   );
 }
 
+const label = (list: readonly { code: string; label: string }[], code: string): string => list.find((o) => o.code === code)?.label ?? code;
+
+/** 已录的考试记录：本人录的带删除按钮（只有这些能删，库里再核）；家长看到孩子录的成绩，只标“孩子录的”，不能删 */
+function ExamRecords({ view }: { view: OnboardingView }) {
+  const rows: { item: ExamItem; plan: boolean }[] = [
+    ...view.exams.map((item) => ({ item, plan: false })), ...(view.exam_plans ?? []).map((item) => ({ item, plan: true })),
+  ];
+  if (rows.length === 0) return null;
+  const by = (e: ExamItem): string => (e.mine ? (view.role === 'self' ? '你录的' : '您录的') : e.entered_by_role === 'student' ? '孩子录的' : '另一位家长录的');
+  return (
+    <section aria-labelledby="exam-records-heading" data-testid="exam-records">
+      <h2 id="exam-records-heading">已录的考试</h2>
+      <ul>
+        {rows.map(({ item, plan }) => (
+          <li key={item.id} data-testid="exam-record" data-exam-id={item.id} data-mine={item.mine ? 'true' : 'false'} data-kind={plan ? 'plan' : 'score'}>
+            {item.exam_date} {label(SUBJECT_OPTIONS, item.subject)} {label(EXAM_TYPES, item.exam_type)}{' '}
+            {plan ? `（考试安排，满分 ${item.full_score}）` : `${item.raw_score} / ${item.full_score}`}{' '}
+            <span className="muted">{by(item)}</span>{' '}
+            {item.mine ? (
+              <button type="submit" name="delete_exam" value={item.id} formNoValidate data-testid="delete-exam">删掉这条</button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <p className="muted">删掉后不能恢复；删掉考试安排时，按它录的成绩会留下，但不再对应这场安排。</p>
+    </section>
+  );
+}
+
 export default async function OnboardingPage({ params, searchParams }: {
   params: Promise<{ studentId: string }>;
-  searchParams: Promise<{ step?: string; error?: string; deleted?: string }>;
+  searchParams: Promise<{ step?: string; error?: string; deleted?: string; exam_deleted?: string }>;
 }) {
   const { studentId } = await params;
   // 身份只来自真实会话（4-H H2）：没有或失效去登录页；学生版、家长版由 BFF 按会话身份判断
@@ -139,6 +168,8 @@ export default async function OnboardingPage({ params, searchParams }: {
       {sp.error === '1' ? <p role="alert" data-testid="error">这一页的填写不完整或格式不对，请再看一下，或者直接跳过。</p> : null}
       {sp.error === 'stale' ? <p role="alert" data-testid="stale">这一题刚在别处改过，下面已换成最新的答案，请看一下再提交。</p> : null}
       {sp.deleted === '1' ? <p role="status" data-testid="deleted">这一题的答案已经删掉了，可以重新填，也可以跳过。</p> : null}
+      {sp.exam_deleted === '1' ? <p role="status" data-testid="exam-deleted">这条考试记录已经删掉了。</p> : null}
+      {sp.error === 'exam_gone' ? <p role="alert" data-testid="exam-gone">这条考试记录已经不在了，或者不是你录的，没有删除。</p> : null}
       <form action={stepAction}>
         <input type="hidden" name="student" value={studentId} />
         <input type="hidden" name="csrf" value={ps.session.csrf} />
@@ -150,6 +181,8 @@ export default async function OnboardingPage({ params, searchParams }: {
           <button type="submit" name="op" value="skip" formNoValidate>跳过</button>{' '}
           <button type="submit" name="op" value="answer">{n === steps.length ? '完成' : '下一步'}</button>
         </p>
+        {/* 放在“跳过 / 下一步”之后：回车提交用的是表单里第一个提交按钮，不能是删除 */}
+        {step.kind === 'exam' ? <ExamRecords view={view} /> : null}
         {'field' in step && step.field in view.reports ? (
           <p>
             <button type="submit" name="op" value="delete" formNoValidate data-testid="delete-answer">删掉这一题的答案</button>{' '}

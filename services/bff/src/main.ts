@@ -103,6 +103,7 @@ import { parseFamilyGoalsFeature } from './family/features.ts';
 import { parseInternalTestFeature } from './internal-test/features.ts';
 import { exitGuardAvailable } from './http/internal-test-routes.ts';
 import { cleanWith, httpMonthlyPlanClient, loadTemplates, parseMonthlyPlanFeature } from './family/monthly-plan.ts';
+import { httpExamDeletedClient } from './onboarding/exam-deleted.ts';
 import { lexicon, noPromiseLexicon } from './trust/lexicon.ts';
 import { createSubjectGate, decideSubjectGate, loadConcurrencyConfig, parseSubjectGateFeature, startGateStatsLog } from './gate/subject-gate.ts';
 import { emit } from './observability/log.ts';
@@ -252,6 +253,8 @@ if (insightUrl) {
   shellDeps.shell!.insight = httpInsightClient({ baseUrl: insightUrl, token: insightCredential });
   shellDeps.trust!.dispute = httpDisputeClient({ baseUrl: insightUrl, token: insightCredential });
   shellDeps.trust!.read = httpInsightReadClient({ baseUrl: insightUrl, token: insightCredential });  // 首份报告与单条解释（开关 report / why）
+  // 考试记录删除后的通知（失败由洞察服务每天的扫描兜底）
+  shellDeps.onboarding = { examDeleted: httpExamDeletedClient({ baseUrl: insightUrl, token: insightCredential }) };
   // 月度计划生成接口（开关 monthly_plan；只在家长打开页面且本月没有快照时调）
   if (shellDeps.monthlyPlan!.enabled) shellDeps.monthlyPlan!.client = httpMonthlyPlanClient({ baseUrl: insightUrl, token: insightCredential });
 }
