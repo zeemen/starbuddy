@@ -41,6 +41,25 @@
 - `make db-test`（3743 项断言）、`DBMUT_FILTER=考试删除 make db-mutation`（8/8）、`DBMUT_FILTER=攻击面：考试删除 make db-mutation`（1/1）、
   `make attack-surface-check`、`make check-fast` 通过。
 
+## PR 3-2 实现记录（2026-12-11）：洞察服务撤回已删考试记录上的判断
+
+### 做了什么
+- `Sie03Store.retire_deleted_exams(student)`，一个事务：
+  1. 事实指向已删记录、仍在验证中的“数据有误”异议：相关判断撤回（fact_corrected）、异议以 fact_corrected 结案（与 `settle_fact_corrections` 共用 `_settle_corrected`）；
+  2. 以已删记录为对象（`target_type = 'exam'`：预测判断挂安排、对账判断挂成绩行）的未终结判断撤回（fact_corrected）。
+  只看“记录已不存在”，被替换的记录仍归 `settle_fact_corrections`；不重算掌握（考试判断不由掌握行生成）。
+- `_fact_corrected` 认“记录已删除”（与 0072 的异议守卫一致）。不改的话，`sweep_disputes` 会把“判断已终结、记录已删”的数据有误异议按 rejected 结案。
+- 内部接口 `POST /internal/v1/exam-record/deleted`（`service/exam_deleted_route.py`，接口定义 `openapi/exam-record-deleted-internal.v0.yaml`，不进 packages/contracts）：
+  只收 BFF；必须带 actor（student / guardian），库内经 `insight.verify_actor` 再核，不通过 404；请求不带记录 ID，按学生扫，幂等；只回条数。
+- 兜底：`insight.jobs sweep`（调度器每天 02:30 已在跑）一并执行 `sweep_deleted_exams`，输出多一个 `deleted_exams`（学生数、撤回数、结案数）。
+- 不动的：对账时被转成待验证的节点判断（`exam_deviation`，不可逆），删记录不恢复；撤回的考试判断留在账本里（状态 withdrawn），
+  其中只有推断值（预测区间、相对区间的位置），没有记录本身的分数或日期。
+
+### 验证
+- `tests/test_sie03_db.py` 新增两条：删成绩 → 对账判断撤回、异议结案、预测判断不动、重复调用幂等、鉴权与请求体；删安排不通知 → 兜底扫描撤回预测判断；
+  判断先终结时 `sweep_disputes` 不把这类异议按 rejected 结案。
+- 变异测试新增 8 条（insight-mutation）。
+
 ## 待人确认
 - `through.g9.disputes` 字典标家长可删，但异议只有撤回（3c）没有逐条删除。默认：保持 true，note 写明撤回与整档删除；若要严格一致，
   检查规则需为异议加例外，或给异议做逐条删除。

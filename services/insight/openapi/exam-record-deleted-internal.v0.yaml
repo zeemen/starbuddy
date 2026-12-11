@@ -1,0 +1,78 @@
+# 洞察服务的“考试记录已删除”内部接口（specs/sie-guardian-item-deletion 第九节第 1 条）。只供 BFF 调用。
+# 放在服务目录而不是 packages/contracts：本任务不改契约（CLAUDE.md 必停项），沿用月度计划内部接口的先例。
+openapi: 3.1.0
+info:
+  title: StarBuddy insight service · exam record deleted (internal, v0 draft)
+  version: 0.1.0
+  description: >
+    BFF 经迁移 0072 的 insight.delete_exam_record 删掉一条考试记录（成绩或考试安排）之后调用。洞察服务在一个事务里：
+    事实指向已删记录、仍在验证中的“数据有误”异议，相关判断撤回（fact_corrected）、异议以 fact_corrected 结案；
+    以已删记录为对象的未终结考试判断（预测判断挂安排、对账判断挂成绩行）撤回（fact_corrected）。规则 11：判断只由洞察服务写。
+    请求不带记录 ID：按学生扫“对象记录已不存在”的考试判断与异议，重复调用幂等（没有可处理的就不写）。
+    每天的到期扫描（insight.jobs sweep 的 deleted_exams）兜底同一件事，补本接口调用失败的情况。
+    鉴权：Bearer 服务间令牌，只收 BFF 的令牌（INSIGHT_TOKEN_BFF），其他调用方 401。必须带 actor（学生本人或家长），
+    在库内经 insight.verify_actor（0044）再核；不通过、档案不存在或已删除一律同一个回答（404，CONTENT_VERSION_NOT_FOUND）。
+    结果只回条数，不回判断或异议 ID。请求体上限 64 KB，拒绝未知键、NaN、重复键；Host 头须在允许列表里。不计量。
+servers:
+  - url: http://127.0.0.1:8791
+security:
+  - serviceToken: []
+paths:
+  /internal/v1/exam-record/deleted:
+    post:
+      operationId: examRecordDeleted
+      description: 撤回以已删考试记录为对象的考试判断，并结案事实指向它的“数据有误”异议（幂等）。不调模型、不计量。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [student_id, actor]
+              properties:
+                student_id: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', description: 小写 UUID }
+                actor:
+                  description: BFF 代表的学生本人或家长账号（删除记录的录入人），在库内再核
+                  type: object
+                  additionalProperties: false
+                  required: [role, actor_ref]
+                  properties:
+                    role: { enum: [student, guardian] }
+                    actor_ref: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' }
+      responses:
+        '200':
+          description: 已处理（没有可处理的也是 200，条数为 0）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExamDeletedResult' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { description: 'CONTENT_VERSION_NOT_FOUND：actor 再核不通过、档案不存在或已删除（同一个回答）', $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    serviceToken: { type: http, scheme: bearer }
+  schemas:
+    ExamDeletedResult:
+      type: object
+      additionalProperties: false
+      required: [withdrawn, settled]
+      properties:
+        withdrawn: { type: integer, minimum: 0, description: 本次撤回的判断条数 }
+        settled: { type: integer, minimum: 0, description: 本次结案的异议条数 }
+    Problem:
+      type: object
+      required: [type, title, status, code, retryable]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { enum: [INVALID_REQUEST, CONTENT_VERSION_NOT_FOUND, INTERNAL] }
+        retryable: { type: boolean }
+  responses:
+    Problem:
+      description: 错误（problem+json）
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }

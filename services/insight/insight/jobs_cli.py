@@ -6,7 +6,8 @@
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs weekly [--week-start 2026-10-05]
 
 - sync：判断生成接真实掌握（jobs.sync_mastery_from_db）：读该学生全部当前节点键掌握行，生成与流转判断；
-- sweep：每天的到期扫描（jobs.sweep）：到期的假设 / 成立判断转待验证；
+- sweep：每天的到期扫描（jobs.sweep）：到期的假设 / 成立判断转待验证；另兜底处理被录入人删除的考试记录遗留的考试判断与异议
+  （jobs.sweep_deleted_exams，输出 deleted_exams：学生数、撤回的判断数、结案的异议数）；
 - metrics：中圈指标静默重算（jobs.recompute_metrics）：结果只写 visibility = {agent} 的指标判断；题目打标注入要等待人确认 E，
   不注入时独立解题率与迁移差不出结果。--skip（可重复，SIE-05）：本次不算的指标，只收 metrics.py CALCULATORS 里的名字，
   其他名字退出码 2；被跳过的指标已有判断不动、照常到期。调度器的定时作业用 --skip persistence 暂不重算学习持续性
@@ -178,7 +179,10 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
             students = await processing.keep_allowed(conn, students)
         store = InsightStore(pool)
         if cmd == "sweep":
-            return {"job": "sweep", "to_verify": await jobs.sweep(store, limit)}
+            from .store_sie03 import Sie03Store
+            to_verify = await jobs.sweep(store, limit)
+            # 兜底：考试记录被录入人删除后，BFF 通知洞察服务失败时遗留的考试判断与异议（specs/sie-guardian-item-deletion 第九节第 1 条）
+            return {"job": "sweep", "to_verify": to_verify, "deleted_exams": await jobs.sweep_deleted_exams(Sie03Store(pool), limit)}
         if cmd == "weekly":
             assert weekly_cfg is not None
             return await _weekly(store, pool, env, week, policy, *weekly_cfg)
@@ -217,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
         g.add_argument("--all", action="store_true", help="有当前节点键掌握行的全部学生")
         if name == "metrics":
             sp.add_argument("--skip", action="append", help="本次不算的指标（可重复；只收 metrics.py CALCULATORS 里的名字）")
-    sw =sub.add_parser("sweep", help="到期扫描：到期的假设 / 成立判断转待验证")
+    sw =sub.add_parser("sweep", help="到期扫描：到期的假设 / 成立判断转待验证；兜底撤回已删考试记录上的判断")
     sw.add_argument("--limit", type=int, default=1000)
     wk = sub.add_parser("weekly", help="每周家长周报与学生成长手记（缺省上一个已结束的周）")
     wk.add_argument("--week-start", help="周一日期 YYYY-MM-DD（只接受已结束、35 天内的周）")

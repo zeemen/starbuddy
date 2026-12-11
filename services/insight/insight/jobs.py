@@ -82,6 +82,17 @@ async def confirm_data(ops: Sie03Store, student: str, dispute_id: str) -> None:
     await ops.confirm_data(student, dispute_id)
 
 
+async def retire_deleted_exams(ops: Sie03Store, student: str) -> SettleResult:
+    """考试记录被录入人删除（0072）之后：撤回以它为对象的考试判断、事实指向它的“数据有误”异议以 fact_corrected 结案
+    （specs/sie-guardian-item-deletion 第九节第 1 条）。BFF 删除成功后经内部接口 POST /internal/v1/exam-record/deleted 调用"""
+    return await ops.retire_deleted_exams(student)
+
+
+async def sweep_deleted_exams(ops: Sie03Store, limit: int = 1000) -> dict[str, int]:
+    """每天的兜底（insight.jobs sweep 一并执行）：补 BFF 通知失败的情况"""
+    return await ops.sweep_deleted_exams(limit)
+
+
 async def sweep_disputes(ops: Sie03Store, sie03: Sie03Policy) -> dict[str, int]:
     return await ops.sweep_disputes(sie03)
 
