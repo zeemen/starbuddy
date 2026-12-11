@@ -213,8 +213,11 @@ def check(data: dict, lex: sie_lexicon.Lexicon, tables: dict[str, set[str]]) -> 
         if circle == "outer" and "student" in vis:
             errors.append(f"{fid}：外圈字段不能对学生可见")
         basic_identity = group == "g1" and (f.get("collect") or {}).get("level") == "required"
-        if (group == "g8" or ("self" in src and not basic_identity)) and f.get("guardian_deletable") is not True:
-            errors.append(f"{fid}：家庭层与学生自述字段必须家长可删（g1 的必填基础身份除外，走整档删除）")
+        # 只给学生看（visibility 不含 guardian）的自述字段可以不让家长逐条删：只由学生本人删、不向家长透露填没填，
+        # 家长经整档删除一并删除；不可删时照下一条在 note 里写明删除途径（middle.g6 三项，2026-12-11 用户确认）
+        student_only = "guardian" not in vis
+        if (group == "g8" or ("self" in src and not basic_identity and not student_only)) and f.get("guardian_deletable") is not True:
+            errors.append(f"{fid}：家庭层与家长可见的学生自述字段必须家长可删（g1 的必填基础身份除外，走整档删除）")
         if f.get("guardian_deletable") is False and "删除" not in str(f.get("note") or "") and not f.get("compliance_purpose"):
             errors.append(f"{fid}：不可删的字段要在 note 里写明删除途径")
         # 4. 指标与可见范围
@@ -363,7 +366,8 @@ def self_test(data: dict, lex: sie_lexicon.Lexicon, tables: dict[str, set[str]],
     def m_group(d): d["fields"] = [f for f in d["fields"] if ".g5." not in f["id"]]
     def m_decision(d): field(d, "outer.g1.devices")["teaching_decision"] = " "
     def m_outer_student(d): field(d, "outer.g8.expectation")["visibility"] = ["agent", "student", "guardian"]
-    def m_not_deletable(d): field(d, "middle.g6.stated_interests")["guardian_deletable"] = False
+    def m_not_deletable(d): field(d, "through.g9.near_term_goal")["guardian_deletable"] = False
+    def m_student_only_no_route(d): field(d, "middle.g6.stated_interests").pop("note")
     def m_metric_visible(d): field(d, "middle.g7.hint_dependency")["visibility"] = ["agent", "guardian"]
     def m_metric_incomplete(d): field(d, "middle.g7.retention_rate")["metric"]["min_sample"] = ""
     def m_launch(d): field(d, "inner.g3.node_mastery")["launch_subjects"] = ["aya", "wenli"]
@@ -383,6 +387,7 @@ def self_test(data: dict, lex: sie_lexicon.Lexicon, tables: dict[str, set[str]],
         ("id 重复", m_dup, "重复"), ("id 的圈与组不一致", m_circle, "圈与组不一致"),
         ("缺一组", m_group, "组 g5 没有任何字段"), ("教学决策为空", m_decision, "teaching_decision 为空"),
         ("外圈对学生可见", m_outer_student, "外圈字段不能对学生可见"), ("自述字段不可删", m_not_deletable, "必须家长可删"),
+        ("只给学生看的自述不可删却没写删除途径", m_student_only_no_route, "note 里写明删除途径"),
         ("未验证指标对家长可见", m_metric_visible, "效度检验通过前只能对 agent 可见"),
         ("指标缺最低样本", m_metric_incomplete, "metric 缺少 min_sample"),
         ("非首发学科可见", m_launch, "只能是首发维度"), ("客观事实对学生可见", m_visible_objective, "只能由学生或家长自己填写"),
