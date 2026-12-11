@@ -820,6 +820,23 @@ M+=(
   ["建档视图：安排带出范围节点"]="$(afr "$OV" "'''full_score'', e.full_score, ''entered_by_role'', e.entered_by_role, ''mine'''" "'''full_score'', e.full_score, ''scope_node_ids'', e.scope_node_ids, ''entered_by_role'', e.entered_by_role, ''mine'''")"
 )
 
+# 家长读、导出、逐条删孩子的 5 项自述（0074，specs/sie-guardian-item-deletion 第十节）：由 79zt 发现。DBMUT_FILTER=家长读自述： 只跑这一组
+CR='insight.child_self_reports(uuid)'
+GV='insight.self_report_guardian_visible(text, timestamp with time zone)'
+M+=(
+  ["家长读自述：不看生效时间"]="$(afr "$GV" "'v.visible_since IS NOT NULL AND p_created_at >= v.visible_since'" "'true'")"
+  ["家长读自述：生效前填的也算"]="$(afr "$GV" "'p_created_at >= v.visible_since'" "'p_created_at >= v.visible_since - interval ''1 hour'''")"
+  ["家长读自述：学生本人也能调"]="$(afr "$CR" "'NOT platform.is_linked_guardian(p_student)'" "'NOT platform.can_read_student(p_student)'")"
+  ["家长读自述：不过可见判断"]="$(afr "$CR" "'AND insight.self_report_guardian_visible(r.field_id, r.created_at)'" "''")"
+  ["家长读自述：列出墓碑"]="$(afr "$CR" "'r.superseded_at IS NULL AND r.value IS NOT NULL'" "'r.superseded_at IS NULL'")"
+  ["家长读自述：带出填写人"]="$(afr "$CR" "'''answered_at'', r.created_at'" "'''answered_at'', r.created_at, ''respondent_account_id'', r.respondent_account_id'")"
+  ["家长读自述：家长删不看名单"]="$(afr "$DS" "'AND EXISTS (SELECT 1 FROM insight.guardian_visible_self_field WHERE field_id = p_field)'" "''")"
+  ["家长读自述：家长删不看可见"]="$(afr "$DS" "'IF v_guardian AND NOT EXISTS'" "'IF false AND NOT EXISTS'")"
+  ["家长读自述：导出不过可见判断"]="UPDATE platform.personal_table_registry SET export_filter = 'superseded_at IS NULL AND value IS NOT NULL' WHERE nspname = 'insight' AND relname = 'self_report';"
+  ["家长读自述：导出含历史"]="UPDATE platform.personal_table_registry SET export_filter = 'value IS NOT NULL AND insight.self_report_guardian_visible(field_id, created_at)' WHERE nspname = 'insight' AND relname = 'self_report';"
+  ["家长读自述：名单含只给学生看的字段"]="INSERT INTO insight.guardian_visible_self_field (field_id) VALUES ('middle.g6.stated_interests');"
+)
+
 # 考试记录逐条删除（0072，specs/sie-guardian-item-deletion PR 2）：由 79zr 与 80 发现。DBMUT_FILTER=考试删除： 只跑这一组
 DE='insight.delete_exam_record(uuid, uuid)'
 M+=(
