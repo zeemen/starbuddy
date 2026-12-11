@@ -113,10 +113,10 @@ fields:
     collect: { level: optional, timing: onboarding }
     visibility: [agent, guardian]
     storage: platform.guardian_report.content
-    status: live
+    status: planned
     teaching_decision: 把任务排进学生实际可学习的时段，并给出休息提醒
     guardian_deletable: true
-    note: "现表按主题存家长自由文本；结构化字段在 SIE-01 另建（待人确认 #6，已按默认确认）。同一主题只存一处：五个既有主题在 platform.guardian_report，新增主题在 insight.guardian_report。家长诉求（关注学科、分科目标分、关注学校）的唯一结构化来源是 insight.guardian_goal（0053，ADR 02 增补 2026-10-10 PLT-14）；platform.guardian_report 的期望主题只作叙述文本，月度计划算权重时不读它"
+    note: "现表按主题存家长自由文本；结构化字段在 SIE-01 另建（待人确认 #6，已按默认确认）。同一主题只存一处：五个既有主题在 platform.guardian_report，新增主题在 insight.guardian_report。家长诉求（关注学科、分科目标分、关注学校）的唯一结构化来源是 insight.guardian_goal（0053，ADR 02 增补 2026-10-10 PLT-14）；platform.guardian_report 的期望主题只作叙述文本，月度计划算权重时不读它。仓库里没有服务读写 platform.guardian_report（2026-12-11 核对），实际未采集，改标 planned；做家长观察采集入口时改落 insight.guardian_report，随迁移加字段白名单，逐条删除沿用 0069"
   - id: outer.g8.sleep_schedule
     name: 作息时间（家长观察原文）
     layer: fact
@@ -124,9 +124,10 @@ fields:
     collect: { level: optional, timing: onboarding }
     visibility: [agent, guardian]
     storage: platform.guardian_report.content
-    status: live
+    status: planned
     teaching_decision: 夜间不安排任务，按作息给出休息提醒
     guardian_deletable: true
+    note: 仓库里没有服务读写 platform.guardian_report（2026-12-11 核对），实际未采集，改标 planned；做家长观察采集入口时改落 insight.guardian_report，随迁移加字段白名单，逐条删除沿用 0069
   - id: outer.g8.accompany_style
     name: 陪读方式
     layer: fact
@@ -134,9 +135,10 @@ fields:
     collect: { level: optional, timing: onboarding }
     visibility: [agent, guardian]
     storage: platform.guardian_report.content
-    status: live
+    status: planned
     teaching_decision: 决定周报里“本周一件事”建议家长怎样配合
     guardian_deletable: true
+    note: 仓库里没有服务读写 platform.guardian_report（2026-12-11 核对），实际未采集，改标 planned；做家长观察采集入口时改落 insight.guardian_report，随迁移加字段白名单，逐条删除沿用 0069
   - id: outer.g8.expectation
     name: 家长期望
     layer: fact
@@ -144,10 +146,10 @@ fields:
     collect: { level: optional, timing: onboarding }
     visibility: [agent, guardian]
     storage: platform.guardian_report.content
-    status: live
+    status: planned
     teaching_decision: 周报与对账卡的解释口径；与学生自述目标不同时两边都存，落差作为信号
     guardian_deletable: true
-    note: "只作家长的叙述文本。结构化的关注学科、分科目标分、关注学校只在 insight.guardian_goal（0053，ADR 02 增补 2026-10-10 PLT-14）；月度计划算权重时不读本字段"
+    note: "只作家长的叙述文本。结构化的关注学科、分科目标分、关注学校只在 insight.guardian_goal（0053，ADR 02 增补 2026-10-10 PLT-14）；月度计划算权重时不读本字段。仓库里没有服务读写 platform.guardian_report（2026-12-11 核对），实际未采集，改标 planned；做家长观察采集入口时改落 insight.guardian_report，随迁移加字段白名单，逐条删除沿用 0069"
   - id: outer.g8.cooperation_capacity
     name: 家长可配合程度
     layer: fact
@@ -165,10 +167,10 @@ fields:
     collect: { level: optional, timing: periodic }
     visibility: [agent, guardian]
     storage: platform.guardian_report.content
-    status: live
+    status: planned
     teaching_decision: 考前提醒家长录入考试范围与日期，决定对账卡的录入时机
     guardian_deletable: true
-    note: 录入界面提示不要写学校、班级与老师的姓名（与“只收地区”一致）
+    note: 录入界面提示不要写学校、班级与老师的姓名（与“只收地区”一致）。仓库里没有服务读写 platform.guardian_report（2026-12-11 核对），实际未采集，改标 planned；做家长观察采集入口时改落 insight.guardian_report，随迁移加字段白名单，逐条删除沿用 0069
 
   # ================= 内圈 · ② 学业水平与历史成绩 =================
   - id: inner.g2.exam_score
@@ -227,8 +229,8 @@ fields:
     built_by: KGE-05
     status: planned
     teaching_decision: 作为先验与外部锚点；C 级识别内容先请学生核对，确认前不生成薄弱结论
-    guardian_deletable: true
-    note: 原图可能含姓名与学校；解析只用境内已备案模型（规则 13），核对后按保留期限删除，只保留结构化结果（SIE 第十章）
+    guardian_deletable: false
+    note: 原图可能含姓名与学校；解析只用境内已备案模型（规则 13），核对后按保留期限删除，只保留结构化结果（SIE 第十章）。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
   - id: inner.g2.exam_prediction
     name: 考试分数预测区间
     layer: inference
@@ -239,8 +241,8 @@ fields:
     exposed_via: insight.claim
     status: planned
     teaching_decision: 考前冻结、考后对账，偏差分析修正个体参数与判断
-    guardian_deletable: true
-    note: 迁移 0034 落库（草稿，区间上下界 interval_low / interval_high，考试当天零点冻结，对账卡在 insight.exam_reconciliation）；对学生与家长的可见范围在对账卡上线时（SIE-03）由人确认后放开；契约 v0.9 report 的 forecast 已登记到 v1.0 评审
+    guardian_deletable: false
+    note: 迁移 0034 落库（草稿，区间上下界 interval_low / interval_high，考试当天零点冻结，对账卡在 insight.exam_reconciliation）；对学生与家长的可见范围在对账卡上线时（SIE-03）由人确认后放开；契约 v0.9 report 的 forecast 已登记到 v1.0 评审。考试预测随所属考试记录的逐条删除级联删除；其余经整档删除（0035）一并删除（2026-12-11 用户确认）
     legacy_sources: [aya lib/exam.ts ExamAnalysis.scoreLow/scoreHigh, aya lib/consultation.ts Consultation.estLow/estHigh, wenli GradeResultSchema.score_range, 契约 v0.9 ReportFields.forecast]
 
   # ================= 内圈 · ③ 学科知识掌握 =================
@@ -256,8 +258,8 @@ fields:
     launch_subjects: [aya]
     status: live
     teaching_decision: 选下一步教学节点、决定是否点亮星与安排 0 / 3 / 14 天复测
-    guardian_deletable: true
-    note: 计算在 KGE；对学生家长的陈述只能引用判断（规则 11）
+    guardian_deletable: false
+    note: 计算在 KGE；对学生家长的陈述只能引用判断（规则 11）。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     legacy_sources: [aya lib/types.ts NodeMastery, wenli 表 point_mastery]
   - id: inner.g3.next_retest_at
     name: 下一次复测时间
@@ -271,7 +273,8 @@ fields:
     launch_subjects: [aya]
     status: live
     teaching_decision: 把到期复测放进今日计划
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     legacy_sources: [wenli 表 point_mastery.next_review_at, wenli 表 point_mastery.review_stage]
   - id: inner.g3.error_attribution
     name: 错因（学科码与跨科大类）
@@ -283,8 +286,8 @@ fields:
     exposed_via: insight.claim
     status: live
     teaching_decision: 选择处方（限时专项、同题多解、回退补前置、圈画条件训练）
-    guardian_deletable: true
-    note: 家长端错因趋势在后续版本开放，需人确认可见范围
+    guardian_deletable: false
+    note: 家长端错因趋势在后续版本开放，需人确认可见范围。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     legacy_sources: [aya lib/types.ts StudentProfile.rootCauseCounts, wenli 表 error_record, daofa 失分归因]
   - id: inner.g3.evidence_events
     name: 作答证据事件
@@ -295,7 +298,8 @@ fields:
     storage: platform.evidence_event.payload
     status: live
     teaching_decision: 所有掌握判断的证据来源；“为什么”展开到具体题与提示等级
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
   - id: inner.g3.answer_confidence
     name: 作答时的把握度（自报）
     layer: fact
@@ -305,8 +309,8 @@ fields:
     storage: platform.attempt.self_report
     status: live
     teaching_decision: 区分猜对与会做，猜对不加掌握
-    guardian_deletable: true
-    note: 与做题前的“能做对吗”（middle.g7.confidence_probe）时机不同，不合并
+    guardian_deletable: false
+    note: 与做题前的“能做对吗”（middle.g7.confidence_probe）时机不同，不合并。家长不能逐条删：作答过程中的逐条记录，经整档删除（0035）一并删除，行为事件另有保留期清理（0063）（2026-12-11 用户确认）
 
   # ================= 内圈 · ④ 核心学习能力（学科内） =================
   - id: inner.g4.skill_view
@@ -319,7 +323,8 @@ fields:
     exposed_via: insight.claim
     status: live
     teaching_decision: 星图旁的能力视图侧栏与跨章节的弱项定位；不单独点亮
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     legacy_sources: [aya lib/types.ts StudentProfile.abilityScores, aya lib/evaluation.ts EvalDimension, wenli 表 ability_state, daofa 表 daofa_ability]
   - id: inner.g4.transfer_gap_math
     name: 数学迁移差（知识迁移）
@@ -334,8 +339,8 @@ fields:
     launch_subjects: [aya]
     status: planned
     teaching_decision: 迁移差大时增加变式与跨章题，而不是重复母题
-    guardian_deletable: true
-    note: 呈现为“会做原题”与“换个样子也会”的对比
+    guardian_deletable: false
+    note: 呈现为“会做原题”与“换个样子也会”的对比。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
 
   # ================= 中圈 · ⑤ 学习行为与习惯 =================
   - id: middle.g5.behavior_events
@@ -347,9 +352,9 @@ fields:
     storage: insight.behavior_event.payload
     source_column: insight.behavior_event.source_type
     status: live
-    note: 冲刺 2-L（迁移 0025）落库；学生端只写会话与计划四类，连错后退出与异议由后端与编排层写（未实现）；来源按类别（迁移 0057，按行记在 insight.behavior_event.source_type）——会话、连错后退出、异议是客观记录，计划完成与跳过为学生主动标记（学生自述，不是核实过的完成）；周报只显示汇总计数（学生自己标记完成、跳过的任务数），不显示逐条事件（豁免见 PLT-15 lessons 决定记录）；时间戳只用于降负触发，不做作息分析；家长单独删除的入口待 insight.erase 实现，目前随学生档案级联删除
+    note: 冲刺 2-L（迁移 0025）落库；学生端只写会话与计划四类，连错后退出与异议由后端与编排层写（未实现）；来源按类别（迁移 0057，按行记在 insight.behavior_event.source_type）——会话、连错后退出、异议是客观记录，计划完成与跳过为学生主动标记（学生自述，不是核实过的完成）；周报只显示汇总计数（学生自己标记完成、跳过的任务数），不显示逐条事件（豁免见 PLT-15 lessons 决定记录）；时间戳只用于降负触发，不做作息分析；家长单独删除的入口待 insight.erase 实现，目前随学生档案级联删除。家长不能逐条删：作答过程中的逐条记录，经整档删除（0035）一并删除，行为事件另有保留期清理（0063）（2026-12-11 用户确认）
     teaching_decision: 降负触发（连续中断、连错后退出）与计划调整
-    guardian_deletable: true
+    guardian_deletable: false
   - id: middle.g5.plan_completion_rate
     name: 计划完成率
     layer: inference
@@ -362,8 +367,8 @@ fields:
     dimension: self_directed
     status: silent
     teaching_decision: 计划偏重时缩短任务，并先询问原因
-    guardian_deletable: true
-    note: 输入是学生自己标记的计划完成与跳过（middle.g5.behavior_events 中来源为学生自述的两类，迁移 0057），不是核实过的完成；同一任务以最后一次标记为准
+    guardian_deletable: false
+    note: 输入是学生自己标记的计划完成与跳过（middle.g5.behavior_events 中来源为学生自述的两类，迁移 0057），不是核实过的完成；同一任务以最后一次标记为准。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     metric: { definition: 完成任务数 ÷ 计划任务数（以学生调整后的计划为准）, min_sample: 至少 2 周, validity: 与后续进步相关（观察用）, validated: false }
   - id: middle.g5.persistence
     name: 学习持续性
@@ -377,7 +382,8 @@ fields:
     dimension: persistence
     status: silent
     teaching_decision: 中断后缩短任务、插入熟悉题；只与自己过去比较
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     metric: { definition: 周活跃天数；中断 3 天以上后 7 天内恢复的比例, min_sample: 至少 4 周, validity: 观察用，不参与评价, validated: false }
 
   # ================= 中圈 · ⑥ 学习动力与兴趣（只记学生本人说过的，不从行为推断） =================
@@ -404,7 +410,8 @@ fields:
     dimension: self_directed
     status: silent
     teaching_decision: 主动学习少时把复习放进今日计划而不是单独推送
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     metric: { definition: 学生主动发起、非提醒触发的学习会话数 ÷ 周, min_sample: 至少 4 周, validity: 与计划完成率、延迟复测结果的相关（观察用）, validated: false }
   - id: middle.g6.learning_mode_preference
     name: 学习方式偏好（学生自述）
@@ -438,9 +445,9 @@ fields:
     visibility: [agent]
     storage: insight.confidence_probe.prediction
     status: live
-    note: 冲刺 2-L（迁移 0025）落库；实际对错按关联作答去判分表取（未被取代的那条；correct 算对、incorrect 算错，partial、needs_review、not_applicable 不进校准），不在探针表另存；家长单独删除的入口待 insight.erase 实现，目前随学生档案级联删除
+    note: 冲刺 2-L（迁移 0025）落库；实际对错按关联作答去判分表取（未被取代的那条；correct 算对、incorrect 算错，partial、needs_review、not_applicable 不进校准），不在探针表另存；家长单独删除的入口待 insight.erase 实现，目前随学生档案级联删除。家长不能逐条删：作答过程中的逐条记录，经整档删除（0035）一并删除，行为事件另有保留期清理（0063）（2026-12-11 用户确认）
     teaching_decision: 自评校准的输入；高估的学生多安排自检
-    guardian_deletable: true
+    guardian_deletable: false
   - id: middle.g7.independent_solve_rate
     name: 独立解题率
     layer: inference
@@ -453,7 +460,8 @@ fields:
     dimension: learning_strategy
     status: silent
     teaching_decision: 提示后做对率明显高于独立做对率时增加无提示练习
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     metric: { definition: 无提示首次作答正确数 ÷ 无提示首次作答数，按学科与认知层次滚动 14 天, min_sample: 每层至少 10 题, validity: 与延迟复测结果相关, validated: false }
   - id: middle.g7.hint_dependency
     name: 提示依赖度
@@ -467,7 +475,8 @@ fields:
     dimension: learning_strategy
     status: silent
     teaching_decision: 上调提示阶梯起点，安排无提示变式
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     metric: { definition: 完成一题所用最高提示等级，按各科阶梯长度归一后取均值，看趋势, min_sample: 至少 15 题, validity: 下降是否伴随独立解题率上升, validated: false }
   - id: middle.g7.transfer_gap
     name: 迁移差（跨科）
@@ -481,7 +490,8 @@ fields:
     dimension: learning_strategy
     status: silent
     teaching_decision: 跨科都偏大时由点点安排迁移专项
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     metric: { definition: 变式与跨章题独立正确率减同节点母题独立正确率, min_sample: 两类各至少 10 题, validity: 预测综合题得分, validated: false }
   - id: middle.g7.self_assessment_calibration
     name: 自评校准
@@ -495,7 +505,8 @@ fields:
     dimension: learning_strategy
     status: silent
     teaching_decision: 高估者多安排自检，低估者多呈现“你比自己以为的更好”的对比证据
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     metric: { definition: 做题前预判与实际结果的 Brier 分数及偏差方向, min_sample: 至少 20 次, validity: 与考试预测偏差方向的一致性, validated: false }
   - id: middle.g7.retention_rate
     name: 保持率
@@ -509,7 +520,8 @@ fields:
     dimension: persistence
     status: silent
     teaching_decision: 调整复习间隔与个体遗忘参数
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     metric: { definition: 间隔 7 天以上的复测做对数 ÷ 应复测数, min_sample: 至少 8 次, validity: 预测学校考试同节点得分, validated: false }
   - id: middle.g7.reading_question_error_share
     name: 审题类错因占比
@@ -523,7 +535,8 @@ fields:
     dimension: learning_strategy
     status: silent
     teaching_decision: 安排圈画条件训练；跨科指标须至少两科各有足够证据
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     metric: { definition: 审题大类错因数 ÷ 全部错因数；跨科时至少两科各 5 条, min_sample: 见定义, validity: 针对训练后是否下降, validated: false }
   - id: middle.g7.teaching_response
     name: 讲法响应
@@ -536,8 +549,8 @@ fields:
     exposed_via: insight.claim
     status: planned
     teaching_decision: 同类节点优先选用之后首次独立做对的讲法，并保留轮换
-    guardian_deletable: true
-    note: 不按固定类型匹配讲法；只记具体节点上哪种讲法之后首次独立做对
+    guardian_deletable: false
+    note: 不按固定类型匹配讲法；只记具体节点上哪种讲法之后首次独立做对。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
 
   # ================= 贯穿 · ⑨ 成长轨迹与目标 =================
   - id: through.g9.focus_subject
@@ -668,9 +681,9 @@ fields:
     storage: insight.intervention_log.action
     status: planned
     teaching_decision: 评估触发规则是否奏效，避免同一提醒重复
-    guardian_deletable: true
+    guardian_deletable: false
     exposed_via: insight.claim
-    note: 迁移 0033 落库（草稿）；是规则按判断推出的动作建议（推断），每条引用成立或假设的判断、记规则参数版本；规则签字前只能是建议（suggested），不下发；评估任务随 SIE-03 PR②
+    note: 迁移 0033 落库（草稿）；是规则按判断推出的动作建议（推断），每条引用成立或假设的判断、记规则参数版本；规则签字前只能是建议（suggested），不下发；评估任务随 SIE-03 PR②。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
   - id: through.g9.weekly_snapshot
     name: 每周画像快照
     layer: inference
@@ -682,7 +695,8 @@ fields:
     exposed_via: insight.claim
     status: planned
     teaching_decision: 成长轨迹与“与一个月前的自己相比”的依据
-    guardian_deletable: true
+    guardian_deletable: false
+    note: 家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
     legacy_sources: [aya lib/weekly.ts WeeklyReport, aya lib/trends.ts TrendPoint, wenli 表 mastery_snapshot, wenli 表 parent_report, wenli 表 stage_report]
   - id: through.g9.star_lit_history
     name: 星的点亮记录
@@ -696,8 +710,8 @@ fields:
     launch_subjects: [aya]
     status: live
     teaching_decision: 证据化鼓励（具体到哪颗星何时点亮、依据是什么）
-    guardian_deletable: true
-    note: 真相源是 platform.mastery_estimate 的更替链（门槛进入 transfer 的时刻），判断账本只做对外陈述
+    guardian_deletable: false
+    note: 真相源是 platform.mastery_estimate 的更替链（门槛进入 transfer 的时刻），判断账本只做对外陈述。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
 
 # 不再采集的旧字段（KGE-00 结论字段清单，specs/kge-00-asset-inventory/report/conclusion-fields.md）。
 # 检查脚本保证它们不会以原名或别名回到上面的字段里。旧数值不迁移、只存档（完整方案 v1.1 5.5）。
