@@ -362,7 +362,7 @@ INSERT INTO t.function_matrix_exempt VALUES
    '第二个 uuid 是考试记录 ID（0072）：另一户与不存在的学生同样 42501；本学生下别人录的、别的学生的、不存在的记录同样 P0002：'
    '79zr_exam_record_delete');
 INSERT INTO t.function_matrix_null_ok VALUES
-  ('insight.onboarding_view(uuid)', '建档视图（0022 / 0034）：无权或不存在一律返回 NULL；79d_onboarding 的逐条断言'),
+  ('insight.onboarding_view(uuid)', '建档视图（0022 / 0034 / 0073）：无权或不存在一律返回 NULL；79d_onboarding 的逐条断言'),
   ('insight.guardian_goal_view(uuid)', '家长诉求视图（0053）：无权或不存在一律返回 NULL；79zb_guardian_goal'),
   ('insight.monthly_plan_guardian_view(uuid,date)', '月度计划家长视图（0054）：无权或不存在一律返回 NULL；79zc_monthly_plan'),
   ('insight.monthly_plan_student_view(uuid,date)', '月度计划学生视图（0054）：只认学生本人，无权或不存在一律返回 NULL；79zc_monthly_plan');

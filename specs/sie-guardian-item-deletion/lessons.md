@@ -41,6 +41,18 @@
 - `make db-test`（3743 项断言）、`DBMUT_FILTER=考试删除 make db-mutation`（8/8）、`DBMUT_FILTER=攻击面：考试删除 make db-mutation`（1/1）、
   `make attack-surface-check`、`make check-fast` 通过。
 
+## PR 3-1 实现记录（2026-12-11）：建档视图列出可删的考试记录（迁移 0073）
+
+### 做了什么
+- 只改 `insight.onboarding_view`（其余照 0069）：`exams` 每条加 `mine`；新增 `exam_plans`（id、科目、类型、日期、满分、录入方、mine），
+  可见范围与 `exams` 相同。`exams` 仍只列有成绩的行，BFF 接口定义里 `raw_score` 必填不受影响；安排不给范围节点。
+- BFF 的建档视图接口定义（`services/bff/openapi/onboarding.v0.yaml`）同步加 `mine` 与 `exam_plans`；BFF 原样透传，代码不用改。前端类型随 3-3。
+- 测试：79zs（学生、两位家长各自的 mine；不给账号 ID；安排字段；不串户；mine 与删除函数一致——标 mine 的能删，不标的 P0002）；
+  变异“建档视图：”5 个，全部被发现。
+
+### 验证
+- `make db-test`、`DBMUT_FILTER=建档视图 make db-mutation`（5/5）通过。
+
 ## 待人确认
 - `through.g9.disputes` 字典标家长可删，但异议只有撤回（3c）没有逐条删除。默认：保持 true，note 写明撤回与整档删除；若要严格一致，
   检查规则需为异议加例外，或给异议做逐条删除。

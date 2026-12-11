@@ -809,6 +809,17 @@ M+=(
   ["攻击面：自述删除不固定 pg_temp"]="ALTER FUNCTION $DS SET search_path = pg_catalog, insight, platform;"
 )
 
+# 建档视图列出可删的考试记录（0073，specs/sie-guardian-item-deletion PR 3-1）：由 79zs 发现。DBMUT_FILTER=建档视图： 只跑这一组
+OV='insight.onboarding_view(uuid)'
+M+=(
+  ["建档视图：成绩的 mine 恒为真"]="$(afr "$OV" "'''mine'', e.entered_by_account_id = v_me,'" "'''mine'', true,'")"
+  ["建档视图：安排的 mine 按录入方算"]="$(afr "$OV" "'''mine'', e.entered_by_account_id = v_me)'" "'''mine'', e.entered_by_role = v_role)'")"
+  ["建档视图：安排不按身份裁剪"]="$(afr "$OV" "'WHERE e.student_id = p_student AND e.superseded_at IS NULL AND e.raw_score IS NULL
+                AND (v_role = ''guardian'' OR e.entered_by_account_id = v_me)'" "'WHERE e.student_id = p_student AND e.superseded_at IS NULL AND e.raw_score IS NULL'")"
+  ["建档视图：安排列表混进成绩"]="$(afr "$OV" "' AND e.raw_score IS NULL'" "''")"
+  ["建档视图：安排带出范围节点"]="$(afr "$OV" "'''full_score'', e.full_score, ''entered_by_role'', e.entered_by_role, ''mine'''" "'''full_score'', e.full_score, ''scope_node_ids'', e.scope_node_ids, ''entered_by_role'', e.entered_by_role, ''mine'''")"
+)
+
 # 考试记录逐条删除（0072，specs/sie-guardian-item-deletion PR 2）：由 79zr 与 80 发现。DBMUT_FILTER=考试删除： 只跑这一组
 DE='insight.delete_exam_record(uuid, uuid)'
 M+=(
