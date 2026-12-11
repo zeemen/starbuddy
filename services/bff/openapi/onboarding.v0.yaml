@@ -248,8 +248,23 @@ components:
               raw_score: { type: number }
               scope_note: { type: string }
               entered_by_role: { type: string, enum: [self, guardian] }
+              mine: { type: boolean, description: 是否调用者本人录的（迁移 0073）；只有本人录的能逐条删除。不给录入人账号 }
               rank_band: { type: string, description: 只在家长视图出现 }
               difficulty_note: { type: string, description: 只在家长视图出现 }
+        exam_plans:
+          type: array
+          description: 还没成绩的考试安排（迁移 0073），可见范围与 exams 相同；不含范围节点
+          items:
+            type: object
+            required: [id, subject, exam_type, exam_date, full_score, entered_by_role, mine]
+            properties:
+              id: { type: string, format: uuid }
+              subject: { type: string }
+              exam_type: { type: string }
+              exam_date: { type: string, format: date }
+              full_score: { type: number }
+              entered_by_role: { type: string, enum: [self, guardian] }
+              mine: { type: boolean, description: 是否调用者本人录的 }
         textbooks:
           type: object
           description: 调用者自己填的各科教材版本（subject → 编码，null = 不清楚）
