@@ -119,8 +119,10 @@ SELECT t.ok(NOT EXISTS (
      -- 0069（3a）：逐条删除函数（属主 authz）只删一个字段的历史并留墓碑；守卫另要本事务设了对应的放行参数（79zp）
      AND NOT (g.nspname = 'insight' AND g.relname IN ('self_report', 'guardian_report') AND r = 'starbuddy_authz')
      -- 0070（3b）：幂等记录保留期清理函数（属主 authz）只删已过期的行、不按学生删（79zq）
-     AND NOT (g.nspname = 'insight' AND g.relname = 'tool_idempotency' AND r = 'starbuddy_authz')),
-  '清单里的表，除 0006 家长删自己的自述、0060 调用记录留存删除、0063 与 0070 保留期清理、0069 逐条删除（属主 authz）外，任何应用角色（含函数属主 authz）都没有 DELETE'
+     AND NOT (g.nspname = 'insight' AND g.relname = 'tool_idempotency' AND r = 'starbuddy_authz')
+     -- 0072：考试记录逐条删除函数（属主 authz）只删录入人本人的一条；守卫另要本事务设了对应的放行参数（79zr）
+     AND NOT (g.nspname = 'insight' AND g.relname = 'exam_record' AND r = 'starbuddy_authz')),
+  '清单里的表，除 0006 家长删自己的自述、0060 调用记录留存删除、0063 与 0070 保留期清理、0069 与 0072 逐条删除（属主 authz）外，任何应用角色（含函数属主 authz）都没有 DELETE'
   '（删除只经删除执行身份 eraser）');
 SELECT t.ok(NOT EXISTS (SELECT 1 FROM platform.personal_table_registry g
                          WHERE (g.strategy = 'delete') <> has_table_privilege('starbuddy_eraser', format('%I.%I', g.nspname, g.relname), 'DELETE')),

@@ -587,12 +587,15 @@ func|insight.change_allowed(insight.claim_status,insight.claim_status,text)|star
 func|insight.change_allowed(insight.claim_status,insight.claim_status,text)|starbuddy_insight|EXECUTE|SUPERUSER
 func|insight.claim_history_guard()|starbuddy_authz|EXECUTE|starbuddy_authz
 func|insight.claim_log()|starbuddy_authz|EXECUTE|starbuddy_authz
+func|insight.delete_exam_record(uuid,uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|insight.delete_exam_record(uuid,uuid)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|insight.delete_guardian_report(uuid,text,integer)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|insight.delete_guardian_report(uuid,text,integer)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|insight.delete_self_report(uuid,text,integer)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|insight.delete_self_report(uuid,text,integer)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|insight.dispute_step_allowed(text,text,text,text)|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.dispute_step_allowed(text,text,text,text)|starbuddy_insight|EXECUTE|SUPERUSER
+func|insight.exam_delete_target(uuid)|PUBLIC|EXECUTE|SUPERUSER
 func|insight.exam_freeze_at(date)|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.exam_freeze_at(date)|starbuddy_insight|EXECUTE|SUPERUSER
 func|insight.freeze_due_predictions(timestamp with time zone)|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1027,6 +1030,7 @@ func|policy.validate_scheme(uuid)|starbuddy_learning|EXECUTE|SUPERUSER
 owner|insight.basis_belongs(insight.basis_kind,uuid,uuid)|starbuddy_authz
 owner|insight.claim_history_guard()|starbuddy_authz
 owner|insight.claim_log()|starbuddy_authz
+owner|insight.delete_exam_record(uuid,uuid)|starbuddy_authz
 owner|insight.delete_guardian_report(uuid,text,integer)|starbuddy_authz
 owner|insight.delete_self_report(uuid,text,integer)|starbuddy_authz
 owner|insight.freeze_due_predictions(timestamp with time zone)|starbuddy_authz
@@ -1213,6 +1217,7 @@ rel|insight.exam_prediction|starbuddy_eraser|DELETE|SUPERUSER
 rel|insight.exam_prediction|starbuddy_insight|SELECT|SUPERUSER
 rel|insight.exam_reconciliation|starbuddy_eraser|DELETE|SUPERUSER
 rel|insight.exam_reconciliation|starbuddy_insight|SELECT|SUPERUSER
+rel|insight.exam_record|starbuddy_authz|DELETE|SUPERUSER
 rel|insight.exam_record|starbuddy_authz|INSERT|SUPERUSER
 rel|insight.exam_record|starbuddy_authz|SELECT|SUPERUSER
 rel|insight.exam_record|starbuddy_authz|UPDATE|SUPERUSER
@@ -1659,6 +1664,7 @@ schema|starbuddy_ext|starbuddy_bff|USAGE|SUPERUSER
 secdef|insight.basis_belongs(insight.basis_kind,uuid,uuid)
 secdef|insight.claim_history_guard()
 secdef|insight.claim_log()
+secdef|insight.delete_exam_record(uuid,uuid)
 secdef|insight.delete_guardian_report(uuid,text,integer)
 secdef|insight.delete_self_report(uuid,text,integer)
 secdef|insight.freeze_due_predictions(timestamp with time zone)

@@ -809,6 +809,20 @@ M+=(
   ["攻击面：自述删除不固定 pg_temp"]="ALTER FUNCTION $DS SET search_path = pg_catalog, insight, platform;"
 )
 
+# 考试记录逐条删除（0072，specs/sie-guardian-item-deletion PR 2）：由 79zr 与 80 发现。DBMUT_FILTER=考试删除： 只跑这一组
+DE='insight.delete_exam_record(uuid, uuid)'
+M+=(
+  ["考试删除：不限录入人本人"]="$(afr "$DE" "' AND e.entered_by_account_id = v_me'" "''")"
+  ["考试删除：不断开挂在安排上的成绩"]="$(afr "$DE" "'UPDATE insight.exam_record SET plan_record_id = NULL WHERE student_id = p_student AND plan_record_id = p_record;'" "''")"
+  ["考试删除：守卫不核对记录 ID"]="$(afr 'insight.guard_fact_update()' "'= ''exam_record:'' || OLD.student_id::text || '':'' || OLD.id::text THEN'" "'LIKE ''exam_record:%'' THEN'")"
+  ["考试删除：断开关联不核对安排"]="$(afr 'insight.guard_fact_update()' "'= ''exam_record:'' || OLD.student_id::text || '':'' || OLD.plan_record_id::text'" "'LIKE ''exam_record:%'''")"
+  ["考试删除：断开关联可顺带改别的列"]="$(afr 'insight.guard_fact_update()' "'AND (to_jsonb(NEW) - ''plan_record_id'') IS NOT DISTINCT FROM (to_jsonb(OLD) - ''plan_record_id'') THEN'" "'THEN'")"
+  ["考试删除：放行参数不核对学生"]="$(afr 'insight.exam_delete_target(uuid)' "' AND split_part(v, '':'', 2) = p_student::text'" "''")"
+  ["考试删除：对账卡守卫不放行级联"]="$(afr 'insight.exam_reconciliation_guard()' "'IF insight.exam_delete_target(OLD.student_id) IS NOT NULL THEN'" "'IF false THEN'")"
+  ["考试删除：异议不认已删除的记录"]="$(afr 'insight.dispute_guard()' "'OR NOT EXISTS (SELECT 1 FROM insight.exam_record e WHERE e.id = NEW.fact_id)'" "''")"
+  ["攻击面：考试删除不固定 pg_temp"]="ALTER FUNCTION $DE SET search_path = pg_catalog, insight, platform;"
+)
+
 # 洞察服务写入工具的持久幂等（0070，specs/sie-deletion-generation 3b；0071 撤回工具，3c）：由 79zq、79zn、79p 与 80 发现。DBMUT_FILTER=幂等： 只跑这一组
 TI='insight.tool_idempotency_guard()'
 RTI='insight.retention_purge_tool_idempotency(timestamp with time zone, integer)'
@@ -1831,6 +1845,7 @@ declare -A EXPECT=(
   ["攻击面：自述写入不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
   ["攻击面：自述删除不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
   ["攻击面：幂等清理不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
+  ["攻击面：考试删除不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
 )
 declare -A KEEP_SNAPSHOT=(["攻击面：可转授的授权"]=1)
 for name in "${!EXPECT[@]}"; do [ -n "${M[$name]+x}" ] || { echo "db-mutation: EXPECT 里的 $name 不是变异"; exit 1; }; done
