@@ -18,6 +18,29 @@
 ### 验证
 - `make sie-dictionary-check`、`make check-fast` 通过。
 
+## PR 2 实现记录（2026-12-11）：考试记录逐条删除（库层，迁移 0072）
+
+### 做了什么
+- 新函数 `insight.delete_exam_record(p_student, p_record)`：属主 authz、SECURITY DEFINER、只授 BFF。
+  身份按 `is_self_student` / `is_linked_guardian` 判定，都不是报 42501；只删录入人本人录的当前行，
+  否则 P0002 NOTHING_TO_DELETE（不区分“没有这条”和“不是你录的”）。同一学生同一录入方加咨询锁。
+- 按规格第八节的三项决定：删安排时成绩行保留、只把 `plan_record_id` 置空，预测与对账卡按外键级联；
+  被 data_error 异议指着的记录可删，异议可按 fact_corrected 结案（判断仍须先撤回，PR 3 由洞察服务做）；物理删除不留墓碑。
+- 守卫（0069 的 `guard_fact_update`、0034 的预测与对账卡守卫、0032 的异议守卫）各加一个分支，只认属主 authz 且本事务设的
+  `starbuddy.report_delete = exam_record:<学生>:<记录>`；断开关联只许改 `plan_record_id` 一列。
+  对账卡守卫里读预测表要嵌在“放行参数存在”之内：整档删除的 eraser 没有预测表的 SELECT。
+- 测试：79zr（谁能删、级联、守卫只认删除函数、异议结案）；79p、80 加 0072 的例外；授权快照加 6 行；
+  变异测试“考试删除：”8 个、攻击面 1 个，全部被发现。
+
+### 踩过的坑
+- 79zr 起初用 `:'S1'` 拼放行参数，而 `S1` 这个 psql 变量的值本身带引号，拼出的参数多一层引号，
+  几条“应被拒绝”的断言其实是因为参数不对才被拒，没测到守卫本身。变异“断开关联可顺带改别的列”漏检才暴露。
+  改为 `:S1`，并加一条对照断言：参数对上时同样的调用确实能删。**写“应被拒绝”的断言时，要有一条同路径的成功对照。**
+
+### 验证
+- `make db-test`（3743 项断言）、`DBMUT_FILTER=考试删除 make db-mutation`（8/8）、`DBMUT_FILTER=攻击面：考试删除 make db-mutation`（1/1）、
+  `make attack-surface-check`、`make check-fast` 通过。
+
 ## 待人确认
 - `through.g9.disputes` 字典标家长可删，但异议只有撤回（3c）没有逐条删除。默认：保持 true，note 写明撤回与整档删除；若要严格一致，
   检查规则需为异议加例外，或给异议做逐条删除。

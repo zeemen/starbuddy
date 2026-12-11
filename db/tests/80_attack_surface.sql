@@ -152,6 +152,8 @@ SELECT t.ok(NOT EXISTS (
      AND NOT (p.oid = 'insight.delete_guardian_report(uuid, text, integer)'::regprocedure AND g.nspname = 'insight' AND g.relname = 'guardian_report')
      -- 0070（3b）：幂等记录保留期清理只删已过期的行（不按学生删，只授调度器；79zq）
      AND NOT (p.oid = 'insight.retention_purge_tool_idempotency(timestamptz, integer)'::regprocedure AND g.nspname = 'insight' AND g.relname = 'tool_idempotency')
+     -- 0072：考试记录逐条删除只删录入人本人的一条（学生本人 / 已绑定家长本人，只授 BFF；79zr）
+     AND NOT (p.oid = 'insight.delete_exam_record(uuid, uuid)'::regprocedure AND g.nspname = 'insight' AND g.relname = 'exam_record')
      AND (p.prosrc ~* ('delete\s+from\s+(only\s+)?"?' || g.nspname || '"?\s*\.\s*"?' || g.relname || '"?(\s|;|$)')
           OR p.prosrc ~* 'delete\s+from\s+%[is]')),
   '攻击面：除删除执行函数外，没有函数删除个人层清单里的表');
@@ -355,7 +357,10 @@ INSERT INTO t.function_matrix_exempt VALUES
    '探针与作答都按学生本人核对，别人的探针与“不存在”同样报错：79g_behavior_events 的“不能关联别人的探针”'),
   ('insight.submit_guardian_goal(uuid,platform.subject[],jsonb,uuid,text)',
    '第二个 uuid 是关注学校（policy.school，公共层）；授权先于取值核对，别家、学生本人、已解除绑定与不存在的学生同样 42501：'
-   '79zb_guardian_goal 的“按绑定授权”与“别家家长带非法取值：先按授权拒绝”');
+   '79zb_guardian_goal 的“按绑定授权”与“别家家长带非法取值：先按授权拒绝”'),
+  ('insight.delete_exam_record(uuid,uuid)',
+   '第二个 uuid 是考试记录 ID（0072）：另一户与不存在的学生同样 42501；本学生下别人录的、别的学生的、不存在的记录同样 P0002：'
+   '79zr_exam_record_delete');
 INSERT INTO t.function_matrix_null_ok VALUES
   ('insight.onboarding_view(uuid)', '建档视图（0022 / 0034）：无权或不存在一律返回 NULL；79d_onboarding 的逐条断言'),
   ('insight.guardian_goal_view(uuid)', '家长诉求视图（0053）：无权或不存在一律返回 NULL；79zb_guardian_goal'),
