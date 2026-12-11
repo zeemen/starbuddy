@@ -4,15 +4,16 @@
 // （外层 data-claim-id），对账卡的句子每句带自己的 claim_id；前端在 view.ts 再断言一次，无 ID 的句子不渲染，
 // 对账卡所依据的预测对不上时整张卡不显示。偏差方向只显示四个编码之一对应的占位，不附评价文字。
 // 冻结后的预测只读（本页没有任何改预测的入口）。BFF 的预测与对账卡读取通道缺省 503：显示“暂时无法获取”。
-// 考试安排没有列表接口（BFF 只返回新建的 ID）：录入后直接进这场考试的页面；以前录入的安排暂时找不回来（lessons 待人确认）。
+// 考试安排没有列表接口（BFF 只返回新建的 ID）：录入后直接进这场考试的页面；以前录入的安排在建档页“已录的考试”里能看到与删除（迁移 0073）。
+// 考试页底部可删除这场安排（迁移 0072，只能删本人录的，走建档的删除路由）。
 import { notFound, redirect } from 'next/navigation';
 import { ResultForm } from '../auth/ResultForm.tsx';
 import { fetchPrediction, fetchReconciliation } from '../lib/trust-api.ts';
 import {
-  ADJUSTMENT, CONFIDENCE_BAND, DEVIATION_DIRECTION, EXAM, EXAM_RESULT, EXAM_SUBJECT, EXAM_TYPE, PREDICTION, RECONCILE, TRUST,
+  ADJUSTMENT, CONFIDENCE_BAND, DEVIATION_DIRECTION, EXAM, EXAM_DELETE_RESULT, EXAM_RESULT, EXAM_SUBJECT, EXAM_TYPE, PREDICTION, RECONCILE, TRUST,
 } from '../shell/copy.ts';
 import { requireGuardian, requireOwnStudent, requireTrust } from '../shell/guard.ts';
-import { examPlanAction, examScoreAction } from './actions.ts';
+import { examDeleteAction, examPlanAction, examScoreAction } from './actions.ts';
 import { sideBase } from './links.tsx';
 import {
   defaultFullScore, DEVIATION_DIRECTIONS, EXAM_SUBJECTS, EXAM_TYPES, pickPrediction, pickReconciliation, UUID, type Audience, type PredictionView, type ReconcileView,
@@ -102,6 +103,18 @@ export async function ExamPage({ studentId, examId, audience }: { studentId: str
         {!rr.ok || !pr.ok ? <p className="muted" data-unavailable="reconciliation">{TRUST.unavailable}</p>
           : picked && prediction ? <ReconcileCard card={picked.card} predictionClaim={prediction.claim_id} audience={audience} />
             : <p className="muted">{RECONCILE.none}</p>}
+      </section>
+
+      <section aria-labelledby="delete-heading" data-testid="exam-delete">
+        <h2 id="delete-heading">{EXAM.deleteHeading}</h2>
+        <p className="muted">{EXAM.deleteNote}</p>
+        <ResultForm action={examDeleteAction} labels={EXAM_DELETE_RESULT} testId="exam-delete-form" className="shell-form">
+          <input type="hidden" name="student" value={studentId} />
+          <input type="hidden" name="exam" value={examId} />
+          <input type="hidden" name="side" value={side(audience)} />
+          <input type="hidden" name="csrf" value={ps.session.csrf} />
+          <button type="submit">{EXAM.submitDelete}</button>
+        </ResultForm>
       </section>
     </main>
   );

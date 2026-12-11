@@ -319,6 +319,9 @@ export const EXAM = {
   rawScore: T('exam.raw_score', '得分'),
   submitScore: T('exam.submit_score', '保存成绩'),
   toPlan: T('exam.to_plan', '录入新的考试安排'),
+  deleteHeading: T('exam.delete', '删除这场考试安排'),
+  deleteNote: T('exam.delete.note', '只能删自己录的；删掉后预测与对账一并删除，不能恢复，已录的成绩会留下'),
+  submitDelete: T('exam.submit_delete', '删除'),
 } as const;
 /** 考试录入的学科（产品命名空间；英语不显示） */
 export const EXAM_SUBJECT: Record<string, string> = {
@@ -327,6 +330,12 @@ export const EXAM_SUBJECT: Record<string, string> = {
 export const EXAM_TYPE: Record<string, string> = {
   monthly: T('exam.type.monthly', '月考'), midterm: T('exam.type.midterm', '期中'), final: T('exam.type.final', '期末'),
   mock1: T('exam.type.mock1', '一模'), mock2: T('exam.type.mock2', '二模'), other: T('exam.type.other', '其他'),
+};
+/** 删除考试安排的结果：NOT_FOUND 单独说明（不是本人录的或已删过），其余同录入 */
+export const EXAM_DELETE_RESULT: Record<string, string> = {
+  NOT_FOUND: T('exam.delete.not_found', '这场考试安排不是你录的，或已经删掉了'),
+  CSRF: DISPUTE_RESULT['CSRF']!, INVALID: DISPUTE_RESULT['INVALID']!, FORBIDDEN: DISPUTE_RESULT['FORBIDDEN']!, INTERNAL: DISPUTE_RESULT['INTERNAL']!,
+  TOO_MANY_REQUESTS: DISPUTE_RESULT['TOO_MANY_REQUESTS']!,
 };
 export const EXAM_RESULT: Record<string, string> = {
   saved: T('exam.saved', '已保存'),
@@ -791,7 +800,7 @@ export const ALL_TRUST_COPY: string[] = [
   ...Object.values(EVIDENCE_LEVEL), ...Object.values(DISPUTE), ...Object.values(DISPUTE_KIND), ...Object.values(DISPUTE_RESULT),
   ...Object.values(DISPUTE_WITHDRAW_RESULT),
   ...Object.values(DISPUTE_STATUS), ...Object.values(EXAM), ...Object.values(EXAM_SUBJECT), ...Object.values(EXAM_TYPE),
-  ...Object.values(EXAM_RESULT), ...Object.values(PREDICTION), ...Object.values(RECONCILE), ...Object.values(DEVIATION_DIRECTION),
+  ...Object.values(EXAM_RESULT), ...Object.values(EXAM_DELETE_RESULT), ...Object.values(PREDICTION), ...Object.values(RECONCILE), ...Object.values(DEVIATION_DIRECTION),
   ...Object.values(ADJUSTMENT), ...Object.values(DATA_RIGHTS), ...Object.values(ERASURE_STATUS), ...Object.values(ERASURE_CANCEL_REASON),
   ...Object.values(ERASURE_SCOPE), ...Object.values(DATA_RESULT), ...Object.values(CONFIDENCE_BAND), ...Object.values(TRUST_SLOT),
   ...Object.values(WEEKLY), ...Object.values(WEEKLY_SECTION), ...Object.values(WEEKLY_SOURCE),

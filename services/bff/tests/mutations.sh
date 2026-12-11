@@ -65,6 +65,16 @@ SM=(
   $'建档：删除不按身份选函数\tsrc/onboarding/query.ts\tconst fn = role === \'self\' ? \'insight.delete_self_report\' : \'insight.delete_guardian_report\';\tconst fn = \'insight.delete_self_report\';'
   $'建档：已删过不转 404\tsrc/onboarding/query.ts\tif (code === \'P0002\' && (e as Error).message === \'NOTHING_TO_DELETE\') return { kind: \'not_found\' };\t'
   $'建档：删除不校验代号类型\tsrc/onboarding/query.ts\ttest(fieldId)\\n      || typeof expectedGeneration !== \'number\' || !Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0 || expectedGeneration > 2147483647\ttest(fieldId)'
+  # 考试记录逐条删除（0072，specs/sie-guardian-item-deletion PR 3-3）：ID 先校验；只在删成之后通知洞察服务，身份按库里判断的角色；通知失败不改变回答
+  $'建档：删考试不校验 ID 格式\tsrc/onboarding/query.ts\tif (typeof examId !== \'string\' || !isUuid(examId)) return { kind: \'invalid\' };\tif (typeof examId !== \'string\') return { kind: \'invalid\' };'
+  $'建档：删考试不通知洞察服务\tsrc/http/feature-routes.ts\tawait ctx.deps.onboarding?.examDeleted?.notify(student(ctx), o.value === \'self\' ? \'student\' : \'guardian\', account(ctx));\t'
+  $'建档：删考试通知身份一律家长\tsrc/http/feature-routes.ts\to.value === \'self\' ? \'student\' : \'guardian\'\t\'guardian\''
+  $'建档：删考试没删成也通知\tsrc/http/feature-routes.ts\tif (o.kind !== \'ok\') return onboardingReply(o);\tif (o.kind !== \'ok\') { await ctx.deps.onboarding?.examDeleted?.notify(student(ctx), \'guardian\', account(ctx)); return onboardingReply(o); }'
+  $'建档：删考试通知失败改变回答\tsrc/http/feature-routes.ts\tawait ctx.deps.onboarding?.examDeleted?.notify(student(ctx), o.value === \'self\' ? \'student\' : \'guardian\', account(ctx));\\n  return OK;\tif (!(await ctx.deps.onboarding?.examDeleted?.notify(student(ctx), o.value === \'self\' ? \'student\' : \'guardian\', account(ctx)))) return problem(P.CONFLICT);\\n  return OK;'
+  $'删考试通知：非 200 也算成功\tsrc/onboarding/exam-deleted.ts\tif (raw === null || res.status !== 200) return false;\tif (raw === null) return false;'
+  $'删考试通知：跟随重定向\tsrc/onboarding/exam-deleted.ts\tredirect: \'error\',\tredirect: \'follow\','
+  $'删考试通知：不限时\tsrc/onboarding/exam-deleted.ts\tsignal: AbortSignal.timeout(opts.timeoutMs ?? NOTIFY_TIMEOUT_MS),\t'
+  $'删考试通知：不核对回答形状\tsrc/onboarding/exam-deleted.ts\treturn body !== null && typeof body === \'object\' && COUNT(body[\'withdrawn\']) && COUNT(body[\'settled\']);\treturn true;'
   # 计量（plugin-api-v1.0-step2）：预留过期后只查询重放接口，不发原请求；这几条跑计量测试
   $'计量：过期后仍发原请求\tsrc/metering/meter.ts\tif (r.state === \'expired\') return replayAfterExpiry(\t if (false) return replayAfterExpiry('
   $'计量：重放没有结果当成功\tsrc/metering/meter.ts\tif (out.kind === \'found\') {\tif (out.kind !== \'busy\') {'
@@ -826,6 +836,7 @@ star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑�
   [[ "${2:-}" == 题面：* ]] && tests="tests/item-rich.test.ts"
   [[ "${2:-}" == 编排：* ]] && tests="tests/today-orch-units.test.ts tests/today-orch.integration.test.ts"
   [[ "${2:-}" == 诉求：* ]] && tests="tests/family-goals-units.test.ts tests/family-goals.integration.test.ts tests/shell-openapi.test.ts"
+  [[ "${2:-}" == 删考试通知：* ]] && tests="tests/exam-deleted-client.test.ts"
   [[ "${2:-}" == 月度计划：* ]] && tests="tests/monthly-plan-units.test.ts tests/monthly-plan.integration.test.ts tests/shell-openapi.test.ts"
   [[ "${2:-}" == 闸门：* ]] && tests="tests/subject-gate-units.test.ts tests/subject-gate.integration.test.ts tests/shell-openapi.test.ts"
   [[ "${2:-}" == 健康：* ]] && tests="tests/health.test.ts"

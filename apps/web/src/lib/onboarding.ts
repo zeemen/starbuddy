@@ -64,9 +64,24 @@ export interface OnboardingView {
   reports: Record<string, Record<string, unknown>>;
   /** 自己那一方各字段的最大代号（迁移 0068）；没写过的字段不出现，按 0。提交答案时原样带回，别处改过就 409 */
   generations: Record<string, number>;
-  exams: Record<string, unknown>[];
+  /** 已录成绩（学生只看到自己录的，家长看到全部）；mine = 调用者本人录的，只有这些能删（迁移 0073） */
+  exams: ExamItem[];
+  /** 还没出分的考试安排，可见范围同成绩（迁移 0073）；旧版 BFF 没有这一项时按空 */
+  exam_plans?: ExamItem[];
   textbooks: Record<string, string | null>;
   progress: { step: string; status: string }[];
+}
+
+/** 建档视图里的一条考试记录（成绩或安排）：只取页面要显示的字段 */
+export interface ExamItem {
+  id: string;
+  subject: string;
+  exam_type: string;
+  exam_date: string;
+  full_score: number;
+  raw_score?: number;
+  entered_by_role?: 'self' | 'guardian';  // 库里的录入方：学生本人是 self
+  mine?: boolean;
 }
 
 type Result<T> = { ok: true; value: T } | { ok: false; status: number };
@@ -91,6 +106,9 @@ export const putAnswer = (account: BffSession, student: string, field: string, v
 /** 删除一题（迁移 0069）：学生删自己的自述、家长删自己写的观察；代号对不上 409，当前没有值 404 */
 export const deleteAnswer = (account: BffSession, student: string, field: string, expectedGeneration: number) =>
   call<unknown>(account, 'POST', student, '/answers/delete', { field_id: field, expected_generation: expectedGeneration });
+/** 删除一条考试记录（迁移 0072，成绩或安排）：只能删本人录入的当前记录，别人录的或已删过 404；删后 BFF 通知洞察服务撤回相关判断 */
+export const deleteExam = (account: BffSession, student: string, examId: string) =>
+  call<unknown>(account, 'POST', student, '/exams/delete', { exam_id: examId });
 /** 页面读到的这个字段的代号（隐藏字段 generation）：非负整数才收，否则当成没带（BFF 回 422） */
 export function generationFrom(form: FormData): number | null {
   const raw = form.get('generation');

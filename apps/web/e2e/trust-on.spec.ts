@@ -23,6 +23,8 @@ const GT = '5d000000-0000-4000-8000-0000000000c1';
 const GR = '5d000000-0000-4000-8000-0000000000c2';
 const GP = '5d000000-0000-4000-8000-0000000000c3';
 const CLAIM = '00000000-0000-4000-8000-00000000f001';
+/** 以迁移执行者身份核对库里的结果（只读查询；一次性测试库） */
+const sql = (q: string): string => execFileSync('psql', ['-X', '-At', '-c', q], { encoding: 'utf8' }).trim();
 /** 原来在这里单列的异议类型、偏差方向、下一步编码：现由 dom-leak.ts 的 FORBIDDEN_CODES 从文案映射的键推出，探针用例核对仍然覆盖 */
 const CODES = ['one_off_slip', 'i_know', 'data_error', 'item_type_transfer', 'time_shortage', 'calculation_slip', 'diagnosis_optimistic',
                'verification_scheduled', 'observe_followups', 'open_fact_for_correction'];
@@ -165,6 +167,19 @@ test('家长：孩子页入口行；“为什么”、异议状态页、考试�
   await expect(page.locator('[data-unavailable="prediction"]')).toBeVisible();
   await onlyCopyOrClaims(page);
   await axe(page);
+  // 删除这场安排（迁移 0072，本人录的）：回到录入页，库里没有这条
+  const planId = page.url().split('/').pop()!;
+  const del = page.getByTestId('exam-delete-form');
+  await expect(del).toHaveAttribute('data-hydrated', 'true');
+  await del.getByRole('button').click();
+  await expect(page).toHaveURL(`/family/${GP}/exams`);
+  expect(sql(`SELECT count(*) FROM insight.exam_record WHERE id = '${planId}'`)).toBe('0');
+  // 已删过的再删：NOT_FOUND 的提示，不报错
+  await page.goto(`/family/${GP}/exams/${planId}`);
+  const again = page.getByTestId('exam-delete-form');
+  await expect(again).toHaveAttribute('data-hydrated', 'true');
+  await again.getByRole('button').click();
+  await expect(again.getByRole('status')).toHaveAttribute('data-code', 'NOT_FOUND');
   expect(off).toEqual([]);
   // 另一户（gS）打开 HG 的孩子：与不存在同一个 404
   await loginGuardian(page, 'gS');

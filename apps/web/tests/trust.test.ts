@@ -296,8 +296,8 @@ test('每个信任界面页面先过开关闸门（读会话之前）；下载�
   // server action 先判断开关
   const actions = code(read('src/trust/actions.ts'));
   assert.match(actions, /async function begin\(feature: TrustFeature[^]*?\{\n\s+if \(!trustEnabled\(feature\)\) return \{ code: 'NOT_FOUND' \};/);
-  // 8 = 原 7 个 + 撤回异议（sie-deletion-generation 3c）
-  assert.equal(actions.match(/await begin\('(dispute|reconcile|data_rights)', f\)/g)?.length, 8);
+  // 9 = 原 7 个 + 撤回异议（sie-deletion-generation 3c）+ 删除考试安排（sie-guardian-item-deletion PR 3-3）
+  assert.equal(actions.match(/await begin\('(dispute|reconcile|data_rights)', f\)/g)?.length, 9);
 });
 
 test('开关关时入口组件返回 null；features.ts 注释写明 BFF 不注册对应路由', () => {
