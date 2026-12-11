@@ -47,8 +47,9 @@ info:
 
     ## 幂等与计量
     - 写入类工具（`insight.dispute`、`insight.dispute_withdraw`、`insight.predict`、`insight.record`、`insight.export`、`insight.erase`）必须带 `idempotency_key`：
-      同 key 同体返回原结果（导出返回当前状态），同 key 异体返回 409 `IDEMPOTENCY_CONFLICT`；key 的作用域是“调用方 + 工具 + 学生”，
-      不同学生之间的 key 冲突不会返回别人的结果。
+      同 key 同体返回**同一结果的当前状态**：服务只存请求指纹与结果 ID、不存响应副本（规则 2），重放时按 ID 重读同一条异议 / 预测，
+      返回它此刻的状态（比如异议已进入验证、预测已被更新），结果已不存在时返回 404；导出返回当前状态。同 key 异体返回 409 `IDEMPOTENCY_CONFLICT`；
+      幂等记录 24 小时后过期，过期后同 key 按新请求处理。key 的作用域是“调用方 + 工具 + 学生”，不同学生之间的 key 冲突不会返回别人的结果。
     - 本接口不计次，所以没有 `usage_id`：验证题由后续的 `grade` 计量（规则 4）。模型参与的工具只用境内已备案模型（规则 13）；
       对 BFF 的调用由 BFF 按会话限频（spec 待人确认，见 lessons）。
   license:

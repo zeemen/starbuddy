@@ -1,6 +1,6 @@
 """洞察服务写入工具的幂等记录（迁移 0070，specs/sie-deletion-generation 第二节第 3 步 3b）。
 
-契约：写入类工具同 key 同体返回原结果、同 key 异体 409 IDEMPOTENCY_CONFLICT；key 的作用域 = 调用方 + 工具 + 学生。
+契约：写入类工具同 key 同体返回同一结果的当前状态、同 key 异体 409 IDEMPOTENCY_CONFLICT；key 的作用域 = 调用方 + 工具 + 学生。
 记录只有请求指纹（SHA-256，不含 context.request_id）与结果 ID（异议 ID / 预测 ID），不存响应内容（用户 2026-12-09 选定；
 CLAUDE.md 规则 2）：重放时由工具层按 ID 回库重读、重组响应，返回的是那条异议 / 预测的当前状态。有效期 24 小时，库里定。
 
