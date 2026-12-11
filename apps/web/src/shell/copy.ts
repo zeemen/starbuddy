@@ -263,6 +263,8 @@ export const DISPUTE = {
   colClaim: T('dispute.col.claim', '对应的判断'),
   openClaim: T('dispute.open_claim', '查看'),
   toList: T('dispute.to_list', '查看我提出的异议'),
+  colAction: T('dispute.col.action', '撤回'),
+  withdraw: T('dispute.withdraw', '撤回这条异议'),
 } as const;
 /** 异议三条路（编码 → 占位键；one_off_slip 只给学生本人） */
 export const DISPUTE_KIND: Record<string, string> = {
@@ -287,6 +289,15 @@ export const DISPUTE_RESULT: Record<string, string> = {
 /** 下一步编码在 DOM 里只给序号（data-code="next-1"），编码本身不进页面（specs/why-page-e2e；序号与占位键 dispute.next.N 对应） */
 export const DISPUTE_NEXT_DOM: Record<string, string> = {
   verification_scheduled: 'next-1', observe_followups: 'next-2', open_fact_for_correction: 'next-3',
+};
+/** 撤回异议的结果（sie-deletion-generation 3c）：只有“已撤回”与出错提示 */
+export const DISPUTE_WITHDRAW_RESULT: Record<string, string> = {
+  withdrawn: T('dispute.withdraw.done', '已撤回'),
+  STATE_CONFLICT: T('dispute.withdraw.conflict', '这条异议已经结束，不能撤回'),
+  CONFLICT: T('dispute.withdraw.conflict', '这条异议已经结束，不能撤回'),
+  NOT_FOUND: DISPUTE_RESULT['NOT_FOUND']!, FORBIDDEN: DISPUTE_RESULT['FORBIDDEN']!, TOO_MANY: DISPUTE_RESULT['TOO_MANY']!,
+  TOO_MANY_REQUESTS: DISPUTE_RESULT['TOO_MANY_REQUESTS']!, CSRF: DISPUTE_RESULT['CSRF']!, INVALID: DISPUTE_RESULT['INVALID']!,
+  UNAVAILABLE: DISPUTE_RESULT['UNAVAILABLE']!, INTERNAL: DISPUTE_RESULT['INTERNAL']!,
 };
 export const DISPUTE_STATUS: Record<string, string> = {
   open: T('dispute.status.1'), verifying: T('dispute.status.2'), resolved_supported: T('dispute.status.3'),
@@ -778,6 +789,7 @@ export const ALL_DIANDIAN_ENTRY_COPY: string[] = [...Object.values(DIANDIAN_ENTR
 export const ALL_TRUST_COPY: string[] = [
   ...Object.values(TRUST), ...Object.values(WHY), ...Object.values(WHY_STATUS), ...Object.values(EVIDENCE_SOURCE),
   ...Object.values(EVIDENCE_LEVEL), ...Object.values(DISPUTE), ...Object.values(DISPUTE_KIND), ...Object.values(DISPUTE_RESULT),
+  ...Object.values(DISPUTE_WITHDRAW_RESULT),
   ...Object.values(DISPUTE_STATUS), ...Object.values(EXAM), ...Object.values(EXAM_SUBJECT), ...Object.values(EXAM_TYPE),
   ...Object.values(EXAM_RESULT), ...Object.values(PREDICTION), ...Object.values(RECONCILE), ...Object.values(DEVIATION_DIRECTION),
   ...Object.values(ADJUSTMENT), ...Object.values(DATA_RIGHTS), ...Object.values(ERASURE_STATUS), ...Object.values(ERASURE_CANCEL_REASON),

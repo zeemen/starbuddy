@@ -33,7 +33,7 @@ import { usageIdFor } from '../src/metering/uuid.ts';
 import type { PlanClient, PlanSection, PlanSubject } from '../src/shell/plan-client.ts';
 import type { InsightReadClient } from '../src/trust/report.ts';
 import { loadShellConfig } from '../src/shell/config.ts';
-import type { DisputeClient, DisputeOutcome, ExamViewClient } from '../src/trust/clients.ts';
+import type { DisputeClient, DisputeOutcome, ExamViewClient, WithdrawOutcome } from '../src/trust/clients.ts';
 import { MemoryExportStore } from '../src/trust/exports.ts';
 import { TRUST_FEATURES } from '../src/trust/features.ts';
 import { STAR_MAP_FEATURES } from '../src/star-map/features.ts';
@@ -114,6 +114,7 @@ export const SAMPLES: Record<string, Sample> = {
   // 信任界面（SIE-03 PR③、5-H 周报），开关全开时注册
   'POST /students/{student_id}/claims/{claim_id}/disputes': b(() => ({ kind: 'data_error', idempotency_key: 'matrix-key-0000000001' })),
   'GET /students/{student_id}/disputes': none,
+  'POST /students/{student_id}/disputes/{dispute_id}/withdraw': b(() => ({ idempotency_key: 'matrix-key-0000000002' })),
   'POST /students/{student_id}/exams': b(() => ({ subject: 'aya', exam_type: 'monthly', exam_date: dayPlus(10), full_score: 100, scope_node_ids: ['MATH.TRU.T1.A'] })),
   'POST /students/{student_id}/exams/{exam_id}/score': b(() => ({ raw_score: 90 })),
   'GET /students/{student_id}/exams/{exam_id}/prediction': none,
@@ -225,7 +226,10 @@ const learning: DiagnosisLearning = {
   async pause(student) { calls.diagnosis.push(`pause:${student}`); return failure; },
   async abandon(student) { calls.diagnosis.push(`abandon:${student}`); return failure; },
 };
-const dispute: DisputeClient = { async dispute(): Promise<DisputeOutcome> { calls.dispute++; return { kind: 'unavailable' }; } };
+const dispute: DisputeClient = {
+  async dispute(): Promise<DisputeOutcome> { calls.dispute++; return { kind: 'unavailable' }; },
+  async withdraw(): Promise<WithdrawOutcome> { calls.dispute++; return { kind: 'unavailable' }; },
+};
 const exams: ExamViewClient = {
   async prediction() { calls.exams++; return null; },
   async reconciliation() { calls.exams++; return null; },
@@ -290,7 +294,8 @@ let originalAuthNow = '';
 /** F：家长 gF，两个孩子（S 与兄妹 S2）；O：另一户家长 gO 与孩子 T */
 const A = { gF: '', gO: '', gU: '', gR: '', gD2: '', gX: '', S: '', aS: '', S2: '', aS2: '', T: '', aT: '' };
 /** 路径参数名 → 二级对象 ID（另带导出的一次性下载凭据） */
-type Ids = Partial<Record<'exam_id' | 'claim_id' | 'export_job_id' | 'request_id' | 'session_id' | 'probe_id' | 'entry_id' | 'download_ref', string>>;
+type Ids = Partial<Record<'exam_id' | 'claim_id' | 'export_job_id' | 'request_id' | 'session_id' | 'probe_id' | 'entry_id' | 'download_ref'
+  | 'dispute_id' | 'student_dispute_id', string>>;
 const SEC: Record<'S' | 'S2' | 'T', Ids> = { S: {}, S2: {}, T: {} };
 const sess = (account: string) => shell.sessionFor(account);
 
@@ -372,6 +377,15 @@ async function secondary(student: string, guardian: string, opts: { erasure: boo
      VALUES ($1, $2, 'aya', 'node', 'MATH.TRU.T1.A', $3, 1, 0.7, 'inferred', 'established', 'created', ARRAY['agent', 'student', 'guardian'],
              now() + interval '30 days', 'mastery_estimate', gen_random_uuid(), 'algo:sie-claims@0.1.0', ARRAY[gen_random_uuid()], now(), now())`,
     [ids.claim_id, student, TPL]);
+  // 异议（撤回只认提出人）：家长提出的一条放在 dispute_id（矩阵与跨对象都用它），学生本人提出的一条另放（阳性对照里学生本人用）
+  ids.dispute_id = randomUUID();
+  ids.student_dispute_id = randomUUID();
+  const { rows: [acct] } = await h.su.query(`SELECT account_id FROM platform.student_profile WHERE id = $1`, [student]);
+  for (const [d, by, role] of [[ids.dispute_id, guardian, 'guardian'], [ids.student_dispute_id, acct.account_id, 'student']] as const) {
+    await replica(`INSERT INTO insight.dispute (id, student_id, claim_id, raised_by, raised_by_role, source_type, kind, status)
+                   VALUES ($1, $2, $3, $4, $5, $6::insight.source_type, 'i_know', 'open')`,
+                  [d, student, ids.claim_id, by, role, role === 'student' ? 'self' : 'guardian']);
+  }
   const exam = await callAs(shell.base, 'POST', `/students/${student}/exams`, g,
     { subject: 'aya', exam_type: 'monthly', exam_date: dayPlus(20), full_score: 100, scope_node_ids: ['MATH.TRU.T1.A'] });
   assert.equal(exam.status, 201, exam.text);
@@ -614,6 +628,9 @@ test('H6 阳性对照：本人用真实二级 ID 的同一请求能通过授权�
         const ex = await call('POST', `/students/${A.S}/exports`, gF);
         assert.equal(ex.status, 201, ex.text);
         ids = { ...SEC.S, export_job_id: ex.body.export_job_id, download_ref: ex.body.download_ref };
+      }
+      if (k === 'POST /students/{student_id}/disputes/{dispute_id}/withdraw' && owner === aS) {
+        ids = { ...SEC.S, dispute_id: SEC.S.student_dispute_id };  // 撤回只认提出人：学生本人撤自己提出的那条
       }
       const x = await call(r.method, pathFor(r, A.S, ids, subject), who, bodyFor(r, ids));
       assert.ok(x.status !== 401 && !DENIALS.has(x.text), `阳性对照 ${k}（${who === aS ? '学生本人' : '家长'}）：${x.status} ${x.text}`);

@@ -22,9 +22,10 @@ from typing import Any, Mapping, Protocol
 import asyncpg
 
 TTL_SECONDS = 24 * 3600
-# 工具 → 结果类型、结果里的 ID 字段（与 0070 的 tool_idempotency_kind 约束一致）
+# 工具 → 结果类型、结果里的 ID 字段（与 0070 / 0071 的 tool_idempotency_kind 约束一致）
 RESULT_KINDS: dict[str, tuple[str, str]] = {
     "insight.dispute": ("dispute", "dispute_id"),
+    "insight.dispute_withdraw": ("dispute", "dispute_id"),  # 0071（sie-deletion-generation 3c）：撤回的结果也是那条异议
     "insight.predict": ("prediction", "prediction_id"),
 }
 Key = tuple[str, str, str, str]  # (调用方, 工具, 学生, idempotency_key)

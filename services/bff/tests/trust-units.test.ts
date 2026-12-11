@@ -3,7 +3,7 @@
 // 全部合成数据（规则 8）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { disputeBody, displayableItemRefs, httpDisputeClient, pickDispute, pickPrediction, pickReconciliation } from '../src/trust/clients.ts';
+import { disputeBody, displayableItemRefs, httpDisputeClient, pickDispute, pickPrediction, pickReconciliation, pickWithdraw, withdrawBody } from '../src/trust/clients.ts';
 import { randomKeys } from '../src/http/config.ts';
 import { CLAIM_HOLD_MS, MAX_CLAIMS, MAX_HOLD_MS, MemoryExportStore } from '../src/trust/exports.ts';
 import { REAUTH_WINDOW_MS, RecentLogins, trustMac } from '../src/trust/proof.ts';
@@ -101,6 +101,49 @@ test('异议客户端：状态映射；网络错误与形状不对都是 unavail
   const broken = httpDisputeClient({ baseUrl: 'http://127.0.0.1:9', token: 's'.repeat(40),
                                      fetchImpl: (async () => { throw new Error('down'); }) as unknown as typeof fetch });
   assert.equal((await broken.dispute(req, 1000)).kind, 'unavailable');
+});
+
+test('撤回异议（3c）：请求带 actor、幂等键与 dispute_id；结果只认请求撤回的那条、状态只收 withdrawn；状态映射；不可用', async () => {
+  const b = withdrawBody({ studentRef: U('40'), audience: 'guardian', actorRef: U('41'), linkId: U('42'), disputeId: U('43'),
+                           idempotencyKey: 'bff.0123456789abcdef' }, U('44')) as any;
+  assert.deepEqual(Object.keys(b).sort(), ['context', 'dispute_id']);
+  assert.equal(b.context.caller, 'bff');
+  assert.deepEqual(b.context.actor, { role: 'guardian', actor_ref: U('41'), link_id: U('42') });
+  assert.equal(b.context.idempotency_key, 'bff.0123456789abcdef');
+  assert.deepEqual(pickWithdraw({ dispute_id: U('43'), status: 'withdrawn', withdrawn_at: '2026-10-10T09:00:00+08:00' }, U('43')),
+                   { dispute_id: U('43'), status: 'withdrawn', withdrawn_at: '2026-10-10T01:00:00.000Z' });
+  assert.equal(pickWithdraw({ dispute_id: U('45'), status: 'withdrawn', withdrawn_at: '2026-10-10T09:00:00Z' }, U('43')), null, '别的异议');
+  assert.equal(pickWithdraw({ dispute_id: U('43'), status: 'resolved_supported', withdrawn_at: '2026-10-10T09:00:00Z' }, U('43')), null);
+  assert.equal(pickWithdraw({ dispute_id: U('43'), status: 'withdrawn', withdrawn_at: 'later' }, U('43')), null);
+  assert.equal(pickWithdraw({ dispute_id: U('43'), status: 'withdrawn' }, U('43')), null);
+
+  let status = 200;
+  const env = { contract_version: '0.9.0', evidence_ids: [], confidence: 1, source_version: 'algo:sie-dispute-withdraw@0.1.0',
+                model_version: 'algo:sie-dispute-withdraw@0.1.0', human_review_required: false };
+  let payload: unknown = { ...env, result: { dispute_id: U('46'), status: 'withdrawn', withdrawn_at: '2026-10-10T09:00:00Z' } };
+  const seen: { url: string; body: any }[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    seen.push({ url, body: JSON.parse(String(init.body)) });
+    return new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json' } });
+  }) as unknown as typeof fetch;
+  const c = httpDisputeClient({ baseUrl: 'http://127.0.0.1:9/', token: 's'.repeat(40), fetchImpl });
+  const req = { studentRef: U('47'), audience: 'student' as const, actorRef: U('48'), disputeId: U('46'), idempotencyKey: 'bff.abcdefabcdefabcdef' };
+  assert.deepEqual(await c.withdraw(req, 1000), { kind: 'ok', value: { dispute_id: U('46'), status: 'withdrawn', withdrawn_at: '2026-10-10T09:00:00.000Z' } });
+  assert.equal(seen[0]!.url, 'http://127.0.0.1:9/v0/insight.dispute_withdraw');
+  assert.equal(seen[0]!.body.dispute_id, U('46'));
+  for (const [s, kind] of [[404, 'not_found'], [409, 'conflict'], [429, 'too_many'], [400, 'invalid'], [501, 'unavailable'], [503, 'unavailable']] as const) {
+    status = s;
+    payload = { code: 'X' };
+    assert.equal((await c.withdraw(req, 1000)).kind, kind, String(s));
+  }
+  status = 200;
+  payload = { result: { dispute_id: U('46'), status: 'withdrawn', withdrawn_at: '2026-10-10T09:00:00Z' } };
+  assert.equal((await c.withdraw(req, 1000)).kind, 'unavailable', '信封不合契约');
+  payload = { ...env, result: { dispute_id: U('49'), status: 'withdrawn', withdrawn_at: '2026-10-10T09:00:00Z' } };
+  assert.equal((await c.withdraw(req, 1000)).kind, 'unavailable', '结果是别的异议');
+  const broken = httpDisputeClient({ baseUrl: 'http://127.0.0.1:9', token: 's'.repeat(40),
+                                     fetchImpl: (async () => { throw new Error('down'); }) as unknown as typeof fetch });
+  assert.equal((await broken.withdraw(req, 1000)).kind, 'unavailable');
 });
 
 const stmt = (id: string, extra: Record<string, unknown> = {}) => ({ claim_id: id, template_key: 'syn.trust.reconcile', template_version: 1,

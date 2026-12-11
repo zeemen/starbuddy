@@ -129,6 +129,11 @@ M=(
   $'幂等命中不重放（重新执行）\tinsight/service/tools.py\t                replay_of = hit.result_id\t                replay_of = None\ttests/test_sie03_db.py'
   $'幂等记录过期仍算命中\tinsight/idempotency.py\t AND idempotency_key = $4 AND expires_at > now()\t AND idempotency_key = $4\ttests/test_sie03_db.py'
   $'进程内幂等覆盖仍有效的键\tinsight/idempotency.py\t        if old is not None:  # 同一个键还有效：不覆盖（与库里的写法一致）\n            return\t        if False:\n            return\ttests/test_sie03_units.py'
+  # 撤回异议（insight.dispute_withdraw，sie-deletion-generation 3c）：只撤回本人提出的、已撤回返回现状、记幂等
+  $'撤回不核对提出人\tinsight/store_sie03.py\t                if d is None or d["raised_by_role"] != actor_role or str(d["raised_by"]) != actor_ref:\t                if d is None:\ttests/test_sie03_db.py'
+  $'撤回不核对提出人的身份\tinsight/store_sie03.py\t                if d is None or d["raised_by_role"] != actor_role or str(d["raised_by"]) != actor_ref:\t                if d is None or str(d["raised_by"]) != actor_ref:\ttests/test_sie03_db.py'
+  $'已撤回的不返回现状\tinsight/store_sie03.py\t                if d["status"] == "withdrawn":\n                    return WithdrawOutcome(str(d["id"]), d["resolved_at"])\t                if False:\n                    return WithdrawOutcome(str(d["id"]), d["resolved_at"])\ttests/test_sie03_db.py'
+  $'撤回不记幂等\tinsight/idempotency.py\t    "insight.dispute_withdraw": ("dispute", "dispute_id"),\t\ttests/test_sie03_db.py'
   $'导出缺省不接线却放行\tinsight/guardian_requests.py\t        raise NotWired("export library function is granted to the BFF session only")\t        return ExportTicket("00000000-0000-4000-8000-000000000000", "queued")\ttests/test_service_unit.py'
   # SIE-03 PR② 审查修改（安全审查 F1–F6、契约审查 M2、M3、6–8）
   $'预测可见范围为空时回退到模板上限\tinsight/store_sie03.py\t                if not vis:\n                    raise Unavailable("prediction visibility")\t                if not vis:\n                    vis = tpl.max_visibility[:1]\ttests/test_sie03_db.py'

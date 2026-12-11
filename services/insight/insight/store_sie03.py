@@ -23,7 +23,7 @@ from typing import Any, Awaitable, Callable, Mapping, Sequence
 import asyncpg
 
 from .claims import MAX_EVIDENCE, ClaimRow, MasteryRow
-from .dispute import KINDS, NEXT_STEP, VerificationScheduler, VerificationUnavailable, fact_ref, stub_task_refs, verify_by
+from .dispute import ACTIVE, KINDS, NEXT_STEP, VerificationScheduler, VerificationUnavailable, fact_ref, stub_task_refs, verify_by
 from .policy import Policy
 from .predict import (EXAM_TYPES, MODEL_VERSION, RECONCILE_MODEL_VERSION, PredictInputError, SentenceClaim, check_sentences,
                       predict_interval, reconcile_plan)
@@ -73,6 +73,13 @@ class DisputeOutcome:
     # 或第三方（安全审查 F5，lessons 登记）
     fact_ref: str | None = None
     evidence_ids: tuple[str, ...] = ()  # 被异议判断的证据（契约审查 8）
+
+
+@dataclass(frozen=True)
+class WithdrawOutcome:
+    """撤回异议（insight.dispute_withdraw，sie-deletion-generation 3c）：只有异议 ID 与撤回生效时间（insight.dispute.resolved_at）"""
+    dispute_id: str
+    withdrawn_at: datetime
 
 
 @dataclass(frozen=True)
@@ -235,6 +242,48 @@ class Sie03Store:
         if d["kind"] == "data_error":
             return DisputeOutcome(str(d["id"]), NEXT_STEP["data_error"], fact_ref=fact_ref(d["fact_kind"], str(d["fact_id"])), evidence_ids=ev)
         return DisputeOutcome(str(d["id"]), NEXT_STEP[d["kind"]], evidence_ids=ev)
+
+    async def withdraw_dispute(self, student: str, dispute_id: str, actor_role: str, actor_ref: str) -> WithdrawOutcome:
+        """撤回本人提出、还没有结束的异议（0032 流转表：open / verifying → withdrawn，结论码 withdrawn_by_raiser）。
+        - 异议不属于该学生、不存在、不是 actor 本人提出的（raised_by 与身份都要对上）→ NotFound（同一个 404，不暴露存在性）；
+        - 已被本人撤回 → 返回现状（天然幂等：幂等记录过期或写入失败时的重试结果不变）；
+        - 以其他方式结束的 → Conflict（409）；
+        只结束这张异议单：不改判断（“我其实会”转成的待验证照常按证据与到期走）、不撤销验证任务、不关闭复核任务（lessons 待人确认）。
+        与提出异议、定时清理同一把学生锁，行锁防止与验证结案并发时两边各改一次（守卫另拦终态再改）"""
+        if actor_role not in ("student", "guardian"):
+            raise Invalid("actor")
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                await InsightStore._lock(conn, student)
+                d = await conn.fetchrow("""SELECT id, status, raised_by, raised_by_role, resolved_at FROM insight.dispute
+                                            WHERE id = $1::uuid AND student_id = $2::uuid FOR UPDATE""", dispute_id, student)
+                if d is None or d["raised_by_role"] != actor_role or str(d["raised_by"]) != actor_ref:
+                    raise NotFound()
+                if d["status"] == "withdrawn":
+                    return WithdrawOutcome(str(d["id"]), d["resolved_at"])
+                if d["status"] not in ACTIVE:
+                    raise Conflict("dispute is already closed")
+                try:
+                    async with conn.transaction():  # 保存点：守卫报错不污染外层事务的错误码判断
+                        at = await conn.fetchval("""UPDATE insight.dispute SET status = 'withdrawn', result_note_code = 'withdrawn_by_raiser'
+                                                     WHERE id = $1 RETURNING resolved_at""", d["id"])
+                except asyncpg.PostgresError as e:
+                    raise _pg_error(e) from None
+                if at is None:
+                    raise RuntimeError("dispute withdraw did not hit exactly one row")
+                return WithdrawOutcome(str(d["id"]), at)
+
+    async def read_withdrawal(self, student: str, dispute_id: str) -> WithdrawOutcome:
+        """幂等重放（0070 / 0071）：按记录里的异议 ID 回库重读。撤回是终态，重放时一定还是 withdrawn；
+        异议不存在（已随删除请求删除）或不属于该学生 → NotFound；不是 withdrawn（不应发生）→ RuntimeError（500，不给错结果）"""
+        async with self.pool.acquire() as conn:
+            d = await conn.fetchrow("""SELECT id, status, resolved_at FROM insight.dispute WHERE id = $1::uuid AND student_id = $2::uuid""",
+                                    dispute_id, student)
+        if d is None:
+            raise NotFound()
+        if d["status"] != "withdrawn" or d["resolved_at"] is None:
+            raise RuntimeError("idempotency record points to a dispute that is not withdrawn")
+        return WithdrawOutcome(str(d["id"]), d["resolved_at"])
 
     async def read_prediction(self, student: str, prediction_id: str) -> PredictOutcome:
         """幂等重放（0070）：按 ID 读该学生的一条预测的当前值（冻结前可能已被同一场考试的新预测更新）。不存在 → NotFound"""

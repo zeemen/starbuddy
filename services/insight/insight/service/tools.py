@@ -9,11 +9,14 @@ SIE-03（specs/sie-03-dispute-reconcile，PR②）：
   insight.raise_dispute（0032，属主 authz）按库里关系核对 actor_ref，洞察服务再核对库里记下的身份与请求 actor 一致；
   判断不属于 student_ref、不可见、不存在、身份不符一律同一个 404。验证任务经 VerificationScheduler（KGE-04 第二步 PR 3 起
   非 test 环境调学习服务 /internal/v1/verification，学生取异议记录里的；接口桩只给 test）。
+- insight.dispute_withdraw（只给 BFF，sie-deletion-generation 3c 追加）：撤回 actor 本人提出、还没有结束的异议（Sie03Store.withdraw_dispute）；
+  先过 ActorVerifier，再按异议记录里的提出人核对；不是本人的、不存在的同一个 404，已以其他方式结束的 409，已被本人撤回的返回现状。
+  只结束异议单，不改判断、不撤销验证任务与复核任务。
 - insight.predict（只给编排层）：掌握行来源 MasterySource（create_app 缺省直接读 platform.mastery_estimate 的节点键当前行；
   ToolCore 单独构造时缺省没有掌握行 → 证据不足 409）。
 - insight.reconcile（只给编排层，只读）：读对账卡，陈述只由判断渲染（每句带 claim_id，只取 agent 可见的判断）。
 - insight.export / insight.erase（只给家长）：经 GuardianRequests；0035 的库函数只授 BFF 会话，缺省实现不通（501，lessons）。
-- 幂等：契约要求同 key 同体返回原结果、同 key 异体 409。insight.dispute 与 insight.predict 的记录存在库里（迁移 0070
+- 幂等：契约要求同 key 同体返回原结果、同 key 异体 409。insight.dispute、insight.dispute_withdraw 与 insight.predict 的记录存在库里（迁移 0070、0071
   insight.tool_idempotency，sie-deletion-generation 3b；作用域 调用方 + 工具 + 学生 + key，24 小时），只存请求指纹与结果 ID，
   重放时按 ID 回库重组（返回那条异议 / 预测的当前状态，见 insight.idempotency）。导出与删除（未接线，501）、record（501）
   不记录，导出与删除请求靠 0035 库函数的天然幂等。
@@ -58,7 +61,7 @@ from ..report import build_first_report
 from ..shared import ROOT, Forbidden, consistency
 from ..sie03_policy import Sie03Policy
 from ..store import VisibleClaim
-from ..store_sie03 import DisputeOutcome, PredictOutcome, Sie03Store, StoreError
+from ..store_sie03 import DisputeOutcome, PredictOutcome, Sie03Store, StoreError, WithdrawOutcome
 from .contract import CONTRACT_VERSION, NOT_IMPLEMENTED, Contract
 from .errors import ServiceError, forbidden, internal, invalid, not_found, not_implemented
 
@@ -70,18 +73,18 @@ ALLOWED_CALLERS: dict[str, frozenset[str]] = {
     "insight.explain": frozenset({"bff", "orchestrator"}), "insight.record": frozenset({"bff", "orchestrator"}),
     "insight.dispute": frozenset({"bff"}), "insight.predict": frozenset({"orchestrator"}),
     "insight.reconcile": frozenset({"orchestrator"}), "insight.export": frozenset({"bff"}), "insight.erase": frozenset({"bff"}),
-    "insight.report": frozenset({"bff"}),
+    "insight.report": frozenset({"bff"}), "insight.dispute_withdraw": frozenset({"bff"}),
 }
 FIELD_DICTIONARY = ROOT / "docs" / "design" / "sie" / "field-dictionary.v0.9.yaml"
 NODE_FIELD = "inner.g3.node_mastery"
 VERSIONED_ALGO = re.compile(r"^algo:([a-z0-9][a-z0-9\-]{0,47})@([A-Za-z0-9][A-Za-z0-9._\-]{0,31})$")
 EVIDENCE_SOURCE = {"objective": "objective", "model_inference": "inferred"}  # platform.evidence_source_type → 契约 SourceType
 MAX_CONTEXT_EVIDENCE = 50
-WRITE_TOOLS = ("insight.dispute", "insight.predict", "insight.record", "insight.export", "insight.erase")
+WRITE_TOOLS = ("insight.dispute", "insight.dispute_withdraw", "insight.predict", "insight.record", "insight.export", "insight.erase")
 SIE03_VERSION = "0.1.0"
 
 
-SIE03_TOOLS = ("insight.dispute", "insight.predict", "insight.reconcile")
+SIE03_TOOLS = ("insight.dispute", "insight.dispute_withdraw", "insight.predict", "insight.reconcile")
 
 
 def _store_error(e: StoreError) -> ServiceError:
@@ -169,6 +172,7 @@ class ToolCore:
             "insight.claims": self.claims, "insight.context": self.context, "insight.explain": self.explain,
             "insight.dispute": self.dispute, "insight.predict": self.predict, "insight.reconcile": self.reconcile,
             "insight.export": self.export, "insight.erase": self.erase, "insight.report": self.report,
+            "insight.dispute_withdraw": self.dispute_withdraw,
         }
 
     async def call(self, tool: str, body: Any, caller: str | None) -> tuple[int, dict]:
@@ -265,6 +269,8 @@ class ToolCore:
         student = body["context"]["student_ref"]
         if tool == "insight.dispute":
             return self._dispute_result(await self.ops.replay_dispute(student, result_id, self.scheduler, self.sie03))
+        if tool == "insight.dispute_withdraw":
+            return self._withdraw_result(await self.ops.read_withdrawal(student, result_id))
         return self._predict_result(await self.ops.read_prediction(student, result_id))
 
     # ---------- 公共 ----------
@@ -403,6 +409,21 @@ class ToolCore:
             result["fact_ref"] = out.fact_ref
         meta = {"evidence_ids": list(out.evidence_ids), "confidence": 1.0, "source_version": self._sie03_source("dispute"),
                 "model_version": f"algo:sie-dispute@{SIE03_VERSION}"}
+        return result, meta
+
+    # ---------- 撤回异议：insight.dispute_withdraw（sie-deletion-generation 3c） ----------
+    async def dispute_withdraw(self, body: dict, caller: str) -> tuple[dict, dict]:  # noqa: ARG002
+        """只撤回 actor 本人提出、还没有结束的异议（actor 已在 _call 里经 ActorVerifier 再核；本人与否由 Sie03Store 按 raised_by 核）"""
+        assert self.ops is not None
+        ctx = body["context"]
+        actor = ctx["actor"]
+        out = await self.ops.withdraw_dispute(ctx["student_ref"], body["dispute_id"], actor["role"], actor["actor_ref"])
+        return self._withdraw_result(out)
+
+    def _withdraw_result(self, out: "WithdrawOutcome") -> tuple[dict, dict]:
+        result = {"dispute_id": out.dispute_id, "status": "withdrawn", "withdrawn_at": out.withdrawn_at.isoformat()}
+        meta = {"evidence_ids": [], "confidence": 1.0, "source_version": self._sie03_source("dispute-withdraw"),
+                "model_version": f"algo:sie-dispute-withdraw@{SIE03_VERSION}"}
         return result, meta
 
     # ---------- SIE-03：insight.predict ----------

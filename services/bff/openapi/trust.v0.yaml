@@ -102,6 +102,52 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+  /bff/v0/students/{student_id}/disputes/{dispute_id}/withdraw:
+    post:
+      x-sb-auth: session
+      x-sb-rate-buckets: [dispute.account.hour]
+      operationId: withdrawDispute
+      description: >
+        开关 dispute（sie-deletion-generation 3c）。撤回自己提出、还没有结束的异议（洞察服务 insight.dispute_withdraw）。
+        只认提出人：学生撤不了家长提出的，家长撤不了学生或另一位家长提出的；不是本人提出的、不属于这个学生、不存在、家长解除绑定：
+        与不存在同一个 404，不到洞察服务。已被本人撤回的返回现状；已以其他方式结束的 409。撤回只结束异议单，不改判断。
+        幂等键按账号派生后转给洞察服务。响应只有编码与时间。限流：与提出异议同一个桶（每账号每小时 30 次）。
+      parameters:
+        - $ref: '#/components/parameters/StudentId'
+        - { name: dispute_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/Session'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key]
+              properties:
+                idempotency_key: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:\-]{15,127}$' }
+      responses:
+        '200':
+          description: 已撤回（或已被本人撤回）的异议
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [dispute_id, status, withdrawn_at]
+                properties:
+                  dispute_id: { type: string, format: uuid }
+                  status: { const: withdrawn }
+                  withdrawn_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /bff/v0/students/{student_id}/weekly-report:
     get:
       x-sb-auth: session

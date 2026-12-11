@@ -285,7 +285,7 @@ test('每个信任界面页面先过开关闸门（读会话之前）；下载�
   assert.equal(api.match(/(^|[^.\w])fetch\(/gm), null, 'trust-api 不直接调 fetch');
   // 其余源码不直连信任界面的 BFF 路由（只经 trust-api）
   for (const f of src.filter((x) => /\.(tsx?)$/.test(x.path) && x.path !== 'src/lib/trust-api.ts')) {
-    assert.ok(!/\/(claims\/[^'"`]*\/(explain|disputes)|exports|erasure|weekly-report)\b|\/exams\/[^'"`]*\/(score|prediction|reconciliation)/.test(code(f.text)), f.path);
+    assert.ok(!/\/(claims\/[^'"`]*\/(explain|disputes)|disputes\/[^'"`]*\/withdraw|exports|erasure|weekly-report)\b|\/exams\/[^'"`]*\/(score|prediction|reconciliation)/.test(code(f.text)), f.path);
   }
   // 路由页面只挂组件（组件里过闸门）
   for (const p of ['s/[studentId]/why/[claimId]', 'family/[studentId]/why/[claimId]', 's/[studentId]/disputes', 'family/[studentId]/disputes',
@@ -296,7 +296,8 @@ test('每个信任界面页面先过开关闸门（读会话之前）；下载�
   // server action 先判断开关
   const actions = code(read('src/trust/actions.ts'));
   assert.match(actions, /async function begin\(feature: TrustFeature[^]*?\{\n\s+if \(!trustEnabled\(feature\)\) return \{ code: 'NOT_FOUND' \};/);
-  assert.equal(actions.match(/await begin\('(dispute|reconcile|data_rights)', f\)/g)?.length, 7);
+  // 8 = 原 7 个 + 撤回异议（sie-deletion-generation 3c）
+  assert.equal(actions.match(/await begin\('(dispute|reconcile|data_rights)', f\)/g)?.length, 8);
 });
 
 test('开关关时入口组件返回 null；features.ts 注释写明 BFF 不注册对应路由', () => {
@@ -396,7 +397,7 @@ test('异议出错码补 CONFLICT；偏差方向序号取 DEVIATION_DIRECTIONS�
 
 test('证据表与异议表在手机宽度按卡片排列（specs/trust-tables-mobile）：每格带列名（data-label 取表头同一条文案），显式 role；格子内容与改前相同', () => {
   for (const [file, prefix, cols] of [['src/trust/WhyPage.tsx', 'WHY', ['colTime', 'colKind', 'colLevel', 'colNode']],
-                                       ['src/trust/DisputesPage.tsx', 'DISPUTE', ['colKind', 'colStatus', 'colCreated', 'colResolved', 'colClaim']]] as const) {
+                                       ['src/trust/DisputesPage.tsx', 'DISPUTE', ['colKind', 'colStatus', 'colCreated', 'colResolved', 'colClaim', 'colAction']]] as const) {
     const page = code(read(file));
     assert.match(page, /className="trust-table card-table" data-testid="(why-evidence|disputes)" role="table"/, file);
     for (const c of cols) {

@@ -23,9 +23,9 @@ CONTRACT_FILE = "insight-service.v0.9.yaml"
 REFERENCED = ("plugin-api.v0.9.yaml", "knowledge-service.v0.9.yaml")
 CONTRACT_VERSION = "0.9.0"
 IMPLEMENTED = ("insight.claims", "insight.context", "insight.explain", "insight.record", "insight.dispute", "insight.predict",
-               "insight.reconcile", "insight.export", "insight.erase", "insight.report")
+               "insight.reconcile", "insight.export", "insight.erase", "insight.report", "insight.dispute_withdraw")
 # SIE-03 PR② 起九个工具都有实现（insight.record 仍在校验后回 501；export / erase 缺省不接线回 501）；
-# SIE-02b 第二步追加第十个 insight.report（首份画像报告）
+# SIE-02b 第二步追加第十个 insight.report（首份画像报告）；sie-deletion-generation 3c 追加第十一个 insight.dispute_withdraw（撤回异议）
 NOT_IMPLEMENTED: tuple[str, ...] = ()
 
 

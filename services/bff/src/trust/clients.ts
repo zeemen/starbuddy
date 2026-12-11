@@ -1,4 +1,6 @@
 // SIE-03 PR③：BFF → 洞察服务的异议写入，与预测、对账卡的读取接口（packages/contracts/openapi/insight-service.v0.9.yaml）。
+//   - insight.dispute_withdraw（sie-deletion-generation 3c）：撤回本人提出、还没有结束的异议；同样带 actor 与按账号派生的幂等键，
+//     结果只有异议 ID、状态编码 withdrawn 与撤回时间，且异议 ID 必须就是请求撤回的那条（对不上按不可用处理）。
 //   - insight.dispute：caller = bff，带 actor（学生本人，或家长 + guardian_student_link），洞察服务再核对一次授权（规则 5）。
 //     BFF 只把 dispute_id、next_step、verify_by 交给前端：fact_ref 是原始事实的内部引用（PR② 安全审查 F5），
 //     verification_item_refs 两者都不转发：test 环境是接口桩的占位引用（`<学科>:stub-verify-…`），KGE-04 第二步 PR 3 起真实实现给的是
@@ -59,8 +61,17 @@ export type DisputeOutcome =
   | { kind: 'ok'; value: DisputeAccepted }
   | { kind: 'not_found' } | { kind: 'conflict' } | { kind: 'too_many' } | { kind: 'invalid' } | { kind: 'unavailable' };
 
+export interface WithdrawRequest extends Who { disputeId: string; idempotencyKey: string }
+/** 前端能看到的撤回结果：异议 ID、状态编码与撤回时间 */
+export interface DisputeWithdrawn { dispute_id: string; status: 'withdrawn'; withdrawn_at: string }
+export type WithdrawOutcome =
+  | { kind: 'ok'; value: DisputeWithdrawn }
+  | { kind: 'not_found' } | { kind: 'conflict' } | { kind: 'too_many' } | { kind: 'invalid' } | { kind: 'unavailable' };
+
 export interface DisputeClient {
   dispute(req: DisputeRequest, timeoutMs: number): Promise<DisputeOutcome>;
+  /** insight.dispute_withdraw（sie-deletion-generation 3c）：撤回本人提出、还没有结束的异议 */
+  withdraw(req: WithdrawRequest, timeoutMs: number): Promise<WithdrawOutcome>;
 }
 
 /** 按契约 InsightDisputeResponse.result 核对；只取三个字段（fact_ref、verification_item_refs 在这里就丢掉） */
@@ -80,15 +91,30 @@ export function pickDispute(v: unknown): DisputeAccepted | null {
   return { dispute_id: r['dispute_id'], next_step: step as NextStep, verify_by: typeof verifyBy === 'string' ? new Date(verifyBy).toISOString() : null };
 }
 
-export function disputeBody(req: DisputeRequest, requestId: string): Record<string, unknown> {
+function writeContext(req: Who & { idempotencyKey: string }, requestId: string): Record<string, unknown> {
   const actor: Record<string, string> = { role: req.audience, actor_ref: req.actorRef };
   if (req.audience === 'guardian' && req.linkId) actor['link_id'] = req.linkId;
-  return {
-    context: { request_id: requestId, contract_version: '0.9.0', caller: 'bff', data_class: 'L2', student_ref: req.studentRef,
-               audience: req.audience, actor, idempotency_key: req.idempotencyKey },
-    claim_id: req.claimId,
-    kind: req.kind,
-  };
+  return { request_id: requestId, contract_version: '0.9.0', caller: 'bff', data_class: 'L2', student_ref: req.studentRef,
+           audience: req.audience, actor, idempotency_key: req.idempotencyKey };
+}
+
+export function disputeBody(req: DisputeRequest, requestId: string): Record<string, unknown> {
+  return { context: writeContext(req, requestId), claim_id: req.claimId, kind: req.kind };
+}
+
+export function withdrawBody(req: WithdrawRequest, requestId: string): Record<string, unknown> {
+  return { context: writeContext(req, requestId), dispute_id: req.disputeId };
+}
+
+/** 按契约 InsightDisputeWithdrawResponse.result 核对：异议 ID 必须就是请求撤回的那条，状态只能是 withdrawn，时间可解析 */
+export function pickWithdraw(v: unknown, disputeId: string): DisputeWithdrawn | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  if (r['dispute_id'] !== disputeId || r['status'] !== 'withdrawn' || typeof r['withdrawn_at'] !== 'string'
+      || Number.isNaN(Date.parse(r['withdrawn_at']))) {
+    return null;
+  }
+  return { dispute_id: disputeId, status: 'withdrawn', withdrawn_at: new Date(r['withdrawn_at']).toISOString() };
 }
 
 export interface HttpTrustOptions { baseUrl: string; token: string; fetchImpl?: typeof fetch }
@@ -96,7 +122,33 @@ export interface HttpTrustOptions { baseUrl: string; token: string; fetchImpl?: 
 export function httpDisputeClient(opts: HttpTrustOptions): DisputeClient {
   const doFetch = opts.fetchImpl ?? fetch;
   const url = `${opts.baseUrl.replace(/\/$/, '')}/v0/insight.dispute`;
+  const withdrawUrl = `${opts.baseUrl.replace(/\/$/, '')}/v0/insight.dispute_withdraw`;
   return {
+    async withdraw(req, timeoutMs) {
+      try {
+        const res = await doFetch(withdrawUrl, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${opts.token}`, 'content-type': 'application/json' },
+          body: JSON.stringify(withdrawBody(req, crypto.randomUUID())),
+          signal: AbortSignal.timeout(timeoutMs),
+          redirect: 'error',
+        });
+        if (res.status !== 200) {
+          await res.body?.cancel();
+          // 洞察服务：404 不存在、不属于或不是本人提出的；409 已以其他方式结束；429 限额；400 请求不合契约；501 / 503 未就绪
+          if (res.status === 404) return { kind: 'not_found' };
+          if (res.status === 409) return { kind: 'conflict' };
+          if (res.status === 429) return { kind: 'too_many' };
+          if (res.status === 400) return { kind: 'invalid' };
+          return { kind: 'unavailable' };
+        }
+        const body = (await res.json()) as { result?: unknown };
+        const value = envelopeOk(body) ? pickWithdraw(body.result, req.disputeId) : null;
+        return value ? { kind: 'ok', value } : { kind: 'unavailable' };
+      } catch {
+        return { kind: 'unavailable' };
+      }
+    },
     async dispute(req, timeoutMs) {
       try {
         const res = await doFetch(url, {

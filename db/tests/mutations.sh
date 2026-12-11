@@ -809,7 +809,7 @@ M+=(
   ["攻击面：自述删除不固定 pg_temp"]="ALTER FUNCTION $DS SET search_path = pg_catalog, insight, platform;"
 )
 
-# 洞察服务写入工具的持久幂等（0070，specs/sie-deletion-generation 3b）：由 79zq、79zn、79p 与 80 发现。DBMUT_FILTER=幂等： 只跑这一组
+# 洞察服务写入工具的持久幂等（0070，specs/sie-deletion-generation 3b；0071 撤回工具，3c）：由 79zq、79zn、79p 与 80 发现。DBMUT_FILTER=幂等： 只跑这一组
 TI='insight.tool_idempotency_guard()'
 RTI='insight.retention_purge_tool_idempotency(timestamp with time zone, integer)'
 M+=(
@@ -824,6 +824,9 @@ M+=(
   ["幂等：不登记进个人层表清单"]="DELETE FROM platform.personal_table_registry WHERE nspname = 'insight' AND relname = 'tool_idempotency';"
   ["幂等：不挂删除封口"]="DROP TRIGGER erasure_fence ON insight.tool_idempotency;"
   ["攻击面：幂等清理不固定 pg_temp"]="ALTER FUNCTION $RTI SET search_path = pg_catalog, insight;"
+  # 0071（3c）：撤回工具的（工具, 结果类型）
+  ["幂等：撤回工具可记预测"]="ALTER TABLE insight.tool_idempotency DROP CONSTRAINT tool_idempotency_kind; ALTER TABLE insight.tool_idempotency ADD CONSTRAINT tool_idempotency_kind CHECK ((tool, result_kind) IN (('insight.dispute', 'dispute'), ('insight.dispute_withdraw', 'dispute'), ('insight.dispute_withdraw', 'prediction'), ('insight.predict', 'prediction')));"
+  ["幂等：撤回工具记不了异议"]="ALTER TABLE insight.tool_idempotency DROP CONSTRAINT tool_idempotency_kind; ALTER TABLE insight.tool_idempotency ADD CONSTRAINT tool_idempotency_kind CHECK ((tool, result_kind) IN (('insight.dispute', 'dispute'), ('insight.predict', 'prediction')));"
 )
 
 # 冲刺 5-H 跨科周报 v0（0036，specs/trust-ui-sprint5）：由 79r 与 79p / 79e 发现。DBMUT_FILTER=周报 只跑这一组
