@@ -367,9 +367,9 @@ class Sie03Store:
 
     @staticmethod
     async def _fact_corrected(conn: asyncpg.Connection, kind: str, fact_id: Any) -> bool:
-        """与 0032 守卫同一条件：考试记录已被替换、作答的判分已被改判"""
+        """与 0032 / 0072 守卫同一条件：考试记录已被替换或已被录入人删除（0072）、作答的判分已被改判"""
         if kind == "exam_record":
-            return bool(await conn.fetchval("SELECT EXISTS (SELECT 1 FROM insight.exam_record WHERE id = $1 AND superseded_at IS NOT NULL)",
+            return bool(await conn.fetchval("SELECT NOT EXISTS (SELECT 1 FROM insight.exam_record WHERE id = $1 AND superseded_at IS NULL)",
                                             fact_id))
         if kind == "attempt":
             return bool(await conn.fetchval("""SELECT EXISTS (SELECT 1 FROM platform.grade_result
@@ -389,24 +389,78 @@ class Sie03Store:
                 for d in ds:
                     if not await self._fact_corrected(conn, d["fact_kind"], d["fact_id"]):
                         continue
-                    claim = await self._claim(conn, student, str(d["claim_id"]), lock=True)
-                    assert claim is not None
-                    if claim.status == "refuted":  # 已被推翻：没有可撤回的判断
-                        await conn.execute("""UPDATE insight.dispute SET status = 'rejected', result_note_code = 'claim_no_longer_visible'
-                                               WHERE id = $1""", d["id"])
-                        settled.append((str(d["id"]), "claim_no_longer_visible"))
-                        continue
-                    for cid in await self._related(conn, student, claim):
-                        await conn.execute("UPDATE insight.claim SET status = 'withdrawn', change_reason = 'fact_corrected' WHERE id = $1",
-                                           cid)
-                        withdrawn.append(str(cid))
-                    await conn.execute("""UPDATE insight.dispute SET status = 'fact_corrected', result_note_code = 'fact_corrected'
-                                           WHERE id = $1""", d["id"])
-                    settled.append((str(d["id"]), "fact_corrected"))
+                    await self._settle_corrected(conn, student, d, settled, withdrawn)
                 sync = None
                 if settled and rows is not None:
                     sync = await InsightStore.sync_in(conn, student, rows, policy, now)
         return SettleResult(tuple(settled), tuple(withdrawn), sync)
+
+    async def _settle_corrected(self, conn: asyncpg.Connection, student: str, d: Mapping[str, Any],
+                                settled: list[tuple[str, str]], withdrawn: list[str]) -> None:
+        """一条事实已更正的“数据有误”异议：相关判断撤回（fact_corrected），异议以 fact_corrected 结案；判断已被推翻则 rejected"""
+        claim = await self._claim(conn, student, str(d["claim_id"]), lock=True)
+        assert claim is not None
+        if claim.status == "refuted":  # 已被推翻：没有可撤回的判断
+            await conn.execute("""UPDATE insight.dispute SET status = 'rejected', result_note_code = 'claim_no_longer_visible'
+                                   WHERE id = $1""", d["id"])
+            settled.append((str(d["id"]), "claim_no_longer_visible"))
+            return
+        for cid in await self._related(conn, student, claim):
+            await conn.execute("UPDATE insight.claim SET status = 'withdrawn', change_reason = 'fact_corrected' WHERE id = $1", cid)
+            withdrawn.append(str(cid))
+        await conn.execute("""UPDATE insight.dispute SET status = 'fact_corrected', result_note_code = 'fact_corrected'
+                               WHERE id = $1""", d["id"])
+        settled.append((str(d["id"]), "fact_corrected"))
+
+    async def retire_deleted_exams(self, student: str) -> SettleResult:
+        """考试记录被录入人删除（0072）之后（specs/sie-guardian-item-deletion 第九节第 1 条）。一个事务：
+        1. 事实指向已删记录、仍在验证中的“数据有误”异议：相关判断撤回、异议以 fact_corrected 结案（与 settle_fact_corrections 同一做法）；
+        2. 以已删记录为对象（target_type = exam，预测判断挂安排、对账判断挂成绩行）的未终结判断：撤回（fact_corrected）。
+        只看“记录已不存在”，不碰被替换的记录（那是 settle_fact_corrections 的事）；不重算掌握（考试判断不由掌握行生成）。
+        幂等：没有可处理的就什么也不写。BFF 删除成功后经内部接口调用，每天的到期扫描兜底（sweep_deleted_exams）"""
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                await InsightStore._lock(conn, student)
+                ds = await conn.fetch("""SELECT d.id, d.claim_id FROM insight.dispute d
+                                          WHERE d.student_id = $1::uuid AND d.kind = 'data_error' AND d.status = 'verifying'
+                                            AND d.fact_kind = 'exam_record'
+                                            AND NOT EXISTS (SELECT 1 FROM insight.exam_record e WHERE e.id = d.fact_id)
+                                          ORDER BY d.created_at, d.id FOR UPDATE OF d""", student)
+                settled: list[tuple[str, str]] = []
+                withdrawn: list[str] = []
+                for d in ds:
+                    await self._settle_corrected(conn, student, d, settled, withdrawn)
+                for r in await conn.fetch("""SELECT c.id FROM insight.claim c
+                                              WHERE c.student_id = $1::uuid AND c.target_type = 'exam'
+                                                AND c.status IN ('hypothesis', 'established', 'to_verify')
+                                                AND NOT EXISTS (SELECT 1 FROM insight.exam_record e
+                                                                 WHERE e.student_id = c.student_id AND e.id::text = c.target_id)
+                                              ORDER BY c.created_at, c.id FOR UPDATE OF c""", student):
+                    await conn.execute("UPDATE insight.claim SET status = 'withdrawn', change_reason = 'fact_corrected' WHERE id = $1", r["id"])
+                    withdrawn.append(str(r["id"]))
+        return SettleResult(tuple(settled), tuple(withdrawn))
+
+    async def sweep_deleted_exams(self, limit: int = 1000) -> dict[str, int]:
+        """每天的兜底：找出还有“对象记录已删除的未终结考试判断”或“事实已删除的数据有误异议”的学生，逐个 retire_deleted_exams
+        （补 BFF 通知失败的情况）。返回学生数、撤回的判断数、结案的异议数"""
+        async with self.pool.acquire() as conn:
+            students = [str(r["student_id"]) for r in await conn.fetch(
+                """SELECT student_id FROM (
+                     SELECT c.student_id FROM insight.claim c
+                      WHERE c.target_type = 'exam' AND c.status IN ('hypothesis', 'established', 'to_verify')
+                        AND NOT EXISTS (SELECT 1 FROM insight.exam_record e WHERE e.student_id = c.student_id AND e.id::text = c.target_id)
+                     UNION
+                     SELECT d.student_id FROM insight.dispute d
+                      WHERE d.kind = 'data_error' AND d.status = 'verifying' AND d.fact_kind = 'exam_record'
+                        AND NOT EXISTS (SELECT 1 FROM insight.exam_record e WHERE e.id = d.fact_id)) x
+                   ORDER BY student_id LIMIT $1""", int(limit))]
+        counts = {"students": 0, "withdrawn": 0, "settled": 0}
+        for st in students:
+            out = await self.retire_deleted_exams(st)
+            counts["students"] += 1
+            counts["withdrawn"] += len(out.withdrawn_claims)
+            counts["settled"] += len(out.settled)
+        return counts
 
     @staticmethod
     async def _related(conn: asyncpg.Connection, student: str, claim: ClaimRow) -> list[Any]:

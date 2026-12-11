@@ -112,7 +112,8 @@ def test_jobs_run_on_local_db(insightdb):
         assert json.loads(p.stdout)["job"] == "sync"
         p = _run("sweep", "--limit", "10", env=env)
         assert p.returncode == 0, p.stderr
-        assert set(json.loads(p.stdout)) == {"job", "to_verify"}
+        assert set(json.loads(p.stdout)) == {"job", "to_verify", "deleted_exams"}
+        assert set(json.loads(p.stdout)["deleted_exams"]) == {"students", "withdrawn", "settled"}
         p = _run("metrics", "--student", S3, env=env)
         assert p.returncode == 0, p.stderr
         m = json.loads(p.stdout)

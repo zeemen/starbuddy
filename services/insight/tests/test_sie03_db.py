@@ -985,3 +985,106 @@ async def test_predict_visibility_final_claim_and_current_basis(sie03db):
             await ops.predict(S4, exam, rows[:2], P3)
     assert q(db, f"SELECT count(*) FROM insight.claim WHERE student_id = '{S4}' AND target_type = 'exam'") == "1"
     assert q(db, f"SELECT claim_id FROM insight.exam_prediction WHERE exam_record_id = '{plan}'") == out.claim_id
+
+
+# ---------- 考试记录被录入人删除（0072）之后：撤回考试判断、结案异议（specs/sie-guardian-item-deletion 第九节第 1 条） ----------
+async def delete_exam(db, record: str, account: str = GC, student: str = S4) -> None:
+    c = await bff(db, account)
+    try:
+        await c.execute("SELECT insight.delete_exam_record($1::uuid, $2::uuid)", student, record)
+    finally:
+        await c.close()
+
+
+async def exam_deleted(client, body, caller: str | None = "bff"):
+    from support import auth
+    return await client.post("/internal/v1/exam-record/deleted", json=body, headers=auth(caller) if caller else {})
+
+
+async def test_deleted_exam_record_retires_claims_and_settles_disputes(sie03db):
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    rows = [mr(0, NODE_A, "execute", (0, 1), now), mr(1, NODE_B, "execute", (2, 3), now)]
+    await sync(db, rows)
+    node_a = claim_of(db, NODE_A)
+    plan, score = await frozen_exam(db, "monthly", 0, rows)
+    pred_claim = q(db, f"SELECT claim_id FROM insight.exam_prediction WHERE exam_record_id = '{plan}'")
+    async with Ops(db) as ops:
+        card = await ops.reconcile_exam(S4, score, P3, forbidden_matcher(), node_results={NODE_A: 0.0})
+        assert card.card_id and card.moved_claims == (node_a,)
+    rc = q(db, f"SELECT target_id || '|' || id FROM insight.claim WHERE student_id = '{S4}' AND target_type = 'exam' AND target_id = '{score}'")
+    rc_claim = rc.split("|")[1]
+    me = {"student_id": S4, "actor": {"role": "guardian", "actor_ref": GC}}
+    async with running_app(db, verifier=VERIFIER, sie03=P3) as client:
+        # 家长对对账判断提“数据有误”：事实指向成绩行
+        r = await call(client, "insight.dispute", dispute_body(gua("syn-exam-del-0001"), rc_claim, "data_error"), "bff")
+        assert r.status_code == 200, r.text
+        assert r.json()["result"]["fact_ref"] == f"exam_record:{score}"
+        did = r.json()["result"]["dispute_id"]
+        assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{did}'") == "verifying"
+        # 记录还在：什么也不写（幂等）
+        r = await exam_deleted(client, me)
+        assert r.status_code == 200 and r.json() == {"withdrawn": 0, "settled": 0}
+        # 鉴权：只收 BFF；actor 再核不通过与不存在同一个回答；请求体严格
+        assert (await exam_deleted(client, me, "orchestrator")).status_code == 401
+        assert (await exam_deleted(client, me, None)).status_code == 401
+        r = await exam_deleted(client, {"student_id": S4, "actor": {"role": "student", "actor_ref": SA5}})
+        assert r.status_code == 404 and r.json()["code"] == "CONTENT_VERSION_NOT_FOUND"
+        for bad in ({"student_id": S4}, {**me, "record_id": score}, {"student_id": S4.upper(), "actor": me["actor"]},
+                    {"student_id": S4, "actor": {"role": "agent", "actor_ref": GC}}, {"student_id": S4, "actor": {"role": "guardian"}}):
+            assert (await exam_deleted(client, bad)).status_code == 400, bad
+
+        # 录入人删掉成绩行：对账卡级联删除，判断与异议还在，等洞察服务处理
+        await delete_exam(db, score)
+        assert q(db, f"SELECT count(*) FROM insight.exam_reconciliation WHERE id = '{card.card_id}'") == "0"
+        assert q(db, f"SELECT status FROM insight.claim WHERE id = '{rc_claim}'") == "hypothesis"
+        r = await exam_deleted(client, me)
+        assert r.status_code == 200 and r.json() == {"withdrawn": 1, "settled": 1}, r.text
+        assert q(db, f"SELECT status FROM insight.claim WHERE id = '{rc_claim}'") == "withdrawn"
+        assert q(db, f"SELECT reason FROM insight.claim_history WHERE claim_id = '{rc_claim}' ORDER BY at DESC LIMIT 1") == "fact_corrected"
+        assert q(db, f"SELECT status || '|' || result_note_code FROM insight.dispute WHERE id = '{did}'") == "fact_corrected|fact_corrected"
+        # 预测判断挂的是考试安排（还在）：不动；对账时转待验证的节点判断也不动（不可逆，按剩余证据下次重算）
+        assert q(db, f"SELECT status FROM insight.claim WHERE id = '{pred_claim}'") == "hypothesis"
+        assert q(db, f"SELECT status FROM insight.claim WHERE id = '{node_a}'") == "to_verify"
+        r = await exam_deleted(client, me)
+        assert r.status_code == 200 and r.json() == {"withdrawn": 0, "settled": 0}  # 重复调用幂等
+
+    # 删掉考试安排但没通知洞察服务（模拟 BFF 调用失败）：每天的到期扫描兜底
+    await delete_exam(db, plan)
+    assert q(db, f"SELECT count(*) FROM insight.exam_prediction WHERE exam_record_id = '{plan}'") == "0"
+    assert q(db, f"SELECT status FROM insight.claim WHERE id = '{pred_claim}'") == "hypothesis"
+    async with Ops(db) as ops:
+        counts = await ops.sweep_deleted_exams()
+        assert counts == {"students": 1, "withdrawn": 1, "settled": 0}
+        assert await ops.sweep_deleted_exams() == {"students": 0, "withdrawn": 0, "settled": 0}
+    assert q(db, f"SELECT status FROM insight.claim WHERE id = '{pred_claim}'") == "withdrawn"
+    assert q(db, f"SELECT reason FROM insight.claim_history WHERE claim_id = '{pred_claim}' ORDER BY at DESC LIMIT 1") == "fact_corrected"
+    # 该学生已没有挂在考试记录上的未终结判断
+    assert q(db, f"SELECT count(*) FROM insight.claim WHERE student_id = '{S4}' AND target_type = 'exam' "
+                 "AND status IN ('hypothesis', 'established', 'to_verify')") == "0"
+
+
+async def test_data_error_on_deleted_exam_is_not_rejected_by_sweep(sie03db):
+    """0072 的异议守卫把“记录已不存在”算作事实已更正；sweep_disputes 也要同样认定，不能把这类异议按 rejected 结案"""
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    rows = [mr(0, NODE_A, "execute", (0, 1), now), mr(1, NODE_B, "execute", (2, 3), now)]
+    await sync(db, rows)
+    _plan, score = await frozen_exam(db, "monthly", 0, rows)
+    async with Ops(db) as ops:
+        await ops.reconcile_exam(S4, score, P3, forbidden_matcher(), node_results={NODE_A: 0.0})
+    rc_claim = q(db, f"SELECT id FROM insight.claim WHERE student_id = '{S4}' AND target_type = 'exam' AND target_id = '{score}'")
+    async with running_app(db, verifier=VERIFIER, sie03=P3) as client:
+        r = await call(client, "insight.dispute", dispute_body(gua("syn-exam-del-0002"), rc_claim, "data_error"), "bff")
+        did = r.json()["result"]["dispute_id"]
+    await delete_exam(db, score)
+    # 判断先由别的途径终结（这里以洞察服务身份撤回，只为夹具）：sweep_disputes 看到判断已终结、事实已更正 → 不按 rejected 结案
+    db.psql(f"SET ROLE starbuddy_insight; UPDATE insight.claim SET status = 'withdrawn', change_reason = 'fact_corrected' WHERE id = '{rc_claim}';")
+    async with Ops(db) as ops:
+        assert (await ops.sweep_disputes(P3))["data_error_rejected"] == 0
+        assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{did}'") == "verifying"
+        out = await ops.retire_deleted_exams(S4)
+        assert out.settled == ((did, "fact_corrected"),) and out.withdrawn_claims == ()
+    assert q(db, f"SELECT status || '|' || result_note_code FROM insight.dispute WHERE id = '{did}'") == "fact_corrected|fact_corrected"

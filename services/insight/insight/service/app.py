@@ -6,7 +6,8 @@
 启动时：加载契约、判断策略与报告检查词表（合成占位只允许 test 环境）、字段字典；以 starbuddy_insight 建连接池并断言角色安全
 （注入的池同样断言），不满足即拒绝启动。不提供 MCP（本任务不需要）。首份报告经契约工具 insight.report（SIE-02b 第二步）给 BFF；
 BFF 代表学生 / 家长时的授权再核对缺省用 DbActorVerifier（迁移 0044 草稿 insight.verify_actor；函数不可用时一律不通过）。
-另有一个服务内部接口 POST /internal/v1/monthly-plan/generate（PLT-14 第 2 步，service/monthly_route.py；不在契约里，
+另有两个服务内部接口 POST /internal/v1/exam-record/deleted（考试记录被删之后撤回判断，service/exam_deleted_route.py；
+接口定义 services/insight/openapi/exam-record-deleted-internal.v0.yaml）与 POST /internal/v1/monthly-plan/generate（PLT-14 第 2 步，service/monthly_route.py；不在契约里，
 接口定义 services/insight/openapi/monthly-plan-internal.v0.yaml），同一套令牌、Host 校验与请求体限制。
 """
 from __future__ import annotations
@@ -37,6 +38,7 @@ from . import health, obs
 from .config import Settings, check_db_tls
 from .contract import Contract, contract as default_contract
 from .errors import ServiceError, invalid, unauthenticated
+from .exam_deleted_route import register as register_exam_deleted
 from .monthly_route import register as register_monthly
 from .tools import ActorVerifier, DbActorVerifier, ToolCore
 
@@ -231,6 +233,9 @@ def create_app(settings: Settings, *, pool: asyncpg.Pool | None = None, contract
 
     # 服务内部接口（不在契约里；接口定义 services/insight/openapi/monthly-plan-internal.v0.yaml）
     register_monthly(app, caller_of=lambda r: caller_for(r.headers.get("authorization"), settings.tokens), read_body=read_body, state=state)
+    # 考试记录被删之后（specs/sie-guardian-item-deletion 第九节第 1 条；接口定义 services/insight/openapi/exam-record-deleted-internal.v0.yaml）
+    register_exam_deleted(app, caller_of=lambda r: caller_for(r.headers.get("authorization"), settings.tokens), read_body=read_body,
+                          state=state)
     # 指标（LT-05，service/obs.py）：请求指标中间件在 Host 校验里层（Host 不对的请求回 400、不计数）；业务端口上的 /metrics 一律 404，
     # GET /metrics 只在单独的指标端口（INSIGHT_METRICS_PORT，__main__ 经 obs.serve 另起监听）
     obs.register(app, "insight", pools=lambda: [state.get("ready_pool")], ready=cached)
