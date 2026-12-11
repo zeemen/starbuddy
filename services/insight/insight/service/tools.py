@@ -16,7 +16,7 @@ SIE-03（specs/sie-03-dispute-reconcile，PR②）：
   ToolCore 单独构造时缺省没有掌握行 → 证据不足 409）。
 - insight.reconcile（只给编排层，只读）：读对账卡，陈述只由判断渲染（每句带 claim_id，只取 agent 可见的判断）。
 - insight.export / insight.erase（只给家长）：经 GuardianRequests；0035 的库函数只授 BFF 会话，缺省实现不通（501，lessons）。
-- 幂等：契约要求同 key 同体返回原结果、同 key 异体 409。insight.dispute、insight.dispute_withdraw 与 insight.predict 的记录存在库里（迁移 0070、0071
+- 幂等：契约要求同 key 同体返回同一结果的当前状态、同 key 异体 409。insight.dispute、insight.dispute_withdraw 与 insight.predict 的记录存在库里（迁移 0070、0071
   insight.tool_idempotency，sie-deletion-generation 3b；作用域 调用方 + 工具 + 学生 + key，24 小时），只存请求指纹与结果 ID，
   重放时按 ID 回库重组（返回那条异议 / 预测的当前状态，见 insight.idempotency）。导出与删除（未接线，501）、record（501）
   不记录，导出与删除请求靠 0035 库函数的天然幂等。
