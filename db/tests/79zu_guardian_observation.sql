@@ -64,10 +64,12 @@ SELECT t.ok((SELECT count(*) FROM insight.guardian_report r JOIN t.zu_fields() f
 SELECT t.ok((SELECT bool_and(t.zu_view(:gB, :S2) -> 'reports' -> f ->> 'text' = '合成：' || f) FROM t.zu_fields() f),
             '家长自己的建档视图列出五项原文');
 SELECT t.ok(t.zu_put(:gB, :S2, :F, '{"text": "合成：改过的作息"}') IS NOT NULL
-            AND t.zu_view(:gB, :S2) -> 'reports' -> :F ->> 'text' = '合成：改过的作息'
-            AND (SELECT count(*) FROM insight.guardian_report WHERE student_id = :S2 AND guardian_account_id = :gB AND field_id = :F
-                    AND superseded_at IS NULL) = 1,
-            '改写：旧值作废，只剩一条当前值');
+            AND t.zu_view(:gB, :S2) -> 'reports' -> :F ->> 'text' = '合成：改过的作息',
+            '改写：建档视图给出新值');
+SELECT t.ok((SELECT count(*) FROM insight.guardian_report WHERE student_id = :S2 AND guardian_account_id = :gB AND field_id = :F
+               AND superseded_at IS NULL) = 1
+            AND (SELECT count(*) FROM insight.guardian_report WHERE student_id = :S2 AND guardian_account_id = :gB AND field_id = :F) = 2,
+            '改写：旧值作废留作历史，只剩一条当前值');
 SELECT t.throws_like(format($$SELECT t.m_as('starbuddy_bff', %L, %L)$$, :gB,
                             format($f$SELECT insight.submit_guardian_report(%L, %L, '{"text": "合成：过期页面"}', %s)::text$f$,
                                    :S2, :F, t.gen_guardian(:S2, :gB, :F) - 1)),
@@ -105,9 +107,11 @@ SELECT t.ok(t.m_as('starbuddy_bff', :gC, format($$SELECT insight.delete_guardian
             'gC 删自己的那条，gB 的不受影响');
 SELECT t.ok(t.m_as('starbuddy_bff', :gB, format($$SELECT insight.delete_guardian_report(%L, %L, %s)::text$$,
                                                  :S2, :F, t.gen_guardian(:S2, :gB, :F)))::int > 0
-            AND NOT (t.zu_view(:gB, :S2) -> 'reports') ? :F
-            AND NOT EXISTS (SELECT 1 FROM insight.guardian_report WHERE student_id = :S2 AND field_id = :F AND value IS NOT NULL),
-            'gB 逐条删除：建档视图不再列出，表里只剩不带值的墓碑');
+            AND NOT (t.zu_view(:gB, :S2) -> 'reports') ? :F,
+            'gB 逐条删除：建档视图不再列出');
+-- 与删除调用分开一条语句：同一语句里的子查询用语句开始时的快照，看不到删除结果
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM insight.guardian_report WHERE student_id = :S2 AND field_id = :F AND value IS NOT NULL),
+            '两位家长都删过：表里只剩不带值的墓碑');
 SELECT t.ok(t.zu_put(:gB, :S2, :F, '{"text": "合成：删后重填"}') IS NOT NULL
             AND t.zu_view(:gB, :S2) -> 'reports' -> :F ->> 'text' = '合成：删后重填', '删后能重新填写');
 SELECT t.m_as('starbuddy_bff', :gB, format('SELECT platform.export_student_data(%L)::text', :S2)) AS ex \gset
