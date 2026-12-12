@@ -1437,7 +1437,6 @@ rel|platform.guardian_invite|starbuddy_authz|INSERT|SUPERUSER
 rel|platform.guardian_invite|starbuddy_authz|SELECT|SUPERUSER
 rel|platform.guardian_invite|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.guardian_report|starbuddy_bff|DELETE|SUPERUSER
-rel|platform.guardian_report|starbuddy_bff|INSERT|SUPERUSER
 rel|platform.guardian_report|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.guardian_report|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.guardian_report|starbuddy_learning|SELECT|SUPERUSER

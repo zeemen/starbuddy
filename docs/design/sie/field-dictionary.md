@@ -101,12 +101,12 @@
 
 | id | 名称 | 层 | 来源 | 默认可见 | 落库 | 状态 | 改变的教学决策 |
 |---|---|---|---|---|---|---|---|
-| `outer.g8.study_routine` | 作息与学习安排（家长观察原文） | fact | 家长观察 | Agent、家长 | `platform.guardian_report.content` | planned | 把任务排进学生实际可学习的时段，并给出休息提醒 |
-| `outer.g8.sleep_schedule` | 作息时间（家长观察原文） | fact | 家长观察 | Agent、家长 | `platform.guardian_report.content` | planned | 夜间不安排任务，按作息给出休息提醒 |
-| `outer.g8.accompany_style` | 陪读方式 | fact | 家长观察 | Agent、家长 | `platform.guardian_report.content` | planned | 决定周报里“本周一件事”建议家长怎样配合 |
-| `outer.g8.expectation` | 家长期望 | fact | 家长观察 | Agent、家长 | `platform.guardian_report.content` | planned | 周报与对账卡的解释口径；与学生自述目标不同时两边都存，落差作为信号 |
+| `outer.g8.study_routine` | 作息与学习安排（家长观察原文） | fact | 家长观察 | Agent、家长 | `insight.guardian_report.value` | live | 把任务排进学生实际可学习的时段，并给出休息提醒 |
+| `outer.g8.sleep_schedule` | 作息时间（家长观察原文） | fact | 家长观察 | Agent、家长 | `insight.guardian_report.value` | live | 夜间不安排任务，按作息给出休息提醒 |
+| `outer.g8.accompany_style` | 陪读方式 | fact | 家长观察 | Agent、家长 | `insight.guardian_report.value` | live | 决定周报里“本周一件事”建议家长怎样配合 |
+| `outer.g8.expectation` | 家长期望 | fact | 家长观察 | Agent、家长 | `insight.guardian_report.value` | live | 周报与对账卡的解释口径；与学生自述目标不同时两边都存，落差作为信号 |
 | `outer.g8.cooperation_capacity` | 家长可配合程度 | fact | 家长观察 | Agent、家长 | `insight.guardian_report.value` | live | 决定是否给家长布置配合任务以及任务的分量 |
-| `outer.g8.school_communication` | 家校沟通情况 | fact | 家长观察 | Agent、家长 | `platform.guardian_report.content` | planned | 考前提醒家长录入考试范围与日期，决定对账卡的录入时机 |
+| `outer.g8.school_communication` | 家校沟通情况 | fact | 家长观察 | Agent、家长 | `insight.guardian_report.value` | live | 考前提醒家长录入考试范围与日期，决定对账卡的录入时机 |
 
 ### g9 成长轨迹与目标（through）
 

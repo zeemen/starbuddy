@@ -51,10 +51,9 @@ UPDATE platform.student_profile SET erased_at = now() WHERE id = :S2;
 SELECT t.throws_like(format($$SELECT t.m_as('starbuddy_bff', %L, %L)$$, :gB,
                             format($f$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}', %s)::text$f$, :S2, t.gen_guardian(:S2, :gB, 'outer.g8.cooperation_capacity'))),
                      '42501', 'not allowed', '已删除的档案：家长不能再写结构化观察');
-SELECT t.throws_like(format($$SELECT t.m_as('starbuddy_bff', %L, %L)$$, :gB,
-                            format($f$INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content)
-                                      VALUES (%L, %L, 'study_routine', '合成观察') RETURNING id::text$f$, :S2, :gB)),
-                     '42501', 'not allowed', '已删除的档案：家长不能再写自由文本观察（0006）');
+SELECT t.throws_like(format($f$INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content)
+                                VALUES (%L, %L, 'study_routine', '合成观察')$f$, :S2, :gB),
+                     '42501', 'not allowed', '已删除的档案：旧表（0006，0076 起停用、BFF 无写入权限）连超级用户也写不进，封口仍在');
 SELECT t.throws_like(format($$SELECT t.m_as('starbuddy_bff', %L, %L)$$, :gB,
                             format($f$SELECT insight.submit_exam_record(%L, 'aya', 'monthly', current_date, 100, 90, NULL, NULL, NULL)::text$f$, :S2)),
                      '42501', 'not allowed', '已删除的档案：家长不能再写考试记录');

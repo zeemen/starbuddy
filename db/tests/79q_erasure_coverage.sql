@@ -158,8 +158,8 @@ BEGIN
   END IF;
   PERFORM t.ok(EXISTS (SELECT 1 FROM platform.subject_enrollment WHERE student_id = s), format('学生 %s：有选科行（enroll_subject：%s；not_launched 时由超级用户补写）', p_n, v_out));
   PERFORM t.p_bff(g, format($f$SELECT platform.set_time_guard(%L, 60, '21:30', '06:30')::text$f$, s));
-  PERFORM t.p_bff(g, format($f$INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content)
-      VALUES (%L, %L, 'study_routine', %L) RETURNING 'ok'$f$, s, g, '合成家长备注-' || p_token));
+  -- 旧表 0076 起停用、BFF 不再写入：由超级用户写一行，仍要被整档删除清掉
+  INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content) VALUES (s, g, 'study_routine', '合成家长备注-' || p_token);
   v_inv := t.p_bff(g, format('SELECT platform.create_guardian_invite(%L)', s));
   PERFORM t.p_bff(g2, format('SELECT platform.redeem_guardian_invite(%L)::text', v_inv));
   -- ---- 学生模式会话：家长重新验证码登录后切换（auth_issue_student_session）；学生登录手机号没有入口，按 10 号夹具的写法由超级用户写

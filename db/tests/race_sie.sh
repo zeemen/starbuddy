@@ -203,7 +203,7 @@ if [ "${SR_STATE%%:*}" = "executed" ]; then
   SR_TODAY="$(sr_q "SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date")"
   SR_WS="$(sr_q "SELECT DATE '$SR_TODAY' - 13 - extract(isodow FROM DATE '$SR_TODAY')::int")"
   for sql in "$(sr_bff "$SR_G") SELECT insight.submit_guardian_report('$SR_S1', 'outer.g8.cooperation_capacity', '{\"level\": \"regular\"}', 0)" \
-             "$(sr_bff "$SR_G") INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content) VALUES ('$SR_S1', '$SR_G', 'study_routine', '合成观察')" \
+             "INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content) VALUES ('$SR_S1', '$SR_G', 'study_routine', '合成观察')" \
              "$(sr_bff "$SR_G") SELECT insight.submit_exam_plan('$SR_S1', 'aya', 'midterm', DATE '$SR_TODAY' + 10, 100, ARRAY['MATH.FUNC.QUAD.VERTEX_FORM'])" \
              "$(sr_bff "$SR_G") SELECT insight.submit_exam_record('$SR_S1', 'aya', 'monthly', current_date, 100, 90, NULL, NULL, NULL)" \
              "SET ROLE starbuddy_insight; INSERT INTO insight.weekly_report (student_id, week_start, week_end, audience, status, sentences, objective, withheld_reasons, algorithm_version, policy_version) VALUES ('$SR_S1', DATE '$SR_WS', DATE '$SR_WS' + 6, 'guardian', 'withheld', '[]', NULL, '{no_claims}', 'sie-weekly@0.2.0', 'syn-race')"; do

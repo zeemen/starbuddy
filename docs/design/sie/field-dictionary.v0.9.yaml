@@ -112,44 +112,44 @@ fields:
     source_type: [guardian]
     collect: { level: optional, timing: onboarding }
     visibility: [agent, guardian]
-    storage: platform.guardian_report.content
-    status: planned
+    storage: insight.guardian_report.value
+    status: live
     teaching_decision: 把任务排进学生实际可学习的时段，并给出休息提醒
     guardian_deletable: true
-    note: "现表按主题存家长自由文本；结构化字段在 SIE-01 另建（待人确认 #6，已按默认确认）。同一主题只存一处：五个既有主题在 platform.guardian_report，新增主题在 insight.guardian_report。家长诉求（关注学科、分科目标分、关注学校）的唯一结构化来源是 insight.guardian_goal（0053，ADR 02 增补 2026-10-10 PLT-14）；platform.guardian_report 的期望主题只作叙述文本，月度计划算权重时不读它。仓库里没有服务读写 platform.guardian_report（2026-12-11 核对），实际未采集，改标 planned；做家长观察采集入口时改落 insight.guardian_report，随迁移加字段白名单，逐条删除沿用 0069"
+    note: "存家长原文；结构化字段等有消费方时再加（待人确认 #6，已按默认确认；specs/sie-guardian-observation 第七节第 2 条）。同一主题只存一处：五个主题与结构化观察都在 insight.guardian_report。家长诉求（关注学科、分科目标分、关注学校）的唯一结构化来源是 insight.guardian_goal（0053，ADR 02 增补 2026-10-10 PLT-14）；本字段（家长期望）只作叙述文本，月度计划算权重时不读它。0076 起落 insight.guardian_report（原文 1–200 字），白名单、代号（0068）、逐条删除（0069）、导出与整档删除（0035）与可配合程度一致；旧表 platform.guardian_report 停用（specs/sie-guardian-observation）。teaching_decision 还没有消费方：规格第七节第 5 条定为不接，接入要另起规格"
   - id: outer.g8.sleep_schedule
     name: 作息时间（家长观察原文）
     layer: fact
     source_type: [guardian]
     collect: { level: optional, timing: onboarding }
     visibility: [agent, guardian]
-    storage: platform.guardian_report.content
-    status: planned
+    storage: insight.guardian_report.value
+    status: live
     teaching_decision: 夜间不安排任务，按作息给出休息提醒
     guardian_deletable: true
-    note: 仓库里没有服务读写 platform.guardian_report（2026-12-11 核对），实际未采集，改标 planned；做家长观察采集入口时改落 insight.guardian_report，随迁移加字段白名单，逐条删除沿用 0069
+    note: 0076 起落 insight.guardian_report（原文 1–200 字），白名单、代号（0068）、逐条删除（0069）、导出与整档删除（0035）与可配合程度一致；旧表 platform.guardian_report 停用（specs/sie-guardian-observation）。teaching_decision 还没有消费方：规格第七节第 5 条定为不接，接入要另起规格
   - id: outer.g8.accompany_style
     name: 陪读方式
     layer: fact
     source_type: [guardian]
     collect: { level: optional, timing: onboarding }
     visibility: [agent, guardian]
-    storage: platform.guardian_report.content
-    status: planned
+    storage: insight.guardian_report.value
+    status: live
     teaching_decision: 决定周报里“本周一件事”建议家长怎样配合
     guardian_deletable: true
-    note: 仓库里没有服务读写 platform.guardian_report（2026-12-11 核对），实际未采集，改标 planned；做家长观察采集入口时改落 insight.guardian_report，随迁移加字段白名单，逐条删除沿用 0069
+    note: 0076 起落 insight.guardian_report（原文 1–200 字），白名单、代号（0068）、逐条删除（0069）、导出与整档删除（0035）与可配合程度一致；旧表 platform.guardian_report 停用（specs/sie-guardian-observation）。teaching_decision 还没有消费方：规格第七节第 5 条定为不接，接入要另起规格
   - id: outer.g8.expectation
     name: 家长期望
     layer: fact
     source_type: [guardian]
     collect: { level: optional, timing: onboarding }
     visibility: [agent, guardian]
-    storage: platform.guardian_report.content
-    status: planned
+    storage: insight.guardian_report.value
+    status: live
     teaching_decision: 周报与对账卡的解释口径；与学生自述目标不同时两边都存，落差作为信号
     guardian_deletable: true
-    note: "只作家长的叙述文本。结构化的关注学科、分科目标分、关注学校只在 insight.guardian_goal（0053，ADR 02 增补 2026-10-10 PLT-14）；月度计划算权重时不读本字段。仓库里没有服务读写 platform.guardian_report（2026-12-11 核对），实际未采集，改标 planned；做家长观察采集入口时改落 insight.guardian_report，随迁移加字段白名单，逐条删除沿用 0069"
+    note: "只作家长的叙述文本。结构化的关注学科、分科目标分、关注学校只在 insight.guardian_goal（0053，ADR 02 增补 2026-10-10 PLT-14）；月度计划算权重时不读本字段。0076 起落 insight.guardian_report（原文 1–200 字），白名单、代号（0068）、逐条删除（0069）、导出与整档删除（0035）与可配合程度一致；旧表 platform.guardian_report 停用（specs/sie-guardian-observation）。teaching_decision 还没有消费方：规格第七节第 5 条定为不接，接入要另起规格"
   - id: outer.g8.cooperation_capacity
     name: 家长可配合程度
     layer: fact
@@ -166,11 +166,11 @@ fields:
     source_type: [guardian]
     collect: { level: optional, timing: periodic }
     visibility: [agent, guardian]
-    storage: platform.guardian_report.content
-    status: planned
+    storage: insight.guardian_report.value
+    status: live
     teaching_decision: 考前提醒家长录入考试范围与日期，决定对账卡的录入时机
     guardian_deletable: true
-    note: 录入界面提示不要写学校、班级与老师的姓名（与“只收地区”一致）。仓库里没有服务读写 platform.guardian_report（2026-12-11 核对），实际未采集，改标 planned；做家长观察采集入口时改落 insight.guardian_report，随迁移加字段白名单，逐条删除沿用 0069
+    note: 录入界面提示不要写学校、班级与老师的姓名（与“只收地区”一致）。0076 起落 insight.guardian_report（原文 1–200 字），白名单、代号（0068）、逐条删除（0069）、导出与整档删除（0035）与可配合程度一致；旧表 platform.guardian_report 停用（specs/sie-guardian-observation）。teaching_decision 还没有消费方：规格第七节第 5 条定为不接，接入要另起规格
 
   # ================= 内圈 · ② 学业水平与历史成绩 =================
   - id: inner.g2.exam_score

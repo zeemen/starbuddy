@@ -146,16 +146,22 @@ SELECT t.throws($$INSERT INTO platform.grade_result (student_id, subject, attemp
                 '42501', '学生不能写判分');
 
 -- ================= 家长自述 =================
-SELECT t.as_account('a0000000-0000-4000-8000-00000000000a');
+-- 0076 起旧表停用、BFF 不再写入：由建库身份插入一条合成数据，读与删仍按 BFF 身份核对 RLS
+RESET ROLE;
 INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content)
 VALUES ('c1000000-0000-4000-8000-0000000000c1', 'a0000000-0000-4000-8000-00000000000a', 'sleep_schedule', '（合成）最近晚睡');
+SET ROLE starbuddy_bff;
+SELECT t.as_account('a0000000-0000-4000-8000-00000000000a');
+SELECT t.throws($$INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content)
+                  VALUES ('c1000000-0000-4000-8000-0000000000c1', 'a0000000-0000-4000-8000-00000000000a', 'expectation', '（合成）')$$,
+                '42501', '旧表已停用（0076）：本人绑定的家长经 BFF 也写不进');
 SELECT t.ok((SELECT count(*) FROM platform.guardian_report) = 1, 'gA 能读到自己写的家长自述');
 SELECT t.as_account('a1000000-0000-4000-8000-0000000000a1');
 SELECT t.ok((SELECT count(*) FROM platform.guardian_report) = 0, '学生读不到家长自述');
 SELECT t.as_account('b0000000-0000-4000-8000-00000000000b');
 SELECT t.throws($$INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content)
                   VALUES ('c1000000-0000-4000-8000-0000000000c1', 'b0000000-0000-4000-8000-00000000000b', 'expectation', '（合成）')$$,
-                '42501', 'gB 不能给别家的学生写家长自述');
+                '42501', 'gB 不能给别家的学生写家长自述（0076 起 BFF 对旧表没有写入权限）');
 DELETE FROM platform.guardian_report;
 RESET ROLE;
 SELECT t.ok((SELECT count(*) FROM platform.guardian_report) = 1, 'gB 删不掉 gA 写的家长自述');
@@ -175,9 +181,10 @@ SELECT t.throws(format('SELECT platform.redeem_guardian_invite(%L)', (SELECT tok
 SELECT t.throws($$SELECT platform.redeem_guardian_invite('synthetic-wrong-token-9999')$$, '22023', '错误的邀请码无效');
 
 -- 两位家长都绑定了 S2：一位写的家长自述，另一位看不到
-SELECT t.as_account('b0000000-0000-4000-8000-00000000000b');
+RESET ROLE;  -- 0076：旧表由建库身份插入合成数据
 INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content)
 VALUES ('c2000000-0000-4000-8000-0000000000c2', 'b0000000-0000-4000-8000-00000000000b', 'expectation', '（合成）希望多练阅读');
+SET ROLE starbuddy_bff;
 SELECT t.as_account('cc000000-0000-4000-8000-0000000000cc');
 SELECT t.ok((SELECT count(*) FROM platform.guardian_report) = 0, '同一学生的另一位家长看不到这条家长自述');
 
