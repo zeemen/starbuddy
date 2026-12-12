@@ -70,7 +70,7 @@
     "student_key_columns_outside_personal_layer": [],
     "student_values_outside_personal_layer": [],
     "subject_named_tables_in_personal_layer": [],
-    "tables_outside_personal_layer": 28
+    "tables_outside_personal_layer": 29
    },
    "name": "no_private_copies",
    "passed": true
