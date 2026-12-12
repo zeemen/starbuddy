@@ -72,13 +72,16 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "up --dsn-env PRIMARY_DSN --target-label staging --to 0074 --confirm staging:up:<个数>:0074" in s33
     assert "一次到 0066" not in t and "最后版本 0066" not in t
     migs = sorted(p.name[:4] for p in (ROOT / "db" / "migrations").glob("*.up.sql"))
-    assert migs[-1] == "0075", "新增迁移后同步手册 3.2、3.3、第 4 节第 7 步与核对清单 D2"
+    assert migs[-1] == "0076", "新增迁移后同步手册 3.2、3.3、第 4 节第 7 步与核对清单 D2、4-12a"
     for v in migs[66:74]:  # 0067–0074 在 3.3 第 2 步逐个说明
         assert v in s33, v
     s4 = t[t.index("\n## 4. "):t.index("\n## 5. ")]
     web = s4.index("50-web.yaml")
-    step = s4.index("**迁移 0075")
-    assert web < step and "--confirm staging:up:<个数>:0075" in s4[step:]
+    step = s4.index("**迁移 0075–0076")
+    assert web < step and "--confirm staging:up:<个数>:0076" in s4[step:]
+    assert s4.index("web Service 的地址必须是 VPC 内网地址") < step, "第 6 步的说明留在第 6 步"
+    s32 = t[t.index("\n### 3.2 "):t.index("\n### 3.3 ")]
+    assert "--confirm staging-replica:up:<个数>:0076" in s32
     assert "这一题的答案家长能看到，也能删掉。" in s4[step:]
     page = (ROOT / "apps" / "web" / "src" / "app" / "onboarding" / "[studentId]" / "page.tsx").read_text(encoding="utf-8")
     assert "这一题的答案家长能看到，也能删掉。" in page, "手册核对的页面提示要与前端一致"
@@ -86,7 +89,7 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     row311 = re.search(r"^\| 3-11 \|([^\n]*)$", cl, re.M).group(1)
     assert "--to 0074" in row311 and "最后版本 0074" in row311, "核对清单 3-11 与手册 3.3 一致"
     row = re.search(r"^\| 4-12a \|([^\n]*)$", cl, re.M)
-    assert row and "0075" in row.group(1) and "这一题的答案家长能看到，也能删掉。" in row.group(1)
+    assert row and "0075" in row.group(1) and "0076" in row.group(1) and "这一题的答案家长能看到，也能删掉。" in row.group(1)
     assert cl.index("| 4-12 |") < cl.index("| 4-12a |") < cl.index("| 4-13 |")
 
 
