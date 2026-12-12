@@ -146,7 +146,7 @@ erDiagram
   report_field ||--o{ guardian_report_insight : "field_id"
 ```
 
-（图中 `guardian_report_insight` 即 `insight.guardian_report`，与 0006 的 `platform.guardian_report` 自由文本主题表区分。）
+（图中 `guardian_report_insight` 即 `insight.guardian_report`，与 0006 的 `platform.guardian_report` 自由文本主题表区分；后者 0076 起停用，五个主题改为 `outer.g8.*` 字段落在 `insight.guardian_report`。）
 
 | 表 | 谁写 | 谁读 | 要点 |
 |---|---|---|---|
