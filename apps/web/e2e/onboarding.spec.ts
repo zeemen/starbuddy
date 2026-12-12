@@ -189,7 +189,7 @@ test('孩子的 5 项回答（迁移 0074 / 0075）：学生端提示家长能�
   await expect(page.locator('[data-field="through.g9.near_term_goal"]')).toContainText('合成：家长删后孩子重填的目标');
 });
 
-test('家长版全答：S1 的其余 5 页填完（含排名区间）；返回改答案保留旧行', async ({ page }) => {
+test('家长版全答：S1 的其余 9 页填完（含排名区间；家长观察原文填两项、跳过两项）；返回改答案保留旧行', async ({ page }) => {
   await as(page, ACC.gS, STU.S1);
   await page.goto(`/onboarding/${STU.S1}?step=2`);
   await expect(page.getByRole('button', { name: '跳过' })).toBeVisible();
@@ -197,12 +197,21 @@ test('家长版全答：S1 的其余 5 页填完（含排名区间）；返回�
   await page.getByLabel('平板').check(); await next(page);
   await page.getByLabel('数学', { exact: true }).check(); await next(page);
   await page.getByLabel('经常').check(); await next(page);
+  // 家长观察原文（迁移 0076）：两项填写，两项跳过；输入框下有不写身心情况与学校老师名字的提示
+  await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'routine');
+  await expect(page.getByTestId('note-hint')).toContainText('不要写孩子的身体、心理情况');
+  await page.getByLabel(/作息和学习安排/).fill('合成：工作日放学后先写作业'); await next(page);
+  await page.getByLabel(/几点睡、几点起/).fill('合成：十点前睡，六点半起'); await next(page);
+  await skip(page); await skip(page);
   await page.getByLabel('语文', { exact: true }).selectOption('bubian-2024'); await next(page);
   await page.getByLabel('日期').fill('2026-11-12'); await page.getByLabel('得分').fill('88');
   await page.getByLabel(/大致排名/).selectOption('top30'); await next(page);
   await expect(page.getByTestId('done')).toBeVisible();
   expect(sql(`SELECT raw_score || '/' || entered_by_role || '/' || rank_band FROM insight.exam_record WHERE student_id = '${STU.S1}' AND entered_by_role = 'guardian'`))
     .toBe('88.0/guardian/top30');
+  expect(sql(`SELECT string_agg(field_id || '=' || (value->>'text'), ';' ORDER BY field_id) FROM insight.guardian_report
+               WHERE student_id = '${STU.S1}' AND field_id LIKE 'outer.g8.%' AND field_id <> 'outer.g8.cooperation_capacity' AND superseded_at IS NULL`))
+    .toBe('outer.g8.sleep_schedule=合成：十点前睡，六点半起;outer.g8.study_routine=合成：工作日放学后先写作业');
   // 返回改“校外补习”：从第 4 页点上一步回到第 3 页，看到自己上次的答案，改成英语
   await page.goto(`/onboarding/${STU.S1}?step=4`);
   await expect(page.getByLabel('经常')).toBeChecked();
@@ -229,7 +238,7 @@ test('删掉考试记录（迁移 0072 / 0073）：考试一步列出已录的�
   expect(child).toMatch(/^[0-9a-f-]{36}$/);
   // 家长：看到自己录的（能删）与孩子录的（标“孩子录的”，没有删除按钮）
   await as(page, ACC.gS, STU.S1);
-  await page.goto(`/onboarding/${STU.S1}?step=6`);
+  await page.goto(`/onboarding/${STU.S1}?step=10`);
   await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'exam');
   const list = page.getByTestId('exam-record');
   await expect(list).toHaveCount(2);
@@ -239,7 +248,7 @@ test('删掉考试记录（迁移 0072 / 0073）：考试一步列出已录的�
   await expect(page.locator(`[data-exam-id="${child}"]`).getByTestId('delete-exam')).toHaveCount(0);
   // 另一个页面先删掉同一条：旧页面再点删除，提示已不在，不报错
   const other = await page.context().newPage();
-  await other.goto(`/onboarding/${STU.S1}?step=6`);
+  await other.goto(`/onboarding/${STU.S1}?step=10`);
   await other.locator(`[data-exam-id="${mine}"]`).getByTestId('delete-exam').click();
   await expect(other.getByTestId('exam-deleted')).toBeVisible();
   await expect(other.getByTestId('onboarding')).toHaveAttribute('data-step', 'exam');
@@ -258,13 +267,59 @@ test('删掉考试记录（迁移 0072 / 0073）：考试一步列出已录的�
   expect(sql(`SELECT count(*) FROM insight.exam_record WHERE student_id = '${STU.S1}'`)).toBe('0');
 });
 
-test('家长版全跳过：S2 的 6 页都跳过也能完成，不写任何答案', async ({ page }) => {
+test('家长观察（迁移 0076）：首页列出自己填的四项，可进那一步删；家校沟通首页随时可填、可删、过期页面不覆盖；孩子看不到', async ({ page }) => {
+  await as(page, ACC.gS, STU.S1);
+  await expect(page.getByTestId('guardian-note')).toHaveCount(4);
+  await expect(page.locator('[data-testid="guardian-note"][data-step="routine"]')).toContainText('合成：工作日放学后先写作业');
+  await expect(page.locator('[data-testid="guardian-note"][data-step="accompany"]')).toContainText('没填');
+  // 改或删：点进那一步，删掉这一项
+  await page.locator('[data-testid="guardian-note"][data-step="sleep"]').getByRole('link').click();
+  await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'sleep');
+  await page.getByTestId('delete-answer').click();
+  await expect(page.getByTestId('deleted')).toBeVisible();
+  expect(sql(`SELECT count(*) FROM insight.guardian_report WHERE student_id = '${STU.S1}' AND field_id = 'outer.g8.sleep_schedule' AND value IS NOT NULL`)).toBe('0');
+  // 家校沟通：首页保存，再读出来
+  await page.goto(`/onboarding/${STU.S1}`);
+  const box = () => page.getByLabel(/最近和学校、老师沟通得怎么样/);
+  await box().fill('合成：每月家长会都参加');
+  await page.getByRole('button', { name: '保存' }).click();
+  await expect(page.getByTestId('school-saved')).toBeVisible();
+  await expect(box()).toHaveValue('合成：每月家长会都参加');
+  expect(sql(`SELECT value->>'text' FROM insight.guardian_report WHERE student_id = '${STU.S1}' AND field_id = 'outer.g8.school_communication' AND superseded_at IS NULL`))
+    .toBe('合成：每月家长会都参加');
+  // 另一个页面先改过：旧页面再保存，提示刚改过，不覆盖
+  const other = await page.context().newPage();
+  await other.goto(`/onboarding/${STU.S1}`);
+  await other.getByLabel(/最近和学校、老师沟通得怎么样/).fill('合成：另一页改的');
+  await other.getByRole('button', { name: '保存' }).click();
+  await expect(other.getByTestId('school-saved')).toBeVisible();
+  await other.close();
+  await box().fill('合成：旧页面');
+  await page.getByRole('button', { name: '保存' }).click();
+  await expect(page.getByTestId('school-stale')).toBeVisible();
+  await expect(box()).toHaveValue('合成：另一页改的');
+  // 删掉；空的不保存
+  await page.getByTestId('delete-school-note').click();
+  await expect(page.getByTestId('school-deleted')).toBeVisible();
+  await expect(page.getByTestId('delete-school-note')).toHaveCount(0);
+  await page.getByRole('button', { name: '保存' }).click();
+  await expect(page.getByTestId('school-error')).toBeVisible();
+  expect(sql(`SELECT count(*) FROM insight.guardian_report WHERE student_id = '${STU.S1}' AND field_id = 'outer.g8.school_communication' AND value IS NOT NULL`)).toBe('0');
+  await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze().then((r) => expect(r.violations.map((v) => v.id)).toEqual([]));
+  // 孩子看不到家长观察：首页没有这两节，页面里也没有家长写的原文
+  await as(page, ACC.S1, STU.S1);
+  await expect(page.getByTestId('guardian-notes')).toHaveCount(0);
+  await expect(page.getByTestId('school-note')).toHaveCount(0);
+  expect(await page.content()).not.toContain('合成：工作日放学后先写作业');
+});
+
+test('家长版全跳过：S2 的 10 页都跳过也能完成，不写任何答案', async ({ page }) => {
   await as(page, ACC.gS, STU.S2);
   await page.getByRole('button', { name: '开始' }).click();
-  for (let i = 0; i < 6; i++) await skip(page);
+  for (let i = 0; i < 10; i++) await skip(page);
   await expect(page.getByTestId('done')).toBeVisible();
   expect(sql(`SELECT count(*) FROM insight.guardian_report WHERE student_id = '${STU.S2}'`)).toBe('0');
-  expect(sql(`SELECT count(*) FROM insight.onboarding_progress WHERE student_id = '${STU.S2}' AND status = 'skipped'`)).toBe('6');
+  expect(sql(`SELECT count(*) FROM insight.onboarding_progress WHERE student_id = '${STU.S2}' AND status = 'skipped'`)).toBe('10');
 });
 
 test('学生版全跳过（S2）；别家家长看不到；统计按最小人数门槛只出开始人数', async ({ page }) => {

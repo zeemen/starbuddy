@@ -247,7 +247,7 @@ paths:
               type: object
               required: [step, status]
               properties:
-                step: { type: string, enum: [onboarding, focus_subject, goal, time, mode, pain_points, textbooks, exam, devices, tutoring, cooperation] }
+                step: { type: string, enum: [onboarding, focus_subject, goal, time, mode, pain_points, textbooks, exam, devices, tutoring, cooperation, routine, sleep, accompany, expectation] }
                 status: { type: string, enum: [started, completed, skipped] }
       responses:
         '200': { $ref: '#/components/responses/Ok' }

@@ -2,11 +2,11 @@
 // 只显示当前登录人自己填过的内容（互不可见由库保证）；例外是孩子对 5 项自述的回答（迁移 0074 / 0075），家长端单独列出、标明是孩子填的，
 // 与家长自己的回答分开（规则 6：说法不同两边都在）。不缓存，不用浏览器存储，进度只存服务端。文案是占位，待教研定稿。
 import { notFound, redirect } from 'next/navigation';
-import { childAnswerText, EXAM_TYPES, getOnboarding, GUARDIAN_VISIBLE_SELF_FIELDS, isGuardianVisibleSelfField, RANK_BANDS, STEPS, SUBJECT_OPTIONS, TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS,
+import { childAnswerText, EXAM_TYPES, getOnboarding, GUARDIAN_NOTE_HINT, GUARDIAN_VISIBLE_SELF_FIELDS, isGuardianVisibleSelfField, RANK_BANDS, SCHOOL_COMMUNICATION_FIELD, STEPS, SUBJECT_OPTIONS, TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS,
   type ExamItem, type OnboardingView, type Step } from '../../../lib/onboarding.ts';
 import { pageSession } from '../../../lib/session.ts';
 import { isUuid } from '../../../lib/star-map.ts';
-import { childDeleteAction, startAction, stepAction } from '../actions.ts';
+import { childDeleteAction, schoolNoteAction, startAction, stepAction } from '../actions.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +37,7 @@ function Fields({ step, view }: { step: Step; view: OnboardingView }) {
       <p>
         <label htmlFor="text">{step.title}</label>
         <input id="text" name="text" maxLength={200} defaultValue={String(view.reports[step.field]?.[step.prop] ?? '')} />
+        {step.hint ? <><br /><span className="muted" data-testid="note-hint">{step.hint}</span></> : null}
       </p>
     );
   }
@@ -150,9 +151,59 @@ function ChildAnswers({ view, studentId, csrf }: { view: OnboardingView; student
   );
 }
 
+/** 家长端：自己填的四项家长观察原文（迁移 0076），列在首页；改与删回到对应那一步（沿用每一步的改写与删除） */
+function GuardianNotes({ view, studentId }: { view: OnboardingView; studentId: string }) {
+  const steps = STEPS.guardian;
+  const rows = steps.map((st, i) => ({ st, n: i + 1 })).filter(({ st }) => st.kind === 'text' && st.field.startsWith('outer.g8.'));
+  return (
+    <section aria-labelledby="guardian-notes-heading" data-testid="guardian-notes">
+      <h2 id="guardian-notes-heading">您填的家庭情况</h2>
+      <ul>
+        {rows.map(({ st, n }) => {
+          const v = 'field' in st ? view.reports[st.field]?.['text'] : undefined;
+          return (
+            <li key={st.key} data-testid="guardian-note" data-step={st.key}>
+              {st.title.replace(/（.*）$/, '')}：{typeof v === 'string' ? v : <span className="muted">没填</span>}{' '}
+              <a href={`/onboarding/${studentId}?step=${n}`}>{typeof v === 'string' ? '改或删' : '去填'}</a>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted">这几项只有您自己看得到，孩子和其他监护人看不到。</p>
+    </section>
+  );
+}
+
+/** 家长端：家校沟通情况（迁移 0076）。不进建档步骤，首页随时可填、可改、可删；只有填的家长自己看得到 */
+function SchoolNote({ view, studentId, csrf }: { view: OnboardingView; studentId: string; csrf: string }) {
+  const cur = view.reports[SCHOOL_COMMUNICATION_FIELD]?.['text'];
+  return (
+    <section aria-labelledby="school-note-heading" data-testid="school-note">
+      <h2 id="school-note-heading">家校沟通情况（随时可填）</h2>
+      <form action={schoolNoteAction}>
+        <input type="hidden" name="student" value={studentId} />
+        <input type="hidden" name="csrf" value={csrf} />
+        <input type="hidden" name="generation" value={view.generations?.[SCHOOL_COMMUNICATION_FIELD] ?? 0} />
+        <p>
+          <label htmlFor="school-note">最近和学校、老师沟通得怎么样？（一两句话）</label>
+          <input id="school-note" name="text" maxLength={200} defaultValue={typeof cur === 'string' ? cur : ''} />
+          <br /><span className="muted">{GUARDIAN_NOTE_HINT}只有您自己看得到，孩子看不到。</span>
+        </p>
+        <p>
+          <button type="submit" name="op" value="save">保存</button>{' '}
+          {typeof cur === 'string' ? (
+            <><button type="submit" name="op" value="delete" formNoValidate data-testid="delete-school-note">删掉这一项</button>{' '}
+              <span className="muted">删掉后以前填过的也一并删除，不能恢复。</span></>
+          ) : null}
+        </p>
+      </form>
+    </section>
+  );
+}
+
 export default async function OnboardingPage({ params, searchParams }: {
   params: Promise<{ studentId: string }>;
-  searchParams: Promise<{ step?: string; error?: string; deleted?: string; exam_deleted?: string; child_deleted?: string }>;
+  searchParams: Promise<{ step?: string; error?: string; deleted?: string; exam_deleted?: string; child_deleted?: string; school?: string }>;
 }) {
   const { studentId } = await params;
   // 身份只来自真实会话（4-H H2）：没有或失效去登录页；学生版、家长版由 BFF 按会话身份判断
@@ -188,6 +239,10 @@ export default async function OnboardingPage({ params, searchParams }: {
         {sp.error === 'child_stale' ? <p role="alert" data-testid="child-stale">孩子刚改过这一项，下面已换成最新的回答，请看一下再删。</p> : null}
         {sp.error === 'child_gone' ? <p role="alert" data-testid="child-gone">这条回答已经不在了（孩子可能已经删掉或改过），没有删除。</p> : null}
         {sp.error === '1' ? <p role="alert" data-testid="error">没有删成，请稍后再试。</p> : null}
+        {sp.school === 'saved' ? <p role="status" data-testid="school-saved">家校沟通情况已保存。</p> : null}
+        {sp.school === 'deleted' ? <p role="status" data-testid="school-deleted">家校沟通情况已经删掉了。</p> : null}
+        {sp.error === 'school_stale' ? <p role="alert" data-testid="school-stale">这一项刚在别处改过，下面已换成最新的内容，请看一下再保存。</p> : null}
+        {sp.error === 'school' ? <p role="alert" data-testid="school-error">没有保存成，请检查内容（1–200 字）后再试。</p> : null}
         <p className="muted">问题与选项是占位文案，待教研定稿。</p>
         <form action={startAction}>
           <input type="hidden" name="student" value={studentId} />
@@ -195,6 +250,8 @@ export default async function OnboardingPage({ params, searchParams }: {
           <button type="submit">{started ? '继续填写' : '开始'}</button>
         </form>
         {view.role === 'guardian' ? <ChildAnswers view={view} studentId={studentId} csrf={ps.session.csrf} /> : null}
+        {view.role === 'guardian' ? <GuardianNotes view={view} studentId={studentId} /> : null}
+        {view.role === 'guardian' ? <SchoolNote view={view} studentId={studentId} csrf={ps.session.csrf} /> : null}
       </main>
     );
   }

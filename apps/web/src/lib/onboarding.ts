@@ -11,7 +11,7 @@ export interface Option { code: string; label: string }
 export type Step =
   | { key: string; kind: 'single'; field: string; prop: string; title: string; options: readonly Option[]; numeric?: boolean }
   | { key: string; kind: 'multi'; field: string; prop: string; title: string; options: readonly Option[]; min: number; note?: boolean }
-  | { key: string; kind: 'text'; field: string; prop: string; title: string }
+  | { key: string; kind: 'text'; field: string; prop: string; title: string; hint?: string }
   | { key: string; kind: 'textbooks'; title: string }
   | { key: string; kind: 'exam'; title: string };
 
@@ -31,6 +31,11 @@ export const RANK_BANDS: readonly Option[] = [
   { code: 'top10', label: '前 10%' }, { code: 'top30', label: '前 30%' }, { code: 'middle', label: '中间' },
   { code: 'bottom30', label: '后 30%' }, { code: 'unknown', label: '不清楚' },
 ];
+
+/** 家长观察原文的输入提示（规格第七节第 6 条；文案待教研定稿） */
+export const GUARDIAN_NOTE_HINT = '请不要写孩子的身体、心理情况，也不要写学校、班级、老师的名字。';
+/** 家校沟通情况（迁移 0076）：不进建档步骤，只在家长建档首页随时可填（规格第七节第 4 条） */
+export const SCHOOL_COMMUNICATION_FIELD = 'outer.g8.school_communication';
 
 export const STEPS: Record<Role, readonly Step[]> = {
   self: [
@@ -54,6 +59,11 @@ export const STEPS: Record<Role, readonly Step[]> = {
       ...SUBJECT_OPTIONS, { code: 'other', label: '其他' }] },
     { key: 'cooperation', kind: 'single', field: 'outer.g8.cooperation_capacity', prop: 'level', title: '您平时能配合孩子学习的程度？', options: [
       { code: 'none', label: '基本没时间' }, { code: 'occasional', label: '偶尔' }, { code: 'regular', label: '经常' }] },
+    // 家长观察原文（迁移 0076，specs/sie-guardian-observation）：都可跳过；只有填的家长自己看得到、能删，孩子看不到，平台暂不读它们做任何安排
+    { key: 'routine', kind: 'text', field: 'outer.g8.study_routine', prop: 'text', title: '孩子平时的作息和学习安排大致是怎样的？（一两句话，可以跳过）', hint: GUARDIAN_NOTE_HINT },
+    { key: 'sleep', kind: 'text', field: 'outer.g8.sleep_schedule', prop: 'text', title: '孩子一般几点睡、几点起？（可以跳过）', hint: GUARDIAN_NOTE_HINT },
+    { key: 'accompany', kind: 'text', field: 'outer.g8.accompany_style', prop: 'text', title: '您平时怎样陪孩子学习？（可以跳过）', hint: GUARDIAN_NOTE_HINT },
+    { key: 'expectation', kind: 'text', field: 'outer.g8.expectation', prop: 'text', title: '您对孩子这一阶段学习的期望是什么？（一两句话，可以跳过）', hint: GUARDIAN_NOTE_HINT },
     { key: 'textbooks', kind: 'textbooks', title: '孩子各科用的是哪一版教材？' },
     { key: 'exam', kind: 'exam', title: '孩子最近一次大考的成绩（可以跳过）' },
   ],
