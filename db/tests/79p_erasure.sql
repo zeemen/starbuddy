@@ -93,6 +93,8 @@ SELECT t.ok(NOT EXISTS (
      AND NOT EXISTS (SELECT 1 FROM t.export_col_ok o WHERE o.col = c)
      -- 0049（考情 PR3）：字典 outer.g1.grade 的落库改为届别 exam_cohort（来源列 exam_cohort_source）；建档年级 grade 照旧导出，只对这一列放行
      AND NOT (g.nspname = 'platform' AND g.relname = 'student_profile' AND c = 'grade')
+     -- 0076：家长观察五项改落 insight.guardian_report，字典不再指向旧表；旧表留表期间（删表另议）原文照旧导出，有存量也给家长看
+     AND NOT (g.nspname = 'platform' AND g.relname = 'guardian_report' AND c = 'content')
      AND NOT (:'dict_guardian_cols'::jsonb ? (g.nspname || '.' || g.relname || '.' || c))),
   '导出列都是字典里对家长可见的字段或通用元数据（判断账本按行可见范围过滤；同意与订阅是家长本人的记录；'
   '届别更正记录是 outer.g1.grade 事实（届别）的变更历史，只导旧值、新值、来源、时间，0049）');

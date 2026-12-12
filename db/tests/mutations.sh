@@ -839,6 +839,17 @@ M+=(
   ["家长读自述：生效时间设在将来"]="UPDATE insight.guardian_visible_self_field SET visible_since = now() + interval '1 day';"
 )
 
+# 家长观察 outer.g8 五项改落 insight.guardian_report（0076，specs/sie-guardian-observation）：由 79zu 发现。DBMUT_FILTER=家长观察： 只跑这一组
+VR='insight.valid_report_value(text, jsonb)'
+M+=(
+  ["家长观察：白名单漏一项"]="DELETE FROM insight.report_field WHERE field_id = 'outer.g8.expectation';"
+  ["家长观察：学生一侧也收"]="INSERT INTO insight.report_field (field_id, respondent) VALUES ('outer.g8.sleep_schedule', 'self');"
+  ["家长观察：原文不校验形状"]="$(afr "$VR" "'WHEN ''outer.g8.expectation'' THEN'" "'WHEN ''outer.g8.expectation'' THEN true OR'")"
+  ["家长观察：原有字段收原文"]="$(afr "$VR" "'WHEN ''outer.g8.cooperation_capacity'' THEN'" "'WHEN ''outer.g8.cooperation_capacity'' THEN p ? ''text'' OR'")"
+  ["家长观察：建档步骤收家校沟通"]="ALTER TABLE insight.onboarding_progress DROP CONSTRAINT onboarding_progress_step_check; ALTER TABLE insight.onboarding_progress ADD CONSTRAINT onboarding_progress_step_check CHECK (step IN ('onboarding', 'focus_subject', 'goal', 'time', 'mode', 'pain_points', 'textbooks', 'exam', 'devices', 'tutoring', 'cooperation', 'routine', 'sleep', 'accompany', 'expectation', 'school_communication'));"
+  ["家长观察：旧表仍可写"]="GRANT INSERT ON platform.guardian_report TO starbuddy_bff; CREATE POLICY greport_write ON platform.guardian_report FOR INSERT TO starbuddy_bff WITH CHECK (guardian_account_id = platform.current_account_id() AND platform.is_linked_guardian(student_id));"
+)
+
 # 考试记录逐条删除（0072，specs/sie-guardian-item-deletion PR 2）：由 79zr 与 80 发现。DBMUT_FILTER=考试删除： 只跑这一组
 DE='insight.delete_exam_record(uuid, uuid)'
 M+=(
