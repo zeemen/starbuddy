@@ -5,7 +5,7 @@
 import { notFound, redirect } from 'next/navigation';
 import type { BffSession } from '../../lib/bff.ts';
 import { deleteAnswer, deleteChildAnswer, deleteExam, EXAM_TYPES, generationFrom, getOnboarding, postExam, postProgress, putAnswer, putTextbook, RANK_BANDS, STEPS, SUBJECT_OPTIONS,
-  TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS, isGuardianVisibleSelfField, valueFor } from '../../lib/onboarding.ts';
+  SCHOOL_COMMUNICATION_FIELD, TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS, isGuardianVisibleSelfField, valueFor } from '../../lib/onboarding.ts';
 import { actionSession } from '../../lib/session.ts';
 import { isUuid } from '../../lib/star-map.ts';
 
@@ -102,4 +102,23 @@ export async function childDeleteAction(f: FormData): Promise<void> {
   if (r && !r.ok && r.status === 409) redirect(`${home}?error=child_stale`);
   if (r && !r.ok && r.status === 404) redirect(`${home}?error=child_gone`);
   redirect(r !== null && r.ok ? `${home}?child_deleted=1` : `${home}?error=1`);
+}
+
+/** 家长的家校沟通情况（迁移 0076）：首页随时可填、可删，不进建档步骤、不记进度；只给家长（学生会话直接回首页，BFF 与库里再核）。
+ *  带页面读到的代号：别处改过 409 → 提示看一下最新内容；原文 1–200 字，空的当填写不完整 */
+export async function schoolNoteAction(f: FormData): Promise<void> {
+  const student = text(f, 'student');
+  const { account, role } = await who(f, student);
+  const home = `/onboarding/${student}`;
+  if (role !== 'guardian') redirect(home);
+  const generation = generationFrom(f);
+  if (text(f, 'op') === 'delete') {
+    const r = generation !== null ? await deleteAnswer(account, student, SCHOOL_COMMUNICATION_FIELD, generation) : null;
+    if (r && !r.ok && r.status === 409) redirect(`${home}?error=school_stale`);
+    redirect(r !== null && r.ok ? `${home}?school=deleted` : `${home}?error=school`);
+  }
+  const t = text(f, 'text').trim();
+  const r = t && generation !== null ? await putAnswer(account, student, SCHOOL_COMMUNICATION_FIELD, { text: t.slice(0, 200) }, generation) : null;
+  if (r && !r.ok && r.status === 409) redirect(`${home}?error=school_stale`);
+  redirect(r !== null && r.ok ? `${home}?school=saved` : `${home}?error=school`);
 }
