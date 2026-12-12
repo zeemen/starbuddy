@@ -14,7 +14,9 @@
 7. 字段的 id、名称、说明、备注、教学决策、指标定义不命中禁用推断词表，也不复用 retired 段里的旧字段名与别名；
 8. 人读版 field-dictionary.md 与 YAML 一致（--write 重新生成）；
 9. 迁移里自述与家长观察的字段白名单（insight.report_field，0022）与字典一致：storage 指向 insight.self_report.value 的字段
-   都在白名单的 self 一侧，指向 insight.guardian_report.value 的都在 guardian 一侧，不多不少（SIE-01）。
+   都在白名单的 self 一侧，指向 insight.guardian_report.value 的都在 guardian 一侧，不多不少（SIE-01）；
+10. 迁移里对家长可见的自述名单（insight.guardian_visible_self_field，0074）恰好是 storage 指向 insight.self_report.value、
+   visibility 含 guardian 的字段（specs/sie-guardian-item-deletion 第十节）：字典说家长可见的，库里家长要能读、能导出、能删。
 同时跑禁用推断词表的正反例自检（sie_lexicon.py）。
 
 用法：python docs/design/sie/check_field_dictionary.py [--write]
@@ -154,6 +156,27 @@ def check_report_fields(data: dict, pairs: set[tuple[str, str]]) -> list[str]:
                 expected.add((f["id"], REPORT_STORAGE[loc]))
     errors = [f"迁移的字段白名单缺少字典里的 {fid}（{who}）" for fid, who in sorted(expected - pairs)]
     errors += [f"迁移的字段白名单有字典里没有的 {fid}（{who}）" for fid, who in sorted(pairs - expected)]
+    return errors
+
+
+# ---------------- 对家长可见的自述名单（迁移 0074 的 insight.guardian_visible_self_field） ----------------
+def migration_guardian_visible() -> set[str]:
+    out: set[str] = set()
+    for f in sorted(MIGRATIONS.glob("*.up.sql")):
+        sql = f.read_text(encoding="utf-8")
+        for m in re.finditer(r"INSERT INTO insight\.guardian_visible_self_field \(field_id\) VALUES(.*?);", sql, re.S):
+            out |= set(re.findall(r"\('([a-z0-9_.]+)'\)", m.group(1)))
+    return out
+
+
+def check_guardian_visible(data: dict, names: set[str]) -> list[str]:
+    expected: set[str] = set()
+    for f in data["fields"]:
+        st = f.get("storage")
+        if "insight.self_report.value" in (st.values() if isinstance(st, dict) else [st]) and "guardian" in (f.get("visibility") or []):
+            expected.add(f["id"])
+    errors = [f"迁移的家长可见自述名单缺少字典里的 {fid}" for fid in sorted(expected - names)]
+    errors += [f"迁移的家长可见自述名单有字典里不是家长可见自述的 {fid}" for fid in sorted(names - expected)]
     return errors
 
 
@@ -432,13 +455,21 @@ def main(argv: list[str]) -> int:
         errors.append("反例“白名单缺字段”没有被拦下")
     if not check_report_fields(data, pairs | {("middle.g6.personality", "self")}):
         errors.append("反例“白名单多字段”没有被拦下")
+    visible = migration_guardian_visible()
+    errors += check_guardian_visible(data, visible)
+    # 自检：名单少一个、多一个（middle.g6 只给学生看）都要被拦下
+    if not visible or not check_guardian_visible(data, visible - {sorted(visible)[0]}):
+        errors.append("反例“家长可见名单缺字段”没有被拦下")
+    if not check_guardian_visible(data, visible | {"middle.g6.stated_interests"}):
+        errors.append("反例“家长可见名单多了只给学生看的字段”没有被拦下")
     for e in errors:
         print(f"sie-dictionary-check: {e}")
     if errors:
         print(f"sie-dictionary-check: 失败（{len(errors)} 处）")
         return 1
     print(f"sie-dictionary-check: 通过（{len(data['fields'])} 个字段、{len(data['retired'])} 个退役旧字段、"
-          f"词表 {len(lex.categories)} 类；20 个反例与人读版篡改全部被拦下；字段白名单 {len(pairs)} 项与迁移一致）")
+          f"词表 {len(lex.categories)} 类；20 个反例与人读版篡改全部被拦下；字段白名单 {len(pairs)} 项、"
+          f"家长可见自述 {len(visible)} 项与迁移一致）")
     return 0
 
 
