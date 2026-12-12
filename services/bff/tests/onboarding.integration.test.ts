@@ -209,6 +209,29 @@ test('家长读删孩子的 5 项回答（迁移 0074 / 0075）：只见名单�
   assert.deepEqual((await view(ID.S2, ID.gS)).child_reports[field].value, { subject: 'wenli' });
 });
 
+test('家长观察原文（迁移 0076）：家长写、读、删 outer.g8 五项；学生写不了也看不到；新步骤名记得进度', { skip: !HAS_DB }, async () => {
+  const f = 'outer.g8.expectation';
+  let r = await call('PUT', url(ID.S2, '/answers'), ID.gS, { field_id: f, value: { text: '合成：希望多读课外书' }, expected_generation: 0 });
+  assert.equal(r.status, 200);
+  const parent = await view(ID.S2, ID.gS);
+  assert.equal(parent.reports[f].text, '合成：希望多读课外书');
+  assert.equal(parent.generations[f], 1);
+  assert.ok(!JSON.stringify(await view(ID.S2, ID.S2acc)).includes('课外书'), '学生视图里没有家长写的原文');
+  assert.equal((await call('PUT', url(ID.S2, '/answers'), ID.S2acc, { field_id: f, value: { text: '合成' }, expected_generation: 0 })).status, 422,
+    '学生写家长观察字段：不合要求');
+  assert.equal((await call('PUT', url(ID.S2, '/answers'), ID.gS, { field_id: f, value: { text: '' }, expected_generation: 1 })).status, 422, '空原文 422');
+  assert.equal((await call('PUT', url(ID.S2, '/answers'), ID.gS, { field_id: f, value: { text: 'x'.repeat(201) }, expected_generation: 1 })).status, 422,
+    '超过 200 字 422');
+  r = await call('POST', url(ID.S2, '/answers/delete'), ID.gS, { field_id: f, expected_generation: 1 });
+  assert.equal(r.status, 200);
+  assert.ok(!(f in (await view(ID.S2, ID.gS)).reports), '删掉后视图不再列出');
+  for (const step of ['routine', 'sleep', 'accompany', 'expectation']) {
+    assert.equal((await call('POST', url(ID.S2, '/progress'), ID.gS, { step, status: 'skipped' })).status, 200, step);
+  }
+  assert.equal((await call('POST', url(ID.S2, '/progress'), ID.gS, { step: 'school_communication', status: 'started' })).status, 422,
+    '家校沟通不进建档步骤');
+});
+
 test('兄妹、另一户家长、不存在、非法 ID：同一个 404', { skip: !HAS_DB }, async () => {
   const ref = await call('GET', url(ID.missing), ID.S1acc);
   assert.equal(ref.status, 404);
