@@ -6,7 +6,7 @@
 #   2. 非副本标签不能演练、不能 --with-bootstrap；连接串带口令拒绝；
 #   3. rehearse：up → 校验 → down → 校验 → up → 校验，全部迁移；
 #   4. 再次 plan：没有待执行的；换一个标签连同一个库拒绝（防连错库）；
-#   5. down 到某个版本再 up 回来（确认串核对）；改动已执行迁移的 sha256 被发现（用迁移目录的副本，不改仓库文件）；
+#   5. down 到某个版本再分两批 up 回来（up --to 只执行到指定版本，确认串核对）；改动已执行迁移的 sha256 被发现（用迁移目录的副本，不改仓库文件）；
 #   6. LT-03：副本标签的 up / down / rehearse 不给 --replica-host-allow 拒绝；mark-replica 只把 staging 改为 staging-replica。
 # 退出码：0 通过；1 失败；3 本机没有 Postgres。
 set -uo pipefail
@@ -61,7 +61,16 @@ n=$(psql_run -tAc "SELECT count(*) FROM deploy_meta.schema_migrations" </dev/nul
 [ "$n" = "$((N - 3))" ] || fail "down 之后版本表条数不对"
 RUN up --target-label "$L" --confirm "$L:up:3:$LAST" --psql "$PSQL_BIN" >/dev/null 2>&1
 [ $? -eq 2 ] || fail "副本标签的 up 没给 --replica / --replica-host-allow 没有拒绝"
-RUN up --target-label "$L" "${A[@]}" --confirm "$L:up:3:$LAST" --psql "$PSQL_BIN" >/dev/null || fail "重新 up 失败"
+# 分批上线（staging 首次到 0074、前端上线后再 0075）：up --to 只执行到指定版本，余下的再不带 --to 执行
+MID=$(printf '%04d' $((N - 1)))
+out=$(RUN plan --target-label "$L" --to "$MID" --psql "$PSQL_BIN") || fail "plan --to 失败"
+echo "$out" | grep -q -- "--confirm $L:up:2:$MID" || fail "plan --to 的确认串不对"
+RUN up --target-label "$L" "${A[@]}" --to "$(printf '%04d' $((N - 4)))" --confirm "$L:up:0:none" --psql "$PSQL_BIN" >/dev/null 2>&1
+[ $? -eq 2 ] || fail "up --to 早于已执行的版本没有拒绝"
+RUN up --target-label "$L" "${A[@]}" --to "$MID" --confirm "$L:up:2:$MID" --psql "$PSQL_BIN" >/dev/null || fail "up --to $MID 失败"
+n=$(psql_run -tAc "SELECT max(version) FROM deploy_meta.schema_migrations" </dev/null)
+[ "$n" = "$MID" ] || fail "up --to 之后最后版本不是 $MID"
+RUN up --target-label "$L" "${A[@]}" --confirm "$L:up:1:$LAST" --psql "$PSQL_BIN" >/dev/null || fail "余下的 up 失败"
 
 # 已执行迁移的文件被改过：在迁移目录的副本里改一个已执行的 up 文件，plan 必须拒绝
 COPY="$WORK/migrations-copy"; mkdir -p "$COPY"; cp "$ROOT"/db/migrations/*.sql "$COPY/"
@@ -105,4 +114,4 @@ MIGRATE_DSN="$M_DSN" RUN mark-replica --target-label staging-replica "${A[@]}" -
 [ "$(mark_label)" = "staging-replica" ] || fail "mark-replica 之后标签不是 staging-replica"
 MIGRATE_DSN="$M_DSN" RUN mark-replica --target-label staging-replica "${A[@]}" --confirm "$MT" --psql "$PSQL_BIN" >/dev/null 2>&1
 [ $? -eq 2 ] || fail "已标记的库再次 mark-replica 没有拒绝（只收 staging 标签）"
-echo "migrate-rehearse: 通过（一次性库上 $N 个迁移：plan、确认串、拒绝路径、副本演练 up → down → up、down / up 到指定版本、改动检测、未接管库与非回环主机拒绝、副本标签强制 --replica-host-allow、mark-replica）"
+echo "migrate-rehearse: 通过（一次性库上 $N 个迁移：plan、确认串、拒绝路径、副本演练 up → down → up、down / up 到指定版本、up --to 分批与早于已执行版本的拒绝、改动检测、未接管库与非回环主机拒绝、副本标签强制 --replica-host-allow、mark-replica）"
