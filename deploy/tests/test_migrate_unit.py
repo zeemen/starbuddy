@@ -64,6 +64,23 @@ def test_plans_and_tokens(tmp_path):
     assert M.confirm_token("lt-replica", "up", 2, "0005") == "lt-replica:up:2:0005"
 
 
+def test_up_plan_to(tmp_path):
+    """分批上线：up 只执行到 --to（含）；之后不带 --to 再执行余下的；--to 早于已执行的、不是仓库版本、格式不对都拒绝"""
+    write(tmp_path, [f"{i:04d}_m{i}.{d}.sql" for i in range(1, 6) for d in ("up", "down")])
+    migs = M.discover(tmp_path)
+    assert [m.version for m in M.up_plan(migs, {}, "0004")] == ["0001", "0002", "0003", "0004"]
+    done = {m.version: m.sha256 for m in migs[:4]}
+    assert [m.version for m in M.up_plan(migs, done)] == ["0005"]
+    assert M.up_plan(migs, done, "0004") == []
+    done3 = {m.version: m.sha256 for m in migs[:3]}
+    with pytest.raises(M.Refused, match="早于"):
+        M.up_plan(migs, done3, "0002")
+    with pytest.raises(M.Refused, match="不是仓库里"):
+        M.up_plan(migs, done3, "0009")
+    with pytest.raises(M.Refused, match="四位"):
+        M.up_plan(migs, done3, "4")
+
+
 def test_check_applied_detects_changes_and_gaps(tmp_path):
     write(tmp_path, [f"{i:04d}_m{i}.{d}.sql" for i in range(1, 4) for d in ("up", "down")])
     migs = M.discover(tmp_path)

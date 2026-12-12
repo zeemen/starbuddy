@@ -292,8 +292,18 @@ def print_plan(title: str, items: list[Migration], token: str, out=sys.stdout) -
     out.write(f"确认串：--confirm {token}\n")
 
 
-def up_plan(migs: list[Migration], done: dict[str, str]) -> list[Migration]:
-    return migs[len(done):]
+def up_plan(migs: list[Migration], done: dict[str, str], to: str | None = None) -> list[Migration]:
+    """待执行的迁移；给了 to 时只执行到这个版本（含），用于分批上线（如 staging 首次到 0074、前端上线后再 0075）"""
+    todo = migs[len(done):]
+    if to is None:
+        return todo
+    if not re.fullmatch(r"\d{4}", to):
+        raise Refused("--to 必须是四位版本号")
+    if to not in {m.version for m in migs}:
+        raise Refused(f"--to {to} 不是仓库里的迁移版本")
+    if done and to < max(done):
+        raise Refused(f"--to {to} 早于已执行的最后版本 {max(done)}：回滚用 down")
+    return [m for m in todo if m.version <= to]
 
 
 def down_plan(migs: list[Migration], done: dict[str, str], to: str) -> list[Migration]:
@@ -367,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--target-label", required=True, help="目标库标签（小写字母、数字、连字符；副本须以 -replica 结尾）")
     p.add_argument("--dsn-env", default="MIGRATE_DSN", help="存放连接串的环境变量名（缺省 MIGRATE_DSN）")
     p.add_argument("--confirm", help="plan 打印的确认串，须逐字一致")
-    p.add_argument("--to", help="down：回滚到这个版本（不含），0000 = 全部")
+    p.add_argument("--to", help="down：回滚到这个版本（不含），0000 = 全部；plan / up / rehearse：只执行到这个版本（含），缺省执行到最新")
     p.add_argument("--replica", action="store_true", help="声明目标是快照副本或一次性库（副本标签的 up / down / rehearse / mark-replica 必须给）")
     p.add_argument("--with-bootstrap", action="store_true", help="先执行 db/bootstrap/roles.sql（只用于一次性库或副本）")
     p.add_argument("--psql", help="psql 路径（缺省从 PATH 找）")
@@ -407,13 +417,13 @@ def main(argv: list[str] | None = None) -> int:
             raise Refused("目标库记录的标签与 --target-label 不一致：可能连错了库，拒绝执行")
         print(f"目标：{a.target_label}；已执行 {len(done)} 个，仓库共 {len(migs)} 个")
         if a.action == "plan":
-            todo = up_plan(migs, done)
+            todo = up_plan(migs, done, a.to)
             print_plan("将执行的迁移（up）", todo, confirm_token(a.target_label, "up", len(todo), todo[-1].version if todo else "none"))
             if is_replica_label(a.target_label):
                 print(f"副本演练确认串：--confirm {confirm_token(a.target_label, 'rehearse', len(todo), todo[-1].version if todo else 'none')}")
             return 0
         if a.action in ("up", "rehearse"):
-            todo = up_plan(migs, done)
+            todo = up_plan(migs, done, a.to)
             token = confirm_token(a.target_label, a.action, len(todo), todo[-1].version if todo else "none")
             print_plan("将执行的迁移（up）", todo, token)
             if a.confirm != token:
