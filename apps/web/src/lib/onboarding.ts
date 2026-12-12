@@ -70,6 +70,37 @@ export interface OnboardingView {
   exam_plans?: ExamItem[];
   textbooks: Record<string, string | null>;
   progress: { step: string; status: string }[];
+  /** 只在家长视图出现（迁移 0074 / 0075）：孩子对 5 项自述的当前回答，只含对家长可见的；与 reports（家长自己的）分开显示、标明来源 */
+  child_reports?: Record<string, ChildAnswer>;
+}
+
+/** 孩子的一条自述回答：值、代号（家长删除时带回）、填写时间 */
+export interface ChildAnswer { value: Record<string, unknown>; generation: number; answered_at: string }
+
+/** 对家长可见、家长可删的 5 项学生自述（与库里 insight.guardian_visible_self_field、字段字典一致；顺序即家长端显示顺序）。
+ *  名称是家长端的叫法，文案是占位，待教研定稿 */
+export const GUARDIAN_VISIBLE_SELF_FIELDS: readonly { field: string; label: string }[] = [
+  { field: 'through.g9.focus_subject', label: '最想先提高的科目' },
+  { field: 'through.g9.near_term_goal', label: '最近想达到的目标' },
+  { field: 'outer.g1.weekly_available_time', label: '每周能拿出的学习时间' },
+  { field: 'outer.g1.devices', label: '学习时能用的设备' },
+  { field: 'outer.g1.tutoring', label: '校外补习的科目' },
+];
+export const isGuardianVisibleSelfField = (field: string): boolean => GUARDIAN_VISIBLE_SELF_FIELDS.some((f) => f.field === field);
+
+/** 把孩子的一条回答转成给家长看的文字：选项按建档步骤里的选项名显示，认不出的选项原样显示，自由文本原样（React 会转义） */
+export function childAnswerText(field: string, value: Record<string, unknown>): string {
+  const step = [...STEPS.self, ...STEPS.guardian].find((s) => 'field' in s && s.field === field);
+  if (!step || !('prop' in step)) return '';
+  const raw = value[step.prop];
+  if (step.kind === 'text') return typeof raw === 'string' ? raw : '';
+  const name = (code: unknown): string => {
+    const c = String(code);
+    return step.kind === 'single' || step.kind === 'multi' ? (step.options.find((o) => o.code === c)?.label ?? c) : c;
+  };
+  const parts = Array.isArray(raw) ? raw.map(name) : raw === undefined || raw === null ? [] : [name(raw)];
+  const note = typeof value['note'] === 'string' && value['note'] ? `（补充：${value['note']}）` : '';
+  return (parts.length ? parts.join('、') : '没有') + note;
 }
 
 /** 建档视图里的一条考试记录（成绩或安排）：只取页面要显示的字段 */
@@ -106,6 +137,9 @@ export const putAnswer = (account: BffSession, student: string, field: string, v
 /** 删除一题（迁移 0069）：学生删自己的自述、家长删自己写的观察；代号对不上 409，当前没有值 404 */
 export const deleteAnswer = (account: BffSession, student: string, field: string, expectedGeneration: number) =>
   call<unknown>(account, 'POST', student, '/answers/delete', { field_id: field, expected_generation: expectedGeneration });
+/** 家长删孩子对一项的回答（迁移 0074）：只给家长，只限对家长可见的 5 项；带读到的代号，对不上 409，已不在 404 */
+export const deleteChildAnswer = (account: BffSession, student: string, field: string, expectedGeneration: number) =>
+  call<unknown>(account, 'POST', student, '/child-answers/delete', { field_id: field, expected_generation: expectedGeneration });
 /** 删除一条考试记录（迁移 0072，成绩或安排）：只能删本人录入的当前记录，别人录的或已删过 404；删后 BFF 通知洞察服务撤回相关判断 */
 export const deleteExam = (account: BffSession, student: string, examId: string) =>
   call<unknown>(account, 'POST', student, '/exams/delete', { exam_id: examId });

@@ -4,8 +4,8 @@
 // 表单只收步骤定义里的选项（valueFor），库里再按字段形状校验一次。出错只带一个固定的提示标记回到本步，不回显输入。
 import { notFound, redirect } from 'next/navigation';
 import type { BffSession } from '../../lib/bff.ts';
-import { deleteAnswer, deleteExam, EXAM_TYPES, generationFrom, getOnboarding, postExam, postProgress, putAnswer, putTextbook, RANK_BANDS, STEPS, SUBJECT_OPTIONS,
-  TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS, valueFor } from '../../lib/onboarding.ts';
+import { deleteAnswer, deleteChildAnswer, deleteExam, EXAM_TYPES, generationFrom, getOnboarding, postExam, postProgress, putAnswer, putTextbook, RANK_BANDS, STEPS, SUBJECT_OPTIONS,
+  TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS, isGuardianVisibleSelfField, valueFor } from '../../lib/onboarding.ts';
 import { actionSession } from '../../lib/session.ts';
 import { isUuid } from '../../lib/star-map.ts';
 
@@ -88,4 +88,18 @@ export async function stepAction(f: FormData): Promise<void> {
     redirect(`/onboarding/${student}?step=done`);
   }
   redirect(`/onboarding/${student}?step=${n + 1}`);
+}
+
+/** 家长删孩子对一项的回答（迁移 0074）：按钮值是“字段|代号”，只收 5 项名单内的字段与非负整数代号；只给家长（学生会话直接回首页，BFF 与库里再核）。
+ *  孩子那边刚改过 → 409 → 提示重新看一下；已不在（孩子删了或改回看不到的状态）→ 404 → 提示已不在。删完回到建档首页 */
+export async function childDeleteAction(f: FormData): Promise<void> {
+  const student = text(f, 'student');
+  const { account, role } = await who(f, student);
+  const home = `/onboarding/${student}`;
+  if (role !== 'guardian') redirect(home);
+  const m = /^([a-z]+\.g[1-9]\.[a-z0-9_]{2,48})\|(0|[1-9][0-9]{0,8})$/.exec(text(f, 'child'));
+  const r = m && isGuardianVisibleSelfField(m[1]!) ? await deleteChildAnswer(account, student, m[1]!, Number(m[2])) : null;
+  if (r && !r.ok && r.status === 409) redirect(`${home}?error=child_stale`);
+  if (r && !r.ok && r.status === 404) redirect(`${home}?error=child_gone`);
+  redirect(r !== null && r.ok ? `${home}?child_deleted=1` : `${home}?error=1`);
 }

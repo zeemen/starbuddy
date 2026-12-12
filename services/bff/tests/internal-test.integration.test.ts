@@ -165,6 +165,7 @@ test('退出：撤回同意、作废学生会话、写退出记录；重复提�
     ['PUT', `/students/${F.S}/onboarding/answers`, { field_id: 'outer.g1.weekly_available_time', value: { minutes: 300 }, expected_generation: 0 }],
     ['POST', `/students/${F.S}/onboarding/answers/delete`, { field_id: 'outer.g1.weekly_available_time', expected_generation: 0 }],
     ['POST', `/students/${F.S}/onboarding/exams/delete`, { exam_id: '5a000000-0000-4000-8000-00000000fffe' }],
+    ['POST', `/students/${F.S}/onboarding/child-answers/delete`, { field_id: 'through.g9.focus_subject', expected_generation: 1 }],
   ];
   for (const [m, p, b] of blocked) {
     const x = await call(m, p, F.guardian, b);

@@ -1,11 +1,12 @@
 // 建档页（SIE-01）：学生版与家长版由登录身份决定（BFF 经库判断；4-H H2 起身份只来自真实会话），每页一题，可跳过、可返回。
-// 只显示当前登录人自己填过的内容（互不可见由库保证）。不缓存，不用浏览器存储，进度只存服务端。文案是占位，待教研定稿。
+// 只显示当前登录人自己填过的内容（互不可见由库保证）；例外是孩子对 5 项自述的回答（迁移 0074 / 0075），家长端单独列出、标明是孩子填的，
+// 与家长自己的回答分开（规则 6：说法不同两边都在）。不缓存，不用浏览器存储，进度只存服务端。文案是占位，待教研定稿。
 import { notFound, redirect } from 'next/navigation';
-import { EXAM_TYPES, getOnboarding, RANK_BANDS, STEPS, SUBJECT_OPTIONS, TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS,
+import { childAnswerText, EXAM_TYPES, getOnboarding, GUARDIAN_VISIBLE_SELF_FIELDS, isGuardianVisibleSelfField, RANK_BANDS, STEPS, SUBJECT_OPTIONS, TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS,
   type ExamItem, type OnboardingView, type Step } from '../../../lib/onboarding.ts';
 import { pageSession } from '../../../lib/session.ts';
 import { isUuid } from '../../../lib/star-map.ts';
-import { startAction, stepAction } from '../actions.ts';
+import { childDeleteAction, startAction, stepAction } from '../actions.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -117,9 +118,41 @@ function ExamRecords({ view }: { view: OnboardingView }) {
   );
 }
 
+/** 家长端：孩子对 5 项的回答（只含对家长可见的），与家长自己的回答分开列出、标明“孩子填的”；每条可删（删的是孩子那一条，孩子之后还能重填） */
+function ChildAnswers({ view, studentId, csrf }: { view: OnboardingView; studentId: string; csrf: string }) {
+  const got = view.child_reports ?? {};
+  const rows = GUARDIAN_VISIBLE_SELF_FIELDS.filter((f) => got[f.field]);
+  return (
+    <section aria-labelledby="child-answers-heading" data-testid="child-answers">
+      <h2 id="child-answers-heading">孩子填的</h2>
+      {rows.length === 0 ? (
+        <p className="muted" data-testid="child-answers-empty">孩子还没有填这几项，或者是在这几项对您可见之前填的、之后没有改过。</p>
+      ) : (
+        <form action={childDeleteAction}>
+          <input type="hidden" name="student" value={studentId} />
+          <input type="hidden" name="csrf" value={csrf} />
+          <ul>
+            {rows.map(({ field, label: name }) => {
+              const a = got[field]!;
+              return (
+                <li key={field} data-testid="child-answer" data-field={field}>
+                  {name}：{childAnswerText(field, a.value)}{' '}
+                  <span className="muted">（孩子填的，{a.answered_at.slice(0, 10)}）</span>{' '}
+                  <button type="submit" name="child" value={`${field}|${a.generation}`} data-testid="delete-child-answer">删掉孩子这一项的回答</button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="muted">删掉后孩子那边也看不到这条回答，不能恢复；孩子之后可以重新填。</p>
+        </form>
+      )}
+    </section>
+  );
+}
+
 export default async function OnboardingPage({ params, searchParams }: {
   params: Promise<{ studentId: string }>;
-  searchParams: Promise<{ step?: string; error?: string; deleted?: string; exam_deleted?: string }>;
+  searchParams: Promise<{ step?: string; error?: string; deleted?: string; exam_deleted?: string; child_deleted?: string }>;
 }) {
   const { studentId } = await params;
   // 身份只来自真实会话（4-H H2）：没有或失效去登录页；学生版、家长版由 BFF 按会话身份判断
@@ -148,15 +181,20 @@ export default async function OnboardingPage({ params, searchParams }: {
     return (
       <main data-testid="onboarding" data-role={view.role}>
         <h1>建档 · {who}</h1>
-        <p>大约 5 分钟，共 {steps.length} 页。每一页都可以跳过，也可以返回修改。{view.role === 'self'
-          ? '你填的答案和教材版本家长看不到，家长填的你也看不到；只有你录的考试成绩家长能看到。'
-          : '孩子填的答案和教材版本您看不到，您填的孩子也看不到；孩子录的考试成绩您能看到，您录的成绩与排名孩子看不到（其他监护人能看到）。'}</p>
+        <p data-testid="visibility-note">大约 5 分钟，共 {steps.length} 页。每一页都可以跳过，也可以返回修改。{view.role === 'self'
+          ? '你填的“最想先提高哪一科”“最近的目标”“每周学习时间”这几题，从现在起新填或改过的答案家长能看到，也能删掉；其余答案和教材版本家长看不到，家长填的你也看不到；你录的考试成绩家长能看到。'
+          : '孩子对重点科目、近期目标、每周学习时间、学习设备、校外补习这几项的回答（这几项对您可见之后孩子新填或改过的）您能看到，也能删掉，下面单独列出；孩子的其余答案和教材版本您看不到，您填的孩子也看不到；孩子录的考试成绩您能看到，您录的成绩与排名孩子看不到（其他监护人能看到）。'}</p>
+        {sp.child_deleted === '1' ? <p role="status" data-testid="child-deleted">孩子这一项的回答已经删掉了。</p> : null}
+        {sp.error === 'child_stale' ? <p role="alert" data-testid="child-stale">孩子刚改过这一项，下面已换成最新的回答，请看一下再删。</p> : null}
+        {sp.error === 'child_gone' ? <p role="alert" data-testid="child-gone">这条回答已经不在了（孩子可能已经删掉或改过），没有删除。</p> : null}
+        {sp.error === '1' ? <p role="alert" data-testid="error">没有删成，请稍后再试。</p> : null}
         <p className="muted">问题与选项是占位文案，待教研定稿。</p>
         <form action={startAction}>
           <input type="hidden" name="student" value={studentId} />
           <input type="hidden" name="csrf" value={ps.session.csrf} />
           <button type="submit">{started ? '继续填写' : '开始'}</button>
         </form>
+        {view.role === 'guardian' ? <ChildAnswers view={view} studentId={studentId} csrf={ps.session.csrf} /> : null}
       </main>
     );
   }
@@ -175,6 +213,8 @@ export default async function OnboardingPage({ params, searchParams }: {
         <input type="hidden" name="csrf" value={ps.session.csrf} />
         <input type="hidden" name="step" value={n} />
         {'field' in step ? <input type="hidden" name="generation" value={view.generations?.[step.field] ?? 0} /> : null}
+        {view.role === 'self' && 'field' in step && isGuardianVisibleSelfField(step.field)
+          ? <p className="muted" data-testid="guardian-visible">这一题的答案家长能看到，也能删掉。</p> : null}
         <Fields step={step} view={view} />
         <p>
           {n > 1 ? <><a href={`/onboarding/${studentId}?step=${n - 1}`}>上一步</a>{' '}</> : null}
