@@ -83,7 +83,13 @@ test('学生写自述、家长写家长观察；互不可见', { skip: !HAS_DB }
   const parent = await view(ID.S1, ID.gS);
   assert.equal(parent.role, 'guardian');
   assert.equal(parent.reports['outer.g1.weekly_available_time'].minutes, 120);
-  assert.ok(!JSON.stringify(parent).includes('期末数学'), '家长看不到学生自述原文');
+  assert.ok(!JSON.stringify(parent.reports).includes('期末数学') && !JSON.stringify(parent.generations).includes('near_term_goal'),
+    '家长自己那一方（reports、generations）里没有学生自述');
+  // 0074 / 0075：名单内 5 项孩子的回答另放在 child_reports，与家长自己的回答分开（说法不同两边都在，不取平均）
+  assert.equal(parent.child_reports['through.g9.near_term_goal'].value.text, '合成：期末数学提高十分');
+  assert.equal(parent.child_reports['outer.g1.weekly_available_time'].value.minutes, 300);
+  assert.equal(parent.reports['outer.g1.weekly_available_time'].minutes, 120, '同一题家长自己的 120 分钟照旧在 reports');
+  assert.ok(!('child_reports' in me), '学生视图不带 child_reports');
   // 同一题，家长用学生专属字段、学生用家长专属字段：取值不合要求
   assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.gS, { field_id: 'through.g9.near_term_goal', value: { text: 'x' }, expected_generation: 0 })).status, 422);
   assert.equal((await call('PUT', url(ID.S1, '/answers'), ID.S1acc, { field_id: 'outer.g8.cooperation_capacity', value: { level: 'regular' }, expected_generation: 0 })).status, 422);
@@ -149,6 +155,58 @@ test('逐条删除（迁移 0069）：带代号删掉自己的答案，只留墓
     '学生删家长的字段：不合要求（自述没有这个字段）');
   assert.equal((await call('POST', url(ID.S1, '/answers/delete'), ID.gS, { field_id: gf, expected_generation: h0 + 1 })).status, 200);
   assert.ok(!(gf in (await view(ID.S1, ID.gS)).reports), '家长视图里不再有这个答案');
+});
+
+test('家长读删孩子的 5 项回答（迁移 0074 / 0075）：只见名单内的，带代号删；学生走这条路由 404；名单外、已删、别家都 404', { skip: !HAS_DB }, async () => {
+  const field = 'through.g9.focus_subject';
+  const other = 'middle.g6.stated_interests';  // S2 的 learning_mode_preference 留给后面的并发用例
+  const g0 = (await view(ID.S2, ID.S2acc)).generations[field] ?? 0;
+  assert.equal((await call('PUT', url(ID.S2, '/answers'), ID.S2acc, { field_id: field, value: { subject: 'aya' }, expected_generation: g0 })).status, 200);
+  const o0 = (await view(ID.S2, ID.S2acc)).generations[other] ?? 0;
+  assert.equal((await call('PUT', url(ID.S2, '/answers'), ID.S2acc, { field_id: other, value: { text: '合成兴趣：不给家长看' }, expected_generation: o0 })).status, 200);
+  const p1 = await view(ID.S2, ID.gS);
+  const got = p1.child_reports[field];
+  assert.deepEqual(got.value, { subject: 'aya' });
+  assert.equal(got.generation, g0 + 1, '家长读到的代号与孩子那边一致');
+  assert.ok(typeof got.answered_at === 'string' && !Number.isNaN(Date.parse(got.answered_at)));
+  assert.ok(!(other in p1.child_reports) && !JSON.stringify(p1).includes('不给家长看'), '名单外的自述（middle.g6）家长读不到');
+  assert.ok(!JSON.stringify(p1.child_reports).includes(ID.S2acc), '不带填写人账号');
+
+  const del = url(ID.S2, '/child-answers/delete');
+  // 学生会话：与“不存在”逐字节相同的 404（路由只给家长），孩子的答案不动
+  const ref = await (await call('GET', url(ID.missing), ID.S2acc)).text();
+  let r = await call('POST', del, ID.S2acc, { field_id: field, expected_generation: g0 + 1 });
+  assert.equal(r.status, 404);
+  assert.equal(await r.text(), ref);
+  r = await call('POST', del, ID.S2acc, 'not-an-object');
+  assert.equal(r.status, 404, '学生会话连请求体错误都先 404');
+  assert.deepEqual((await view(ID.S2, ID.S2acc)).reports[field], { subject: 'aya' });
+  // 另一户家长、名单外字段：404；坏代号 422；旧代号 409
+  assert.equal((await call('POST', del, ID.gO, { field_id: field, expected_generation: g0 + 1 })).status, 404, '另一户家长');
+  assert.equal((await call('POST', del, ID.gS, { field_id: other, expected_generation: o0 + 1 })).status, 404, '名单外的自述家长删不了');
+  assert.equal((await call('POST', del, ID.gS, { field_id: 'outer.g8.cooperation_capacity', expected_generation: 0 })).status, 404, '家长观察字段不是孩子的回答');
+  for (const bad of [undefined, null, -1, 1.5, '1']) {
+    const b: Record<string, unknown> = { field_id: field };
+    if (bad !== undefined) b['expected_generation'] = bad;
+    assert.equal((await call('POST', del, ID.gS, b)).status, 422, String(bad));
+  }
+  assert.equal((await call('POST', del, ID.gS, { field_id: 7, expected_generation: g0 + 1 })).status, 422, '字段不是字符串');
+  r = await call('POST', del, ID.gS, { field_id: field, expected_generation: g0 });
+  assert.equal(r.status, 409);
+  assert.equal(((await r.json()) as any).code, 'STALE_GENERATION');
+  assert.equal((await call('POST', del, ID.gS, { field_id: field, expected_generation: g0 + 1 })).status, 200, '带读到的代号删掉孩子的回答');
+  assert.ok(!(field in (await view(ID.S2, ID.gS)).child_reports), '家长视图里不再有这一项');
+  const kid = await view(ID.S2, ID.S2acc);
+  assert.ok(!(field in kid.reports), '孩子视图里也没有了（删的是孩子那一行）');
+  assert.equal(kid.generations[field], g0 + 2, '代号是墓碑的代号');
+  const { rows: [tomb] } = await su.query(`SELECT count(*)::int AS n, bool_and(value IS NULL) AS tomb, bool_and(respondent_account_id = $3) AS by_guardian
+                                             FROM insight.self_report WHERE student_id = $1 AND field_id = $2`, [ID.S2, field, ID.gS]);
+  assert.deepEqual(tomb, { n: 1, tomb: true, by_guardian: true }, '只剩一条墓碑，填写人记删除它的家长');
+  assert.equal((await call('POST', del, ID.gS, { field_id: field, expected_generation: g0 + 2 })).status, 404, '已删过再删 404');
+  assert.deepEqual((await view(ID.S2, ID.S2acc)).reports[other], { text: '合成兴趣：不给家长看' }, '名单外的回答不受影响');
+  // 孩子照样能重填，家长又能读到
+  assert.equal((await call('PUT', url(ID.S2, '/answers'), ID.S2acc, { field_id: field, value: { subject: 'wenli' }, expected_generation: g0 + 2 })).status, 200);
+  assert.deepEqual((await view(ID.S2, ID.gS)).child_reports[field].value, { subject: 'wenli' });
 });
 
 test('兄妹、另一户家长、不存在、非法 ID：同一个 404', { skip: !HAS_DB }, async () => {

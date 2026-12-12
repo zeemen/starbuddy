@@ -64,12 +64,17 @@ SM=(
   # 逐条删除（0069，3a）：按身份选删除函数；P0002 NOTHING_TO_DELETE 转 404；删除也校验代号类型
   $'建档：删除不按身份选函数\tsrc/onboarding/query.ts\tconst fn = role === \'self\' ? \'insight.delete_self_report\' : \'insight.delete_guardian_report\';\tconst fn = \'insight.delete_self_report\';'
   $'建档：已删过不转 404\tsrc/onboarding/query.ts\tif (code === \'P0002\' && (e as Error).message === \'NOTHING_TO_DELETE\') return { kind: \'not_found\' };\t'
-  $'建档：删除不校验代号类型\tsrc/onboarding/query.ts\ttest(fieldId)\\n      || typeof expectedGeneration !== \'number\' || !Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0 || expectedGeneration > 2147483647\ttest(fieldId)'
+  $'建档：删除不校验代号类型\tsrc/onboarding/query.ts\t&& !(typeof expectedGeneration !== \'number\' || !Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0 || expectedGeneration > 2147483647);\t;'
   # 考试记录逐条删除（0072，specs/sie-guardian-item-deletion PR 3-3）：ID 先校验；只在删成之后通知洞察服务，身份按库里判断的角色；通知失败不改变回答
   $'建档：删考试不校验 ID 格式\tsrc/onboarding/query.ts\tif (typeof examId !== \'string\' || !isUuid(examId)) return { kind: \'invalid\' };\tif (typeof examId !== \'string\') return { kind: \'invalid\' };'
   $'建档：删考试不通知洞察服务\tsrc/http/feature-routes.ts\tawait ctx.deps.onboarding?.examDeleted?.notify(student(ctx), o.value === \'self\' ? \'student\' : \'guardian\', account(ctx));\t'
   $'建档：删考试通知身份一律家长\tsrc/http/feature-routes.ts\to.value === \'self\' ? \'student\' : \'guardian\'\t\'guardian\''
   $'建档：删考试没删成也通知\tsrc/http/feature-routes.ts\tif (o.kind !== \'ok\') return onboardingReply(o);\tif (o.kind !== \'ok\') { await ctx.deps.onboarding?.examDeleted?.notify(student(ctx), \'guardian\', account(ctx)); return onboardingReply(o); }'
+  # 家长读删孩子的 5 项回答（0074 / 0075，specs/sie-guardian-item-deletion PR 5）：只有家长视图带 child_reports；删除路由只给家长（路由守卫 + 函数里再核一次）
+  $'建档：学生视图也读孩子回答\tsrc/onboarding/query.ts\tif (v?.role === \'guardian\') {\tif (v) {'
+  $'建档：家长视图不读孩子回答\tsrc/onboarding/query.ts\tv.child_reports = c2.rows[0]?.c ?? {};\tv.child_reports = {};'
+  $'建档：删孩子回答不限家长\tsrc/http/feature-routes.ts\t\'session\', onboardingChildAnswerDelete), guardianOnly404: true },\t\'session\', onboardingChildAnswerDelete) },'
+  $'建档：删孩子回答走家长观察\tsrc/onboarding/query.ts\tawait c.query(\'SELECT insight.delete_self_report($1, $2, $3::integer)\', [student, fieldId, expectedGeneration]);\tawait c.query(\'SELECT insight.delete_guardian_report($1, $2, $3::integer)\', [student, fieldId, expectedGeneration]);'
   $'建档：删考试通知失败改变回答\tsrc/http/feature-routes.ts\tawait ctx.deps.onboarding?.examDeleted?.notify(student(ctx), o.value === \'self\' ? \'student\' : \'guardian\', account(ctx));\\n  return OK;\tif (!(await ctx.deps.onboarding?.examDeleted?.notify(student(ctx), o.value === \'self\' ? \'student\' : \'guardian\', account(ctx)))) return problem(P.CONFLICT);\\n  return OK;'
   $'删考试通知：非 200 也算成功\tsrc/onboarding/exam-deleted.ts\tif (raw === null || res.status !== 200) return false;\tif (raw === null) return false;'
   $'删考试通知：跟随重定向\tsrc/onboarding/exam-deleted.ts\tredirect: \'error\',\tredirect: \'follow\','

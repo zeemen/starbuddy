@@ -42,8 +42,10 @@ SELECT t.ok((SELECT array_agg(field_id ORDER BY field_id) FROM insight.guardian_
             = ARRAY['outer.g1.devices', 'outer.g1.tutoring', 'outer.g1.weekly_available_time', 'through.g9.focus_subject', 'through.g9.near_term_goal']
             AND NOT EXISTS (SELECT 1 FROM insight.guardian_visible_self_field WHERE field_id LIKE 'middle.g6.%'),
             '名单恰好是字典里家长可见的 5 项自述，不含 middle.g6');
-SELECT t.ok(NOT EXISTS (SELECT 1 FROM insight.guardian_visible_self_field WHERE visible_since IS NOT NULL),
-            '迁移里生效时间留空：在学生端提示改好之前不生效');
+-- 0074 把生效时间留空，0075（与学生端提示改文案同一次上线）设为执行时刻；本文件先置空，按 0074 的状态测“没生效”，再逐段设
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM insight.guardian_visible_self_field WHERE visible_since IS NULL OR visible_since > now()),
+            '0075 之后 5 项都已生效，生效时间不晚于现在');
+SELECT t.zt_since(NULL);
 SELECT t.throws('INSERT INTO insight.guardian_visible_self_field (field_id) VALUES (''middle.g6.made_up'')', '23503',
                 '名单只能是自述白名单里的字段（外键到 insight.report_field）');
 

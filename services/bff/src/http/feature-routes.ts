@@ -8,7 +8,7 @@
 //   - 路径参数不是 UUID 时与“不存在”同一个 404（原来事件、诊断是 403）。
 // 这些 handler 复用原有的查询模块，各自在 withAccount 里开事务（ownTx），不占用中间件的事务。
 import { getStarMap } from '../star-map/query.ts';
-import { deleteAnswer, deleteExam, getOnboarding, recordStep, setTextbook, submitAnswer, submitExam, type ExamInput, type Outcome } from '../onboarding/query.ts';
+import { deleteAnswer, deleteChildAnswer, deleteExam, getOnboarding, recordStep, setTextbook, submitAnswer, submitExam, type ExamInput, type Outcome } from '../onboarding/query.ts';
 import { linkProbeAttempt, parseAttempt, parseEvent, parseProbe, recordEvent, recordProbe, type Recorded, type WriteOutcome } from '../events/query.ts';
 import {
   abandonSession, currentStep, parseAbandon, parseAnswer, parsePause, parseProbe as parseDiagnosisProbe, parseStart, pauseSession,
@@ -51,6 +51,10 @@ const onboardingAnswer: Handler = async (ctx) => {
 // 删除一题（迁移 0069）：没有 DELETE 路由的先例，与诊断“放弃”一样用 POST 子路径；必须带读到的代号
 const onboardingAnswerDelete: Handler = async (ctx) =>
   onboardingReply(await deleteAnswer(ctx.deps.pool, account(ctx), student(ctx), ctx.body!['field_id'], ctx.body!['expected_generation']));
+
+// 家长删孩子的一条自述回答（迁移 0074）：只限名单内、对家长可见的；学生会话 404。必须带读到的代号（child_reports[].generation）
+const onboardingChildAnswerDelete: Handler = async (ctx) =>
+  onboardingReply(await deleteChildAnswer(ctx.deps.pool, account(ctx), student(ctx), ctx.body!['field_id'], ctx.body!['expected_generation']));
 
 // 删除一条考试记录（迁移 0072）：库里提交之后通知洞察服务撤回以它为对象的判断；通知失败不改变回答（每天的扫描兜底）
 const onboardingExamDelete: Handler = async (ctx) => {
@@ -165,6 +169,8 @@ export const FEATURE_ROUTES: readonly Route[] = [
   read('/students/{student_id}/onboarding', 'session', onboardingGet),
   write('PUT', '/students/{student_id}/onboarding/answers', 'session', onboardingAnswer),
   write('POST', '/students/{student_id}/onboarding/answers/delete', 'session', onboardingAnswerDelete),
+  // 只给家长：学生会话在请求体、CSRF 之前得到与“不存在”逐字节相同的 404（server.ts 的 guardianOnly404）；库里与 deleteChildAnswer 再各核一次
+  { ...write('POST', '/students/{student_id}/onboarding/child-answers/delete', 'session', onboardingChildAnswerDelete), guardianOnly404: true },
   write('POST', '/students/{student_id}/onboarding/exams', 'session', onboardingExam),
   write('POST', '/students/{student_id}/onboarding/exams/delete', 'session', onboardingExamDelete),
   write('PUT', '/students/{student_id}/onboarding/textbooks', 'session', onboardingTextbook),

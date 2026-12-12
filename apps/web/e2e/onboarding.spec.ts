@@ -137,7 +137,7 @@ test('家长版：对 S1 填不同的可用时间；两方互不可见', async (
   await page.getByRole('button', { name: '开始' }).click();
   await page.getByLabel('每周约 2 小时').check(); await next(page);
   await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'devices');
-  // 家长看不到学生写的目标（整个建档页都没有）
+  // 家长的各步骤页没有学生写的目标（孩子对 5 项的回答只在建档首页单独列出，见下一条用例）
   for (const n of [1, 2, 3, 4, 5, 6]) {
     await page.goto(`/onboarding/${STU.S1}?step=${n}`);
     expect(await page.content()).not.toContain('先把函数学扎实');
@@ -153,6 +153,40 @@ test('家长版：对 S1 填不同的可用时间；两方互不可见', async (
   await page.goto(`/onboarding/${STU.S1}?step=3`);
   await expect(page.getByLabel('每周约 5 小时')).toBeChecked();
   await expect(page.getByLabel('每周约 2 小时')).not.toBeChecked();
+});
+
+test('孩子的 5 项回答（迁移 0074 / 0075）：学生端提示家长能看到；家长端单独列出、标明孩子填的，能删，删后孩子那边也没有', async ({ page }) => {
+  // 学生端：首页说明这几题家长能看到；对应题目上有标记，名单外的题（middle.g6）没有
+  await as(page, ACC.S1, STU.S1);
+  await expect(page.getByTestId('visibility-note')).toContainText('家长能看到，也能删掉');
+  for (const [n, marked] of [[1, true], [2, true], [3, true], [4, false], [5, false], [6, false]] as const) {
+    await page.goto(`/onboarding/${STU.S1}?step=${n}`);
+    await expect(page.getByTestId('guardian-visible')).toHaveCount(marked ? 1 : 0);
+  }
+  // 家长端首页：“孩子填的”单独一节，与家长自己的回答分开；名单外的回答（先讲再练）不出现
+  await as(page, ACC.gS, STU.S1);
+  const box = page.getByTestId('child-answers');
+  await expect(box.getByTestId('child-answer')).toHaveCount(3);
+  await expect(box.locator('[data-field="through.g9.focus_subject"]')).toContainText('数学');
+  await expect(box.locator('[data-field="through.g9.near_term_goal"]')).toContainText('合成：删后重填的目标');
+  await expect(box.locator('[data-field="outer.g1.weekly_available_time"]')).toContainText('每周约 5 小时');
+  await expect(box.locator('[data-field="outer.g1.weekly_available_time"]')).toContainText('孩子填的');
+  expect(await page.content()).not.toContain('先讲再练');
+  await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze().then((r) => expect(r.violations.map((v) => v.id)).toEqual([]));
+  // 删掉孩子的目标：只留一条墓碑，填写人记删除它的家长
+  await box.locator('[data-field="through.g9.near_term_goal"]').getByTestId('delete-child-answer').click();
+  await expect(page.getByTestId('child-deleted')).toBeVisible();
+  await expect(page.getByTestId('child-answer')).toHaveCount(2);
+  expect(sql(`SELECT count(*) || ':' || bool_and(value IS NULL) || ':' || bool_and(respondent_account_id = '5a000000-0000-4000-8000-0000000000a1')
+               FROM insight.self_report WHERE student_id = '${STU.S1}' AND field_id = 'through.g9.near_term_goal'`)).toBe('1:true:true');
+  // 孩子那边也没有了，可以重新填，重填后家长又能看到
+  await as(page, ACC.S1, STU.S1);
+  await page.goto(`/onboarding/${STU.S1}?step=2`);
+  await expect(page.getByLabel(/目标/)).toHaveValue('');
+  await page.getByLabel(/目标/).fill('合成：家长删后孩子重填的目标'); await next(page);
+  await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'time');
+  await as(page, ACC.gS, STU.S1);
+  await expect(page.locator('[data-field="through.g9.near_term_goal"]')).toContainText('合成：家长删后孩子重填的目标');
 });
 
 test('家长版全答：S1 的其余 5 页填完（含排名区间）；返回改答案保留旧行', async ({ page }) => {

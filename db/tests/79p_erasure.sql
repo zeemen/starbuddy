@@ -391,7 +391,8 @@ ROLLBACK;
 
 -- ================= 五、导出 =================
 BEGIN;
-SELECT t.p_bff(:aS1, format($$SELECT insight.submit_self_report(%L, 'through.g9.near_term_goal', '{"text": "合成自述不给家长"}', %s)::text$$, :S1, t.gen_self(:S1, 'through.g9.near_term_goal')));
+-- 名单外的自述（middle.g6）：0075 起名单内 5 项对家长可见、可导出（见 79zt），其余照旧不导出
+SELECT t.p_bff(:aS1, format($$SELECT insight.submit_self_report(%L, 'middle.g6.stated_interests', '{"text": "合成自述不给家长"}', %s)::text$$, :S1, t.gen_self(:S1, 'middle.g6.stated_interests')));
 SELECT t.p_bff(:gA, format($$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}', %s)::text$$, :S1, t.gen_guardian(:S1, :gA, 'outer.g8.cooperation_capacity')));
 SELECT t.p_bff(:gA, format('SELECT platform.export_student_data(%L)::text', :S1))::jsonb AS ex \gset
 SELECT t.ok((:'ex'::jsonb ->> 'format') = 'starbuddy-export@1' AND (:'ex'::jsonb ->> 'student_id') = :S1
@@ -412,7 +413,7 @@ SELECT t.ok(NOT EXISTS (
   '每行只含白名单列');
 SELECT t.ok(position(:S2 IN :'ex') = 0 AND position('c2000000' IN :'ex') = 0, '导出不含别的学生');
 SELECT t.ok(position('合成自述不给家长' IN :'ex') = 0 AND NOT (:'ex'::jsonb -> 'topics') ? 'self_reports',
-            '学生自述不导出给家长（互不可见，待人确认 #5）');
+            '名单外的学生自述不导出给家长（互不可见，待人确认 #5；名单内 5 项按 0074 / 0075 另导，见 79zt）');
 SELECT t.ok(NOT (:'ex' ~ '"(basis|p_mastery|algorithm_version|model_version|assigned_to|resolved_by_account|evidence_ids|payload|visibility|raised_by)"'),
             '不含推断内部参数、审核员身份、证据原文与可见范围');
 SELECT t.ok(jsonb_array_length(:'ex'::jsonb -> 'topics' -> 'disputes')

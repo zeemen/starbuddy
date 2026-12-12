@@ -820,7 +820,7 @@ M+=(
   ["建档视图：安排带出范围节点"]="$(afr "$OV" "'''full_score'', e.full_score, ''entered_by_role'', e.entered_by_role, ''mine'''" "'''full_score'', e.full_score, ''scope_node_ids'', e.scope_node_ids, ''entered_by_role'', e.entered_by_role, ''mine'''")"
 )
 
-# 家长读、导出、逐条删孩子的 5 项自述（0074，specs/sie-guardian-item-deletion 第十节）：由 79zt 发现。DBMUT_FILTER=家长读自述： 只跑这一组
+# 家长读、导出、逐条删孩子的 5 项自述（0074；生效时间 0075，specs/sie-guardian-item-deletion 第十节）：由 79zt 发现。DBMUT_FILTER=家长读自述： 只跑这一组
 CR='insight.child_self_reports(uuid)'
 GV='insight.self_report_guardian_visible(text, timestamp with time zone)'
 M+=(
@@ -835,6 +835,8 @@ M+=(
   ["家长读自述：导出不过可见判断"]="UPDATE platform.personal_table_registry SET export_filter = 'superseded_at IS NULL AND value IS NOT NULL' WHERE nspname = 'insight' AND relname = 'self_report';"
   ["家长读自述：导出含历史"]="UPDATE platform.personal_table_registry SET export_filter = 'value IS NOT NULL AND insight.self_report_guardian_visible(field_id, created_at)' WHERE nspname = 'insight' AND relname = 'self_report';"
   ["家长读自述：名单含只给学生看的字段"]="INSERT INTO insight.guardian_visible_self_field (field_id) VALUES ('middle.g6.stated_interests');"
+  ["家长读自述：生效迁移没设生效时间"]="UPDATE insight.guardian_visible_self_field SET visible_since = NULL;"
+  ["家长读自述：生效时间设在将来"]="UPDATE insight.guardian_visible_self_field SET visible_since = now() + interval '1 day';"
 )
 
 # 考试记录逐条删除（0072，specs/sie-guardian-item-deletion PR 2）：由 79zr 与 80 发现。DBMUT_FILTER=考试删除： 只跑这一组
