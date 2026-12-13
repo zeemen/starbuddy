@@ -179,3 +179,52 @@ def test_predict_job_on_local_db(sie03db, tmp_path):
             assert _run("predict", "--all", "--limit", bad, env=env).returncode == 2
     finally:
         reset_sie03(db)
+
+
+def test_reconcile_job_on_local_db(sie03db, tmp_path):
+    """reconcile（specs/sie-exam-reconcile-trigger）：只输出计数；预测已冻结、录了成绩的安排出一张卡，再跑不重复；
+    test 以外必须设 INSIGHT_SIE03；对账模板与读者不可用时整个任务退出码 2、不写；--limit 只收 1–100000"""
+    import asyncio
+
+    from sie03_seed import S4, TPL_PREDICT_AGENT, reset as reset_sie03
+    from support import NODE_A
+    from test_sie03_db import P3_PATH, db_now, frozen_plan, mr, score_exam, sync
+    db = sie03db
+    env = {"INSIGHT_ENV": "test", "INSIGHT_DATABASE_URL": _url(db, APP_ROLE)}
+    cards = f"SELECT count(*) FROM insight.exam_reconciliation WHERE student_id = '{S4}'"
+    try:
+        reset_sie03(db)
+        now = asyncio.run(db_now(db))
+        rows = [mr(0, NODE_A, "execute", (0, 1), now)]
+        asyncio.run(sync(db, rows))
+        plan, low, _high = asyncio.run(frozen_plan(db, "midterm", rows))
+        assert low > 0
+        asyncio.run(score_exam(db, plan, 0))
+        # 对账模板的上限只到 agent：卡片读者与可见范围没有交集，退出码 2，不写
+        d = json.loads(P3_PATH.read_text(encoding="utf-8"))
+        d["exam"]["templates"]["reconcile"]["key"] = TPL_PREDICT_AGENT
+        cfg = tmp_path / "sie03.no-audience.json"
+        cfg.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        na = _run("reconcile", "--all", env={**env, "INSIGHT_SIE03": str(cfg)})
+        assert na.returncode == 2 and "对账不可用" in na.stderr and "Traceback" not in na.stderr
+        assert db.psql(cards).strip() == "0"
+        # test 以外不设 INSIGHT_SIE03：连库之前就拒绝；合成占位的配置只允许 test
+        dev = _run("reconcile", "--all", env={**env, "INSIGHT_ENV": "dev"})
+        assert dev.returncode == 2 and "缺少 INSIGHT_SIE03" in dev.stderr
+        dev2 = _run("reconcile", "--all", env={**env, "INSIGHT_ENV": "dev", "INSIGHT_SIE03": str(P3_PATH)})
+        assert dev2.returncode == 2 and "SIE-03 配置不可用" in dev2.stderr
+        for bad in ("0", "100001"):
+            assert _run("reconcile", "--all", "--limit", bad, env=env).returncode == 2
+        p = _run("reconcile", "--all", env=env)
+        assert p.returncode == 0, p.stderr
+        out = json.loads(p.stdout)
+        assert out["job"] == "reconcile" and out["students"] >= 1 and out["plans"] >= 1 and out["truncated"] is False
+        assert set(out["outcomes"]) == {"written", "exists", "scores_disagree", "not_matching"}
+        assert out["outcomes"]["written"] >= 1 and isinstance(out["blocked"], dict)
+        assert not UUID_ANY.search(p.stdout) and len(p.stdout.splitlines()) == 1
+        assert db.psql(cards).strip() == "1"
+        q = _run("reconcile", "--student", S4, env=env)  # 已有卡：不再取
+        assert q.returncode == 0 and json.loads(q.stdout)["students"] == 1 and json.loads(q.stdout)["plans"] == 0
+        assert db.psql(cards).strip() == "1"
+    finally:
+        reset_sie03(db)

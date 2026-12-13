@@ -356,10 +356,25 @@ M=(
   $'预测任务不核对可见范围交集\tinsight/jobs.py\t    if not Sie03Store._visibility(sie03.exam.prediction_visibility, tpl):\t    if False:\ttests/test_sie03_db.py'
   $'预测任务证据不足计成安排不符\tinsight/jobs.py\t        except InsufficientEvidence:\n            counts["insufficient_evidence"] += 1\t        except InsufficientEvidence:\n            counts["not_matching"] += 1\ttests/test_sie03_db.py'
   $'预测任务重算计成新建\tinsight/jobs.py\t                counts["updated" if p["predicted"] else "written"] += 1\t                counts["written"] += 1\ttests/test_sie03_db.py'
-  $'预测任务截断标记少报\tinsight/jobs.py\t"truncated": len(plans) >= limit\t"truncated": len(plans) > limit\ttests/test_sie03_db.py'
+  $'预测任务截断标记少报\tinsight/jobs.py\t"truncated": len(plans) >= limit, "outcomes": counts}\t"truncated": len(plans) > limit, "outcomes": counts}\ttests/test_sie03_db.py'
   $'预测命令行不先核对模板与可见范围\tinsight/jobs_cli.py\t        await jobs.check_prediction_ready(ops, sie03)\t        pass\ttests/test_jobs_cli.py'
   $'预测命令行非 test 不要求签字配置\tinsight/jobs_cli.py\t    if not raw and env != TEST_ENV:\t    if False:\ttests/test_jobs_cli.py'
-  $'预测命令行 --limit 不核对范围\tinsight/jobs_cli.py\t        if a.cmd in ("sweep", "predict") and not 1 <= a.limit <= 100_000:\t        if a.cmd in ("sweep",) and not 1 <= a.limit <= 100_000:\ttests/test_jobs_cli.py'
+  $'预测命令行 --limit 不核对范围\tinsight/jobs_cli.py\t        if a.cmd in ("sweep", *_ALL_SQL) and not 1 <= a.limit <= 100_000:\t        if a.cmd in ("sweep", "reconcile") and not 1 <= a.limit <= 100_000:\ttests/test_jobs_cli.py'
+  # 考后对账定时任务（specs/sie-exam-reconcile-trigger）
+  $'对账任务取未冻结的预测\tinsight/jobs.py\t WHERE p.frozen_at IS NOT NULL AND s.raw_score IS NOT NULL\t WHERE true AND s.raw_score IS NOT NULL\ttests/test_sie03_db.py'
+  $'对账任务取已有卡的安排\tinsight/jobs.py\t   AND NOT EXISTS (SELECT 1 FROM insight.exam_reconciliation r WHERE r.prediction_id = p.id)\n   AND ($1::uuid[] IS NULL OR p.student_id\t   AND ($1::uuid[] IS NULL OR p.student_id\ttests/test_sie03_db.py'
+  $'对账任务不按点名学生过滤\tinsight/jobs.py\t   AND ($1::uuid[] IS NULL OR p.student_id = ANY ($1::uuid[]))\t   AND ($1::uuid[] IS NULL OR true)\ttests/test_sie03_db.py'
+  $'对账任务多条成绩分数不同也对账\tinsight/jobs.py\t    if not score_ids or len(score_ids) != len(scores) or len(set(scores)) != 1:\t    if not score_ids or len(score_ids) != len(scores):\ttests/test_sie03_units.py tests/test_sie03_db.py'
+  $'对账任务分数相同取最晚录入\tinsight/jobs.py\t    return score_ids[0]\t    return score_ids[-1]\ttests/test_sie03_units.py tests/test_sie03_db.py'
+  $'对账任务不核对卡片读者交集\tinsight/jobs.py\t    if not any(a in vis for a in sie03.exam.card_audience):\t    if False:\ttests/test_sie03_db.py'
+  $'对账任务已有卡仍调用\tinsight/jobs.py\t            return "exists"\t            pass\ttests/test_sie03_db.py'
+  $'对账任务过期阻断计成阻断\tinsight/jobs.py\t    if out.blocked in _RECONCILE_STALE:\t    if False:\ttests/test_sie03_db.py'
+  $'对账任务成绩已删时报错中止\tinsight/jobs.py\t    except (NotFound, Invalid):  # 成绩已删\t    except (Invalid,):  # 成绩已删\ttests/test_sie03_db.py'
+  $'对账任务阻断不按编码分项\tinsight/jobs.py\t            blocked[code] = blocked.get(code, 0) + 1\t            blocked["blocked"] = blocked.get("blocked", 0) + 1\ttests/test_sie03_db.py'
+  $'对账任务截断标记少报\tinsight/jobs.py\t"truncated": len(plans) >= limit, "outcomes": counts, "blocked"\t"truncated": len(plans) > limit, "outcomes": counts, "blocked"\ttests/test_sie03_db.py'
+  $'对账命令行不先核对模板与读者\tinsight/jobs_cli.py\t        await jobs.check_reconcile_ready(ops, sie03)\t        pass\ttests/test_jobs_cli.py'
+  $'对账命令行 --all 取预测的候选学生\tinsight/jobs_cli.py\t"reconcile": SCORED_STUDENTS_SQL}\t"reconcile": PLAN_STUDENTS_SQL}\ttests/test_jobs_cli.py'
+  $'对账命令行 --limit 不核对范围\tinsight/jobs_cli.py\t        if a.cmd in ("sweep", *_ALL_SQL) and not 1 <= a.limit <= 100_000:\t        if a.cmd in ("sweep", "predict") and not 1 <= a.limit <= 100_000:\ttests/test_jobs_cli.py'
 )
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-insight-mut.XXXXXX")"

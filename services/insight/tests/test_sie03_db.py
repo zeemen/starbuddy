@@ -1168,3 +1168,103 @@ async def test_predict_plans_job_writes_updates_and_stops_at_freeze(sie03db):
         assert after["plans"] == 1 and after["outcomes"]["insufficient_evidence"] == 1
         assert q(db, f"SELECT interval_low || '|' || interval_high FROM insight.exam_prediction WHERE exam_record_id = '{plan}'") == frozen
     reset(db)
+
+
+async def frozen_plan(db, exam_type: str, mastery_rows) -> tuple[str, float, float]:
+    """考试安排 + 预测 + 冻结（还没录成绩）；返回安排 ID 与冻结的区间"""
+    tomorrow = await shanghai_today(db) + timedelta(days=1)
+    plan = await plan_exam(db, exam_type, tomorrow, 100, [NODE_A, NODE_B])
+    contract_type = "mock" if exam_type.startswith("mock") else exam_type  # 契约 ExamSpec.exam_type（predict.EXAM_TYPES）
+    async with Ops(db) as ops:
+        out = await ops.predict(S4, {"subject": "aya", "exam_type": contract_type, "exam_date": tomorrow.isoformat(), "full_score": 100,
+                                     "scope_node_ids": [NODE_A, NODE_B]}, mastery_rows, P3)
+    assert await freeze_today(db, plan) == 1
+    return plan, float(out.low), float(out.high)
+
+
+async def test_reconcile_plans_job_writes_cards_and_skips_disagreeing_scores(sie03db):
+    """对账定时任务（specs/sie-exam-reconcile-trigger）：只取预测已冻结、还没有对账卡、已录当前成绩的安排；区间内、低于区间出卡，
+    高于区间按编码计阻断不写；两条成绩分数不同不对账，删掉一条后下一轮出卡；分数相同用最早录入的那条；未冻结的不取；已有卡不重复。
+    对账模板未审核、卡片读者与可见范围没有交集时先核对就报错"""
+    from insight import jobs
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    rows = [mr(0, NODE_A, "execute", (0, 1), now), mr(1, NODE_B, "execute", (2, 3), now)]
+    await sync(db, rows)
+    d = json.loads(P3_PATH.read_text(encoding="utf-8"))
+    d["exam"]["templates"]["reconcile"]["key"] = TPL_PREDICT_AGENT  # 模板上限只到 agent：卡片读者与可见范围的交集为空
+    no_aud = parse_sie03(d, env="test")
+    d["exam"]["templates"]["reconcile"]["key"] = "syn.exam.missing"
+    no_tpl = parse_sie03(d, env="test")
+    cards = f"SELECT count(*) FROM insight.exam_reconciliation WHERE student_id = '{S4}'"
+    p_in, low, high = await frozen_plan(db, "monthly", rows)
+    s_in = await score_exam(db, p_in, round((low + high) / 2, 1))
+    p_below, low_b, _ = await frozen_plan(db, "midterm", rows)
+    assert low_b > 0
+    s_below = await score_exam(db, p_below, 0)
+    p_above, _, high_a = await frozen_plan(db, "final", rows)
+    assert high_a < 100
+    s_above = await score_exam(db, p_above, 100)
+    p_dis, _, _ = await frozen_plan(db, "mock1", rows)
+    await score_exam(db, p_dis, 0)
+    s_dis2 = await score_exam(db, p_dis, 5)
+    p_same, _, _ = await frozen_plan(db, "other", rows)
+    s_same1 = await score_exam(db, p_same, 0)
+    await score_exam(db, p_same, 0)
+    tomorrow = await shanghai_today(db) + timedelta(days=1)
+    p_open = await plan_exam(db, "monthly", tomorrow, 100, [NODE_A, NODE_B])  # 有预测、没冻结：不取
+    async with Ops(db) as ops:
+        await ops.predict(S4, {"subject": "aya", "exam_type": "monthly", "exam_date": tomorrow.isoformat(), "full_score": 100,
+                               "scope_node_ids": [NODE_A, NODE_B]}, rows, P3)
+    s_open = await score_exam(db, p_open, 0)
+    async with Ops(db) as ops:
+        for bad in (no_aud, no_tpl):
+            with pytest.raises(Unavailable):
+                await jobs.check_reconcile_ready(ops, bad)
+        await jobs.check_reconcile_ready(ops, P3)
+        assert (await jobs.reconcile_plans(ops, P3, [], 100))["plans"] == 0  # 点名为空（全部被处理判据滤掉）
+        assert (await jobs.reconcile_plans(ops, P3, [str(uuid.uuid4())], 100))["plans"] == 0  # 只处理点名的学生
+        assert q(db, cards) == "0"
+        capped = await jobs.reconcile_plans(ops, P3, [S4], 1)
+        assert capped["plans"] == 1 and capped["truncated"] and capped["outcomes"]["written"] == 1  # 最早录成绩的一份：区间内
+        run = await jobs.reconcile_plans(ops, P3, [S4], 100)
+        assert run["plans"] == 4 and not run["truncated"]
+        assert run["outcomes"] == {"written": 2, "exists": 0, "scores_disagree": 1, "not_matching": 0}
+        assert run["blocked"] == {"no_direction_for_above_interval": 1}
+        assert q(db, cards) == "3"
+        card = lambda plan: json.loads(q(db, "SELECT to_jsonb(r) FROM insight.exam_reconciliation r JOIN insight.exam_prediction p "  # noqa: E731
+                                             f"ON p.id = r.prediction_id WHERE p.exam_record_id = '{plan}'"))
+        c_in, c_below, c_same = card(p_in), card(p_below), card(p_same)
+        assert c_in["in_interval"] is True and c_in["deviation_directions"] == [] and c_in["exam_record_id"] == s_in
+        assert c_below["in_interval"] is False and c_below["deviation_directions"] == ["diagnosis_optimistic"]
+        assert c_below["exam_record_id"] == s_below and c_below["deviation_nodes"] == [] and c_below["adjustments"] == ["none"]
+        assert c_same["exam_record_id"] == s_same1  # 分数相同：最早录入的那条
+        for c in (c_in, c_below, c_same):
+            assert c["audience"] == ["student", "guardian"]
+        for plan in (p_above, p_dis, p_open):
+            assert q(db, "SELECT count(*) FROM insight.exam_reconciliation r JOIN insight.exam_prediction p ON p.id = r.prediction_id "
+                         f"WHERE p.exam_record_id = '{plan}'") == "0"
+        assert q(db, f"SELECT count(*) FROM insight.claim WHERE student_id = '{S4}' AND status = 'to_verify'") == "0"
+        again = await jobs.reconcile_plans(ops, P3, [S4], 100)  # 已有卡的不再取；高于区间、分数不同的照样计
+        assert again["plans"] == 2 and again["outcomes"]["written"] == 0 and again["outcomes"]["scores_disagree"] == 1
+        assert q(db, cards) == "3"
+        await delete_exam(db, s_dis2)  # 录错的一方删掉之后，下一轮自动对账
+        fixed = await jobs.reconcile_plans(ops, P3, [S4], 100)
+        assert fixed["plans"] == 2 and fixed["outcomes"]["written"] == 1 and fixed["outcomes"]["scores_disagree"] == 0
+        assert q(db, cards) == "4"
+        # 取出之后别的运行已经写了卡：计 exists，不再调用；成绩取出之后被删：计 not_matching
+        pred_in = q(db, f"SELECT id FROM insight.exam_prediction WHERE exam_record_id = '{p_in}'")
+        pred_above = q(db, f"SELECT id FROM insight.exam_prediction WHERE exam_record_id = '{p_above}'")
+        fm = forbidden_matcher()
+        assert await jobs.reconcile_one(ops, P3, {"prediction_id": pred_in, "student_id": S4, "score_ids": [s_in],
+                                                  "scores": ["1.0"]}, fm) == "exists"
+        assert await jobs.reconcile_one(ops, P3, {"prediction_id": pred_above, "student_id": S4, "score_ids": [s_dis2],
+                                                  "scores": ["5.0"]}, fm) == "not_matching"
+        assert await jobs.reconcile_one(ops, P3, {"prediction_id": pred_above, "student_id": S4, "score_ids": [s_above],
+                                                  "scores": ["100.0"]}, fm) == "blocked:no_direction_for_above_interval"
+        # 成绩所挂的预测还没冻结（取出之后安排被改过）：reconcile_exam 的阻断 prediction_not_frozen 计 not_matching，不计阻断
+        assert await jobs.reconcile_one(ops, P3, {"prediction_id": pred_above, "student_id": S4, "score_ids": [s_open],
+                                                  "scores": ["0.0"]}, fm) == "not_matching"
+    assert q(db, cards) == "4"
+    reset(db)

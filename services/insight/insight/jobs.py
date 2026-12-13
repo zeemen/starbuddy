@@ -164,6 +164,86 @@ async def predict_plans(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[
     return {"plans": len(plans), "truncated": len(plans) >= limit, "outcomes": counts}
 
 
+# ---------- 考后对账定时任务（specs/sie-exam-reconcile-trigger） ----------
+# 预测已冻结、还没有对账卡、至少有一条当前成绩的考试安排（成绩按 plan_record_id 挂在预测的安排上，0034）。
+# 一份安排一行：当前成绩按录入先后排的 ID 与分数（分数转文本比较：numeric(5,1) 同值同文本）。只读 ID 与分数
+RECONCILE_PLANS_SQL = """
+SELECT p.id::text AS prediction_id, p.student_id::text AS student_id,
+       array_agg(s.id::text ORDER BY s.created_at, s.id) AS score_ids,
+       array_agg(s.raw_score::text ORDER BY s.created_at, s.id) AS scores
+  FROM insight.exam_prediction p
+  JOIN insight.exam_record s ON s.plan_record_id = p.exam_record_id AND s.student_id = p.student_id
+ WHERE p.frozen_at IS NOT NULL AND s.raw_score IS NOT NULL AND s.superseded_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM insight.exam_reconciliation r WHERE r.prediction_id = p.id)
+   AND ($1::uuid[] IS NULL OR p.student_id = ANY ($1::uuid[]))
+ GROUP BY p.id, p.student_id
+ ORDER BY min(s.created_at), p.id
+ LIMIT $2"""
+RECONCILE_REASONS = ("written", "exists", "scores_disagree", "not_matching")
+# Sie03Store.reconcile_exam 的这几个阻断编码说的是成绩或安排在取出之后变了（成绩被替换或删、预测没了或还没冻结），计 not_matching；
+# 其余阻断编码（高于区间没有方向、渲染被拦、读者为空等）按编码分项计
+_RECONCILE_STALE = frozenset({"not_a_current_planned_score", "no_prediction", "prediction_not_frozen"})
+
+
+def pick_score(score_ids: Sequence[str], scores: Sequence[str]) -> str | None:
+    """一份安排有多条当前成绩时选哪条（第七节第 2 条）：分数全部相同用最早录入的那条；分数不同返回 None，这一份不对账
+    （不替学生、家长二选一，也不取平均，规则 6）。score_ids 与 scores 按录入先后一一对应"""
+    if not score_ids or len(score_ids) != len(scores) or len(set(scores)) != 1:
+        return None
+    return score_ids[0]
+
+
+async def check_reconcile_ready(ops: Sie03Store, sie03: Sie03Policy) -> None:
+    """跑之前核对一次：对账模板已审核，卡片读者（card_audience）与可见范围（reconcile_visibility ∩ 模板上限）有交集，
+    否则 Unavailable，整个任务不逐个学生报错（与 Sie03Store.reconcile_exam 的 no_audience 同一口径）"""
+    ref = sie03.exam.reconcile_template
+    async with ops.pool.acquire() as conn:
+        tpl = await Sie03Store._template(conn, ref.key, ref.version, "exam")
+    vis = Sie03Store._visibility(sie03.exam.reconcile_visibility, tpl)
+    if not any(a in vis for a in sie03.exam.card_audience):
+        raise Unavailable("reconcile audience")
+
+
+async def reconcile_one(ops: Sie03Store, sie03: Sie03Policy, plan: Mapping[str, Any], forbidden: Forbidden) -> str:
+    """处理一份候选安排，返回计数原因（RECONCILE_REASONS 之一，或 "blocked:<阻断编码>"）。node_results / directions 都不传
+    （逐节点得分率等 KGE-05）。已有卡（取出之后被别的运行写了）计 exists，不再调用"""
+    score = pick_score(plan["score_ids"], plan["scores"])
+    if score is None:
+        return "scores_disagree"
+    async with ops.pool.acquire() as conn:
+        if await conn.fetchval("SELECT EXISTS (SELECT 1 FROM insight.exam_reconciliation WHERE prediction_id = $1::uuid)",
+                               plan["prediction_id"]):
+            return "exists"
+    try:
+        out = await ops.reconcile_exam(plan["student_id"], score, sie03, forbidden)
+    except (NotFound, Invalid):  # 成绩已删、分数与区间对不上：不另建
+        return "not_matching"
+    if out.blocked in _RECONCILE_STALE:
+        return "not_matching"
+    if out.blocked is not None:
+        return f"blocked:{out.blocked}"
+    return "written"
+
+
+async def reconcile_plans(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[str] | None, limit: int,
+                          forbidden: Forbidden | None = None) -> dict[str, Any]:
+    """对预测已冻结、还没有对账卡、已录成绩的考试安排逐份生成对账判断与对账卡（Sie03Store.reconcile_exam，算法、阻断规则、
+    模板、可见范围一律沿用）。students 为 None 时取全部；调用方先过 processing.keep_allowed。只返回计数，不带学生 ID 与分数"""
+    fm = forbidden or forbidden_matcher()
+    async with ops.pool.acquire() as conn:
+        plans = await conn.fetch(RECONCILE_PLANS_SQL, None if students is None else list(students), limit)
+    counts = dict.fromkeys(RECONCILE_REASONS, 0)
+    blocked: dict[str, int] = {}
+    for p in plans:
+        reason = await reconcile_one(ops, sie03, p, fm)
+        if reason.startswith("blocked:"):
+            code = reason.removeprefix("blocked:")
+            blocked[code] = blocked.get(code, 0) + 1
+        else:
+            counts[reason] += 1
+    return {"plans": len(plans), "truncated": len(plans) >= limit, "outcomes": counts, "blocked": dict(sorted(blocked.items()))}
+
+
 async def evaluate_triggers(ops: Sie03Store, student: str, sie03: Sie03Policy) -> list[tuple[str, Suggestion]]:
     """触发规则 v1：只写建议（suggested），给编排层与今日计划读（0033 授学习服务只读）"""
     return await ops.evaluate_triggers(student, sie03)

@@ -181,6 +181,11 @@ staging 不启用中圈指标静默重算（`metrics` 任务，2026-12-04 决定
 `predict`（考试预测，specs/sie-exam-predict-trigger）：参数固定为 `[predict, --all]`，只填 `schedule`，要排在考试当天零点（上海）
 之前（零点以后由 `freeze` 冻结、本任务不再取）；它读 `sie03.signed.json`，其中 `exam.prediction_visibility` 至少要含 `agent`，
 与已审核预测模板的上限没有交集时任务退出码 2、不写。不填就不跑，不会生成预测，对账卡也就无从生成。
+`reconcile`（考后对账，specs/sie-exam-reconcile-trigger）：参数固定为 `[reconcile, --all]`，只填 `schedule`（合成默认每小时 :31；
+成绩随时会录，对账只能在冻结之后）。它读 `sie03.signed.json`：生成的对账判断按 `exam.reconcile_visibility` 与模板上限的交集对学生、
+家长可见（画像可见范围，必停项，由 SIE 负责人签），`exam.card_audience` 与这个可见范围没有交集、或对账模板未审核时任务退出码 2、不写。
+一份考试安排有多条当前成绩且分数不同时不对账（任务输出的 `scores_disagree`），录错的一方删掉后下一轮自动对账；高于区间仍阻断不出卡
+（输出的 `blocked`）。不填就不跑，不会生成对账卡。学生、家长要等 BFF 的对账读取通道接上才看得到（第⑤环，另立任务包）。
 `metrics`（中圈指标静默重算）staging 不启用（2026-12-04 决定），`model-call-purge` 在 0060 执行并决定启用后才加——两者在骨架里都是注释。
 
 ### 9. 周报 `weekly.signed.json` 与 `weekly-check.signed.json`（SIE 负责人 + 产品；词表另需数学教研）

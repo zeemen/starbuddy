@@ -106,6 +106,16 @@ jobs:
     identity: insight
     args: [predict, --all]
     env: [INSIGHT_SIE03]
+  reconcile:
+    $comment: >-
+      考后对账（insight.jobs reconcile --all → jobs.reconcile_plans；specs/sie-exam-reconcile-trigger）：预测已冻结、还没有对账卡、
+      已录成绩的考试安排逐份生成对账判断与对账卡（可见范围取签字配置与模板上限的交集，卡片读者再取交集）；多条成绩分数不同时不对账。
+      读签字的 SIE-03 配置（INSIGHT_SIE03，exam.card_audience 要与对账可见范围有交集）。成绩随时会录、对账只能在冻结之后，
+      频率与时刻（合成默认每小时 :31）待人签字
+    schedule: hourly :31
+    identity: insight
+    args: [reconcile, --all]
+    env: [INSIGHT_SIE03]
   weekly:
     $comment: >-
       上一周的家长周报与学生成长手记（insight.jobs weekly → jobs.weekly_reports）；周报配置未签字时 test 以外不生成。
