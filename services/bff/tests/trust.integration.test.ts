@@ -20,7 +20,7 @@ import type { DisputeClient, DisputeOutcome, DisputeRequest, ExamViewClient, Exa
 import { CLAIM_HOLD_MS, MemoryExportStore } from '../src/trust/exports.ts';
 import { TRUST_FEATURES } from '../src/trust/features.ts';
 import { HASHED_FIELDS, LOG_FIELDS } from '../src/observability/log.ts';
-import { HAS_DB, setupHarness, type Harness } from './harness.ts';
+import { ensureExamScopeNodes, HAS_DB, setupHarness, type Harness } from './harness.ts';
 import { callAs, ORIGIN, startShell, type ShellHarness } from './shell-harness.ts';
 
 const TPL = 'syn.trust.node_mastery';      // 对外白名单里
@@ -30,6 +30,7 @@ const MISSING = '5e000000-0000-4000-8000-0000000000ff';
 let h: Harness;
 let shell: ShellHarness;  // 开关全开
 let off: ShellHarness;    // 缺省（开关全关）
+let dropExamScope: () => Promise<void> = async () => {};
 const logs: Record<string, unknown>[] = [];
 let offset = 0;  // 注入时钟的偏移（删除确认的近期登录窗口用）
 // 单包上限放大：中途断开的用例用 32 MB 合成包，保证本机回环的内核缓冲吃不下（specs/export-download-voucher）
@@ -160,6 +161,7 @@ const dayPlus = (n: number) => new Date(Date.now() + 8 * 3600_000 + n * 86400_00
 before(async () => {
   if (!HAS_DB) return;
   h = await setupHarness();
+  dropExamScope = await ensureExamScopeNodes(h.su);  // 考试安排的范围节点须在已发布地图里（迁移 0077）
   await h.su.query(`INSERT INTO insight.claim_template (template_key, version, target_type, max_visibility, max_ttl, text_template, status, reviewed_by, reviewed_at)
                     VALUES ($1, 1, 'node', ARRAY['agent', 'student', 'guardian'], interval '60 days', '（合成模板）', 'approved', 'synthetic', now()),
                            ($2, 1, 'node', ARRAY['agent', 'student', 'guardian'], interval '60 days', '（合成模板）', 'approved', 'synthetic', now())
@@ -180,6 +182,7 @@ after(async () => {
   if (!HAS_DB) return;
   await shell.close();
   await off.close();
+  await dropExamScope();
   await h.close();
 });
 
@@ -476,6 +479,8 @@ test('考试录入：学生、家长都能录安排（同一场复用）；按�
     { ...plan, exam_date: dayPlus(-1) }, { ...plan, exam_date: dayPlus(400) }, { ...plan, full_score: 301 }, { ...plan, full_score: 99.5 },
     { ...plan, exam_type: 'mock' }, { ...plan, scope_node_ids: [] }, { ...plan, scope_node_ids: ['not a node'] }, { ...plan, subject: 'nope' },
     { ...plan, extra: 1 },
+    // 迁移 0077：格式合法、但不在已发布地图知识点层的范围（地图里没有的编号、主题层）
+    { ...plan, scope_node_ids: ['MATH.TRU.T1.NOPE'] }, { ...plan, scope_node_ids: ['MATH.TRU.T1'] },
   ];
   for (const x of bad) assert.equal((await post(F.kid.account, `/students/${F.kid.id}/exams`, x)).status, 422, JSON.stringify(x));
   assert.equal((await post(F.kid.account, `/students/${F.kid.id}/exams/${a.body.exam_id}/score`, { raw_score: 121 })).status, 422, '超过满分');

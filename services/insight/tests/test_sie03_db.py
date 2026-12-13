@@ -519,13 +519,40 @@ async def bff(db, account: str) -> asyncpg.Connection:
     return c
 
 
+EXAM_MAP = "6d500000-0000-4000-8000-0000000000e1"  # 没有已发布数学地图时，录考试安排临时用的合成已发布版本（录完即删）
+
+
+def ensure_exam_nodes(db, nodes: list[str]) -> bool:
+    """迁移 0077：考试安排的范围节点必须在已发布数学地图里、知识点层。已有已发布地图就在它上面追加（ON CONFLICT DO NOTHING，
+    与 test_kge04_db 同一合成主题 MATH.SYN.EQ）；没有就建一个临时已发布版本，返回 True 由调用方录完后删掉（不影响后面的模块各自建地图）"""
+    created = q(db, "SELECT count(*) FROM kge.map_version WHERE subject = 'aya' AND status = 'published'") == "0"
+    rows = ", ".join(f"((SELECT id FROM m), '{n}', 'node', '{n.rsplit('.', 1)[0]}', 'kp', '（合成）考试范围节点', '{{apply}}')" for n in nodes)
+    db.psql(("SET session_replication_role = replica;"
+             + (f"INSERT INTO kge.map_version (id, subject, standard_year, version, status, published_at) VALUES "
+                f"('{EXAM_MAP}', 'aya', 2022, '0.0.5', 'published', now());" if created else "")
+             + "WITH m AS (SELECT id FROM kge.map_version WHERE subject = 'aya' AND status = 'published') "
+               "INSERT INTO kge.knowledge_node (map_version_id, id, level, parent_id, kind, name, cognitive_levels) VALUES "
+               "((SELECT id FROM m), 'MATH.SYN', 'domain', NULL, NULL, '（合成）领域', '{}'), "
+               "((SELECT id FROM m), 'MATH.SYN.EQ', 'topic', 'MATH.SYN', NULL, '（合成）主题', '{}'), "
+             + rows + " ON CONFLICT DO NOTHING; SET session_replication_role = origin;"))
+    return created
+
+
+def drop_exam_map(db) -> None:
+    db.psql(f"SET session_replication_role = replica; DELETE FROM kge.knowledge_node WHERE map_version_id = '{EXAM_MAP}'; "
+            f"DELETE FROM kge.map_version WHERE id = '{EXAM_MAP}'; SET session_replication_role = origin;")
+
+
 async def plan_exam(db, exam_type: str, day, full: int, nodes: list[str], student: str = S4) -> str:
+    created = ensure_exam_nodes(db, nodes)
     c = await bff(db, GC)
     try:
         return str(await c.fetchval("SELECT insight.submit_exam_plan($1::uuid, 'aya', $2, $3::date, $4::numeric, $5::text[])",
                                     student, exam_type, day, full, nodes))
     finally:
         await c.close()
+        if created:
+            drop_exam_map(db)
 
 
 async def score_exam(db, plan: str, raw: float, student: str = S4) -> str:

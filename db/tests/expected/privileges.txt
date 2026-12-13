@@ -600,6 +600,7 @@ func|insight.dispute_step_allowed(text,text,text,text)|starbuddy_insight|EXECUTE
 func|insight.exam_delete_target(uuid)|PUBLIC|EXECUTE|SUPERUSER
 func|insight.exam_freeze_at(date)|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.exam_freeze_at(date)|starbuddy_insight|EXECUTE|SUPERUSER
+func|insight.exam_scope_on_map(platform.subject,text[])|starbuddy_authz|EXECUTE|starbuddy_authz
 func|insight.freeze_due_predictions(timestamp with time zone)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|insight.freeze_due_predictions(timestamp with time zone)|starbuddy_scheduler|EXECUTE|starbuddy_authz
 func|insight.guardian_goal_view(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1037,6 +1038,7 @@ owner|insight.claim_log()|starbuddy_authz
 owner|insight.delete_exam_record(uuid,uuid)|starbuddy_authz
 owner|insight.delete_guardian_report(uuid,text,integer)|starbuddy_authz
 owner|insight.delete_self_report(uuid,text,integer)|starbuddy_authz
+owner|insight.exam_scope_on_map(platform.subject,text[])|starbuddy_authz
 owner|insight.freeze_due_predictions(timestamp with time zone)|starbuddy_authz
 owner|insight.guardian_goal_view(uuid)|starbuddy_authz
 owner|insight.link_probe_attempt(uuid,uuid,uuid)|starbuddy_authz

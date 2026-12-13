@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { withAccount } from '../src/metering/db.ts';
+import { ensureExamScopeNodes } from './harness.ts';
 import { fetchAs, startShell, type ShellHarness } from './shell-harness.ts';
 
 const HAS_DB = Boolean(process.env['PGHOST']);
@@ -24,6 +25,7 @@ const ID = {
 let su: pg.Pool;
 let bff: pg.Pool;
 let shell: ShellHarness;
+let dropExamScope: () => Promise<void> = async () => {};
 let base = '';
 const logs: Record<string, unknown>[] = [];
 /** 考试记录删除后的通知（洞察服务客户端的替身）：记下参数，回答由 notifyOk 控制 */
@@ -52,6 +54,7 @@ before(async () => {
       seeder.release(true);
     }
   }
+  dropExamScope = await ensureExamScopeNodes(su);  // 考试安排的范围节点须在已发布地图里（迁移 0077）
   bff = new pg.Pool({ user: 'bff_app', max: 5 });
   shell = await startShell(bff, su, { log: (l) => logs.push(l),
     onboarding: { examDeleted: { notify: async (...a) => { notes.push(a); return notifyOk; } } } });
@@ -61,6 +64,7 @@ before(async () => {
 after(async () => {
   if (!HAS_DB) return;
   await shell.close();
+  await dropExamScope();
   await bff.end();
   await su.end();
 });
