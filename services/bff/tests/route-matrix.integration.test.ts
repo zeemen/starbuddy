@@ -120,6 +120,7 @@ export const SAMPLES: Record<string, Sample> = {
   'GET /students/{student_id}/disputes': none,
   'POST /students/{student_id}/disputes/{dispute_id}/withdraw': b(() => ({ idempotency_key: 'matrix-key-0000000002' })),
   'POST /students/{student_id}/exams': b(() => ({ subject: 'aya', exam_type: 'monthly', exam_date: dayPlus(10), full_score: 100, scope_node_ids: ['MATH.TRU.T1.A'] })),
+  'GET /students/{student_id}/exams/scope-options/{subject}': none,
   'POST /students/{student_id}/exams/{exam_id}/score': b(() => ({ raw_score: 90 })),
   'GET /students/{student_id}/exams/{exam_id}/prediction': none,
   'GET /students/{student_id}/exams/{exam_id}/reconciliation': none,
@@ -630,6 +631,8 @@ test('H6 阳性对照：本人用真实二级 ID 的同一请求能通过授权�
         who = gU;                 // 建档：没有孩子的家长建一个（不改 F 家庭的孩子列表）
       } else if (k.includes('/enrollments/{subject}')) {
         subject = 'politics';     // 选科与暂停：用道法，不动 S 在读的数学（今日计划用例要它）
+      } else if (k.includes('/exams/scope-options/{subject}')) {
+        subject = 'aya';          // 考试范围可选项：学科是产品命名空间（与录考试安排同一套），学科码 404
       }
       let ids = SEC.S;
       if (k === 'POST /students/{student_id}/exports/{export_job_id}/download') {

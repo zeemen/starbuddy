@@ -161,6 +161,11 @@ SM=(
   $'信任：家长可提“那次只是失误”\tsrc/http/trust-routes.ts\tif (kind === \'one_off_slip\' && s.kind !== \'student\') return problem(P.FORBIDDEN);\t'
   $'信任：异议不核对判断可见\tsrc/http/trust-routes.ts\tif (!(await visibleClaims(q, id, audience, [claimId], DISPUTABLE)).has(claimId)) return null;\t'
   $'信任：异议幂等键原样转发\tsrc/http/trust-routes.ts\tkind: kind as DisputeKind, idempotencyKey: idem }\tkind: kind as DisputeKind, idempotencyKey: key }'
+  # 考试范围可选项（specs/sie-exam-scope PR 3a）
+  $'信任：考试范围不核对可读\tsrc/http/trust-routes.ts\tif (!SCOPE_SUBJECTS.has(subject) || !(await readable(ctx.q, id))) return problem(P.NOT_FOUND);\tif (!SCOPE_SUBJECTS.has(subject)) return problem(P.NOT_FOUND);'
+  $'信任：考试范围不看在读\tsrc/http/trust-routes.ts\tconst version = (subjects as string[]).includes(subject) ? maps.versions.get(subject)! : null;\tconst version = maps.versions.get(subject) ?? \'0\';'
+  $'信任：考试范围列出空主题\tsrc/kge-map.ts\t.map((d) => ({ ...d, topics: d.topics.filter((t) => t.nodes.length > 0) }))\t.map((d) => ({ ...d, topics: d.topics }))'
+  $'信任：考试范围列出空领域\tsrc/kge-map.ts\t.filter((d) => d.topics.length > 0);\t;'
   # 撤回异议（sie-deletion-generation 3c）
   $'信任：撤回不在库里找本人的异议\tsrc/http/trust-routes.ts\t    if (rows.length === 0) return null;\t'
   $'信任：撤回幂等键原样转发\tsrc/http/trust-routes.ts\tdisputeId, idempotencyKey: idem }\tdisputeId, idempotencyKey: key }'
@@ -261,7 +266,7 @@ SM=(
   $'星图v1：跳过授权直接调用\tsrc/star-map/v1.ts\treturn rows[0]?.ok === true;\treturn true;'
   $'星图v1：用迁移判断画星\tsrc/star-map/v1.ts\tconst mastery = matching.filter((c) => rules.mastery.has(templateRef(c.template_key, c.template_version)));\tconst mastery = matching.filter((c) => rules.mastery.has(templateRef(c.template_key, c.template_version)) || rules.transfer.has(templateRef(c.template_key, c.template_version)));'
   $'星图v1：白名单不检查\tsrc/star-map/v1.ts\t\\n      && rules.external.has(templateRef(c.template_key, c.template_version))\t'
-  $'星图v1：暂停学科也取\tsrc/star-map/v1.ts\tWHERE e.student_id = $1 AND e.status = \'active\' AND c.status\tWHERE e.student_id = $1 AND c.status'
+  $'星图v1：暂停学科也取\tsrc/kge-map.ts\tWHERE e.student_id = $1 AND e.status = \'active\' AND c.status\tWHERE e.student_id = $1 AND c.status'
   $'星图v1：虚线开关关也画虚线\tsrc/star-map/v1.ts\tconst pending = rules.dashed ? mastery.find(\tconst pending = true ? mastery.find('
   $'星图v1：开关关闭也注册 v1\tsrc/http/routes.ts\t...(starMap.has(\'starmap_v1\') ? STAR_MAP_V1_ROUTES : [])\t...STAR_MAP_V1_ROUTES'
   $'星图v1：学习服务响应多字段也收\tsrc/star-map/nodes-client.ts\tif (Object.keys(n).sort().join(\',\') !== NODE_KEYS || \tif ('

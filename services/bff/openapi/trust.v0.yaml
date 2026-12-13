@@ -517,6 +517,64 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+  /bff/v0/students/{student_id}/exams/scope-options/{subject}:
+    get:
+      x-sb-auth: session
+      x-sb-rate-buckets: [exam_view.session.minute]
+      operationId: getExamScopeOptions
+      description: >
+        开关 reconcile（specs/sie-exam-scope 第二节第 1 条）。考试范围的可选项：该学科当前已发布知识地图的 领域 → 主题 → 知识点，
+        只有 ID 与名称（公共知识层，不读、不返回任何个人数据）。授权与录考试安排相同（学生本人或有效绑定家长；无权与不存在同一个 404）。
+        subjects 是该学生“在读且有已发布地图”的学科；请求的学科不在其中时 map_version 为 null、domains 为空，此时录不了考试安排
+        （库函数要求范围节点都在已发布地图里，迁移 0077）。父节点读不到的主题、知识点不出现，没有知识点的主题、没有主题的领域也不出现。
+        学科是产品命名空间（与录考试安排的 subject 相同），其余值 404。限流：每会话每分钟 30 次（与预测、对账卡共用）。
+      parameters:
+        - $ref: '#/components/parameters/StudentId'
+        - { name: subject, in: path, required: true, description: 学科（产品命名空间）, schema: { type: string, enum: [aya, wenli, zhixing] } }
+        - $ref: '#/components/parameters/Session'
+      responses:
+        '200':
+          description: 可选的范围
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [student_id, subject, subjects, map_version, domains]
+                properties:
+                  student_id: { type: string, format: uuid }
+                  subject: { type: string, enum: [aya, wenli, zhixing] }
+                  subjects: { type: array, items: { type: string, enum: [aya, wenli, zhixing] } }
+                  map_version: { type: [string, 'null'] }
+                  domains:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, topics]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        topics:
+                          type: array
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required: [id, name, nodes]
+                            properties:
+                              id: { type: string }
+                              name: { type: string }
+                              nodes:
+                                type: array
+                                items:
+                                  type: object
+                                  additionalProperties: false
+                                  required: [id, name]
+                                  properties: { id: { type: string }, name: { type: string } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /bff/v0/students/{student_id}/exams/{exam_id}/score:
     post:
       x-sb-auth: session

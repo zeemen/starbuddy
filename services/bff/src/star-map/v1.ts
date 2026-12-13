@@ -17,6 +17,7 @@
 // “知识迁移”维度的判断不画星，只用于该科的迁移摘要位。
 // 学习服务 409 MASTERY_UNAVAILABLE、不可用、地图版本或星集合与 BFF 看到的不一致：该科星全部中性（不下发任何星态）。
 // no_map 或 BFF 看不到已发布地图：“地图建设中”（status = building，不调学习服务 / 不画星）。
+import { enrolledSubjects, publishedMaps, type MapRow } from '../kge-map.ts';
 import { withAccount } from '../metering/db.ts';
 import type { Query, ShellDeps } from '../http/routes.ts';
 import type { ShellConfig } from '../shell/config.ts';
@@ -26,8 +27,6 @@ import { forbiddenHits, lexicon } from '../trust/lexicon.ts';
 import { toDisplay, type Display } from './display-state.ts';
 import type { StarMapSubject, StarNode, StarNodesOutcome } from './nodes-client.ts';
 
-/** 学科显示顺序（与选科、今日计划同一顺序；英语搁置） */
-const ORDER = ['math', 'chinese', 'politics'];
 const SOLID = new Set(['hypothesis', 'established']);
 
 export interface ClaimRow {
@@ -122,8 +121,6 @@ export interface StarMapV1 {
   skies: OutSky[];
 }
 
-interface MapRow { subject: string; id: string; level: 'domain' | 'topic' | 'node'; name: string; parent_id: string | null }
-interface Enrolled { code: string; product: StarMapSubject }
 
 /** 上海时区的日期（下一次验证任务只给日期） */
 const shanghaiDay = (d: Date): string => new Date(d.getTime() + 8 * 3600_000).toISOString().slice(0, 10);
@@ -166,24 +163,9 @@ export async function getStarMapV1(deps: ShellDeps, cfg: ShellConfig, session: {
     const q: Query = (sql, p) => c.query(sql, p);
     await c.query('SET TRANSACTION READ ONLY');
     if (!(await readable(q, studentId))) return null;
-    const { rows: enrolled } = await q<Enrolled>(
-      `SELECT c.code, c.product::text AS product FROM platform.subject_enrollment e
-         JOIN platform.subject_catalog c ON c.product = e.subject
-        WHERE e.student_id = $1 AND e.status = 'active' AND c.status <> 'planned' AND c.product IN ('aya', 'wenli', 'zhixing')
-        ORDER BY array_position($2::text[], c.code) NULLS LAST, c.code`, [studentId, ORDER]);
-    const products = enrolled.map((e) => e.product);
-    const { rows: versions } = products.length === 0 ? { rows: [] as { subject: string; version: string }[] }
-      : await q<{ subject: string; version: string }>(
-        `SELECT v.subject::text AS subject, v.version FROM kge.map_version v
-          WHERE v.status = 'published' AND v.subject = ANY ($1::platform.subject[])`, [products]);
-    const { rows: mapRows } = versions.length === 0 ? { rows: [] as MapRow[] } : await q<MapRow>(
-      `SELECT v.subject::text AS subject, n.id, n.level, n.name, n.parent_id
-         FROM kge.map_version v JOIN kge.knowledge_node n ON n.map_version_id = v.id
-        WHERE v.status = 'published' AND n.status = 'active' AND n.level IN ('domain', 'topic', 'node')
-          AND v.subject = ANY ($1::platform.subject[])
-        ORDER BY n.id`, [versions.map((v) => v.subject)]);
-    return { enrolled, versions: new Map(versions.map((v) => [v.subject, v.version])), mapRows,
-             linkId: audience === 'guardian' ? await linkIdFor(q, studentId) : undefined };
+    const enrolled = await enrolledSubjects(q, studentId);
+    const { versions, rows: mapRows } = await publishedMaps(q, enrolled.map((e) => e.product));
+    return { enrolled, versions, mapRows, linkId: audience === 'guardian' ? await linkIdFor(q, studentId) : undefined };
   });
   if (!first || (audience === 'guardian' && !first.linkId)) return null;
 

@@ -6,9 +6,9 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { FormResult } from '../auth/ResultForm.tsx';
 import { actionSession } from '../lib/session.ts';
-import { cancelErasure, confirmErasure, createExport, deleteExamRecord, raiseDispute, requestErasure, submitExamPlan, submitExamScore, withdrawDispute } from '../lib/trust-api.ts';
+import { cancelErasure, confirmErasure, createExport, deleteExamRecord, fetchExamScopeOptions, raiseDispute, requestErasure, submitExamPlan, submitExamScore, withdrawDispute } from '../lib/trust-api.ts';
 import { trustEnabled, type TrustFeature } from '../shell/features.ts';
-import { CONFIRM_TOKEN, DISPUTE_KINDS, IDEMPOTENCY_KEY, NEXT_STEPS, parseExamPlan, parseScore, UUID } from './view.ts';
+import { CONFIRM_TOKEN, DISPUTE_KINDS, expandScope, IDEMPOTENCY_KEY, NEXT_STEPS, parseExamPlan, parseScore, pickScopeOptions, UUID } from './view.ts';
 
 const text = (f: FormData, k: string): string => (typeof f.get(k) === 'string' ? (f.get(k) as string).trim() : '');
 /** 页面所在的一侧（只有两个固定取值，决定成功后回到哪里；不做开放跳转） */
@@ -63,9 +63,16 @@ export async function withdrawDisputeAction(_: FormResult | null, f: FormData): 
 export async function examPlanAction(_: FormResult | null, f: FormData): Promise<FormResult> {
   const b = await begin('reconcile', f);
   if ('code' in b) return b;
-  const plan = parseExamPlan(f);
-  if (!plan) return { code: 'INVALID' };
-  const r = await submitExamPlan(b.s, b.student, { ...plan });
+  const parsed = parseExamPlan(f);
+  if (!parsed) return { code: 'INVALID' };
+  // “整个主题”在服务端展开：按 BFF 当前给的可选项（与页面同一来源）展开、去重、核对上限；库函数再核一次节点在已发布地图里（0077）
+  const o = await fetchExamScopeOptions(b.s, b.student, parsed.plan.subject);
+  if (!o.ok) return fail(o.code);
+  const opts = pickScopeOptions(o.value);
+  if (!opts) return { code: 'INTERNAL' };
+  const scope = expandScope(opts, parsed.picks);
+  if (!scope.ok) return { code: scope.code };
+  const r = await submitExamPlan(b.s, b.student, { ...parsed.plan, scope_node_ids: scope.nodes });
   if (!r.ok) return fail(r.code);
   if (!UUID.test(r.value.exam_id)) return { code: 'INTERNAL' };
   redirect(`${base(f, b.student)}/exams/${r.value.exam_id}`);
