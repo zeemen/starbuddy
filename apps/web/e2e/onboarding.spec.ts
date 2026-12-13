@@ -23,13 +23,23 @@ async function as(page: Page, who: string, student: string) {
   await expect(page.getByTestId('onboarding')).toBeVisible();
 }
 
-const next = (page: Page) => page.getByRole('button', { name: /下一步|完成/ }).click();
-// 等到页面换到下一步再返回：连续跳过时，不等跳转就再点，会点到旧页面上的“跳过”，同一步重复提交（偶发失败）
-const skip = async (page: Page) => {
+// 点按钮后等到页面离开当前这一步再返回（下一步、完成、跳过同一做法）：不等跳转就点下一个按钮，会点到旧页面上的按钮，
+// 同一步重复提交、少翻一页（偶发失败：“下一步”后紧接“跳过”只翻了一页，2026-12-13 复现）。完成后整块换成完成页，也算离开
+const leave = async (page: Page, button: RegExp | string) => {
   await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', /.+/);  // “开始”之后的跳转也要先等完
   const step = (await page.getByTestId('onboarding').getAttribute('data-step')) ?? '';
-  await page.getByRole('button', { name: '跳过' }).click();
-  await expect(page.getByTestId('onboarding')).not.toHaveAttribute('data-step', step);
+  await page.getByRole('button', { name: button }).click();
+  await expect(page.locator(`[data-testid="onboarding"][data-step="${step}"]`)).toHaveCount(0);
+};
+const next = (page: Page) => leave(page, /下一步|完成/);
+/** 只点“下一步”、不等跳转：用于预期留在本页的提交（空答案提示、页面过期提示） */
+const submitStay = (page: Page) => page.getByRole('button', { name: /下一步|完成/ }).click();
+const skip = (page: Page) => leave(page, '跳过');
+/** 前端路由跳转后标题异步写入：先等标题非空再扫，否则偶发 document-title（同 trust-on.spec.ts 的 axe） */
+const axe = async (page: Page) => {
+  await expect(page).toHaveTitle(/\S/);
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(r.violations.map((v) => v.id)).toEqual([]);
 };
 
 test.describe.configure({ mode: 'serial' });
@@ -42,7 +52,7 @@ test('学生版全答：7 页走完，自述、教材、成绩都写进去', asy
   await expect(page.getByTestId('onboarding')).toHaveAttribute('data-role', 'self');
   await page.getByRole('button', { name: '开始' }).click();
   await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'focus_subject');
-  await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze().then((r) => expect(r.violations.map((v) => v.id)).toEqual([]));
+  await axe(page);
   await page.getByLabel('数学').check(); await next(page);
   await page.getByLabel(/目标/).fill('合成：期末数学提高十分'); await next(page);
   await page.getByLabel('每周约 5 小时').check(); await next(page);
@@ -73,7 +83,7 @@ test('学生版返回改答案：旧答案保留为历史，页面显示新答�
   // 空答案提交：本页提示，不前进、不写入
   await page.goto(`/onboarding/${STU.S1}?step=2`);
   await page.getByLabel(/目标/).fill('');
-  await next(page);
+  await submitStay(page);
   await expect(page.getByTestId('error')).toBeVisible();
 });
 
@@ -91,7 +101,7 @@ test('两个页面同时改同一题（迁移 0068 代号）：后提交的旧�
   const before = sql(`SELECT count(*) FROM insight.self_report WHERE student_id = '${STU.S1}' AND field_id = 'through.g9.near_term_goal'`);
   // 旧页面还拿着改之前的代号：提交被拒，回到本步提示，库里不多一行
   await page.getByLabel(/目标/).fill('合成：旧页面的目标');
-  await next(page);
+  await submitStay(page);
   await expect(page.getByTestId('stale')).toBeVisible();
   await expect(page.getByTestId('onboarding')).toHaveAttribute('data-step', 'goal');
   await expect(page.getByLabel(/目标/)).toHaveValue('合成：另一页先改的目标');
@@ -172,7 +182,7 @@ test('孩子的 5 项回答（迁移 0074 / 0075）：学生端提示家长能�
   await expect(box.locator('[data-field="outer.g1.weekly_available_time"]')).toContainText('每周约 5 小时');
   await expect(box.locator('[data-field="outer.g1.weekly_available_time"]')).toContainText('孩子填的');
   expect(await page.content()).not.toContain('先讲再练');
-  await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze().then((r) => expect(r.violations.map((v) => v.id)).toEqual([]));
+  await axe(page);
   // 删掉孩子的目标：只留一条墓碑，填写人记删除它的家长
   await box.locator('[data-field="through.g9.near_term_goal"]').getByTestId('delete-child-answer').click();
   await expect(page.getByTestId('child-deleted')).toBeVisible();
@@ -305,7 +315,7 @@ test('家长观察（迁移 0076）：首页列出自己填的四项，可进那
   await page.getByRole('button', { name: '保存' }).click();
   await expect(page.getByTestId('school-error')).toBeVisible();
   expect(sql(`SELECT count(*) FROM insight.guardian_report WHERE student_id = '${STU.S1}' AND field_id = 'outer.g8.school_communication' AND value IS NOT NULL`)).toBe('0');
-  await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze().then((r) => expect(r.violations.map((v) => v.id)).toEqual([]));
+  await axe(page);
   // 孩子看不到家长观察：首页没有这两节，页面里也没有家长写的原文
   await as(page, ACC.S1, STU.S1);
   await expect(page.getByTestId('guardian-notes')).toHaveCount(0);
