@@ -377,3 +377,14 @@ async def test_idempotency_memory_store():
     assert (await store.get(key)).result_id == "id-1"  # 同一个键还有效：不覆盖
     await store.put(("a", "t", STUDENT, "a" * 16), d, "dispute", "a"), await store.put(("b", "t", STUDENT, "b" * 16), d, "dispute", "b")
     assert await store.get(key) is None  # 超出容量：最早的被淘汰
+
+
+# ---------- 考后对账定时任务：一份安排有多条当前成绩时选哪条（specs/sie-exam-reconcile-trigger 第七节第 2 条） ----------
+def test_pick_score_uses_earliest_only_when_all_scores_agree():
+    from insight.jobs import pick_score
+    assert pick_score(["s1"], ["80.0"]) == "s1"
+    assert pick_score(["s1", "s2", "s3"], ["80.0", "80.0", "80.0"]) == "s1"  # 分数全部相同：最早录入的那条
+    assert pick_score(["s1", "s2"], ["80.0", "75.5"]) is None  # 学生、家长说法不同：不对账，不二选一、不取平均（规则 6）
+    assert pick_score(["s1", "s2", "s3"], ["80.0", "80.0", "79.0"]) is None
+    assert pick_score([], []) is None
+    assert pick_score(["s1", "s2"], ["80.0"]) is None  # 对不上：不猜

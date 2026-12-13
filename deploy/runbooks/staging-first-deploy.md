@@ -419,7 +419,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 | 学习服务（含三科适配器） | 0058 已执行且有执行权；连库 verify-full + `/run/rds-ca/ca.pem`；`LEARNING_MASTERY_CONFIG_AYA` 指向**签字**配置（未签字或合成配置只允许 test） | 拒绝启动；再练 / 复测 / 今日配置未签字时只是对应模块回 501 |
 | 知识服务 | **首次部署不部署（D3，见本表下方）**。部署时：页面快照卷（`knowledge-snapshot`）、只读角色与时区 | 快照为空时以启动日志为准；快照写入方式待人确认（LT-03 待人确认 7） |
 | 洞察服务 | `INSIGHT_POLICY`、`INSIGHT_REPORT_CHECK`、`INSIGHT_SIE03` 不收合成占位；首份报告一致性词表未签字只允许 test；签字配置引用的判断模板已登记（3.3 第 4 步） | 拒绝启动；模板未登记时照常启动，但对应判断不生成 |
-| 调度器 | 签字时间表 `schedule.signed.yaml`；周报任务另需 `weekly.signed.json`、`weekly-check.signed.json`（`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`）；考试预测任务 `predict` 读 `sie03.signed.json`（`INSIGHT_SIE03`），其中 `exam.prediction_visibility` 至少含 `agent`（specs/sie-exam-predict-trigger） | 时间表未签字拒绝启动；周报配置未签字时周报不生成，一致性词表未签字时周报任务失败（退出码记 alert）；`predict` 不填就不生成预测、对账卡无从生成，预测模板未登记或可见范围与模板上限没有交集时任务退出码 2（记 alert） |
+| 调度器 | 签字时间表 `schedule.signed.yaml`；周报任务另需 `weekly.signed.json`、`weekly-check.signed.json`（`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`）；考试预测任务 `predict` 读 `sie03.signed.json`（`INSIGHT_SIE03`），其中 `exam.prediction_visibility` 至少含 `agent`（specs/sie-exam-predict-trigger）；考后对账任务 `reconcile` 读同一份配置，其中 `exam.card_audience` 要与对账可见范围有交集（specs/sie-exam-reconcile-trigger） | 时间表未签字拒绝启动；周报配置未签字时周报不生成，一致性词表未签字时周报任务失败（退出码记 alert）；`predict` 不填就不生成预测、对账卡无从生成，预测模板未登记或可见范围与模板上限没有交集时任务退出码 2（记 alert）；`reconcile` 不填就不生成对账卡，对账模板未登记或卡片读者与可见范围没有交集时任务退出码 2（记 alert） |
 | BFF | 同意书版本（真实登记）、白名单 OTP 条目与审计文件、`BFF_SHELL_ORIGIN` 为 https | 拒绝启动 |
 | 前端 | 两份同意书版本与 BFF 一致、`WEB_HOST` 为 Pod IP | 拒绝启动 |
 | 审核台后端 | 两个登录角色 | 拒绝启动 |

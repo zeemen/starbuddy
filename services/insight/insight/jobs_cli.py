@@ -5,6 +5,7 @@
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs metrics (--student <uuid> ... | --all) [--skip <指标名> ...]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs weekly [--week-start 2026-10-05]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs predict (--student <uuid> ... | --all) [--limit 1000]
+  INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs reconcile (--student <uuid> ... | --all) [--limit 1000]
 
 - sync：判断生成接真实掌握（jobs.sync_mastery_from_db）：读该学生全部当前节点键掌握行，生成与流转判断；
 - sweep：每天的到期扫描（jobs.sweep）：到期的假设 / 成立判断转待验证；另兜底处理被录入人删除的考试记录遗留的考试判断与异议
@@ -25,6 +26,12 @@
   否则整个任务退出码 2。
   --all 取“有这类考试安排的全部学生”；--limit 是本次最多处理的考试安排份数。输出按原因计数（written / updated /
   insufficient_evidence / window_closed / not_matching）。
+- reconcile（specs/sie-exam-reconcile-trigger）：考后对账（jobs.reconcile_plans，不改 Sie03Store.reconcile_exam 的算法、阻断规则、模板与可见范围）：
+  对预测已冻结、还没有对账卡、已录成绩的考试安排逐份生成对账判断与对账卡（判断的可见范围取签字配置与模板上限的交集，卡片读者再与之取交集，
+  本任务不改）。一份安排有多条当前成绩时，分数全部相同用最早录入的那条，分数不同不对账（计 scores_disagree，规则 6）。逐节点得分率要等
+  KGE-05，不传：偏差节点为空，高于区间仍阻断不出卡。配置 INSIGHT_SIE03 同 predict；连库后先核对对账模板已审核、卡片读者与可见范围有交集，
+  否则整个任务退出码 2。--all 取“有这类考试安排的全部学生”；--limit 是本次最多处理的考试安排份数。输出按原因计数（written / exists /
+  scores_disagree / not_matching），阻断按编码分项计（blocked）。
 --all 取“有当前节点键掌握行的全部学生”（platform.mastery_estimate，0028 已授洞察服务只读）。
 LT-06：--all 与点名的学生、周报的候选，都只留库层处理判据 platform.student_processing_allowed 为真的（迁移 0059：已退出内部测试、
 已删除、没有有效同意的学生不再同步、不算指标、不出周报）；判据函数不在时（0059 未执行）不过滤。
@@ -63,6 +70,12 @@ STUDENTS_SQL = """SELECT DISTINCT m.student_id::text AS student_id FROM platform
 PLAN_STUDENTS_SQL = """SELECT DISTINCT r.student_id::text AS student_id FROM insight.exam_record r
                         WHERE r.raw_score IS NULL AND r.superseded_at IS NULL AND cardinality(r.scope_node_ids) > 0
                           AND insight.exam_freeze_at(r.exam_date) > now() ORDER BY 1"""
+# reconcile --all：有“预测已冻结、还没有对账卡、已录当前成绩”的考试安排的学生（与 jobs.RECONCILE_PLANS_SQL 同一条件）
+SCORED_STUDENTS_SQL = """SELECT DISTINCT p.student_id::text AS student_id FROM insight.exam_prediction p
+                          JOIN insight.exam_record s ON s.plan_record_id = p.exam_record_id AND s.student_id = p.student_id
+                         WHERE p.frozen_at IS NOT NULL AND s.raw_score IS NOT NULL AND s.superseded_at IS NULL
+                           AND NOT EXISTS (SELECT 1 FROM insight.exam_reconciliation r WHERE r.prediction_id = p.id) ORDER BY 1"""
+_ALL_SQL = {"predict": PLAN_STUDENTS_SQL, "reconcile": SCORED_STUDENTS_SQL}
 
 
 class JobError(Exception):
@@ -193,6 +206,18 @@ async def _predict(pool: Any, sie03: Any, students: list[str], limit: int) -> di
     return {"job": "predict", "students": len(students), **run}
 
 
+async def _reconcile(pool: Any, sie03: Any, students: list[str], limit: int) -> dict[str, Any]:
+    from . import jobs
+    from .store_sie03 import Sie03Store, Unavailable
+    ops = Sie03Store(pool)
+    try:
+        await jobs.check_reconcile_ready(ops, sie03)
+    except Unavailable:
+        raise JobError("对账不可用：没有已审核的对账模板，或签字配置的 exam.card_audience 与对账可见范围（reconcile_visibility ∩ 模板上限）没有交集") from None
+    run = await jobs.reconcile_plans(ops, sie03, students, limit)
+    return {"job": "reconcile", "students": len(students), **run}
+
+
 async def _run(cmd: str, students: list[str], all_students: bool, limit: int, week: date | None = None,
                skip: tuple[str, ...] = ()) -> dict[str, Any]:
     from . import jobs
@@ -206,13 +231,13 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
         except PolicyError as e:
             raise JobError(f"判断策略配置不可用：{e}") from None
     weekly_cfg = _weekly_configs(env) if cmd == "weekly" else None  # 连库之前先核对周报配置
-    sie03 = _sie03_config(env) if cmd == "predict" else None  # 连库之前先核对 SIE-03 配置
+    sie03 = _sie03_config(env) if cmd in _ALL_SQL else None  # 连库之前先核对 SIE-03 配置
     pool = await create_pool(url)  # 角色断言：只继承 starbuddy_insight，否则关闭池并报错
     try:
         async with pool.acquire() as conn:
             await check_server(conn, env)
             if all_students:
-                sql = PLAN_STUDENTS_SQL if cmd == "predict" else STUDENTS_SQL
+                sql = _ALL_SQL.get(cmd, STUDENTS_SQL)
                 students = [r["student_id"] for r in await conn.fetch(sql)]
             # 库层处理判据（LT-06 决定记录（续）第 4 条）：--all 与点名的学生都只留判据为真的（已退出、已删除、没有有效同意的不同步、不算指标）
             students = await processing.keep_allowed(conn, students)
@@ -228,6 +253,9 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
         if cmd == "predict":
             assert sie03 is not None
             return await _predict(pool, sie03, students, limit)
+        if cmd == "reconcile":
+            assert sie03 is not None
+            return await _reconcile(pool, sie03, students, limit)
         reasons: Counter[str] = Counter()
         skipped = 0
         missing: set[str] = set()
@@ -253,19 +281,24 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
         await pool.close()
 
 
+ALL_HELP = {"sync": "有当前节点键掌握行的全部学生", "metrics": "有当前节点键掌握行的全部学生",
+            "predict": "有当前、未到冻结时间的考试安排的全部学生",
+            "reconcile": "有预测已冻结、还没有对账卡、已录成绩的考试安排的全部学生"}
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m insight.jobs", description="洞察服务定时任务（只连本机数据库，不接生产调度）")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, help_ in (("sync", "按当前节点键掌握行生成与流转判断"), ("metrics", "中圈指标静默重算（只写 agent 可见的指标判断）"),
-                        ("predict", "考试预测：当前、未到冻结时间的考试安排逐份生成或更新预测（考试判断的可见范围取签字配置与模板上限的交集）")):
+                        ("predict", "考试预测：当前、未到冻结时间的考试安排逐份生成或更新预测（考试判断的可见范围取签字配置与模板上限的交集）"),
+                        ("reconcile", "考后对账：预测已冻结、已录成绩的考试安排逐份生成对账判断与对账卡（多条成绩分数不同时不对账）")):
         sp = sub.add_parser(name, help=help_)
         g = sp.add_mutually_exclusive_group(required=True)
         g.add_argument("--student", action="append", help="学生 ID（可重复；会留在 shell 历史与进程列表里，只限本机合成库）")
-        g.add_argument("--all", action="store_true",
-                       help="有当前、未到冻结时间的考试安排的全部学生" if name == "predict" else "有当前节点键掌握行的全部学生")
+        g.add_argument("--all", action="store_true", help=ALL_HELP[name])
         if name == "metrics":
             sp.add_argument("--skip", action="append", help="本次不算的指标（可重复；只收 metrics.py CALCULATORS 里的名字）")
-        if name == "predict":
+        if name in _ALL_SQL:
             sp.add_argument("--limit", type=int, default=1000, help="本次最多处理的考试安排份数（1–100000）")
     sw =sub.add_parser("sweep", help="到期扫描：到期的假设 / 成立判断转待验证；兜底撤回已删考试记录上的判断")
     sw.add_argument("--limit", type=int, default=1000)
@@ -273,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     wk.add_argument("--week-start", help="周一日期 YYYY-MM-DD（只接受已结束、35 天内的周）")
     a = p.parse_args(argv)
     try:
-        if a.cmd in ("sweep", "predict") and not 1 <= a.limit <= 100_000:
+        if a.cmd in ("sweep", *_ALL_SQL) and not 1 <= a.limit <= 100_000:
             raise JobError("--limit 必须在 1–100000 之间")
         students = _students(getattr(a, "student", None))
         week = _week_start(getattr(a, "week_start", None))

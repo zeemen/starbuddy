@@ -165,7 +165,7 @@ tfvars 必填项（取值不写在这里）：
 | `claims.signed.json` | `claims.skeleton.json` | SIE 负责人 + 教研（阈值）、产品（文案） | 合成拒绝启动；未签字能启动但判断最高到“假设”、异议核实挂起 | ⬜ |
 | `report-check.signed.json` | `report-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 洞察服务拒绝启动 | ⬜ |
 | `sie03.signed.json` | `sie03.skeleton.json` | SIE 负责人 + 产品 + 教研 | 合成拒绝启动；未签字能启动但干预建议不下发 | ⬜ |
-| `schedule.signed.yaml` | `schedule.skeleton.yaml`（不含 `metrics`：staging 不启用，2026-12-04 决定；含复核结案后写出判分 `review-replace`、考试预测 `predict`（要排在考试当天零点之前，specs/sie-exam-predict-trigger），频率由人填） | 用户 + 各任务的负责人（计量、删除、掌握对账属必停） | 调度器拒绝启动 | ⬜ |
+| `schedule.signed.yaml` | `schedule.skeleton.yaml`（不含 `metrics`：staging 不启用，2026-12-04 决定；含复核结案后写出判分 `review-replace`、考试预测 `predict`（要排在考试当天零点之前，specs/sie-exam-predict-trigger）、考后对账 `reconcile`（specs/sie-exam-reconcile-trigger，对账判断对学生、家长可见属必停），频率由人填） | 用户 + 各任务的负责人（计量、删除、掌握对账属必停） | 调度器拒绝启动 | ⬜ |
 | `weekly.signed.json` | `weekly.skeleton.json` | SIE 负责人 + 产品 | 周报不生成 | ⬜ |
 | `weekly-check.signed.json` | `weekly-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 周报任务失败 | ⬜ |
 

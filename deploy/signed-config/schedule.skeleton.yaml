@@ -81,6 +81,15 @@ jobs:
     identity: insight
     args: [predict, --all]
     env: [INSIGHT_SIE03]
+  reconcile:
+    $comment: >-
+      考后对账（specs/sie-exam-reconcile-trigger）：预测已冻结、还没有对账卡、已录成绩的考试安排逐份生成对账判断与对账卡；
+      对账判断按 sie03.signed.json 的 exam.reconcile_visibility 对学生、家长可见（画像可见范围，必停项）。exam.card_audience
+      要与对账可见范围有交集，否则任务退出码 2。频率由人填（合成默认每小时 :31）
+    schedule: ""
+    identity: insight
+    args: [reconcile, --all]
+    env: [INSIGHT_SIE03]
   weekly:
     $comment: >-
       家长周报与学生成长手记。需要另两份签字配置 weekly.signed.json、weekly-check.signed.json
