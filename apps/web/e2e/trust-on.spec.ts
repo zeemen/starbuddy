@@ -103,29 +103,43 @@ test('学生：入口行、异议状态页、“为什么”（不存在的判�
   expect(off).toEqual([]);
 });
 
-test('学生：录入考试安排与成绩；预测与对账卡读取通道未接时显示“暂时无法获取”；不合格的输入有提示', async ({ page }) => {
+test('学生：录入考试安排（按名称勾范围）与成绩；预测与对账卡读取通道未接时显示“暂时无法获取”；不合格的输入有提示', async ({ page }) => {
   const off = watchOrigin(page);
+  // 考试范围只列在读且有已发布地图的学科（specs/sie-exam-scope）：GT 在合成种子里没在读任何学科，这里临时选数学，用完撤掉
+  // （之后的截图用例看 GT 的页面）
+  sql(`INSERT INTO platform.subject_enrollment (student_id, subject, status) VALUES ('${GT}', 'aya', 'active') ON CONFLICT DO NOTHING`);
+  try {
   await loginStudent(page, GT);
   await page.locator('[data-trust-link="reconcile"]').click();
   await expect(page).toHaveURL(`/s/${GT}/exams`);
   const form = page.getByTestId('exam-plan-form');
   await expect(form).toHaveAttribute('data-hydrated', 'true');
   await expect(page.locator('#exam-full')).toHaveValue('100');
+  // 范围按 领域 → 主题 → 知识点 名称勾选，页面不出现编号（星图 v1 合成数学地图）
+  const scope = page.getByTestId('exam-scope');
+  await expect(scope.locator('details[data-scope-domain="MATH.SV1A"] > summary')).toHaveText('（合成）领域 A');
+  expect(await scope.innerText()).not.toContain('MATH.');
   await onlyCopyOrClaims(page);
   await axe(page);
-  // 节点编号不合格式：前端先挡（不到 BFF）
+  // 一个都没勾：提示，不到 BFF
   await page.locator('#exam-date').fill(dayAfter(30));
-  await page.locator('#exam-scope').fill('math.lower-case');
   await form.getByRole('button').click();
-  await expect(form.getByRole('status')).toHaveAttribute('data-code', 'INVALID');
-  // 合格：保存后进这场考试的页面
-  await page.locator('#exam-subject').selectOption('aya');
+  await expect(form.getByRole('status')).toHaveAttribute('data-code', 'SCOPE_EMPTY');
+  // 勾“整个主题”加一个别的主题的知识点：保存后进这场考试的页面，库里存的是展开后的知识点
   await page.locator('#exam-type').selectOption('midterm');
   await page.locator('#exam-date').fill(dayAfter(30));
   await page.locator('#exam-full').fill('100');
-  await page.locator('#exam-scope').fill('MATH.SV1A.T1.N001 MATH.SV1B.T1.N041');
+  await scope.locator('details[data-scope-domain="MATH.SV1A"] > summary').click();
+  await scope.locator('details[data-scope-topic="MATH.SV1A.T1"] > summary').click();
+  await page.locator('[id="scope-t-MATH.SV1A.T1"]').check();
+  await scope.locator('details[data-scope-domain="MATH.SV1B"] > summary').click();
+  await scope.locator('details[data-scope-topic="MATH.SV1B.T1"] > summary').click();
+  await page.locator('[id="scope-n-MATH.SV1B.T1.N041"]').check();
   await form.getByRole('button').click();
   await expect(page).toHaveURL(new RegExp(`/s/${GT}/exams/[0-9a-f-]{36}$`));
+  const planId = page.url().split('/').pop()!;
+  expect(sql(`SELECT array_to_string(scope_node_ids, ' ') FROM insight.exam_record WHERE id = '${planId}'`))
+    .toBe([...Array.from({ length: 10 }, (_, i) => `MATH.SV1A.T1.N${String(i + 1).padStart(3, '0')}`), 'MATH.SV1B.T1.N041'].join(' '));
   await expect(page.locator('[data-unavailable="prediction"]')).toBeVisible();
   await expect(page.locator('[data-unavailable="reconciliation"]')).toBeVisible();
   await expect(page.getByTestId('reconcile-card')).toHaveCount(0);
@@ -139,7 +153,16 @@ test('学生：录入考试安排与成绩；预测与对账卡读取通道未�
   await page.locator('#exam-raw').fill('88');
   await score.getByRole('button').click();
   await expect(score.getByRole('status')).toHaveAttribute('data-code', 'saved');
+  // 没在读、或没有已发布地图的学科：提示，不给提交表单
+  await page.goto(`/s/${GT}/exams?subject=zhixing`);
+  await expect(page.getByTestId('exam-no-map')).toBeVisible();
+  await expect(page.getByTestId('exam-plan-form')).toHaveCount(0);
+  await onlyCopyOrClaims(page);
+  await axe(page);
   expect(off).toEqual([]);
+  } finally {
+    sql(`DELETE FROM platform.subject_enrollment WHERE student_id = '${GT}' AND subject = 'aya'`);
+  }
 });
 
 test('家长：孩子页入口行；“为什么”、异议状态页、考试页；另一户家长 404', async ({ page }) => {
@@ -161,7 +184,11 @@ test('家长：孩子页入口行；“为什么”、异议状态页、考试�
   const form = page.getByTestId('exam-plan-form');
   await expect(form).toHaveAttribute('data-hydrated', 'true');
   await page.locator('#exam-date').fill(dayAfter(40));
-  await page.locator('#exam-scope').fill('MATH.SV1A.T2.N011');
+  await expect(page.getByTestId('exam-scope')).toBeVisible();
+  await axe(page);
+  await page.getByTestId('exam-scope').locator('details[data-scope-domain="MATH.SV1A"] > summary').click();
+  await page.getByTestId('exam-scope').locator('details[data-scope-topic="MATH.SV1A.T2"] > summary').click();
+  await page.locator('[id="scope-n-MATH.SV1A.T2.N011"]').check();
   await form.getByRole('button').click();
   await expect(page).toHaveURL(new RegExp(`/family/${GP}/exams/[0-9a-f-]{36}$`));
   await expect(page.locator('[data-unavailable="prediction"]')).toBeVisible();

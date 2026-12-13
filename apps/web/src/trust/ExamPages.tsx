@@ -8,7 +8,7 @@
 // 考试页底部可删除这场安排（迁移 0072，只能删本人录的，走建档的删除路由）。
 import { notFound, redirect } from 'next/navigation';
 import { ResultForm } from '../auth/ResultForm.tsx';
-import { fetchPrediction, fetchReconciliation } from '../lib/trust-api.ts';
+import { fetchExamScopeOptions, fetchPrediction, fetchReconciliation } from '../lib/trust-api.ts';
 import {
   ADJUSTMENT, CONFIDENCE_BAND, DEVIATION_DIRECTION, EXAM, EXAM_DELETE_RESULT, EXAM_RESULT, EXAM_SUBJECT, EXAM_TYPE, PREDICTION, RECONCILE, TRUST,
 } from '../shell/copy.ts';
@@ -16,7 +16,8 @@ import { requireGuardian, requireOwnStudent, requireTrust } from '../shell/guard
 import { examDeleteAction, examPlanAction, examScoreAction } from './actions.ts';
 import { sideBase } from './links.tsx';
 import {
-  defaultFullScore, DEVIATION_DIRECTIONS, EXAM_SUBJECTS, EXAM_TYPES, pickPrediction, pickReconciliation, UUID, type Audience, type PredictionView, type ReconcileView,
+  defaultFullScore, DEVIATION_DIRECTIONS, EXAM_SUBJECTS, EXAM_TYPES, pickPrediction, pickReconciliation, pickScopeOptions, UUID,
+  type Audience, type PredictionView, type ReconcileView, type ScopeOptions,
 } from './view.ts';
 
 const side = (a: Audience): string => (a === 'student' ? 's' : 'family');
@@ -28,37 +29,93 @@ async function who(studentId: string, audience: Audience) {
   return { ps, grade: ps.grade };
 }
 
-export async function ExamPlanPage({ studentId, audience }: { studentId: string; audience: Audience }) {
+/** 录考试安排。学科先选（GET 表单 ?subject=，不依赖 JS），再按该科已发布地图的 领域 → 主题 → 知识点 勾范围（specs/sie-exam-scope）。
+ *  只列在读且有已发布地图的学科；该科没有已发布地图（或没在读）时提示并不给提交按钮。“整个主题”由服务端动作展开 */
+export async function ExamPlanPage({ studentId, audience, subject: asked }: { studentId: string; audience: Audience; subject?: string }) {
   requireTrust('reconcile');
   const { ps, grade } = await who(studentId, audience);
   const base = sideBase(audience, studentId);
+  const wanted = typeof asked === 'string' && (EXAM_SUBJECTS as readonly string[]).includes(asked) ? asked : 'aya';
+  let r = await fetchExamScopeOptions(ps.session, studentId, wanted);
+  if (!r.ok && r.status === 401) redirect('/login');
+  if (!r.ok && r.status === 404) notFound();
+  let opts = r.ok ? pickScopeOptions(r.value) : null;
+  // 没指定学科、缺省的数学又不可选时，换成第一个可选的学科
+  if (asked === undefined && opts && opts.map_version === null && opts.subjects.length > 0) {
+    r = await fetchExamScopeOptions(ps.session, studentId, opts.subjects[0]!);
+    opts = r.ok ? pickScopeOptions(r.value) : null;
+  }
+  const subject = opts?.subject ?? wanted;
+  const choices = opts ? EXAM_SUBJECTS.filter((x) => opts.subjects.includes(x)) : [];
   return (
     <main data-testid="exam-plan-page" data-trust-root="exam-plan">
       <p><a href={audience === 'student' ? `${base}/today` : base}>{TRUST.back}</a></p>
       <h1>{EXAM.heading}</h1>
       <h2 id="plan-heading">{EXAM.planHeading}</h2>
-      <ResultForm action={examPlanAction} labels={EXAM_RESULT} testId="exam-plan-form" className="shell-form">
-        <input type="hidden" name="student" value={studentId} />
-        <input type="hidden" name="side" value={side(audience)} />
-        <input type="hidden" name="csrf" value={ps.session.csrf} />
-        <label htmlFor="exam-subject">{EXAM.subject}</label>
-        <select id="exam-subject" name="subject" defaultValue="aya">
-          {EXAM_SUBJECTS.map((s) => <option key={s} value={s}>{EXAM_SUBJECT[s]}</option>)}
-        </select>
-        <label htmlFor="exam-type">{EXAM.type}</label>
-        <select id="exam-type" name="exam_type" defaultValue="monthly">
-          {EXAM_TYPES.map((t) => <option key={t} value={t}>{EXAM_TYPE[t]}</option>)}
-        </select>
-        <label htmlFor="exam-date">{EXAM.date}</label>
-        <input id="exam-date" name="exam_date" type="date" min={todayShanghai()} required />
-        <label htmlFor="exam-full">{EXAM.fullScore}</label>
-        <input id="exam-full" name="full_score" inputMode="numeric" defaultValue={String(defaultFullScore(grade))} required aria-describedby="exam-full-hint" />
-        <span id="exam-full-hint" className="muted">{EXAM.fullScoreHint}</span>
-        <label htmlFor="exam-scope">{EXAM.scope}</label>
-        <textarea id="exam-scope" name="scope_node_ids" rows={3} required />
-        <button type="submit">{EXAM.submitPlan}</button>
-      </ResultForm>
+      {choices.length > 1 ? (
+        <form method="get" className="shell-form" data-testid="exam-subject-form">
+          <label htmlFor="exam-subject-pick">{EXAM.subject}</label>
+          <select id="exam-subject-pick" name="subject" defaultValue={subject}>
+            {choices.map((x) => <option key={x} value={x}>{EXAM_SUBJECT[x]}</option>)}
+          </select>
+          <button type="submit">{EXAM.switchSubject}</button>
+        </form>
+      ) : null}
+      {!opts ? <p className="muted" data-unavailable="scope-options">{TRUST.unavailable}</p>
+        : opts.map_version === null ? <p className="muted" data-testid="exam-no-map">{EXAM.noMap}</p> : (
+        <ResultForm action={examPlanAction} labels={EXAM_RESULT} testId="exam-plan-form" className="shell-form">
+          <input type="hidden" name="student" value={studentId} />
+          <input type="hidden" name="side" value={side(audience)} />
+          <input type="hidden" name="csrf" value={ps.session.csrf} />
+          <input type="hidden" name="subject" value={subject} />
+          <p>{EXAM.subject}{' '}<span data-value="subject">{EXAM_SUBJECT[subject]}</span></p>
+          <label htmlFor="exam-type">{EXAM.type}</label>
+          <select id="exam-type" name="exam_type" defaultValue="monthly">
+            {EXAM_TYPES.map((t) => <option key={t} value={t}>{EXAM_TYPE[t]}</option>)}
+          </select>
+          <label htmlFor="exam-date">{EXAM.date}</label>
+          <input id="exam-date" name="exam_date" type="date" min={todayShanghai()} required />
+          <label htmlFor="exam-full">{EXAM.fullScore}</label>
+          <input id="exam-full" name="full_score" inputMode="numeric" defaultValue={String(defaultFullScore(grade))} required aria-describedby="exam-full-hint" />
+          <span id="exam-full-hint" className="muted">{EXAM.fullScoreHint}</span>
+          <ScopePicker opts={opts} />
+          <button type="submit">{EXAM.submitPlan}</button>
+        </ResultForm>
+      )}
     </main>
+  );
+}
+
+/** 范围勾选：每个领域、主题可折叠（details，不依赖 JS）；每个主题有“整个主题”（scope_topic），单个知识点是 scope_node。
+ *  名称是公共知识层的值（不是关于学生的陈述），放在 data-value 里 */
+function ScopePicker({ opts }: { opts: ScopeOptions }) {
+  return (
+    <fieldset data-testid="exam-scope" aria-describedby="exam-scope-hint">
+      <legend>{EXAM.scope}</legend>
+      <p id="exam-scope-hint" className="muted">{EXAM.scopeHint}</p>
+      {opts.domains.map((d) => (
+        <details key={d.id} data-scope-domain={d.id}>
+          <summary><span data-value="domain">{d.name}</span></summary>
+          {d.topics.map((t) => (
+            <details key={t.id} data-scope-topic={t.id}>
+              <summary><span data-value="topic">{t.name}</span></summary>
+              <ul className="shell-list">
+                <li>
+                  <input type="checkbox" id={`scope-t-${t.id}`} name="scope_topic" value={t.id} />{' '}
+                  <label htmlFor={`scope-t-${t.id}`}>{EXAM.wholeTopic}</label>
+                </li>
+                {t.nodes.map((n) => (
+                  <li key={n.id}>
+                    <input type="checkbox" id={`scope-n-${n.id}`} name="scope_node" value={n.id} />{' '}
+                    <label htmlFor={`scope-n-${n.id}`}><span data-value="node">{n.name}</span></label>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </details>
+      ))}
+    </fieldset>
   );
 }
 

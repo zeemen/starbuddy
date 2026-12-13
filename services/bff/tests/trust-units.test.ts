@@ -11,6 +11,7 @@ import { parseTrustFeatures } from '../src/trust/features.ts';
 import { pickObjective, pickWeeklySentence } from '../src/trust/weekly.ts';
 import { forbiddenHits, lexicon, normalize, parseLexicon, parseT2S } from '../src/trust/lexicon.ts';
 import { readFileSync } from 'node:fs';
+import { scopeTree, type MapRow } from '../src/kge-map.ts';
 
 const U = (n: string) => `5e000000-0000-4000-8000-0000000000${n}`;
 
@@ -369,4 +370,20 @@ test('禁用推断词表（BFF 端最小匹配）：以 SIE-00 词表为源，�
   assert.ok(parseT2S(py).size >= 20, '繁简对照直接取 sie_lexicon.py');
   assert.throws(() => parseT2S('no table here'), /繁简对照/);
   assert.throws(() => parseLexicon('version: 0.1.0\ncategories:\n  - id: intelligence\n    patterns:\n      - "x"\n'), /不完整/);
+});
+
+test('考试范围分组（scopeTree）：按 parent_id 连起来的三层；父节点读不到的主题、知识点不出现；没有知识点的主题、没有主题的领域不出现；按 id 排序', () => {
+  const r = (id: string, level: MapRow['level'], parent: string | null): MapRow => ({ subject: 'aya', id, level, name: `（合成）${id}`, parent_id: parent });
+  const rows = [
+    r('MATH.B', 'domain', null), r('MATH.A', 'domain', null), r('MATH.C', 'domain', null),
+    r('MATH.A.T2', 'topic', 'MATH.A'), r('MATH.A.T1', 'topic', 'MATH.A'), r('MATH.A.T3', 'topic', 'MATH.A'),
+    r('MATH.B.T1', 'topic', 'MATH.B'), r('MATH.X.T1', 'topic', 'MATH.X'),
+    r('MATH.A.T1.N2', 'node', 'MATH.A.T1'), r('MATH.A.T1.N1', 'node', 'MATH.A.T1'), r('MATH.A.T2.N1', 'node', 'MATH.A.T2'),
+    r('MATH.X.T1.N1', 'node', 'MATH.X.T1'), r('MATH.Z.T9.N1', 'node', 'MATH.Z.T9'),
+  ];
+  assert.deepEqual(scopeTree(rows).map((d) => [d.id, d.topics.map((t) => [t.id, t.nodes.map((n) => n.id)])]), [
+    ['MATH.A', [['MATH.A.T1', ['MATH.A.T1.N1', 'MATH.A.T1.N2']], ['MATH.A.T2', ['MATH.A.T2.N1']]]],
+  ]);
+  assert.equal(scopeTree(rows)[0]!.topics[0]!.nodes[0]!.name, '（合成）MATH.A.T1.N1');
+  assert.deepEqual(scopeTree([]), []);
 });

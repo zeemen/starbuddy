@@ -313,7 +313,11 @@ export const EXAM = {
   date: T('exam.date', '考试日期'),
   fullScore: T('exam.full_score', '满分'),
   fullScoreHint: T('exam.full_score.hint', '七八年级一般是 100 分，九年级一般是 120 分'),
-  scope: T('exam.scope', '考试范围（知识点编号，用空格或逗号分隔）'),
+  scope: T('exam.scope', '考试范围（勾选这次考试要考的知识点）'),
+  scopeHint: T('exam.scope.hint', '可以整个主题一起勾；最多 64 个知识点'),
+  wholeTopic: T('exam.scope.whole_topic', '整个主题'),
+  noMap: T('exam.scope.no_map', '这一科的知识地图还没发布，暂时不能录考试安排'),
+  switchSubject: T('exam.subject.switch', '换成这一科'),
   submitPlan: T('exam.submit_plan', '保存考试安排'),
   scoreHeading: T('exam.score', '录入成绩'),
   rawScore: T('exam.raw_score', '得分'),
@@ -340,6 +344,9 @@ export const EXAM_DELETE_RESULT: Record<string, string> = {
 export const EXAM_RESULT: Record<string, string> = {
   saved: T('exam.saved', '已保存'),
   NOT_FOUND: DISPUTE_RESULT['NOT_FOUND']!, CONFLICT: T('exam.error.conflict', '刚刚有人录入了同一场考试，请刷新后再看'),
+  SCOPE_EMPTY: T('exam.error.scope_empty', '请至少勾选一个知识点'),
+  SCOPE_TOO_MANY: T('exam.error.scope_too_many', '最多 64 个知识点，请缩小范围'),
+  UNAVAILABLE: TRUST.unavailable,
   TOO_MANY: DISPUTE_RESULT['TOO_MANY']!, TOO_MANY_REQUESTS: DISPUTE_RESULT['TOO_MANY_REQUESTS']!, CSRF: DISPUTE_RESULT['CSRF']!,
   INVALID: DISPUTE_RESULT['INVALID']!, FORBIDDEN: DISPUTE_RESULT['FORBIDDEN']!, INTERNAL: DISPUTE_RESULT['INTERNAL']!,
 };

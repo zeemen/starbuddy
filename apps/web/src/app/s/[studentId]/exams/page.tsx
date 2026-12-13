@@ -3,7 +3,8 @@ import { ExamPlanPage } from '../../../../trust/ExamPages.tsx';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Page({ params }: { params: Promise<{ studentId: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ studentId: string }>; searchParams: Promise<{ subject?: string | string[] }> }) {
   const { studentId } = await params;
-  return <ExamPlanPage studentId={studentId} audience="student" />;
+  const { subject } = await searchParams;
+  return <ExamPlanPage studentId={studentId} audience="student" subject={typeof subject === 'string' ? subject : undefined} />;
 }

@@ -193,10 +193,10 @@ fields:
     visibility: [agent, student, guardian]
     storage: insight.exam_record.scope_node_ids
     source_column: insight.exam_record.entered_by_role
-    status: planned
+    status: live
     teaching_decision: 考前 14 天按“考情权重 × 当前缺口 × 可提升”重排计划，并在考试当天冻结预测
     guardian_deletable: true
-    note: SIE-01 只收考试日期与自由文本范围说明（exam_record.scope_note，建档表单暂不收）；按知识节点记范围随 KGE 上传管道
+    note: 考试安排（0034 insight.submit_exam_plan）的范围按该学科当前已发布地图的知识点名称选（领域 → 主题 → 知识点，可整个主题一起勾），存知识点 ID（1–64 个）；库里核对每个 ID 都在已发布地图里、active、知识点层（0077），没有已发布地图的学科录不了考试安排。不收自由文本范围说明（scope_note 只在成绩录入时有，specs/sie-exam-scope 第七节第 4 条）。按教材章节选等教材投影核对后再加。考试详情页显示范围名称见 specs/sie-exam-scope PR 3b
   - id: inner.g2.exam_rank_band
     name: 考试排名区间（家长录入）
     layer: fact

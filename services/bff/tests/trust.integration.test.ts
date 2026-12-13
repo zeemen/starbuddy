@@ -189,7 +189,8 @@ after(async () => {
 // ---------------------------------------------------------------- 开关与路由表
 
 /** 按路由模板生成路径：student_id 取给定学生，其他参数取不存在的 UUID */
-const pathFor = (r: Route, studentId: string) => r.path.replace('{student_id}', studentId).replace('{subject}', 'math').replace(/\{[a-z_]+\}/g, MISSING);
+const pathFor = (r: Route, studentId: string) => r.path.replace('{student_id}', studentId)
+  .replace('{subject}', r.path.includes('/scope-options/') ? 'aya' : 'math').replace(/\{[a-z_]+\}/g, MISSING);
 /** 能通过请求体校验的合成请求体（授权矩阵要测到库里的授权，而不是停在 422） */
 const bodyFor = (r: Route): unknown => {
   if (!r.body) return undefined;
@@ -480,7 +481,7 @@ test('考试录入：学生、家长都能录安排（同一场复用）；按�
     { ...plan, exam_type: 'mock' }, { ...plan, scope_node_ids: [] }, { ...plan, scope_node_ids: ['not a node'] }, { ...plan, subject: 'nope' },
     { ...plan, extra: 1 },
     // 迁移 0077：格式合法、但不在已发布地图知识点层的范围（地图里没有的编号、主题层）
-    { ...plan, scope_node_ids: ['MATH.TRU.T1.NOPE'] }, { ...plan, scope_node_ids: ['MATH.TRU.T1'] },
+    { ...plan, scope_node_ids: ['MATH.TRU.T1.NOPE'] }, { ...plan, scope_node_ids: ['MATH.TRU.T1'] }, { ...plan, subject: 'wenli' },
   ];
   for (const x of bad) assert.equal((await post(F.kid.account, `/students/${F.kid.id}/exams`, x)).status, 422, JSON.stringify(x));
   assert.equal((await post(F.kid.account, `/students/${F.kid.id}/exams/${a.body.exam_id}/score`, { raw_score: 121 })).status, 422, '超过满分');
@@ -488,6 +489,67 @@ test('考试录入：学生、家长都能录安排（同一场复用）；按�
   // 另一户孩子的安排 ID 挂在自己孩子路径下：库函数按学生核对，不认
   const oPlan = await post(O.guardian, `/students/${O.kid.id}/exams`, plan);
   assert.equal((await post(F.guardian, `/students/${F.kid.id}/exams/${oPlan.body.exam_id}/score`, { raw_score: 1 })).status, 422);
+});
+
+test('考试范围可选项：本人、绑定家长看到已发布地图的 领域 → 主题 → 知识点（只有 ID 与名称）；撤下的节点、草稿地图不出现；'
+  + '不在读或没有已发布地图的学科为空；学科码与英语 404', { skip: !HAS_DB }, async () => {
+  await h.su.query(`INSERT INTO platform.subject_enrollment (student_id, subject, status) VALUES ($1, 'aya', 'active') ON CONFLICT DO NOTHING`, [F.kid.id]);
+  const map = (await h.su.query<{ id: string; version: string }>(`SELECT id, version FROM kge.map_version WHERE subject = 'aya' AND status = 'published'`)).rows[0]!;
+  const draft = randomUUID();
+  const c = await h.su.connect();
+  try {  // 已发布地图里一个撤下的知识点、一份草稿地图里的知识点：都不该出现
+    await c.query('SET session_replication_role = replica');
+    await c.query(`INSERT INTO kge.knowledge_node (map_version_id, id, level, parent_id, kind, name, status)
+                   VALUES ($1, 'MATH.TRU.T1.OLD', 'node', 'MATH.TRU.T1', 'kp', '（合成）撤下的知识点', 'deprecated')`, [map.id]);
+    await c.query(`INSERT INTO kge.map_version (id, subject, standard_year, version, status) VALUES ($1, 'aya', 2022, '9.9.9', 'draft')`, [draft]);
+    await c.query(`INSERT INTO kge.knowledge_node (map_version_id, id, level, parent_id, kind, name) VALUES
+                     ($1, 'MATH.TRU', 'domain', NULL, NULL, '（合成）草稿领域'), ($1, 'MATH.TRU.T1', 'topic', 'MATH.TRU', NULL, '（合成）草稿主题'),
+                     ($1, 'MATH.TRU.T1.DRAFT', 'node', 'MATH.TRU.T1', 'kp', '（合成）草稿知识点')`, [draft]);
+  } finally {
+    await c.query('SET session_replication_role = origin');
+    c.release();
+  }
+  try {
+    const path = `/students/${F.kid.id}/exams/scope-options/aya`;
+    const st = await get(F.kid.account, path);
+    assert.equal(st.status, 200);
+    assert.deepEqual(Object.keys(st.body).sort(), ['domains', 'map_version', 'student_id', 'subject', 'subjects']);
+    assert.equal(st.body.map_version, map.version);
+    assert.ok(st.body.subjects.includes('aya'));
+    const dom = st.body.domains.find((d: { id: string }) => d.id === 'MATH.TRU');
+    assert.deepEqual(dom, { id: 'MATH.TRU', name: '（合成）领域 TRU', topics: [{ id: 'MATH.TRU.T1', name: '（合成）主题 TRU', nodes: [
+      { id: 'MATH.TRU.T1.A', name: '（合成）考试范围节点 A' }, { id: 'MATH.TRU.T1.B', name: '（合成）考试范围节点 B' }] }] });
+    // 每个返回的知识点都在已发布地图里、active、知识点层（与库函数 0077 的核对同一口径），三层的 ID 都对得上层级
+    const ids = (lvl: string) => st.body.domains.flatMap((d: { id: string; topics: { id: string; nodes: { id: string }[] }[] }) =>
+      lvl === 'domain' ? [d.id] : lvl === 'topic' ? d.topics.map((t) => t.id) : d.topics.flatMap((t) => t.nodes.map((n) => n.id)));
+    for (const lvl of ['domain', 'topic', 'node']) {
+      const { rows } = await h.su.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM kge.knowledge_node WHERE map_version_id = $1 AND status = 'active' AND level = $2 AND id = ANY ($3::text[])`,
+        [map.id, lvl, ids(lvl)]);
+      assert.equal(rows[0]!.n, ids(lvl).length, lvl);
+    }
+    assert.ok(!JSON.stringify(st.body).includes('OLD') && !JSON.stringify(st.body).includes('DRAFT'), '撤下的节点、草稿地图不出现');
+    // 绑定家长看到同样的内容
+    assert.deepEqual((await get(F.guardian, path)).body, st.body);
+    // 没在读道法：subjects 不含、map_version 为 null、domains 为空（不论道法有没有已发布地图）
+    const zx = await get(F.kid.account, `/students/${F.kid.id}/exams/scope-options/zhixing`);
+    assert.equal(zx.status, 200);
+    assert.equal(zx.body.map_version, null);
+    assert.deepEqual(zx.body.domains, []);
+    assert.ok(!zx.body.subjects.includes('zhixing'));
+    // 学科码（math）、英语与不认识的值：404
+    for (const bad of ['math', 'echo', 'nope']) assert.equal((await get(F.kid.account, `/students/${F.kid.id}/exams/scope-options/${bad}`)).status, 404, bad);
+  } finally {
+    const d = await h.su.connect();
+    try {
+      await d.query('SET session_replication_role = replica');
+      await d.query(`DELETE FROM kge.knowledge_node WHERE (map_version_id = $1 AND id = 'MATH.TRU.T1.OLD') OR map_version_id = $2`, [map.id, draft]);
+      await d.query('DELETE FROM kge.map_version WHERE id = $1', [draft]);
+    } finally {
+      await d.query('SET session_replication_role = origin');
+      d.release();
+    }
+  }
 });
 
 test('预测：只有预测所引判断对当前受众可见、在白名单里才显示区间；冻结标记；不可见的判断（只给 agent）不显示', { skip: !HAS_DB }, async () => {

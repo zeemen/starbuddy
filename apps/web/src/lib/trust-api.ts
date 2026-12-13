@@ -56,6 +56,9 @@ export const submitExamScore = (s: BffSession, student: string, exam: string, ra
 /** 删除一条考试安排或成绩（迁移 0072；走建档的删除路由，BFF 不挂信任开关，这里仍先过 reconcile 开关）：只能删本人录的，否则 404 */
 export const deleteExamRecord = (s: BffSession, student: string, exam: string) =>
   call<unknown>('reconcile', s, 'POST', `${S(student)}/onboarding/exams/delete`, { exam_id: exam });
+/** 考试范围的可选项：该学科已发布地图的 领域 → 主题 → 知识点（只有 ID 与名称）；学科是产品命名空间（aya / wenli / zhixing） */
+export const fetchExamScopeOptions = (s: BffSession, student: string, subject: string) =>
+  call<unknown>('reconcile', s, 'GET', `${S(student)}/exams/scope-options/${subject}`);
 export const fetchPrediction = (s: BffSession, student: string, exam: string) => call<unknown>('reconcile', s, 'GET', `${S(student)}/exams/${exam}/prediction`);
 export const fetchReconciliation = (s: BffSession, student: string, exam: string) =>
   call<unknown>('reconcile', s, 'GET', `${S(student)}/exams/${exam}/reconciliation`);

@@ -14,7 +14,7 @@ import {
   ERASURE_STATUS, EVIDENCE_LEVEL, EVIDENCE_SOURCE, WEEKLY_SECTION, WEEKLY_SOURCE, WHY_STATUS,
 } from '../src/shell/copy.ts';
 import {
-  ADJUSTMENTS, coolingLeft, DEVIATION_DIRECTIONS, DISPUTE_KINDS, disputeKindsFor, IDEMPOTENCY_KEY, newIdempotencyKey, NEXT_STEPS, parseExamPlan,
+  ADJUSTMENTS, coolingLeft, DEVIATION_DIRECTIONS, DISPUTE_KINDS, disputeKindsFor, IDEMPOTENCY_KEY, newIdempotencyKey, NEXT_STEPS, parseExamPlan, expandScope, pickScopeOptions, SCOPE_MAX,
   parseScore, pickDisputes, pickErasures, pickPrediction, pickReconciliation, pickWeekly, pickWhy, defaultFullScore,
 } from '../src/trust/view.ts';
 
@@ -30,7 +30,10 @@ const read = (p: string) => readFileSync(join(WEB, p), 'utf8');
 const C1 = '00000000-0000-4000-8000-00000000f001';
 const C2 = '00000000-0000-4000-8000-00000000f002';
 const P1 = '00000000-0000-4000-8000-00000000b001';
-const form = (o: Record<string, string>) => ({ get: (k: string) => (k in o ? o[k] : null) });
+const form = (o: Record<string, string | string[]>) => ({
+  get: (k: string) => (k in o ? (Array.isArray(o[k]) ? o[k][0] ?? null : o[k]) : null),
+  getAll: (k: string) => (k in o ? (Array.isArray(o[k]) ? o[k] : [o[k]]) : []),
+});
 
 // ---------------------------------------------------------------- “为什么”
 
@@ -157,13 +160,49 @@ test('对账卡：无 claim_id 的句子不渲染（计数）；偏差方向只�
   assert.deepEqual([...ADJUSTMENTS].sort(), Object.keys(ADJUSTMENT).sort());
 });
 
-test('考试表单：学科只有数学、语文、道法（英语不收）；满分 1–300 整数；范围节点 1–64 个、合格式、不重复；成绩两位小数以内', () => {
-  const ok = { subject: 'aya', exam_type: 'midterm', exam_date: '2026-11-10', full_score: '120', scope_node_ids: 'MATH.FUNC.QUAD, MATH.GEO.TRI\nMATH.ALG.EQ' };
-  assert.deepEqual(parseExamPlan(form(ok)), { subject: 'aya', exam_type: 'midterm', exam_date: '2026-11-10', full_score: 120,
-                                               scope_node_ids: ['MATH.FUNC.QUAD', 'MATH.GEO.TRI', 'MATH.ALG.EQ'] });
+const scopeBody = (over: Record<string, unknown> = {}) => ({
+  student_id: 'x', subject: 'aya', subjects: ['aya', 'wenli', 'echo'], map_version: '0.9.0',
+  domains: [
+    { id: 'MATH.A', name: '（合成）领域 A', topics: [
+      { id: 'MATH.A.T1', name: '（合成）主题 A1', nodes: [{ id: 'MATH.A.T1.N1', name: '（合成）知识点 1' }, { id: 'MATH.A.T1.N2', name: '（合成）知识点 2' }] },
+      { id: 'MATH.A.T2', name: '（合成）主题 A2', nodes: [{ id: 'MATH.A.T2.N3', name: '（合成）知识点 3' }] },
+      { id: 'MATH.A.T3', name: '（合成）空主题', nodes: [] },
+    ] },
+    { id: 'MATH.B', name: '（合成）领域 B', topics: [{ id: 'MATH.B.T1', name: '（合成）主题 B1', nodes: [{ id: 'bad id', name: 'x' }] }] },
+  ],
+  ...over,
+});
+
+test('考试范围可选项：分组照收，形状不对的条目丢掉，空主题、空领域不出现；学科只认数学、语文、道法；没有地图时为空', () => {
+  const o = pickScopeOptions(scopeBody())!;
+  assert.deepEqual(o.subjects, ['aya', 'wenli']);
+  assert.deepEqual(o.domains.map((d) => d.id), ['MATH.A']);
+  assert.deepEqual(o.domains[0]!.topics.map((t) => t.id), ['MATH.A.T1', 'MATH.A.T2']);
+  assert.deepEqual(pickScopeOptions(scopeBody({ map_version: null }))!.domains, []);
+  for (const bad of [null, 'x', { ...scopeBody(), subjects: 'aya' }, { ...scopeBody(), domains: null }, { ...scopeBody(), map_version: 3 }]) {
+    assert.equal(pickScopeOptions(bad), null, JSON.stringify(bad));
+  }
+});
+
+test('考试范围展开：“整个主题”展开成该主题的知识点并去重；一个都没勾、超过 64 个分别给提示码；勾了可选项里没有的 ID 不合要求', () => {
+  const o = pickScopeOptions(scopeBody())!;
+  assert.deepEqual(expandScope(o, { nodes: ['MATH.A.T1.N2', 'MATH.A.T2.N3'], topics: ['MATH.A.T1'] }),
+                   { ok: true, nodes: ['MATH.A.T1.N1', 'MATH.A.T1.N2', 'MATH.A.T2.N3'] });
+  assert.deepEqual(expandScope(o, { nodes: [], topics: [] }), { ok: false, code: 'SCOPE_EMPTY' });
+  assert.deepEqual(expandScope(o, { nodes: ['MATH.A.T9.N9'], topics: [] }), { ok: false, code: 'INVALID' });
+  assert.deepEqual(expandScope(o, { nodes: [], topics: ['MATH.A.T3'] }), { ok: false, code: 'INVALID' }, '空主题不在可选项里');
+  const big = pickScopeOptions(scopeBody({ domains: [{ id: 'MATH.A', name: '（合成）领域 A', topics: [{ id: 'MATH.A.T1', name: '（合成）主题', nodes:
+    Array.from({ length: 65 }, (_, i) => ({ id: `MATH.A.T1.N${i}`, name: `（合成）知识点 ${i}` })) }] }] }))!;
+  assert.deepEqual(expandScope(big, { nodes: [], topics: ['MATH.A.T1'] }), { ok: false, code: 'SCOPE_TOO_MANY' });
+  assert.equal((expandScope(big, { nodes: big.domains[0]!.topics[0]!.nodes.slice(0, SCOPE_MAX).map((n) => n.id), topics: [] }) as { nodes: string[] }).nodes.length, SCOPE_MAX);
+});
+
+test('考试表单：学科只有数学、语文、道法（英语不收）；满分 1–300 整数；勾的范围合格式（展开与上限由 expandScope 处理）；成绩两位小数以内', () => {
+  const ok = { subject: 'aya', exam_type: 'midterm', exam_date: '2026-11-10', full_score: '120', scope_node: ['MATH.A.T1.N1', 'MATH.A.T2.N3'], scope_topic: 'MATH.A.T1' };
+  assert.deepEqual(parseExamPlan(form(ok)), { plan: { subject: 'aya', exam_type: 'midterm', exam_date: '2026-11-10', full_score: 120 },
+                                               picks: { nodes: ['MATH.A.T1.N1', 'MATH.A.T2.N3'], topics: ['MATH.A.T1'] } });
   for (const bad of [{ subject: 'echo' }, { exam_type: 'mock' }, { exam_date: '2026/11/10' }, { full_score: '0' }, { full_score: '99.5' },
-                     { scope_node_ids: '' }, { scope_node_ids: 'MATH.A MATH.A' }, { scope_node_ids: 'math.lower' },
-                     { scope_node_ids: Array.from({ length: 65 }, (_, i) => `MATH.N${i}`).join(' ') }]) {
+                     { scope_node: 'math.lower' }, { scope_topic: 'math.lower' }]) {
     assert.equal(parseExamPlan(form({ ...ok, ...bad })), null, JSON.stringify(bad));
   }
   assert.equal(parseScore('88.5'), 88.5);

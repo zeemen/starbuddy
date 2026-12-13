@@ -58,6 +58,8 @@ export const ATTRS: Record<string, Rule> = {
   'practice-root': ['list', 'item'],
   'retest-root': ['list', 'item'],                                     // 复测与验证题（specs/retest-delivery-kge05）
   'claim-id': 'uuid', 'for-claim': 'uuid', request: 'uuid', 'entry-id': 'uuid',
+  // 考试范围选择器的领域、主题分组（specs/sie-exam-scope）：值是知识节点编号（公共知识层），只用于定位
+  'scope-domain': /^[A-Z][A-Z0-9]{1,9}(\.[A-Z0-9][A-Z0-9_]{0,31}){1,4}$/, 'scope-topic': /^[A-Z][A-Z0-9]{1,9}(\.[A-Z0-9][A-Z0-9_]{0,31}){1,4}$/,
   value: KEBAB,                                                        // 值的种类名（date、node、days…），值本身在元素文本里
   unavailable: KEBAB,
   'fixed-text': ['notice', 'title', 'connective'],

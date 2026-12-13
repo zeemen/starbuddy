@@ -105,18 +105,80 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface ExamPlanInput { subject: string; exam_type: string; exam_date: string; full_score: number; scope_node_ids: string[] }
 
-/** 考试安排表单：格式在这里先挡一次（日期是否在一年内、节点是否存在等由库函数判断） */
-export function parseExamPlan(f: { get(k: string): unknown }): ExamPlanInput | null {
+/** 考试范围的可选项（BFF GET /students/{id}/exams/scope-options/{subject}；specs/sie-exam-scope 第二节第 1 条）：只有 ID 与名称 */
+export interface ScopeOptions {
+  subject: string;
+  /** 在读且有已发布地图的学科（产品命名空间） */
+  subjects: string[];
+  map_version: string | null;
+  domains: { id: string; name: string; topics: { id: string; name: string; nodes: { id: string; name: string }[] }[] }[];
+}
+export const SCOPE_MAX = 64;
+
+const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128;
+const named = (v: unknown): v is Record<string, unknown> & { id: string; name: string } =>
+  !!v && typeof v === 'object' && NODE_ID.test((v as { id?: unknown }).id as string) && str((v as { name?: unknown }).name);
+
+/** 挑字段并核对形状：ID 合格式、名称非空；形状不对的条目丢掉，没有知识点的主题、没有主题的领域不出现 */
+export function pickScopeOptions(v: unknown): ScopeOptions | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  if (!str(o['subject']) || !Array.isArray(o['subjects']) || !Array.isArray(o['domains'])) return null;
+  const version = o['map_version'];
+  if (version !== null && !str(version)) return null;
+  const subjects = o['subjects'].filter((x): x is string => typeof x === 'string' && (EXAM_SUBJECTS as readonly string[]).includes(x));
+  const domains = version === null ? [] : o['domains'].filter(named).map((d) => ({
+    id: d.id, name: d.name,
+    topics: (Array.isArray(d['topics']) ? d['topics'] : []).filter(named).map((t) => ({
+      id: t.id, name: t.name,
+      nodes: (Array.isArray(t['nodes']) ? t['nodes'] : []).filter(named).map((n) => ({ id: n.id, name: n.name })),
+    })).filter((t) => t.nodes.length > 0),
+  })).filter((d) => d.topics.length > 0);
+  return { subject: o['subject'], subjects, map_version: version, domains };
+}
+
+/** 表单里勾的范围：单个知识点（scope_node）与“整个主题”（scope_topic） */
+export interface ScopePicks { nodes: string[]; topics: string[] }
+export type ScopeResult = { ok: true; nodes: string[] } | { ok: false; code: 'SCOPE_EMPTY' | 'SCOPE_TOO_MANY' | 'INVALID' };
+
+/** 按可选项展开“整个主题”、去重；勾了可选项里没有的 ID 视为不合要求（页面过期或被改过），超过 64 个、一个都没有分别给提示码 */
+export function expandScope(opts: ScopeOptions, picks: ScopePicks): ScopeResult {
+  const topicNodes = new Map<string, string[]>();
+  const nodeIds = new Set<string>();
+  for (const d of opts.domains) for (const t of d.topics) {
+    topicNodes.set(t.id, t.nodes.map((n) => n.id));
+    for (const n of t.nodes) nodeIds.add(n.id);
+  }
+  const out: string[] = [];
+  const add = (id: string) => { if (!out.includes(id)) out.push(id); };
+  for (const t of picks.topics) {
+    const ns = topicNodes.get(t);
+    if (!ns) return { ok: false, code: 'INVALID' };
+    ns.forEach(add);
+  }
+  for (const n of picks.nodes) {
+    if (!nodeIds.has(n)) return { ok: false, code: 'INVALID' };
+    add(n);
+  }
+  if (out.length === 0) return { ok: false, code: 'SCOPE_EMPTY' };
+  if (out.length > SCOPE_MAX) return { ok: false, code: 'SCOPE_TOO_MANY' };
+  return { ok: true, nodes: out };
+}
+
+/** 考试安排表单：格式在这里先挡一次（日期是否在一年内、节点是否在已发布地图里等由库函数判断）。范围另由 expandScope 处理 */
+export function parseExamPlan(f: { get(k: string): unknown; getAll(k: string): unknown[] })
+  : { plan: Omit<ExamPlanInput, 'scope_node_ids'>; picks: ScopePicks } | null {
   const s = (k: string): string => (typeof f.get(k) === 'string' ? (f.get(k) as string).trim() : '');
+  const many = (k: string): string[] => f.getAll(k).filter((x): x is string => typeof x === 'string');
   const subject = s('subject');
   const type = s('exam_type');
   const date = s('exam_date');
   const full = Number(s('full_score'));
-  const nodes = s('scope_node_ids').split(/[\s,，、]+/).filter((x) => x !== '');
+  const picks = { nodes: many('scope_node'), topics: many('scope_topic') };
   if (!(EXAM_SUBJECTS as readonly string[]).includes(subject) || !(EXAM_TYPES as readonly string[]).includes(type) || !DAY.test(date)) return null;
   if (!Number.isInteger(full) || full < 1 || full > 300) return null;
-  if (nodes.length < 1 || nodes.length > 64 || new Set(nodes).size !== nodes.length || !nodes.every((n) => NODE_ID.test(n))) return null;
-  return { subject, exam_type: type, exam_date: date, full_score: full, scope_node_ids: nodes };
+  if (![...picks.nodes, ...picks.topics].every((n) => NODE_ID.test(n)) || picks.nodes.length + picks.topics.length > 512) return null;
+  return { plan: { subject, exam_type: type, exam_date: date, full_score: full }, picks };
 }
 
 export function parseScore(v: unknown): number | null {

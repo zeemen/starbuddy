@@ -14,6 +14,7 @@
 // 无权与不存在同一个 404；改变状态的一律 Origin + 会话 CSRF；限流桶在 config/auth.json；响应一律 no-store（server.ts）。
 // 禁用推断（规则 11、12）：BFF 不生成任何关于学生的文字。异议类型、结论、偏差方向、调整只传编码；前端能看到的句子只来自判断
 // （每句带 claim_id，并在库里核对该判断对当前受众可见、成立或假设、未过期、模板在对外白名单里），其余句子丢弃并记计数。
+import { enrolledSubjects, publishedMaps, scopeTree } from '../kge-map.ts';
 import { withAccount } from '../metering/db.ts';
 import { emit } from '../observability/log.ts';
 import { loadShellConfig, type ShellConfig } from '../shell/config.ts';
@@ -205,6 +206,24 @@ const examPlan: Handler = async (ctx) => {
   } catch (e) {
     return writeError(e);
   }
+};
+
+/** 考试范围的可选项（specs/sie-exam-scope 第二节第 1 条）：该学科当前已发布地图的 领域 → 主题 → 知识点（只有 ID 与名称，公共层）。
+ *  授权与考试安排相同（学生本人或有效绑定家长，RLS；无权与不存在同一个 404）。subjects 是“在读且有已发布地图”的学科，
+ *  请求的学科不在其中时 map_version 为 null、domains 为空（前端提示地图还没发布，不能录）。不读、不返回任何个人数据 */
+const SCOPE_SUBJECTS = new Set(['aya', 'wenli', 'zhixing']);
+const examScopeOptions: Handler = async (ctx) => {
+  const id = student(ctx);
+  const subject = ctx.params['subject']!;
+  if (!SCOPE_SUBJECTS.has(subject) || !(await readable(ctx.q, id))) return problem(P.NOT_FOUND);
+  const enrolled = (await enrolledSubjects(ctx.q, id)).map((e) => e.product);
+  const maps = await publishedMaps(ctx.q, enrolled);
+  const subjects = enrolled.filter((p) => maps.versions.has(p));
+  const version = (subjects as string[]).includes(subject) ? maps.versions.get(subject)! : null;
+  return json(200, {
+    student_id: id, subject, subjects, map_version: version,
+    domains: version === null ? [] : scopeTree(maps.rows.filter((r) => r.subject === subject)),
+  });
 };
 
 const examScore: Handler = async (ctx) => {
@@ -758,6 +777,7 @@ export const TRUST_ROUTES: readonly Route[] = [
   read('dispute', `${S}/disputes`, 'session', disputeList, [{ bucket: 'trust_read.session.minute', dim: 'session' }]),
   write('dispute', `${S}/disputes/{dispute_id}/withdraw`, 'session', true, disputeWithdraw, [{ bucket: 'dispute.account.hour', dim: 'account' }], true),
   write('reconcile', `${S}/exams`, 'session', true, examPlan, [{ bucket: 'exam_write.account.hour', dim: 'account' }]),
+  read('reconcile', `${S}/exams/scope-options/{subject}`, 'session', examScopeOptions, [{ bucket: 'exam_view.session.minute', dim: 'session' }]),
   write('reconcile', `${S}/exams/{exam_id}/score`, 'session', true, examScore, [{ bucket: 'exam_write.account.hour', dim: 'account' }]),
   read('reconcile', `${S}/exams/{exam_id}/prediction`, 'session', prediction, [{ bucket: 'exam_view.session.minute', dim: 'session' }], true),
   read('reconcile', `${S}/exams/{exam_id}/reconciliation`, 'session', reconciliation, [{ bucket: 'exam_view.session.minute', dim: 'session' }], true),
