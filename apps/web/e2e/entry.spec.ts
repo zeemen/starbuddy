@@ -103,7 +103,7 @@ test('兜底：学习服务不可用、多带答案字段 → 不带科目的选
     await expect(page.getByTestId('diandian-entry-hint')).toHaveAttribute('href', LEARN);
     await expect(page.getByTestId('diandian-entry-learn')).toHaveAttribute('href', LEARN);
     await noLeak(page, text);
-    expect((await page.content()).includes('4217')).toBe(false);
+    expect((await page.content()).includes('合成答案 4217')).toBe(false);  // 整页查完整答案串：裸数字会撞上每次请求随机的 nonce、CSRF 与票据
     await page.getByTestId('diandian-entry-later').click();
   }
 });
