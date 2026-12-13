@@ -14,7 +14,7 @@ import {
   ERASURE_STATUS, EVIDENCE_LEVEL, EVIDENCE_SOURCE, WEEKLY_SECTION, WEEKLY_SOURCE, WHY_STATUS,
 } from '../src/shell/copy.ts';
 import {
-  ADJUSTMENTS, coolingLeft, DEVIATION_DIRECTIONS, DISPUTE_KINDS, disputeKindsFor, IDEMPOTENCY_KEY, newIdempotencyKey, NEXT_STEPS, parseExamPlan, expandScope, pickScopeOptions, SCOPE_MAX,
+  ADJUSTMENTS, coolingLeft, DEVIATION_DIRECTIONS, DISPUTE_KINDS, disputeKindsFor, IDEMPOTENCY_KEY, newIdempotencyKey, NEXT_STEPS, parseExamPlan, expandScope, pickExamScope, pickScopeOptions, SCOPE_MAX,
   parseScore, pickDisputes, pickErasures, pickPrediction, pickReconciliation, pickWeekly, pickWhy, defaultFullScore,
 } from '../src/trust/view.ts';
 
@@ -195,6 +195,18 @@ test('考试范围展开：“整个主题”展开成该主题的知识点并�
     Array.from({ length: 65 }, (_, i) => ({ id: `MATH.A.T1.N${i}`, name: `（合成）知识点 ${i}` })) }] }] }))!;
   assert.deepEqual(expandScope(big, { nodes: [], topics: ['MATH.A.T1'] }), { ok: false, code: 'SCOPE_TOO_MANY' });
   assert.equal((expandScope(big, { nodes: big.domains[0]!.topics[0]!.nodes.slice(0, SCOPE_MAX).map((n) => n.id), topics: [] }) as { nodes: string[] }).nodes.length, SCOPE_MAX);
+});
+
+test('考试详情的范围：只留名称（编号丢掉）；已调整的为 null；看不到（scope 为 null）或形状不对时整栏不显示', () => {
+  const body = (nodes: unknown) => ({ student_id: 'x', exam_id: 'y', scope: { subject: 'aya', map_version: '0.9.0', nodes } });
+  assert.deepEqual(pickExamScope(body([{ id: 'MATH.A.T1.N1', name: '（合成）知识点 1' }, { id: 'MATH.A.T1.GONE', name: null }])),
+                   { nodes: [{ name: '（合成）知识点 1' }, { name: null }] });
+  assert.ok(!JSON.stringify(pickExamScope(body([{ id: 'MATH.A.T1.N1', name: '（合成）知识点 1' }]))).includes('MATH'), '编号不进视图');
+  assert.equal(pickExamScope(body(Array.from({ length: SCOPE_MAX }, () => ({ id: 'MATH.A.T1.N1', name: 'n' }))))!.nodes.length, SCOPE_MAX);
+  for (const bad of [null, 'x', { scope: null }, body([]), body(null), body([{ id: 'MATH.A.T1.N1', name: '' }]), body([{ id: 'MATH.A.T1.N1', name: 3 }]),
+                     body(['x']), body(Array.from({ length: SCOPE_MAX + 1 }, () => ({ id: 'MATH.A.T1.N1', name: 'n' })))]) {
+    assert.equal(pickExamScope(bad), null, JSON.stringify(bad));
+  }
 });
 
 test('考试表单：学科只有数学、语文、道法（英语不收）；满分 1–300 整数；勾的范围合格式（展开与上限由 expandScope 处理）；成绩两位小数以内', () => {

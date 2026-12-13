@@ -121,6 +121,7 @@ export const SAMPLES: Record<string, Sample> = {
   'POST /students/{student_id}/disputes/{dispute_id}/withdraw': b(() => ({ idempotency_key: 'matrix-key-0000000002' })),
   'POST /students/{student_id}/exams': b(() => ({ subject: 'aya', exam_type: 'monthly', exam_date: dayPlus(10), full_score: 100, scope_node_ids: ['MATH.TRU.T1.A'] })),
   'GET /students/{student_id}/exams/scope-options/{subject}': none,
+  'GET /students/{student_id}/exams/{exam_id}/scope': none,
   'POST /students/{student_id}/exams/{exam_id}/score': b(() => ({ raw_score: 90 })),
   'GET /students/{student_id}/exams/{exam_id}/prediction': none,
   'GET /students/{student_id}/exams/{exam_id}/reconciliation': none,

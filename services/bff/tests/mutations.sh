@@ -166,6 +166,10 @@ SM=(
   $'信任：考试范围不看在读\tsrc/http/trust-routes.ts\tconst version = (subjects as string[]).includes(subject) ? maps.versions.get(subject)! : null;\tconst version = maps.versions.get(subject) ?? \'0\';'
   $'信任：考试范围列出空主题\tsrc/kge-map.ts\t.map((d) => ({ ...d, topics: d.topics.filter((t) => t.nodes.length > 0) }))\t.map((d) => ({ ...d, topics: d.topics }))'
   $'信任：考试范围列出空领域\tsrc/kge-map.ts\t.filter((d) => d.topics.length > 0);\t;'
+  # 读一场考试安排的范围（specs/sie-exam-scope PR 3b）
+  $'信任：考试范围读不核对可读\tsrc/http/trust-routes.ts\tif (!(await readable(ctx.q, id))) return problem(P.NOT_FOUND);\n  const examId = ctx.params[\'exam_id\']!;\n  const { rows } = await ctx.q<{ v:\tconst examId = ctx.params[\'exam_id\']!;\n  const { rows } = await ctx.q<{ v:'
+  $'信任：考试范围读看不到时 404\tsrc/http/trust-routes.ts\tif (!v) return json(200, { student_id: id, exam_id: examId, scope: null });\tif (!v) return problem(P.NOT_FOUND);'
+  $'信任：考试范围读名称不限知识点层\tsrc/http/trust-routes.ts\tmaps.rows.filter((r) => r.level === \'node\')\tmaps.rows'
   # 撤回异议（sie-deletion-generation 3c）
   $'信任：撤回不在库里找本人的异议\tsrc/http/trust-routes.ts\t    if (rows.length === 0) return null;\t'
   $'信任：撤回幂等键原样转发\tsrc/http/trust-routes.ts\tdisputeId, idempotencyKey: idem }\tdisputeId, idempotencyKey: key }'

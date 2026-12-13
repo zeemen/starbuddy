@@ -226,6 +226,30 @@ const examScopeOptions: Handler = async (ctx) => {
   });
 };
 
+/**
+ * 一场考试安排的范围（specs/sie-exam-scope 第二节第 5 条，PR 3b）：库函数 insight.exam_plan_scope（0078）按受众裁剪
+ * （学生只见自己录的，家长见全部），看不到的 scope 为 null，不区分原因。名称按该学科当前已发布地图取（公共层）；
+ * 不在当前地图知识点层的节点 name 为 null，详情页显示“已调整”
+ */
+const examScope: Handler = async (ctx) => {
+  const id = student(ctx);
+  if (!(await readable(ctx.q, id))) return problem(P.NOT_FOUND);
+  const examId = ctx.params['exam_id']!;
+  const { rows } = await ctx.q<{ v: { subject: string; scope_node_ids: string[] } | null }>(
+    'SELECT insight.exam_plan_scope($1, $2) AS v', [id, examId]);
+  const v = rows[0]?.v ?? null;
+  if (!v) return json(200, { student_id: id, exam_id: examId, scope: null });
+  const maps = await publishedMaps(ctx.q, [v.subject]);
+  const names = new Map(maps.rows.filter((r) => r.level === 'node').map((r) => [r.id, r.name]));
+  return json(200, {
+    student_id: id, exam_id: examId,
+    scope: {
+      subject: v.subject, map_version: maps.versions.get(v.subject) ?? null,
+      nodes: v.scope_node_ids.map((n) => ({ id: n, name: names.get(n) ?? null })),
+    },
+  });
+};
+
 const examScore: Handler = async (ctx) => {
   const b = ctx.body;
   if (!exactKeys(b, ['raw_score'])) return problem(P.INVALID);
@@ -778,6 +802,7 @@ export const TRUST_ROUTES: readonly Route[] = [
   write('dispute', `${S}/disputes/{dispute_id}/withdraw`, 'session', true, disputeWithdraw, [{ bucket: 'dispute.account.hour', dim: 'account' }], true),
   write('reconcile', `${S}/exams`, 'session', true, examPlan, [{ bucket: 'exam_write.account.hour', dim: 'account' }]),
   read('reconcile', `${S}/exams/scope-options/{subject}`, 'session', examScopeOptions, [{ bucket: 'exam_view.session.minute', dim: 'session' }]),
+  read('reconcile', `${S}/exams/{exam_id}/scope`, 'session', examScope, [{ bucket: 'exam_view.session.minute', dim: 'session' }]),
   write('reconcile', `${S}/exams/{exam_id}/score`, 'session', true, examScore, [{ bucket: 'exam_write.account.hour', dim: 'account' }]),
   read('reconcile', `${S}/exams/{exam_id}/prediction`, 'session', prediction, [{ bucket: 'exam_view.session.minute', dim: 'session' }], true),
   read('reconcile', `${S}/exams/{exam_id}/reconciliation`, 'session', reconciliation, [{ bucket: 'exam_view.session.minute', dim: 'session' }], true),
