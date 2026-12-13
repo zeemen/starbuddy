@@ -242,7 +242,7 @@ fields:
     status: planned
     teaching_decision: 考前冻结、考后对账，偏差分析修正个体参数与判断
     guardian_deletable: false
-    note: 迁移 0034 落库（草稿，区间上下界 interval_low / interval_high，考试当天零点冻结，对账卡在 insight.exam_reconciliation）；对学生与家长的可见范围在对账卡上线时（SIE-03）由人确认后放开；契约 v0.9 report 的 forecast 已登记到 v1.0 评审。考试预测随所属考试记录的逐条删除级联删除；其余经整档删除（0035）一并删除（2026-12-11 用户确认）
+    note: 迁移 0034 落库（区间上下界 interval_low / interval_high，考试当天零点冻结，对账卡在 insight.exam_reconciliation）。写入只经契约工具 insight.predict（只给编排层），目前 BFF 与学习服务都没有调用方，所以还没有在采；对学生与家长的可见范围由签字配置 prediction_visibility 决定（模板里为空），签字前考试详情页的区间组件不显示；契约 v0.9 report 的 forecast 已登记到 v1.0 评审。考试预测随所属考试记录的逐条删除级联删除；其余经整档删除（0035）一并删除（2026-12-11 用户确认）
     legacy_sources: [aya lib/exam.ts ExamAnalysis.scoreLow/scoreHigh, aya lib/consultation.ts Consultation.estLow/estHigh, wenli GradeResultSchema.score_range, 契约 v0.9 ReportFields.forecast]
 
   # ================= 内圈 · ③ 学科知识掌握 =================
@@ -632,7 +632,7 @@ fields:
     status: planned
     teaching_decision: 本月优先知识点（每项引用一条待点亮的知识掌握判断）、每周节奏、复测与分科小复评安排；只陈述做什么，不陈述学生是什么
     guardian_deletable: false
-    note: "来源：客观记录（掌握行、复测任务、今日计划配置）、模型推断（每个优先知识点引用的待点亮判断）、家长观察（家长诉求里的关注学科，只作排序输入，不出现在本段任何字段里）。权益：当前主订阅的 weekly_report 取值含 monthly（不另设套餐开关）；每月一份、只追加。学生只经 insight.monthly_plan_student_view 读这一段，不含排序系数与任何来自家长诉求的字段；引用的判断读时再核（学生受众另要求不是家长观察来源）。position 是计划里的先后，不得渲染成名次。排序依据（plan_basis）与输入引用（input_refs）只供审计与重放，任何视图都不返回、任何计算都不读取。不能单项删除，删除途径：随整档删除请求（0035）删除"
+    note: "来源：客观记录（掌握行、复测任务、今日计划配置）、模型推断（每个优先知识点引用的待点亮判断）、家长观察（家长诉求里的关注学科，只作排序输入，不出现在本段任何字段里）。权益：当前主订阅的 weekly_report 取值含 monthly（不另设套餐开关）；每月一份、只追加。学生只经 insight.monthly_plan_student_view 读这一段，不含排序系数与任何来自家长诉求的字段；引用的判断读时再核（学生受众另要求不是家长观察来源）。position 是计划里的先后，不得渲染成名次。排序依据（plan_basis）与输入引用（input_refs）只供审计与重放，任何视图都不返回、任何计算都不读取。已建（迁移 0054，洞察服务与 BFF 已合并），staging 开关 monthly_plan 关着，所以还没有在采。不能单项删除，删除途径：随整档删除请求（0035）删除"
   - id: through.g9.monthly_guardian_notes
     name: 月度家长注意事项
     layer: inference
@@ -645,7 +645,7 @@ fields:
     status: planned
     teaching_decision: 按计划事实（复测次数、每周次数、本月有没有考试）从模板库选出家长可做的安排，最多 3 条；不评价孩子
     guardian_deletable: false
-    note: "来源：客观记录（本月复测次数、今日计划配置的每周次数与每次时长、优先知识点个数）与家长或学生录入的考试安排（只用“本月有没有考试、几场”这一计划事实；学生录入的那部分未列为 self 来源，待人确认）。不引用判断、不含关于学生的陈述，所以不经 insight.claim 对外。学生不可见。只有模板键与计划事实变量，文案由人写人审（模板库 services/insight/templates/monthly_plan.v0.yaml，过禁用推断与“名次 / 概率 / 承诺”词表）。不能单项删除，删除途径：随整档删除请求（0035）删除"
+    note: "来源：客观记录（本月复测次数、今日计划配置的每周次数与每次时长、优先知识点个数）与家长或学生录入的考试安排（只用“本月有没有考试、几场”这一计划事实；学生录入的那部分未列为 self 来源，待人确认）。不引用判断、不含关于学生的陈述，所以不经 insight.claim 对外。学生不可见。只有模板键与计划事实变量，文案由人写人审（模板库 services/insight/templates/monthly_plan.v0.yaml，过禁用推断与“名次 / 概率 / 承诺”词表）。已建（迁移 0054，洞察服务与 BFF 已合并），staging 开关 monthly_plan 关着，所以还没有在采。不能单项删除，删除途径：随整档删除请求（0035）删除"
   - id: through.g9.monthly_review
     name: 月度回顾与目标分差
     layer: inference
@@ -659,7 +659,7 @@ fields:
     status: planned
     teaching_decision: 上月计划节点中新点亮的（只列引用迁移判断的项，按判断历史在上个月进入迁移）与上月计划节点数；分科目标分与当前成绩的差距区间（引用考试判断，5 分一档，与下一步同屏）
     guardian_deletable: false
-    note: "来源：模型推断（上月点亮引用的迁移判断、分差引用的考试判断）与家长观察（家长诉求里的目标分）；成绩记录由学生或家长录入，快照只存它的 ID（学生录入的那部分未列为 self 来源，待人确认）。快照只存引用（成绩记录 ID、诉求版本 ID、判断 ID），不存成绩、目标分与分差的值；家长视图读时现算，再核成绩记录与诉求仍是当前版、诉求作者是当前有效绑定家长，只给本人诉求对应的项、5 分一档的区间，不给精确值、不给概率、不预测。不给任何不引用判断的关于学生的计数（规则 11）。学生不可见。不能单项删除，删除途径：随整档删除请求（0035）删除"
+    note: "来源：模型推断（上月点亮引用的迁移判断、分差引用的考试判断）与家长观察（家长诉求里的目标分）；成绩记录由学生或家长录入，快照只存它的 ID（学生录入的那部分未列为 self 来源，待人确认）。快照只存引用（成绩记录 ID、诉求版本 ID、判断 ID），不存成绩、目标分与分差的值；家长视图读时现算，再核成绩记录与诉求仍是当前版、诉求作者是当前有效绑定家长，只给本人诉求对应的项、5 分一档的区间，不给精确值、不给概率、不预测。不给任何不引用判断的关于学生的计数（规则 11）。学生不可见。已建（迁移 0054，洞察服务与 BFF 已合并），staging 开关 monthly_plan 关着，所以还没有在采。不能单项删除，删除途径：随整档删除请求（0035）删除"
   - id: through.g9.disputes
     name: 对判断的异议
     layer: fact
@@ -668,10 +668,10 @@ fields:
     visibility: [agent, student, guardian]
     storage: insight.dispute.kind
     source_column: insight.dispute.raised_by
-    status: planned
+    status: live
     teaching_decision: “我其实会”24 小时内推送验证题；“识别错了”打开原始事实供更正
     guardian_deletable: true
-    note: 迁移 0032 落库（草稿）；按提出人可见：学生提的异议只给学生本人，家长提的只给家长（RLS，可见范围需人确认）；学生说“那次只是失误”（one_off_slip）记在异议行上（来源 self，可带那次作答），不另建表、不设标签；洞察服务接口随 SIE-03 PR②。删除途径：提出人可撤回（3c，撤回不删行），删除走整档删除流程，不开逐条删除（2026-12-12 用户确认）
+    note: 迁移 0032 落库；按提出人可见：学生提的异议只给学生本人，家长提的只给家长（RLS，可见范围需人确认）；学生说“那次只是失误”（one_off_slip）记在异议行上（来源 self，可带那次作答），不另建表、不设标签。提出经 BFF 调洞察服务 insight.dispute（洞察服务再核授权），查看与撤回经 BFF 信任界面路由；开关 STARBUDDY_TRUST_UI 含 dispute，staging 已开（deploy/flags/staging.yaml trust_ui）。删除途径：提出人可撤回（3c，撤回不删行），删除走整档删除流程，不开逐条删除（2026-12-12 用户确认）
   - id: through.g9.interventions
     name: 触发的提醒、处方、鼓励与降负
     layer: inference
@@ -683,7 +683,7 @@ fields:
     teaching_decision: 评估触发规则是否奏效，避免同一提醒重复
     guardian_deletable: false
     exposed_via: insight.claim
-    note: 迁移 0033 落库（草稿）；是规则按判断推出的动作建议（推断），每条引用成立或假设的判断、记规则参数版本；规则签字前只能是建议（suggested），不下发；评估任务随 SIE-03 PR②。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
+    note: 迁移 0033 落库；是规则按判断推出的动作建议（推断），每条引用成立或假设的判断、记规则参数版本；规则签字前只能是建议（suggested），不下发。触发规则的评估与下发已有库函数（insight jobs.evaluate_triggers / dispatch_triggers），但还没有接进任何定时任务或命令，所以还没有在采。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
   - id: through.g9.weekly_snapshot
     name: 每周画像快照
     layer: inference

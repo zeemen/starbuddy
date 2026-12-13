@@ -98,3 +98,15 @@
 9. **模板登记前的词表检查**：目前只有匹配函数和命令行（`sie_lexicon.py "文本"`），数据库不强制。登记流程在 SIE-02 首批模板时定。
 10. **繁体转简体**：只覆盖词表会用到的常用字，完整转换留给词表定稿后的实现。
 
+
+## 2026-12-13 状态核对：14 项 planned 对照已合并实现
+只读核对后按用户确认（菜单“按清单改”）调整：
+- **改为 live（1 项）**：`through.g9.disputes`。0032 建表，提出经 BFF 调洞察服务 `insight.dispute`，查看与撤回走 BFF 信任界面路由；
+  staging 的 `STARBUDDY_TRUST_UI` 含 `dispute`。按提出人可见仍是上面第 8 条的待人确认项，改状态不改可见范围。
+- **表已建、未在采，仍为 planned，只改说明（5 项）**：月度计划 3 项（0054，staging 开关 `monthly_plan` 关）；
+  `inner.g2.exam_prediction`（`insight.predict` 没有调用方，签字配置 `prediction_visibility` 模板为空）；
+  `through.g9.interventions`（`evaluate_triggers` / `dispatch_triggers` 没有接进定时任务或命令）。
+  异议、考试预测、触发提醒三条说明里的迁移“草稿”字样已去掉（迁移已合并；是否已在 staging 执行看部署手册的执行记录）。
+- **不改**：家长诉求 4 项（0053 已建，说明已写 `family_goals` 只在 dev / test 打开）；
+  知识迁移差、讲法响应、每周画像快照、整卷试卷上传（表还没建，`built_by` 不变）。
+- 待人确认：字典的三种状态里没有“已建、开关关”，这类字段暂记 planned 并在说明写清开关；要不要加一个状态由人定。
