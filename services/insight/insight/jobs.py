@@ -13,13 +13,14 @@ from typing import Any, Mapping, Sequence
 
 from .claims import MasteryRow
 from .policy import Policy
-from .predict import DbMasterySource
+from .predict import EXAM_TYPES, DbMasterySource, MasterySource
 from .report import ReportClaim, ReportResult, build_first_report
 from .scheduled import execute_due_erasures, freeze_due_predictions  # noqa: F401  调度器入口（starbuddy_scheduler 的连接）
 from .shared import Forbidden, consistency, forbidden_matcher
 from .sie03_policy import Sie03Policy
 from .store import InsightStore, SyncResult
-from .store_sie03 import ReconcileOutcome, SettleResult, Sie03Store
+from .store_sie03 import (Conflict, InsufficientEvidence, Invalid, NotFound, ReconcileOutcome, SettleResult, Sie03Store, Unavailable,
+                          WindowClosed)
 from .triggers import Suggestion
 from .profile_pages import ProfilePageTrigger
 from .store_weekly import WeeklyRun, run_week
@@ -106,6 +107,61 @@ async def reconcile_exam(ops: Sie03Store, student: str, score_record_id: str, si
     """成绩（按考试安排录入）上传后生成对账卡；insight.reconcile 只读取结果。node_results / directions 来自上传解析（KGE-05），
     没有时偏差节点为空、低于区间默认“此前诊断偏乐观”，高于区间不出卡（待人确认）"""
     return await ops.reconcile_exam(student, score_record_id, sie03, forbidden or forbidden_matcher(), node_results, directions)
+
+
+# ---------- 考试预测定时任务（specs/sie-exam-predict-trigger） ----------
+# 当前、未到冻结时间、有范围的考试安排（0034：raw_score 为空是安排，superseded_at 为空是当前版）。只读 ID、编码、日期与数字
+PREDICT_PLANS_SQL = """
+SELECT r.id::text AS id, r.student_id::text AS student_id, r.subject::text AS subject, r.exam_type::text AS exam_type,
+       r.exam_date, r.full_score::float8 AS full_score, r.scope_node_ids::text[] AS scope_node_ids,
+       EXISTS (SELECT 1 FROM insight.exam_prediction p WHERE p.exam_record_id = r.id) AS predicted
+  FROM insight.exam_record r
+ WHERE r.raw_score IS NULL AND r.superseded_at IS NULL AND cardinality(r.scope_node_ids) > 0
+   AND insight.exam_freeze_at(r.exam_date) > now()
+   AND ($1::uuid[] IS NULL OR r.student_id = ANY ($1::uuid[]))
+ ORDER BY r.exam_date, r.student_id, r.id
+ LIMIT $2"""
+# 0022 exam_record.exam_type → 契约 ExamSpec.exam_type（predict.EXAM_TYPES 的反查；mock1 / mock2 都是 mock）
+_CONTRACT_EXAM_TYPE = {t: k for k, ts in EXAM_TYPES.items() for t in ts}
+PREDICT_REASONS = ("written", "updated", "insufficient_evidence", "window_closed", "not_matching")
+
+
+async def check_prediction_ready(ops: Sie03Store, sie03: Sie03Policy) -> None:
+    """跑之前核对一次：配置的预测可见范围与已审核模板的上限有交集，否则 Unavailable（与 Sie03Store.predict 同一口径，安全审查 F1），
+    整个任务不逐个学生报错。可见范围为空在加载配置时已被拒（sie03_policy._audiences 要求非空）；没有已审核的模板同样 Unavailable"""
+    ref = sie03.exam.prediction_template
+    async with ops.pool.acquire() as conn:
+        tpl = await Sie03Store._template(conn, ref.key, ref.version, "exam")
+    if not Sie03Store._visibility(sie03.exam.prediction_visibility, tpl):
+        raise Unavailable("prediction visibility")
+
+
+async def predict_plans(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[str] | None, limit: int,
+                        mastery: MasterySource | None = None) -> dict[str, Any]:
+    """对当前、未到冻结时间的考试安排逐份生成或更新预测（Sie03Store.predict，算法、模板、可见范围、冻结规则一律沿用）。
+    students 为 None 时取全部有当前考试安排的学生；调用方先过 processing.keep_allowed。只返回计数，不带学生 ID 与分数"""
+    source = mastery or DbMasterySource(ops.pool)
+    async with ops.pool.acquire() as conn:
+        plans = await conn.fetch(PREDICT_PLANS_SQL, None if students is None else list(students), limit)
+    counts = dict.fromkeys(PREDICT_REASONS, 0)
+    for p in plans:
+        exam = {"subject": p["subject"], "exam_type": _CONTRACT_EXAM_TYPE[p["exam_type"]], "exam_date": p["exam_date"],
+                "full_score": int(p["full_score"]), "scope_node_ids": list(p["scope_node_ids"])}
+        rows = await source.rows(p["student_id"], p["subject"], exam["scope_node_ids"])
+        try:
+            out = await ops.predict(p["student_id"], exam, rows, sie03)
+        except InsufficientEvidence:
+            counts["insufficient_evidence"] += 1
+        except WindowClosed:
+            counts["window_closed"] += 1
+        except (NotFound, Invalid, Conflict):  # 安排已变、分数超出契约范围、预测所挂判断已终结（M3）：不另建
+            counts["not_matching"] += 1
+        else:
+            if out.frozen_at is not None:  # 跑到一半到了冻结时间：返回的是原结果，没有改
+                counts["window_closed"] += 1
+            else:
+                counts["updated" if p["predicted"] else "written"] += 1
+    return {"plans": len(plans), "truncated": len(plans) >= limit, "outcomes": counts}
 
 
 async def evaluate_triggers(ops: Sie03Store, student: str, sie03: Sie03Policy) -> list[tuple[str, Suggestion]]:

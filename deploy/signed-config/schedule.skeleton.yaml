@@ -73,6 +73,14 @@ jobs:
     schedule: daily 03:40
     identity: scheduler
     args: [retention-purge, --batch, "1000"]
+  predict:
+    $comment: >-
+      考试预测（specs/sie-exam-predict-trigger）：当前、未到冻结时间的考试安排逐份生成或更新预测，考试判断的可见范围取签字配置与模板上限的交集。
+      要排在考试当天零点（上海）之前；sie03.signed.json 的 exam.prediction_visibility 至少要含 agent，否则任务退出码 2
+    schedule: ""
+    identity: insight
+    args: [predict, --all]
+    env: [INSIGHT_SIE03]
   weekly:
     $comment: >-
       家长周报与学生成长手记。需要另两份签字配置 weekly.signed.json、weekly-check.signed.json

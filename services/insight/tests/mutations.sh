@@ -350,6 +350,16 @@ M=(
   $'处理判据：命令行选人不过滤\tinsight/jobs_cli.py\t            students = await processing.keep_allowed(conn, students)\t            pass\ttests/test_processing_filter.py'
   $'处理判据：过滤不保持原顺序\tinsight/processing.py\tWHERE platform.student_processing_allowed(u.s) ORDER BY u.n\tWHERE platform.student_processing_allowed(u.s) ORDER BY u.s\ttests/test_processing_filter.py'
   $'处理判据：函数在也当作不可用\tinsight/processing.py\t    if not students or not await available(conn):\t    if True:\ttests/test_processing_filter.py'
+  # 考试预测定时任务（specs/sie-exam-predict-trigger）
+  $'预测任务取已到冻结时间的安排\tinsight/jobs.py\t   AND insight.exam_freeze_at(r.exam_date) > now()\n   AND ($1::uuid[] IS NULL\t   AND true\n   AND ($1::uuid[] IS NULL\ttests/test_sie03_db.py'
+  $'预测任务不按点名学生过滤\tinsight/jobs.py\t   AND ($1::uuid[] IS NULL OR r.student_id = ANY ($1::uuid[]))\t   AND ($1::uuid[] IS NULL OR true)\ttests/test_sie03_db.py'
+  $'预测任务不核对可见范围交集\tinsight/jobs.py\t    if not Sie03Store._visibility(sie03.exam.prediction_visibility, tpl):\t    if False:\ttests/test_sie03_db.py'
+  $'预测任务证据不足计成安排不符\tinsight/jobs.py\t        except InsufficientEvidence:\n            counts["insufficient_evidence"] += 1\t        except InsufficientEvidence:\n            counts["not_matching"] += 1\ttests/test_sie03_db.py'
+  $'预测任务重算计成新建\tinsight/jobs.py\t                counts["updated" if p["predicted"] else "written"] += 1\t                counts["written"] += 1\ttests/test_sie03_db.py'
+  $'预测任务截断标记少报\tinsight/jobs.py\t"truncated": len(plans) >= limit\t"truncated": len(plans) > limit\ttests/test_sie03_db.py'
+  $'预测命令行不先核对模板与可见范围\tinsight/jobs_cli.py\t        await jobs.check_prediction_ready(ops, sie03)\t        pass\ttests/test_jobs_cli.py'
+  $'预测命令行非 test 不要求签字配置\tinsight/jobs_cli.py\t    if not raw and env != TEST_ENV:\t    if False:\ttests/test_jobs_cli.py'
+  $'预测命令行 --limit 不核对范围\tinsight/jobs_cli.py\t        if a.cmd in ("sweep", "predict") and not 1 <= a.limit <= 100_000:\t        if a.cmd in ("sweep",) and not 1 <= a.limit <= 100_000:\ttests/test_jobs_cli.py'
 )
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-insight-mut.XXXXXX")"

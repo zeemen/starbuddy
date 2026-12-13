@@ -135,3 +135,47 @@ def test_jobs_run_on_local_db(insightdb):
         assert dev.returncode == 2 and "判断策略配置不可用" in dev.stderr
     finally:
         reset(insightdb)
+
+
+def test_predict_job_on_local_db(sie03db, tmp_path):
+    """predict（specs/sie-exam-predict-trigger）：只输出计数；没有掌握行的考试安排计证据不足、不写；test 以外必须设 INSIGHT_SIE03；
+    预测模板与可见范围不可用时整个任务退出码 2、不写；--limit 只收 1–100000"""
+    import asyncio
+    from datetime import timedelta
+
+    from sie03_seed import S4, TPL_PREDICT_AGENT, reset as reset_sie03
+    from support import NODE_C
+    from test_sie03_db import P3_PATH, plan_exam, shanghai_today
+    db = sie03db
+    env = {"INSIGHT_ENV": "test", "INSIGHT_DATABASE_URL": _url(db, APP_ROLE)}
+    try:
+        tomorrow = asyncio.run(shanghai_today(db)) + timedelta(days=1)
+        asyncio.run(plan_exam(db, "monthly", tomorrow, 100, [NODE_C]))  # S4 在库里没有节点键掌握行
+        p = _run("predict", "--all", env=env)
+        assert p.returncode == 0, p.stderr
+        out = json.loads(p.stdout)
+        assert out["job"] == "predict" and out["students"] >= 1 and out["plans"] >= 1 and out["truncated"] is False
+        assert set(out["outcomes"]) == {"written", "updated", "insufficient_evidence", "window_closed", "not_matching"}
+        assert out["outcomes"]["insufficient_evidence"] >= 1
+        assert not UUID_ANY.search(p.stdout) and len(p.stdout.splitlines()) == 1
+        assert db.psql(f"SELECT count(*) FROM insight.exam_prediction WHERE student_id = '{S4}'").strip() == "0"
+        q = _run("predict", "--student", S4, env=env)
+        assert q.returncode == 0 and json.loads(q.stdout)["students"] == 1
+        # test 以外不设 INSIGHT_SIE03：连库之前就拒绝
+        dev = _run("predict", "--all", env={**env, "INSIGHT_ENV": "dev"})
+        assert dev.returncode == 2 and "缺少 INSIGHT_SIE03" in dev.stderr
+        # 合成占位的配置只允许 test
+        dev2 = _run("predict", "--all", env={**env, "INSIGHT_ENV": "dev", "INSIGHT_SIE03": str(P3_PATH)})
+        assert dev2.returncode == 2 and "SIE-03 配置不可用" in dev2.stderr
+        # 可见范围与模板上限没有交集：退出码 2，不写
+        d = json.loads(P3_PATH.read_text(encoding="utf-8"))
+        d["exam"]["templates"]["prediction"]["key"] = TPL_PREDICT_AGENT
+        d["exam"]["prediction_visibility"] = ["student"]
+        cfg = tmp_path / "sie03.no-vis.json"
+        cfg.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        nv = _run("predict", "--all", env={**env, "INSIGHT_SIE03": str(cfg)})
+        assert nv.returncode == 2 and "预测不可用" in nv.stderr and "Traceback" not in nv.stderr
+        for bad in ("0", "100001"):
+            assert _run("predict", "--all", "--limit", bad, env=env).returncode == 2
+    finally:
+        reset_sie03(db)

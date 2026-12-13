@@ -1115,3 +1115,56 @@ async def test_data_error_on_deleted_exam_is_not_rejected_by_sweep(sie03db):
         out = await ops.retire_deleted_exams(S4)
         assert out.settled == ((did, "fact_corrected"),) and out.withdrawn_claims == ()
     assert q(db, f"SELECT status || '|' || result_note_code FROM insight.dispute WHERE id = '{did}'") == "fact_corrected|fact_corrected"
+
+
+# ---------- 考试预测定时任务 jobs.predict_plans（specs/sie-exam-predict-trigger） ----------
+async def test_predict_plans_job_writes_updates_and_stops_at_freeze(sie03db):
+    """定时任务逐份处理当前、未到冻结时间的考试安排：首次写、再跑更新同一行（证据多则窄）、没有掌握行计证据不足、只处理点名的学生、
+    到了冻结时间不再取；预测判断只给 agent（与 insight.predict 同一实现）。可见范围与模板上限没有交集时先核对就报错，不写任何行"""
+    from insight import jobs
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    tomorrow = await shanghai_today(db) + timedelta(days=1)
+    plan = await plan_exam(db, "monthly", tomorrow, 100, [NODE_A, NODE_B])
+    other = await plan_exam(db, "mock1", tomorrow + timedelta(days=1), 120, [NODE_C])  # 范围节点没有掌握行
+    nobody = str(uuid.uuid4())
+    few = StaticMastery([mr(0, NODE_A, "stable", (0, 1), now), mr(1, NODE_B, "execute", (2, 3), now)])
+    many = StaticMastery([mr(0, NODE_A, "stable", tuple(range(0, 8)), now), mr(1, NODE_B, "execute", tuple(range(8, 16)), now)])
+    await sync(db, few._rows)  # 掌握行进判断账本的依据（预测只用库里的当前行，契约审查 6）
+    d = json.loads(P3_PATH.read_text(encoding="utf-8"))
+    d["exam"]["templates"]["prediction"]["key"] = TPL_PREDICT_AGENT
+    d["exam"]["prediction_visibility"] = ["student"]
+    no_vis = parse_sie03(d, env="test")
+    d["exam"]["templates"]["prediction"]["key"] = "syn.exam.missing"
+    no_tpl = parse_sie03(d, env="test")
+    async with Ops(db) as ops:
+        for bad in (no_vis, no_tpl):
+            with pytest.raises(Unavailable):
+                await jobs.check_prediction_ready(ops, bad)
+        await jobs.check_prediction_ready(ops, P3)
+        none = await jobs.predict_plans(ops, P3, [], 100, few)  # 点名为空（全部被处理判据滤掉）：一份也不处理
+        assert none["plans"] == 0 and sum(none["outcomes"].values()) == 0
+        assert (await jobs.predict_plans(ops, P3, [nobody], 100, few))["plans"] == 0  # 只处理点名的学生
+        run = await jobs.predict_plans(ops, P3, [S4], 100, few)
+        assert run["plans"] == 2 and not run["truncated"]
+        assert run["outcomes"] == {"written": 1, "updated": 0, "insufficient_evidence": 1, "window_closed": 0, "not_matching": 0}
+        row = q(db, f"SELECT p.claim_id || '|' || array_to_string(c.visibility, ',') || '|' || (p.interval_high - p.interval_low) "
+                    f"FROM insight.exam_prediction p JOIN insight.claim c ON c.id = p.claim_id WHERE p.exam_record_id = '{plan}'")
+        claim_id, vis, width = row.split("|")
+        assert vis == "agent"
+        assert q(db, f"SELECT count(*) FROM insight.exam_prediction WHERE exam_record_id = '{other}'") == "0"
+        await sync(db, many._rows)
+        again = await jobs.predict_plans(ops, P3, [S4], 100, many)
+        assert again["plans"] == 2 and again["outcomes"]["updated"] == 1 and again["outcomes"]["written"] == 0
+        row2 = q(db, f"SELECT claim_id || '|' || (interval_high - interval_low) FROM insight.exam_prediction WHERE exam_record_id = '{plan}'")
+        assert row2.split("|")[0] == claim_id and float(row2.split("|")[1]) < float(width)
+        assert q(db, f"SELECT count(*) FROM insight.exam_prediction WHERE exam_record_id = '{plan}'") == "1"
+        capped = await jobs.predict_plans(ops, P3, [S4], 1, many)
+        assert capped["plans"] == 1 and capped["truncated"]
+        assert await freeze_today(db, plan) == 1
+        frozen = q(db, f"SELECT interval_low || '|' || interval_high FROM insight.exam_prediction WHERE exam_record_id = '{plan}'")
+        after = await jobs.predict_plans(ops, P3, [S4], 100, few)  # 到了冻结时间：不再取这份安排（只剩另一份）
+        assert after["plans"] == 1 and after["outcomes"]["insufficient_evidence"] == 1
+        assert q(db, f"SELECT interval_low || '|' || interval_high FROM insight.exam_prediction WHERE exam_record_id = '{plan}'") == frozen
+    reset(db)
