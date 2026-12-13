@@ -26,7 +26,8 @@ function expand(): { sm: string[]; h6: string[] } {
   };
   const prog = `${block(/^SM=\($/)}\n${block(/^declare -A EXPECT_H6=\($/)}\n`
     + `printf '%s\\0' "\${SM[@]}"; printf '\\x01'; printf '%s\\0' "\${!EXPECT_H6[@]}"`;
-  const out = execFileSync('bash', ['-c', prog], { encoding: 'utf8' });
+  // 程序经标准输入交给 bash：变异表已超过单个命令行参数的上限（Linux 128 KiB，bash -c 会 E2BIG）
+  const out = execFileSync('bash', ['-s'], { input: prog, encoding: 'utf8' });
   const [sm, h6] = out.split('\x01') as [string, string];
   const items = (s: string) => s.split('\0').filter((x) => x !== '');
   return { sm: items(sm), h6: items(h6) };
