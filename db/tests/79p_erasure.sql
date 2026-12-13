@@ -254,7 +254,7 @@ SELECT t.p_bff(:aS2, format($$SELECT (insight.record_confidence_probe(%L, 'aya',
 SELECT t.p_bff(:aS1, format($$SELECT platform.set_subject_textbook(%L, 'wenli', 'suke-2024')::text$$, :S1));
 SELECT t.p_bff(:gB, format($$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "occasional"}', %s)::text$$, :S2, t.gen_guardian(:S2, :gB, 'outer.g8.cooperation_capacity')));
 SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date AS today \gset
-SELECT t.p_bff(:aS1, format($$SELECT insight.submit_exam_plan(%L, 'aya', 'midterm', %L, 100, ARRAY['MATH.FUNC.QUAD.GRAPH'])::text$$, :S1, :'today'::date + 5))::uuid AS plan \gset
+SELECT t.p_bff(:aS1, format($$SELECT insight.submit_exam_plan(%L, 'aya', 'midterm', %L, 100, ARRAY['MATH.ALG.T.X'])::text$$, :S1, :'today'::date + 5))::uuid AS plan \gset
 SELECT t.m_as('starbuddy_insight', NULL, format($$INSERT INTO insight.exam_prediction (student_id, exam_record_id, claim_id, interval_low, interval_high, basis, algorithm_version)
                                                  VALUES (%L, %L, 'e1c00000-0000-4000-8000-000000000005', 70, 85, '{}', 'sie-predict@0.1.0') RETURNING id::text$$, :S1, :'plan'))::uuid AS pred \gset
 ALTER TABLE insight.exam_record DISABLE TRIGGER guard_fact_update;

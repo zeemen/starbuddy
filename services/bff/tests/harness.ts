@@ -78,6 +78,44 @@ export async function publishSyntheticContent(su: pg.Pool, subjects: string[]): 
                                             ORDER BY v.subject`, [subjects]));
 }
 
+/** 考试安排的范围节点必须在已发布数学地图里、知识点层（迁移 0077，specs/sie-exam-scope）。测试用的合成节点 MATH.TRU.T1.A / B：
+ *  同一学科只能有一个已发布版本，库里已有就在它上面追加（与星图 v1 测试同一做法），没有就建一个合成已发布版本 */
+export const EXAM_SCOPE_NODES = ['MATH.TRU.T1.A', 'MATH.TRU.T1.B'] as const;
+export async function ensureExamScopeNodes(su: pg.Pool): Promise<() => Promise<void>> {
+  // 迁移 0077：考试安排的范围节点要在已发布的数学地图里。往已发布地图补两个合成知识点；没有已发布地图时临时建一份。
+  // 返回的清理函数在本文件 after 里调用：删掉补的节点和临时地图，免得后面的测试文件以为“已有已发布地图”而不建自己的
+  const c = await su.connect();
+  let map: string | undefined;
+  let created = false;
+  try {
+    await c.query('SET session_replication_role = replica');
+    map = (await c.query<{ id: string }>(`SELECT id FROM kge.map_version WHERE subject = 'aya' AND status = 'published'`)).rows[0]?.id;
+    if (!map) {
+      map = randomUUID();
+      created = true;
+      await c.query(`INSERT INTO kge.map_version (id, subject, standard_year, version, status, published_at) VALUES ($1, 'aya', 2022, '0.0.6', 'published', now())`, [map]);
+    }
+    await c.query(`INSERT INTO kge.knowledge_node (map_version_id, id, level, parent_id, kind, name) VALUES
+                     ($1, 'MATH.TRU', 'domain', NULL, NULL, '（合成）领域 TRU'), ($1, 'MATH.TRU.T1', 'topic', 'MATH.TRU', NULL, '（合成）主题 TRU'),
+                     ($1, $2, 'node', 'MATH.TRU.T1', 'kp', '（合成）考试范围节点 A'), ($1, $3, 'node', 'MATH.TRU.T1', 'kp', '（合成）考试范围节点 B')
+                   ON CONFLICT DO NOTHING`, [map, ...EXAM_SCOPE_NODES]);
+  } finally {
+    await c.query('SET session_replication_role = origin');
+    c.release();
+  }
+  return async () => {
+    const d = await su.connect();
+    try {
+      await d.query('SET session_replication_role = replica');
+      await d.query(`DELETE FROM kge.knowledge_node WHERE map_version_id = $1 AND (id = 'MATH.TRU' OR id LIKE 'MATH.TRU.%')`, [map]);
+      if (created) await d.query('DELETE FROM kge.map_version WHERE id = $1', [map]);
+    } finally {
+      await d.query('SET session_replication_role = origin');
+      d.release();
+    }
+  };
+}
+
 export async function setupHarness(): Promise<Harness> {
   const su = new pg.Pool({ user: 'postgres', max: 5 });
   await su.query(`

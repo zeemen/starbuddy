@@ -47,7 +47,7 @@ import { parseIntent as parseEntryIntent } from '../src/entry/service.ts';
 import { parseOpen as parseLessonOpen } from '../src/lesson/service.ts';
 import { parseRetestAnswer } from '../src/retest/service.ts';
 import type { MonthlyPlanClient } from '../src/family/monthly-plan.ts';
-import { createFamily, HAS_DB, setupHarness, type Harness } from './harness.ts';
+import { createFamily, ensureExamScopeNodes, HAS_DB, setupHarness, type Harness } from './harness.ts';
 import { operations } from './openapi-ops.ts';
 import { callAs, ORIGIN, startShell, type Sess, type ShellHarness } from './shell-harness.ts';
 
@@ -295,6 +295,7 @@ const practiceLogCount = async (): Promise<number> => (await h.su.query(`SELECT 
 // ---------------------------------------------------------------- 合成家庭、账号与二级资源
 
 let h: Harness;
+let dropExamScope: () => Promise<void> = async () => {};
 let shell: ShellHarness;
 let originalAuthNow = '';
 /** F：家长 gF，两个孩子（S 与兄妹 S2）；O：另一户家长 gO 与孩子 T */
@@ -421,6 +422,7 @@ async function secondary(student: string, guardian: string, opts: { erasure: boo
 before(async () => {
   if (!HAS_DB) return;
   h = await setupHarness();
+  dropExamScope = await ensureExamScopeNodes(h.su);  // 考试安排的范围节点须在已发布地图里（迁移 0077）
   // 会话时钟：把 platform.auth_now() 换成读 h6test.clock 的版本（只在测试库里），结束时恢复原定义
   originalAuthNow = (await h.su.query(`SELECT pg_get_functiondef('platform.auth_now()'::regprocedure) AS d`)).rows[0].d;
   await h.su.query(`CREATE SCHEMA IF NOT EXISTS h6test;
@@ -475,6 +477,7 @@ after(async () => {
   if (!HAS_DB) return;
   if (originalAuthNow) await h.su.query(originalAuthNow);
   await shell.close();
+  await dropExamScope();
   await h.close();
 });
 

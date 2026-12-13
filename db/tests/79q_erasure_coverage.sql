@@ -280,7 +280,7 @@ BEGIN
                format('学生 %s：staff 查看原文后改判结案（写一行改判记录）', p_n));
   PERFORM t.p_bff(g, format($f$SELECT insight.submit_guardian_report(%L, 'outer.g8.cooperation_capacity', '{"level": "regular"}', 0)::text$f$, s));
   -- ---- 考试安排 → 预测 → 冻结 → 成绩 → 对账卡
-  v_plan := t.p_bff(acct, format($f$SELECT insight.submit_exam_plan(%L, 'aya', 'midterm', %L, 100, ARRAY['MATH.FUNC.QUAD.GRAPH'])::text$f$,
+  v_plan := t.p_bff(acct, format($f$SELECT insight.submit_exam_plan(%L, 'aya', 'midterm', %L, 100, ARRAY['MATH.ALG.T.X'])::text$f$,
                                  s, v_today + 5))::uuid;
   v_pred := t.m_as('starbuddy_insight', NULL, format($f$INSERT INTO insight.exam_prediction (student_id, exam_record_id, claim_id, interval_low,
       interval_high, basis, algorithm_version) VALUES (%L, %L, %L, 70, 85, '{}', 'sie-predict@0.1.0') RETURNING id::text$f$, s, v_plan, v_exam))::uuid;

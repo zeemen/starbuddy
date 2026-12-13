@@ -114,7 +114,7 @@ SELECT t.throws_like($$UPDATE insight.tool_idempotency SET student_id = 'c200000
 -- ================= 四、预测的幂等记录 =================
 INSERT INTO insight.claim_template (template_key, version, target_type, max_visibility, max_ttl, text_template, status, reviewed_by, reviewed_at)
 VALUES ('test.idem.exam', 1, 'exam', '{agent}', '60 days', '合成模板：幂等测试考试', 'approved', 'test-reviewer', now());
-SELECT t.p_bff(:aS1, format($$SELECT insight.submit_exam_plan(%L, 'aya', 'midterm', %L, 100, ARRAY['MATH.FUNC.QUAD.GRAPH'])::text$$,
+SELECT t.p_bff(:aS1, format($$SELECT insight.submit_exam_plan(%L, 'aya', 'midterm', %L, 100, ARRAY['MATH.ALG.T.X'])::text$$,
                             :S1, (now() AT TIME ZONE 'Asia/Shanghai')::date + 9)) AS plan1 \gset
 SELECT t.m_as('starbuddy_insight', NULL, format($$INSERT INTO insight.claim (student_id, subject, target_type, target_id, template_key, template_version,
          value, confidence, evidence_ids, source_type, status, change_reason, visibility, expires_at)

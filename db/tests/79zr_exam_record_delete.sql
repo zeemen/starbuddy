@@ -16,7 +16,7 @@ CREATE FUNCTION t.zr_score(p_acct uuid, p_student uuid, p_raw numeric) RETURNS u
   SELECT t.m_as('starbuddy_bff', p_acct, format(
     'SELECT insight.submit_exam_record(%L, ''aya'', ''monthly'', ''2026-09-20'', 100, %L, NULL, NULL, NULL)::text', p_student, p_raw))::uuid $$;
 CREATE FUNCTION t.zr_plan(p_acct uuid, p_student uuid, p_date date, p_type text) RETURNS uuid LANGUAGE sql AS $$
-  SELECT t.m_as('starbuddy_bff', p_acct, format('SELECT insight.submit_exam_plan(%L, ''aya'', %L, %L, 100, ''{MATH.FUNC.QUAD.GRAPH}'')::text',
+  SELECT t.m_as('starbuddy_bff', p_acct, format('SELECT insight.submit_exam_plan(%L, ''aya'', %L, %L, 100, ''{MATH.ALG.T.X}'')::text',
                                                   p_student, p_type, p_date))::uuid $$;
 CREATE FUNCTION t.zr_del(p_acct uuid, p_student uuid, p_record uuid) RETURNS text LANGUAGE sql AS $$
   SELECT t.m_as('starbuddy_bff', p_acct, format('SELECT insight.delete_exam_record(%L, %L)::text', p_student, p_record)) $$;

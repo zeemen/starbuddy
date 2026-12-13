@@ -123,7 +123,7 @@ test('学生：录入考试安排与成绩；预测与对账卡读取通道未�
   await page.locator('#exam-type').selectOption('midterm');
   await page.locator('#exam-date').fill(dayAfter(30));
   await page.locator('#exam-full').fill('100');
-  await page.locator('#exam-scope').fill('MATH.FUNC.QUAD MATH.GEO.TRI');
+  await page.locator('#exam-scope').fill('MATH.SV1A.T1.N001 MATH.SV1B.T1.N041');
   await form.getByRole('button').click();
   await expect(page).toHaveURL(new RegExp(`/s/${GT}/exams/[0-9a-f-]{36}$`));
   await expect(page.locator('[data-unavailable="prediction"]')).toBeVisible();
@@ -161,7 +161,7 @@ test('家长：孩子页入口行；“为什么”、异议状态页、考试�
   const form = page.getByTestId('exam-plan-form');
   await expect(form).toHaveAttribute('data-hydrated', 'true');
   await page.locator('#exam-date').fill(dayAfter(40));
-  await page.locator('#exam-scope').fill('MATH.ALG.EQ');
+  await page.locator('#exam-scope').fill('MATH.SV1A.T2.N011');
   await form.getByRole('button').click();
   await expect(page).toHaveURL(new RegExp(`/family/${GP}/exams/[0-9a-f-]{36}$`));
   await expect(page.locator('[data-unavailable="prediction"]')).toBeVisible();

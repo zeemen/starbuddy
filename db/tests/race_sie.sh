@@ -202,9 +202,12 @@ sr_inflight e5ace000-0000-4000-8000-000000000024 e5ace000-0000-4000-8000-0000000
 if [ "${SR_STATE%%:*}" = "executed" ]; then
   SR_TODAY="$(sr_q "SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date")"
   SR_WS="$(sr_q "SELECT DATE '$SR_TODAY' - 13 - extract(isodow FROM DATE '$SR_TODAY')::int")"
+  # 0077 起范围节点要在当前已发布的数学地图里（地图核对先于封口守卫）；取那时已发布地图里任一知识点
+  SR_NODE="$(sr_q "SELECT n.id FROM kge.knowledge_node n JOIN kge.map_version v ON v.id = n.map_version_id WHERE v.subject = 'aya' AND v.status = 'published' AND n.status = 'active' AND n.level = 'node' ORDER BY n.id LIMIT 1")"
+  [ -n "$SR_NODE" ] || sr_fail "删除封口场景前没有已发布的数学地图知识点"
   for sql in "$(sr_bff "$SR_G") SELECT insight.submit_guardian_report('$SR_S1', 'outer.g8.cooperation_capacity', '{\"level\": \"regular\"}', 0)" \
              "INSERT INTO platform.guardian_report (student_id, guardian_account_id, topic, content) VALUES ('$SR_S1', '$SR_G', 'study_routine', '合成观察')" \
-             "$(sr_bff "$SR_G") SELECT insight.submit_exam_plan('$SR_S1', 'aya', 'midterm', DATE '$SR_TODAY' + 10, 100, ARRAY['MATH.FUNC.QUAD.VERTEX_FORM'])" \
+             "$(sr_bff "$SR_G") SELECT insight.submit_exam_plan('$SR_S1', 'aya', 'midterm', DATE '$SR_TODAY' + 10, 100, ARRAY['$SR_NODE'])" \
              "$(sr_bff "$SR_G") SELECT insight.submit_exam_record('$SR_S1', 'aya', 'monthly', current_date, 100, 90, NULL, NULL, NULL)" \
              "SET ROLE starbuddy_insight; INSERT INTO insight.weekly_report (student_id, week_start, week_end, audience, status, sentences, objective, withheld_reasons, algorithm_version, policy_version) VALUES ('$SR_S1', DATE '$SR_WS', DATE '$SR_WS' + 6, 'guardian', 'withheld', '[]', NULL, '{no_claims}', 'sie-weekly@0.2.0', 'syn-race')"; do
     if printf '%s\n' "$sql;" | psql_run >/dev/null 2>"$WORK/sr_g.err"; then sr_fail "删除完成后的写入仍然成功：$sql"; fi

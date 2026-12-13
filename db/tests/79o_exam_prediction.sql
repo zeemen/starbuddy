@@ -45,33 +45,33 @@ RESET ROLE;
 SELECT t.ok(insight.exam_freeze_at('2026-10-01') = '2026-09-30 16:00:00+00'::timestamptz, '冻结时刻是考试当天零点（上海时区，UTC+8）');
 
 -- ================= 一、考试安排（exam_record 的 raw_score 为空） =================
-SELECT t.o_plan(:aS1, :S1, (:'today'::date + 10), 100, ARRAY['MATH.FUNC.QUAD.VERTEX_FORM', 'MATH.FUNC.QUAD.GRAPH']) AS p1 \gset
+SELECT t.o_plan(:aS1, :S1, (:'today'::date + 10), 100, ARRAY['MATH.ALG.T.Y', 'MATH.ALG.T.X']) AS p1 \gset
 SELECT t.ok((SELECT raw_score IS NULL AND full_score = 100 AND cardinality(scope_node_ids) = 2 AND entered_by_role = 'self'
                     AND source_type = 'self' AND entered_by_account_id = :aS1::uuid AND plan_record_id IS NULL FROM insight.exam_record WHERE id = :'p1'),
             '学生本人录入考试安排：范围节点、日期、满分、录入人；没有成绩');
-SELECT t.ok(t.o_plan(:gA, :S1, (:'today'::date + 10), 100, ARRAY['MATH.FUNC.QUAD.GRAPH']) = :'p1'::uuid,
+SELECT t.ok(t.o_plan(:gA, :S1, (:'today'::date + 10), 100, ARRAY['MATH.ALG.T.X']) = :'p1'::uuid,
             '同一场考试（学科、类型、日期）家长再录一次：复用已有安排，每场考试只有一条安排');
-SELECT t.o_plan(:gA, :S1, (:'today'::date + 20), 150, ARRAY['MATH.FUNC.QUAD.VERTEX_FORM'], 'final') AS p2 \gset
+SELECT t.o_plan(:gA, :S1, (:'today'::date + 20), 150, ARRAY['MATH.ALG.T.Y'], 'final') AS p2 \gset
 SELECT t.ok((SELECT entered_by_role = 'guardian' AND full_score = 150 FROM insight.exam_record WHERE id = :'p2'),
             '已绑定家长也能录入考试安排；满分不再限于 100 / 120（1–300，政策库校验在洞察服务）');
-SELECT t.o_plan(:aS1, :S1, :'today'::date, 100, ARRAY['MATH.FUNC.QUAD.GRAPH'], 'monthly') AS p_today \gset
+SELECT t.o_plan(:aS1, :S1, :'today'::date, 100, ARRAY['MATH.ALG.T.X'], 'monthly') AS p_today \gset
 SELECT t.ok(:'p_today' IS NOT NULL, '当天的考试也能录入安排');
-SELECT t.throws_like(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.FUNC.QUAD.GRAPH''])', :gB, :S1, :'today'::date + 3),
+SELECT t.throws_like(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.ALG.T.X''])', :gB, :S1, :'today'::date + 3),
                      '42501', 'not allowed', '另一户的家长不能给这个学生录考试安排');
-SELECT t.throws_like(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.FUNC.QUAD.GRAPH''])', :gC, :S1, :'today'::date + 3),
+SELECT t.throws_like(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.ALG.T.X''])', :gC, :S1, :'today'::date + 3),
                      '42501', 'not allowed', '没有绑定的家长不能录考试安排');
-SELECT t.throws_like(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.FUNC.QUAD.GRAPH''])', :aS2, gen_random_uuid(), :'today'::date + 3),
+SELECT t.throws_like(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.ALG.T.X''])', :aS2, gen_random_uuid(), :'today'::date + 3),
                      '42501', 'not allowed', '不存在的学生与无权同一个错');
-SELECT t.throws(format('SELECT t.o_plan(%L, %L, %L::date, %s, ARRAY[''MATH.FUNC.QUAD.GRAPH''])', :aS1, :S1, :'today'::date + 3, v), '22023',
+SELECT t.throws(format('SELECT t.o_plan(%L, %L, %L::date, %s, ARRAY[''MATH.ALG.T.X''])', :aS1, :S1, :'today'::date + 3, v), '22023',
                 format('满分 %s 不合要求（只收 1–300 的整数）', v))
   FROM unnest(ARRAY['0', '301', '99.5']) v;
-SELECT t.throws(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.FUNC.QUAD.GRAPH''])', :aS1, :S1, :'today'::date - 1),
+SELECT t.throws(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.ALG.T.X''])', :aS1, :S1, :'today'::date - 1),
                 '22023', '考试日期不能早于今天（上海时区）');
-SELECT t.throws(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.FUNC.QUAD.GRAPH''])', :aS1, :S1, :'today'::date + 400),
+SELECT t.throws(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.ALG.T.X''])', :aS1, :S1, :'today'::date + 400),
                 '22023', '考试日期最多一年后');
 SELECT t.throws(format('SELECT t.o_plan(%L, %L, %L::date, 100, %L)', :aS1, :S1, :'today'::date + 3, '{}'), '22023', '考试安排必须带范围节点');
 SELECT t.throws(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''not a node''])', :aS1, :S1, :'today'::date + 3), '22023', '范围节点 ID 格式');
-SELECT t.throws(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.FUNC.QUAD.GRAPH'', ''MATH.FUNC.QUAD.GRAPH''])', :aS1, :S1, :'today'::date + 3),
+SELECT t.throws(format('SELECT t.o_plan(%L, %L, %L::date, 100, ARRAY[''MATH.ALG.T.X'', ''MATH.ALG.T.X''])', :aS1, :S1, :'today'::date + 3),
                 '22023', '范围节点不能重复');
 SELECT t.throws($$INSERT INTO insight.exam_record (student_id, subject, exam_type, exam_date, full_score, raw_score, entered_by_role,
                                                    entered_by_account_id, source_type)

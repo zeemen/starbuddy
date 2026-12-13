@@ -310,16 +310,16 @@ psql "$REPLICA_DSN" -X -c "SELECT name, default_version, installed_version FROM 
 
 ```
 python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica
-# 首次应列出全部迁移（0001–0076；副本演练覆盖到 0076，主实例首次到 0074、0075–0076 在第 4 节前端上线后执行，见 3.3 第 2 步），复制打印出的“副本演练确认串”
+# 首次应列出全部迁移（0001–0077；副本演练覆盖到 0077，主实例首次到 0074、0075–0077 在第 4 节前端上线后执行，见 3.3 第 2 步），复制打印出的“副本演练确认串”
 python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --with-bootstrap --confirm staging-replica:rehearse:<个数>:<最后版本>
 ```
-- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0076 的 up / down / up）；
-- 再单独演练只回滚草稿段（0010–0076）再分两批升回（与主实例的顺序一致：先 `--to 0074`，再执行余下的 0075–0076）：
+- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0077 的 up / down / up）；
+- 再单独演练只回滚草稿段（0010–0077）再分两批升回（与主实例的顺序一致：先 `--to 0074`，再执行余下的 0075–0077）：
   ```
   python3 deploy/migrate/migrate.py down --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0009 --confirm staging-replica:down:<个数>:0009
   python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica --to 0074
   python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0074 --confirm staging-replica:up:<个数>:0074
-  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:0076
+  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:0077
   ```
 - 演练后核对：
   ```
@@ -339,7 +339,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    export PRIMARY_DSN='postgresql://<高权限账号>@<主实例内网主机名>:5432/<库名>?sslmode=verify-full&sslrootcert=<CA 路径>'
    psql "$PRIMARY_DSN" -X -v ON_ERROR_STOP=1 -1 -f db/bootstrap/roles.sql
    ```
-2. 迁移（**首次执行到 0074**，带 `--to 0074`（2026-12-03 定为一次到 0064，12-04、12-05 随 0065、0066 顺延，12-12 改为到 0074、0075 留到前端上线后，0076 随 0075 一起，见第 4 节第 7 步）；0058 在这一批里，**必须在第 4 节部署学习服务之前完成**；缺 0058 或学习服务角色没有执行权时学习服务拒绝启动；清单已接线讲评课票据密钥，缺 0064 时学习服务同样拒绝启动）：
+2. 迁移（**首次执行到 0074**，带 `--to 0074`（2026-12-03 定为一次到 0064，12-04、12-05 随 0065、0066 顺延，12-12 改为到 0074、0075 留到前端上线后，0076、0077 随 0075 一起，见第 4 节第 7 步）；0058 在这一批里，**必须在第 4 节部署学习服务之前完成**；缺 0058 或学习服务角色没有执行权时学习服务拒绝启动；清单已接线讲评课票据密钥，缺 0064 时学习服务同样拒绝启动）：
    ```
    python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging --to 0074
    python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --to 0074 --confirm staging:up:<个数>:0074
@@ -352,6 +352,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    0074 孩子 5 项自述的家长读与逐条删（库对象建好，但 `insight.guardian_visible_self_field.visible_since` 为空，**还不生效**：家长端“孩子填的”一栏为空）。
    0075 只做一件事——把这 5 项的生效时间设为执行时刻，之后孩子新填或改过的回答家长才看得到、删得掉；它必须等学生端提示“这一题的答案家长能看到”上线之后执行（2026-12-12 用户确认的上线顺序），见第 4 节第 7 步。
    0076（家长观察 `outer.g8` 五项改落 `insight.guardian_report`，旧表 `platform.guardian_report` 收回 BFF 写入，specs/sie-guardian-observation）不依赖前端，旧前端不受影响；因为迁移按顺序执行，它排在 0075 之后，随第 4 节第 7 步一起执行。
+   0077（考试安排的范围节点必须在该学科当前已发布的知识地图里、未撤下、是知识点层，specs/sie-exam-scope）只对以后新录的考试安排生效，已有的安排与成绩录入不受影响；不依赖前端，旧前端照常可用（填了地图里没有的编号会被拒，提示“填写的内容不符合要求”）；该学科没有已发布地图时录不了考试安排（规格第七节第 3 条，已确认）。同样随第 4 节第 7 步一起执行。
    0059 执行后立即生效、不挂开关：学习服务的写入与模型处理入口、掌握对账、判分抽检只处理**档案存在、未删除、未退出测试、有有效同意**的学生（`platform.student_processing_allowed`），其余一律按“学生不存在”处理。第 6 节走查用的合成账号须先经家长端签好隐私政策（不满 14 周岁另签监护人同意书，版本即 4.2 登记的版本），否则学习服务接口回 404（与“学生不存在”同一个问题码）。0059、0060、0064、0065、0066 的数据库对象随这一批建好（0065 建好后审核台的“查看作答原文”即可用，0066 建好后改判即可用，都不挂开关）；内部测试入口（`STARBUDDY_INTERNAL_TEST`）与模型调用记录（`LEARNING_MODEL_CALL_LOG`）仍是第 5 节由人决定的开关。
    分区水位（0062，PLT-23）：四张按月分区表都要建到“当月 + 6 个月”以后，否则先以调度器身份跑一次 `python -m insight.scheduled partition-ensure`
    （或签字时间表里的 `partition-ensure` 任务）再核对；0062 的续建函数属主是本次执行迁移的高权限账号，迁移只能由同一个账号执行；
@@ -566,19 +567,21 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
    kubectl -n starbuddy-staging get svc web
    ```
    web Service 的地址必须是 VPC 内网地址（没有公网地址）。
-7. **迁移 0075–0076：孩子 5 项回答对家长生效；家长观察五项可写**（须人批准、复核人在场；第 6 步前端上线并核对页面提示之后才执行，2026-12-12 用户确认）：
+7. **迁移 0075–0077：孩子 5 项回答对家长生效；家长观察五项可写；考试范围核对知识地图**（须人批准、复核人在场；第 6 步前端上线并核对页面提示之后才执行，2026-12-12 用户确认）：
    - 先核对页面提示（合成学生账号登录，打开建档页）：建档首页写明“你填的‘最想先提高哪一科’‘最近的目标’‘每周学习时间’这几题，从现在起新填或改过的答案家长能看到，也能删掉……”；
-     第 1–3 步这几题下面有“这一题的答案家长能看到，也能删掉。”。提示不在（旧镜像或缓存），**停下**，不执行 0075–0076。
-   - 执行（副本演练已覆盖到 0076；`plan` 只应列出 0075、0076 两个）：
+     第 1–3 步这几题下面有“这一题的答案家长能看到，也能删掉。”。提示不在（旧镜像或缓存），**停下**，不执行 0075–0077。
+   - 执行（副本演练已覆盖到 0077；`plan` 只应列出 0075、0076、0077 三个）：
      ```
      python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging
-     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0076
+     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0077
      psql "$PRIMARY_DSN" -X -c "SELECT max(version), count(*) FROM deploy_meta.schema_migrations; SELECT count(*) FILTER (WHERE visible_since IS NULL) AS not_enabled, count(*) AS total FROM insight.guardian_visible_self_field"
      psql "$PRIMARY_DSN" -X -c "SELECT count(*) FROM insight.report_field WHERE respondent = 'guardian' AND field_id LIKE 'outer.g8.%'; SELECT has_table_privilege('starbuddy_bff', 'platform.guardian_report', 'INSERT')"
+     psql "$PRIMARY_DSN" -X -c "SELECT has_function_privilege('starbuddy_bff', 'insight.exam_scope_on_map(platform.subject, text[])', 'EXECUTE'); SELECT subject, version FROM kge.map_version WHERE status = 'published' ORDER BY subject"
      ```
-     `plan` 打印的个数应为 2；最后版本 0076、条数 76；`not_enabled = 0`、`total = 5`；`outer.g8` 家长一侧 6 项（可配合程度 + 0076 的五项）；BFF 对旧表的 INSERT 为 f。
+     `plan` 打印的个数应为 3；最后版本 0077、条数 77；`not_enabled = 0`、`total = 5`；`outer.g8` 家长一侧 6 项（可配合程度 + 0076 的五项）；BFF 对旧表的 INSERT 为 f；BFF 对 `insight.exam_scope_on_map` 的执行权为 f（只经 `insight.submit_exam_plan` 调用）；已发布地图列出的学科才录得了考试安排。
    - 执行后核对：合成学生改填其中一题，合成家长打开建档页，“孩子填的”一栏出现这一条并可删；删后孩子还能重填。执行之前孩子填的回答不会出现（只认生效时间之后的回答）。
-   - 回滚（只在执行后发现问题时，须人批准）：迁移按倒序回滚，回滚 0075 要先回滚 0076。0076 回滚在已有家长填写的五项观察或新步骤进度时中止（不替家长删数据），这时停下另议，不手工删数据。
+     合成学生在考试页录一场数学考试：范围填已发布数学地图里的一个知识点编号能保存；填主题编号或地图里没有的编号，提示“填写的内容不符合要求”，不保存。
+   - 回滚（只在执行后发现问题时，须人批准）：迁移按倒序回滚，回滚 0075 要先回滚 0077、0076（回滚 0077 只把考试安排的核对恢复到只查格式，不动数据）。0076 回滚在已有家长填写的五项观察或新步骤进度时中止（不替家长删数据），这时停下另议，不手工删数据。
      ```
      python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0074 --confirm staging:down:<个数>:0074
      ```

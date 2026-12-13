@@ -850,6 +850,18 @@ M+=(
   ["家长观察：旧表仍可写"]="GRANT INSERT ON platform.guardian_report TO starbuddy_bff; CREATE POLICY greport_write ON platform.guardian_report FOR INSERT TO starbuddy_bff WITH CHECK (guardian_account_id = platform.current_account_id() AND platform.is_linked_guardian(student_id));"
 )
 
+# 考试范围节点必须在当前已发布地图里（0077，specs/sie-exam-scope）：由 79zv 发现。DBMUT_FILTER=考试范围： 只跑这一组
+SM='insight.exam_scope_on_map(platform.subject, text[])'
+M+=(
+  ["考试范围：安排不调用地图核对"]="$(afr "$EP" "'IF NOT insight.exam_scope_on_map(p_subject, p_scope_node_ids) THEN'" "'IF false THEN'")"
+  ["考试范围：主题、领域层也算"]="$(afr "$SM" "' AND n.level = ''node'''" "''")"
+  ["考试范围：撤下的节点也算"]="$(afr "$SM" "' AND n.status = ''active'''" "''")"
+  ["考试范围：草稿与撤下版本也算"]="$(afr "$SM" "' AND v.status = ''published'''" "''")"
+  ["考试范围：不核对学科"]="$(afr "$SM" "'v.subject = p_subject AND '" "''")"
+  ["考试范围：只核对第一个节点"]="$(afr "$SM" "'SELECT 1 FROM unnest(p_ids) x'" "'SELECT 1 FROM unnest(p_ids[1:1]) x'")"
+  ["考试范围：核对函数授予 BFF"]="GRANT EXECUTE ON FUNCTION $SM TO starbuddy_bff;"
+)
+
 # 考试记录逐条删除（0072，specs/sie-guardian-item-deletion PR 2）：由 79zr 与 80 发现。DBMUT_FILTER=考试删除： 只跑这一组
 DE='insight.delete_exam_record(uuid, uuid)'
 M+=(
