@@ -59,6 +59,8 @@ export const deleteExamRecord = (s: BffSession, student: string, exam: string) =
 /** 考试范围的可选项：该学科已发布地图的 领域 → 主题 → 知识点（只有 ID 与名称）；学科是产品命名空间（aya / wenli / zhixing） */
 export const fetchExamScopeOptions = (s: BffSession, student: string, subject: string) =>
   call<unknown>('reconcile', s, 'GET', `${S(student)}/exams/scope-options/${subject}`);
+/** 一场考试安排的范围（BFF 按受众裁剪，看不到时 scope 为 null；名称取当前已发布地图，已调整的节点 name 为 null） */
+export const fetchExamScope = (s: BffSession, student: string, exam: string) => call<unknown>('reconcile', s, 'GET', `${S(student)}/exams/${exam}/scope`);
 export const fetchPrediction = (s: BffSession, student: string, exam: string) => call<unknown>('reconcile', s, 'GET', `${S(student)}/exams/${exam}/prediction`);
 export const fetchReconciliation = (s: BffSession, student: string, exam: string) =>
   call<unknown>('reconcile', s, 'GET', `${S(student)}/exams/${exam}/reconciliation`);

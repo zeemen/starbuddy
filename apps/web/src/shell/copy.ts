@@ -323,6 +323,8 @@ export const EXAM = {
   rawScore: T('exam.raw_score', '得分'),
   submitScore: T('exam.submit_score', '保存成绩'),
   toPlan: T('exam.to_plan', '录入新的考试安排'),
+  scopeHeading: T('exam.scope.heading', '考试范围'),
+  scopeAdjusted: T('exam.scope.adjusted', '（这个知识点已调整）'),
   deleteHeading: T('exam.delete', '删除这场考试安排'),
   deleteNote: T('exam.delete.note', '只能删自己录的；删掉后预测与对账一并删除，不能恢复，已录的成绩会留下'),
   submitDelete: T('exam.submit_delete', '删除'),

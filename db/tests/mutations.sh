@@ -862,6 +862,19 @@ M+=(
   ["考试范围：核对函数授予 BFF"]="GRANT EXECUTE ON FUNCTION $SM TO starbuddy_bff;"
 )
 
+# 读一场考试安排的范围（0078，specs/sie-exam-scope PR 3b）：由 79zw 与 80 发现。DBMUT_FILTER=考试范围读： 只跑这一组
+PS='insight.exam_plan_scope(uuid, uuid)'
+M+=(
+  ["考试范围读：学生也见家长录的"]="$(afr "$PS" "'AND (v_role = ''guardian'' OR e.entered_by_account_id = v_me)'" "''")"
+  ["考试范围读：不核对授权"]="$(afr "$PS" "'IF v_role IS NULL OR p_plan IS NULL THEN'" "'IF p_plan IS NULL THEN'")"
+  ["考试范围读：不核对学生"]="$(afr "$PS" "' AND e.student_id = p_student'" "''")"
+  ["考试范围读：返回成绩行"]="$(afr "$PS" "' AND e.raw_score IS NULL'" "''")"
+  ["考试范围读：返回已替换的"]="$(afr "$PS" "' AND e.superseded_at IS NULL'" "''")"
+  ["考试范围读：带出录入人"]="$(afr "$PS" "'to_jsonb(e.scope_node_ids))'" "'to_jsonb(e.scope_node_ids), ''entered_by_account_id'', e.entered_by_account_id)'")"
+  ["考试范围读：授予洞察服务"]="GRANT EXECUTE ON FUNCTION $PS TO starbuddy_insight;"
+  ["攻击面：考试范围读不固定 pg_temp"]="ALTER FUNCTION $PS SET search_path = pg_catalog, insight, platform;"
+)
+
 # 考试记录逐条删除（0072，specs/sie-guardian-item-deletion PR 2）：由 79zr 与 80 发现。DBMUT_FILTER=考试删除： 只跑这一组
 DE='insight.delete_exam_record(uuid, uuid)'
 M+=(
@@ -1899,6 +1912,7 @@ declare -A EXPECT=(
   ["攻击面：自述删除不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
   ["攻击面：幂等清理不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
   ["攻击面：考试删除不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
+  ["攻击面：考试范围读不固定 pg_temp"]="攻击面：每个 SECURITY DEFINER 函数"
 )
 declare -A KEEP_SNAPSHOT=(["攻击面：可转授的授权"]=1)
 for name in "${!EXPECT[@]}"; do [ -n "${M[$name]+x}" ] || { echo "db-mutation: EXPECT 里的 $name 不是变异"; exit 1; }; done

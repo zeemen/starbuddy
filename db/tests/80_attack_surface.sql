@@ -360,7 +360,10 @@ INSERT INTO t.function_matrix_exempt VALUES
    '79zb_guardian_goal 的“按绑定授权”与“别家家长带非法取值：先按授权拒绝”'),
   ('insight.delete_exam_record(uuid,uuid)',
    '第二个 uuid 是考试记录 ID（0072）：另一户与不存在的学生同样 42501；本学生下别人录的、别的学生的、不存在的记录同样 P0002：'
-   '79zr_exam_record_delete');
+   '79zr_exam_record_delete'),
+  ('insight.exam_plan_scope(uuid,uuid)',
+   '第二个 uuid 是考试安排 ID（0078）：另一户、不存在的学生、本学生下学生侧看不到的（家长录的）、别的学生的、不存在的安排一律 NULL：'
+   '79zw_exam_plan_scope');
 INSERT INTO t.function_matrix_null_ok VALUES
   ('insight.onboarding_view(uuid)', '建档视图（0022 / 0034 / 0073）：无权或不存在一律返回 NULL；79d_onboarding 的逐条断言'),
   ('insight.guardian_goal_view(uuid)', '家长诉求视图（0053）：无权或不存在一律返回 NULL；79zb_guardian_goal'),

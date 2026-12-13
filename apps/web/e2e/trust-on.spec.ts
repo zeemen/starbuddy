@@ -108,6 +108,7 @@ test('学生：录入考试安排（按名称勾范围）与成绩；预测与�
   // 考试范围只列在读且有已发布地图的学科（specs/sie-exam-scope）：GT 在合成种子里没在读任何学科，这里临时选数学，用完撤掉
   // （之后的截图用例看 GT 的页面）
   sql(`INSERT INTO platform.subject_enrollment (student_id, subject, status) VALUES ('${GT}', 'aya', 'active') ON CONFLICT DO NOTHING`);
+  const extra: string[] = [];  // 库里直接写的考试安排（详情页范围的特殊情况），用完删掉
   try {
   await loginStudent(page, GT);
   await page.locator('[data-trust-link="reconcile"]').click();
@@ -140,6 +141,11 @@ test('学生：录入考试安排（按名称勾范围）与成绩；预测与�
   const planId = page.url().split('/').pop()!;
   expect(sql(`SELECT array_to_string(scope_node_ids, ' ') FROM insight.exam_record WHERE id = '${planId}'`))
     .toBe([...Array.from({ length: 10 }, (_, i) => `MATH.SV1A.T1.N${String(i + 1).padStart(3, '0')}`), 'MATH.SV1B.T1.N041'].join(' '));
+  // 详情页按名称列出范围（迁移 0078）：按存的顺序，不出现编号
+  const view = page.getByTestId('exam-scope-view');
+  await expect(view.locator('[data-value="node"]'))
+    .toHaveText([...Array.from({ length: 10 }, (_, i) => `（合成）知识点 ${String(i + 1).padStart(3, '0')}`), '（合成）知识点 041']);
+  expect(await view.innerText()).not.toContain('MATH.');
   await expect(page.locator('[data-unavailable="prediction"]')).toBeVisible();
   await expect(page.locator('[data-unavailable="reconciliation"]')).toBeVisible();
   await expect(page.getByTestId('reconcile-card')).toHaveCount(0);
@@ -153,6 +159,29 @@ test('学生：录入考试安排（按名称勾范围）与成绩；预测与�
   await page.locator('#exam-raw').fill('88');
   await score.getByRole('button').click();
   await expect(score.getByRole('status')).toHaveAttribute('data-code', 'saved');
+  // 详情页范围的两种特殊情况（迁移 0078，库里直接写安排）：地图改版后不在地图里的知识点显示“已调整”、不显示编号；
+  // 家长录的安排学生看不到范围（整栏不显示，也不说是谁录的；与建档视图同一口径）
+  const add = (role: 'self' | 'guardian', who: string, days: number, nodes: string) => sql(
+    `WITH x AS (INSERT INTO insight.exam_record (student_id, subject, exam_type, exam_date, full_score, raw_score, scope_node_ids,
+                                                 entered_by_role, entered_by_account_id, source_type)
+                VALUES ('${GT}', 'aya', 'final', '${dayAfter(days)}', 100, NULL, '${nodes}', '${role}', ${who}, '${role}') RETURNING id)
+     SELECT id FROM x`);
+  const oldPlan = add('self', `(SELECT account_id FROM platform.student_profile WHERE id = '${GT}')`, 50, '{MATH.SV1A.T1.GONE,MATH.SV1A.T1.N001}');
+  extra.push(oldPlan);
+  const theirPlan = add('guardian', `(SELECT guardian_account_id FROM platform.guardian_student_link WHERE student_id = '${GT}' AND status = 'active'
+                                       ORDER BY guardian_account_id LIMIT 1)`, 51, '{MATH.SV1A.T1.N002}');
+  extra.push(theirPlan);
+  await page.goto(`/s/${GT}/exams/${oldPlan}`);
+  const adjusted = page.getByTestId('exam-scope-view');
+  await expect(adjusted.locator('li')).toHaveCount(2);
+  await expect(adjusted.locator('[data-adjusted="true"]')).toContainText('（这个知识点已调整）');  // e2e 下占位文案带 TODO_COPY 前缀
+  await expect(adjusted.locator('[data-value="node"]')).toHaveText(['（合成）知识点 001']);
+  expect(await page.content()).not.toContain('MATH.SV1A.T1.GONE');
+  await onlyCopyOrClaims(page);
+  await axe(page);
+  await page.goto(`/s/${GT}/exams/${theirPlan}`);
+  await expect(page.getByTestId('exam-page')).toBeVisible();
+  await expect(page.getByTestId('exam-scope-view')).toHaveCount(0);
   // 没在读、或没有已发布地图的学科：提示，不给提交表单
   await page.goto(`/s/${GT}/exams?subject=zhixing`);
   await expect(page.getByTestId('exam-no-map')).toBeVisible();
@@ -162,6 +191,10 @@ test('学生：录入考试安排（按名称勾范围）与成绩；预测与�
   expect(off).toEqual([]);
   } finally {
     sql(`DELETE FROM platform.subject_enrollment WHERE student_id = '${GT}' AND subject = 'aya'`);
+    // 考试记录只追加、受守卫保护：暂停本会话的触发器删掉直接写的两条（只影响这条 psql 命令的会话）
+    if (extra.length > 0) {
+      sql(`SET session_replication_role = replica; DELETE FROM insight.exam_record WHERE id IN (${extra.map((x) => `'${x}'`).join(', ')})`);
+    }
   }
 });
 
@@ -191,6 +224,7 @@ test('家长：孩子页入口行；“为什么”、异议状态页、考试�
   await page.locator('[id="scope-n-MATH.SV1A.T2.N011"]').check();
   await form.getByRole('button').click();
   await expect(page).toHaveURL(new RegExp(`/family/${GP}/exams/[0-9a-f-]{36}$`));
+  await expect(page.getByTestId('exam-scope-view').locator('[data-value="node"]')).toHaveText(['（合成）知识点 011']);
   await expect(page.locator('[data-unavailable="prediction"]')).toBeVisible();
   await onlyCopyOrClaims(page);
   await axe(page);

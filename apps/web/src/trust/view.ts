@@ -190,6 +190,22 @@ export function parseScore(v: unknown): number | null {
 /** 满分默认值（spec：七八年级 100 分制、九年级 120 分制；学生会话拿不到年级时按 100） */
 export const defaultFullScore = (grade: number | null): number => (grade === 9 ? 120 : 100);
 
+/** 详情页的考试范围：只留名称（不留编号，页面不显示编号）；name 为 null 表示这个知识点已调整（不在当前地图知识点层） */
+export interface ExamScopeView { nodes: { name: string | null }[] }
+
+/** 看不到（scope 为 null）或形状不对时为 null，页面不显示范围这一栏；1–64 个，名称是非空字符串或 null */
+export function pickExamScope(raw: unknown): ExamScopeView | null {
+  if (!obj(raw) || !obj(raw['scope'])) return null;
+  const nodes = raw['scope']['nodes'];
+  if (!Array.isArray(nodes) || nodes.length < 1 || nodes.length > SCOPE_MAX) return null;
+  const out: { name: string | null }[] = [];
+  for (const n of nodes) {
+    if (!obj(n) || !(n['name'] === null || str(n['name']))) return null;
+    out.push({ name: n['name'] as string | null });
+  }
+  return { nodes: out };
+}
+
 export interface PredictionView { prediction_id: string; claim_id: string; low: number; high: number; interval_level: number; frozen_at: string; frozen: boolean }
 
 export function pickPrediction(raw: unknown): PredictionView | null {

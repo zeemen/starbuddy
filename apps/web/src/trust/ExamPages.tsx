@@ -6,9 +6,11 @@
 // 冻结后的预测只读（本页没有任何改预测的入口）。BFF 的预测与对账卡读取通道缺省 503：显示“暂时无法获取”。
 // 考试安排没有列表接口（BFF 只返回新建的 ID）：录入后直接进这场考试的页面；以前录入的安排在建档页“已录的考试”里能看到与删除（迁移 0073）。
 // 考试页底部可删除这场安排（迁移 0072，只能删本人录的，走建档的删除路由）。
+// 考试页列出这场安排的范围（迁移 0078，specs/sie-exam-scope PR 3b）：只显示知识点名称，不显示编号；不在当前地图里的显示“已调整”。
+// 范围是录入人录的记录，不是关于学生的陈述；可见范围同建档视图（学生只见自己录的），看不到时整栏不显示、也不说是谁录的。
 import { notFound, redirect } from 'next/navigation';
 import { ResultForm } from '../auth/ResultForm.tsx';
-import { fetchExamScopeOptions, fetchPrediction, fetchReconciliation } from '../lib/trust-api.ts';
+import { fetchExamScope, fetchExamScopeOptions, fetchPrediction, fetchReconciliation } from '../lib/trust-api.ts';
 import {
   ADJUSTMENT, CONFIDENCE_BAND, DEVIATION_DIRECTION, EXAM, EXAM_DELETE_RESULT, EXAM_RESULT, EXAM_SUBJECT, EXAM_TYPE, PREDICTION, RECONCILE, TRUST,
 } from '../shell/copy.ts';
@@ -16,8 +18,8 @@ import { requireGuardian, requireOwnStudent, requireTrust } from '../shell/guard
 import { examDeleteAction, examPlanAction, examScoreAction } from './actions.ts';
 import { sideBase } from './links.tsx';
 import {
-  defaultFullScore, DEVIATION_DIRECTIONS, EXAM_SUBJECTS, EXAM_TYPES, pickPrediction, pickReconciliation, pickScopeOptions, UUID,
-  type Audience, type PredictionView, type ReconcileView, type ScopeOptions,
+  defaultFullScore, DEVIATION_DIRECTIONS, EXAM_SUBJECTS, EXAM_TYPES, pickExamScope, pickPrediction, pickReconciliation, pickScopeOptions, UUID,
+  type Audience, type ExamScopeView, type PredictionView, type ReconcileView, type ScopeOptions,
 } from './view.ts';
 
 const side = (a: Audience): string => (a === 'student' ? 's' : 'family');
@@ -123,18 +125,26 @@ export async function ExamPage({ studentId, examId, audience }: { studentId: str
   requireTrust('reconcile');
   if (!UUID.test(examId)) notFound();
   const { ps } = await who(studentId, audience);
-  const [pr, rr] = await Promise.all([fetchPrediction(ps.session, studentId, examId), fetchReconciliation(ps.session, studentId, examId)]);
-  for (const r of [pr, rr]) {
-    if (!r.ok && r.status === 401) redirect('/login');
-    if (!r.ok && r.status === 404) notFound();
-  }
+  const [pr, rr, sr] = await Promise.all([fetchPrediction(ps.session, studentId, examId), fetchReconciliation(ps.session, studentId, examId),
+                                          fetchExamScope(ps.session, studentId, examId)]);
+  for (const r of [pr, rr, sr]) if (!r.ok && r.status === 401) redirect('/login');
+  // 范围的 404 不整页 404（BFF 先于前端回滚、还没有这条路由时只这一栏显示“暂时无法获取”）；学生不可读时预测、对账卡同样 404
+  for (const r of [pr, rr]) if (!r.ok && r.status === 404) notFound();
   const prediction = pr.ok ? pickPrediction(pr.value) : null;
   const picked = rr.ok ? pickReconciliation(rr.value, prediction) : null;
+  const scope = sr.ok ? pickExamScope(sr.value) : null;
   const base = sideBase(audience, studentId);
   return (
     <main data-testid="exam-page" data-trust-root="exam">
       <p><a href={`${base}/exams`}>{EXAM.toPlan}</a></p>
       <h1>{EXAM.heading}</h1>
+
+      {!sr.ok ? (
+        <section aria-labelledby="exam-scope-heading" data-testid="exam-scope-view">
+          <h2 id="exam-scope-heading">{EXAM.scopeHeading}</h2>
+          <p className="muted" data-unavailable="exam-scope">{TRUST.unavailable}</p>
+        </section>
+      ) : scope ? <ScopeList scope={scope} /> : null}
 
       <section aria-labelledby="score-heading">
         <h2 id="score-heading">{EXAM.scoreHeading}</h2>
@@ -174,6 +184,20 @@ export async function ExamPage({ studentId, examId, audience }: { studentId: str
         </ResultForm>
       </section>
     </main>
+  );
+}
+
+/** 这场考试的范围：名称挂在 data-value 上（公共层名称，不是关于学生的陈述）；不在当前地图里的显示“已调整”，不显示编号 */
+function ScopeList({ scope }: { scope: ExamScopeView }) {
+  return (
+    <section aria-labelledby="exam-scope-heading" data-testid="exam-scope-view">
+      <h2 id="exam-scope-heading">{EXAM.scopeHeading}</h2>
+      <ul className="shell-list">
+        {scope.nodes.map((n, i) => (
+          <li key={i}>{n.name !== null ? <span data-value="node">{n.name}</span> : <span className="muted" data-adjusted="true">{EXAM.scopeAdjusted}</span>}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

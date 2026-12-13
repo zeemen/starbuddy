@@ -552,6 +552,49 @@ test('考试范围可选项：本人、绑定家长看到已发布地图的 领�
   }
 });
 
+test('考试范围读：本人看自己录的、家长看全部，名称取当前已发布地图；学生看家长录的、别的学生的、成绩行为 null；'
+  + '不在当前地图的节点 name 为 null；不带录入人；另一户与未绑定 404', { skip: !HAS_DB }, async () => {
+  const plan = { subject: 'aya', exam_type: 'final', exam_date: dayPlus(33), full_score: 100, scope_node_ids: ['MATH.TRU.T1.B', 'MATH.TRU.T1.A'] };
+  const mine = await post(F.kid.account, `/students/${F.kid.id}/exams`, plan);
+  assert.equal(mine.status, 201, mine.text);
+  const theirs = await post(F.guardian, `/students/${F.kid.id}/exams`, { ...plan, exam_date: dayPlus(34), scope_node_ids: ['MATH.TRU.T1.A'] });
+  assert.equal(theirs.status, 201, theirs.text);
+  const other = await post(O.guardian, `/students/${O.kid.id}/exams`, { ...plan, exam_date: dayPlus(35) });
+  const version = (await h.su.query<{ version: string }>(`SELECT version FROM kge.map_version WHERE subject = 'aya' AND status = 'published'`)).rows[0]!.version;
+  // 地图改版前录的安排（库里直接写，模拟范围节点后来撤下、改成了主题）：不在当前地图知识点层的 name 为 null
+  const old = (await h.su.query<{ id: string }>(
+    `INSERT INTO insight.exam_record (student_id, subject, exam_type, exam_date, full_score, raw_score, scope_node_ids,
+                                      entered_by_role, entered_by_account_id, source_type)
+     VALUES ($1, 'aya', 'final', $2, 100, NULL, '{MATH.TRU.T1.GONE,MATH.TRU.T1,MATH.TRU.T1.A}', 'guardian', $3, 'guardian') RETURNING id`,
+    [F.kid.id, dayPlus(36), F.guardian])).rows[0]!.id;
+  const scope = (account: string, exam: string, kid = F.kid.id) => get(account, `/students/${kid}/exams/${exam}/scope`);
+
+  const st = await scope(F.kid.account, mine.body.exam_id);
+  assert.equal(st.status, 200, st.text);
+  assert.deepEqual(st.body, { student_id: F.kid.id, exam_id: mine.body.exam_id, scope: { subject: 'aya', map_version: version, nodes: [
+    { id: 'MATH.TRU.T1.B', name: '（合成）考试范围节点 B' }, { id: 'MATH.TRU.T1.A', name: '（合成）考试范围节点 A' }] } }, '按录入顺序，带名称');
+  assert.deepEqual((await scope(F.guardian, mine.body.exam_id)).body, st.body, '家长读孩子录的：相同');
+  assert.equal((await scope(coGuardian, theirs.body.exam_id)).body.scope.nodes.length, 1, '另一位家长读家长录的');
+  assert.deepEqual((await scope(F.guardian, old)).body.scope.nodes,
+                   [{ id: 'MATH.TRU.T1.GONE', name: null }, { id: 'MATH.TRU.T1', name: null }, { id: 'MATH.TRU.T1.A', name: '（合成）考试范围节点 A' }],
+                   '已撤下的、不在知识点层的（主题层编号）name 都为 null');
+  // 看不到的一律 200 + null（不区分原因）
+  const hidden = await scope(F.kid.account, theirs.body.exam_id);
+  assert.equal(hidden.status, 200);
+  assert.equal(hidden.body.scope, null, '学生看家长录的：null（与建档视图同一口径）');
+  assert.equal((await scope(F.guardian, other.body.exam_id)).body.scope, null, '别的学生的安排挂在本学生路径下：null');
+  assert.equal((await scope(F.kid.account, MISSING)).body.scope, null, '不存在的安排：null');
+  const score = await post(F.kid.account, `/students/${F.kid.id}/exams/${mine.body.exam_id}/score`, { raw_score: 70 });
+  assert.equal((await scope(F.kid.account, score.body.score_id)).body.scope, null, '成绩行：null');
+  // 另一户、未绑定家长：404
+  for (const who of [O.guardian, unlinked]) assert.equal((await scope(who, mine.body.exam_id)).status, 404);
+  // 不带录入人、录入方、账号
+  for (const r of [st, await scope(F.guardian, old)]) {
+    assert.ok(!/entered_by|account|guardian|self/.test(r.text), r.text);
+    assert.ok(!r.text.includes(F.kid.account) && !r.text.includes(F.guardian));
+  }
+});
+
 test('预测：只有预测所引判断对当前受众可见、在白名单里才显示区间；冻结标记；不可见的判断（只给 agent）不显示', { skip: !HAS_DB }, async () => {
   const visible = await claim(F.kid);
   const agentOnly = await claim(F.kid, { visibility: ['agent'] });
