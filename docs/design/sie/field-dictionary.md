@@ -121,7 +121,7 @@
 | `through.g9.monthly_study_plan` | 月度学习计划 | inference | 客观记录、模型推断、家长观察 | Agent、学生、家长 | `insight.monthly_plan.student_plan` | planned | 本月优先知识点（每项引用一条待点亮的知识掌握判断）、每周节奏、复测与分科小复评安排；只陈述做什么，不陈述学生是什么 |
 | `through.g9.monthly_guardian_notes` | 月度家长注意事项 | inference | 客观记录、家长观察 | Agent、家长 | `insight.monthly_plan.guardian_notes` | planned | 按计划事实（复测次数、每周次数、本月有没有考试）从模板库选出家长可做的安排，最多 3 条；不评价孩子 |
 | `through.g9.monthly_review` | 月度回顾与目标分差 | inference | 模型推断、家长观察 | Agent、家长 | `insight.monthly_plan.review` | planned | 上月计划节点中新点亮的（只列引用迁移判断的项，按判断历史在上个月进入迁移）与上月计划节点数；分科目标分与当前成绩的差距区间（引用考试判断，5 分一档，与下一步同屏） |
-| `through.g9.disputes` | 对判断的异议 | fact | 学生自述、家长观察 | Agent、学生、家长 | `insight.dispute.kind（记录录入人：insight.dispute.raised_by）` | planned | “我其实会”24 小时内推送验证题；“识别错了”打开原始事实供更正 |
+| `through.g9.disputes` | 对判断的异议 | fact | 学生自述、家长观察 | Agent、学生、家长 | `insight.dispute.kind（记录录入人：insight.dispute.raised_by）` | live | “我其实会”24 小时内推送验证题；“识别错了”打开原始事实供更正 |
 | `through.g9.interventions` | 触发的提醒、处方、鼓励与降负 | inference | 模型推断 | Agent | `insight.intervention_log.action` | planned | 评估触发规则是否奏效，避免同一提醒重复 |
 | `through.g9.weekly_snapshot` | 每周画像快照 | inference | 模型推断 | Agent | `insight.profile_snapshot.payload（SIE-03 建）` | planned | 成长轨迹与“与一个月前的自己相比”的依据 |
 | `through.g9.star_lit_history` | 星的点亮记录 | inference | 模型推断 | Agent、学生、家长 | `platform.mastery_estimate.state` | live | 证据化鼓励（具体到哪颗星何时点亮、依据是什么） |
