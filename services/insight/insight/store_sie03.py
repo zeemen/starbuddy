@@ -54,6 +54,14 @@ class Conflict(StoreError):
     kind = "conflict"
 
 
+class InsufficientEvidence(Conflict):
+    """预测：范围节点没有任何证据（不编造区间）。仍是 409；子类只为定时任务 predict 按原因计数（specs/sie-exam-predict-trigger）"""
+
+
+class WindowClosed(Conflict):
+    """预测：已到冻结时间且还没有预测。仍是 409；子类只为定时任务 predict 按原因计数"""
+
+
 class RateLimited(StoreError):
     kind = "rate_limited"
 
@@ -562,7 +570,7 @@ class Sie03Store:
                 existing = await conn.fetchrow("SELECT * FROM insight.exam_prediction WHERE exam_record_id = $1 FOR UPDATE", plan["id"])
                 if now >= freeze_at or (existing is not None and existing["frozen_at"] is not None):
                     if existing is None:
-                        raise Conflict("prediction window closed")
+                        raise WindowClosed("prediction window closed")
                     return self._outcome(existing, freeze_at)
                 current = await InsightStore.current_basis(conn, student, [r.basis_id for r in rows])
                 rows = [r for r in rows if r.student_id == student and r.basis_id in current]  # 只用该学生的当前掌握行（契约审查 6）
@@ -572,7 +580,7 @@ class Sie03Store:
                 except PredictInputError:
                     raise Invalid("prediction input") from None
                 if pred.evidence_count == 0:
-                    raise Conflict("insufficient evidence")
+                    raise InsufficientEvidence("insufficient evidence")
                 tpl = await self._template(conn, params.exam.prediction_template.key, params.exam.prediction_template.version, "exam")
                 vis = self._visibility(params.exam.prediction_visibility, tpl)
                 if not vis:

@@ -97,6 +97,15 @@ jobs:
     identity: insight
     args: [metrics, --all, --skip, persistence]
     env: [INSIGHT_POLICY]
+  predict:
+    $comment: >-
+      考试预测（insight.jobs predict --all → jobs.predict_plans；specs/sie-exam-predict-trigger）：当前、未到冻结时间的考试安排逐份
+      生成或更新预测，考试判断的可见范围取签字配置与模板上限的交集。读签字的 SIE-03 配置（INSIGHT_SIE03，exam.prediction_visibility 至少含 agent）。
+      要在考试当天零点（上海）之前最后一次重算，零点以后由 freeze 冻结、本任务不再取。频率与时刻（合成默认每日 23:20）待人签字
+    schedule: daily 23:20
+    identity: insight
+    args: [predict, --all]
+    env: [INSIGHT_SIE03]
   weekly:
     $comment: >-
       上一周的家长周报与学生成长手记（insight.jobs weekly → jobs.weekly_reports）；周报配置未签字时 test 以外不生成。

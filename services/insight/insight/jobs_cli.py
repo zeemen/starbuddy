@@ -4,6 +4,7 @@
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs sweep [--limit 1000]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs metrics (--student <uuid> ... | --all) [--skip <指标名> ...]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs weekly [--week-start 2026-10-05]
+  INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs predict (--student <uuid> ... | --all) [--limit 1000]
 
 - sync：判断生成接真实掌握（jobs.sync_mastery_from_db）：读该学生全部当前节点键掌握行，生成与流转判断；
 - sweep：每天的到期扫描（jobs.sweep）：到期的假设 / 成立判断转待验证；另兜底处理被录入人删除的考试记录遗留的考试判断与异议
@@ -17,6 +18,13 @@
   INSIGHT_WEEKLY_POLICY（缺省 config/weekly.synthetic.json）、一致性检查词表 INSIGHT_WEEKLY_CHECK（缺省 config/weekly-check.synthetic.json）；
   合成占位只允许 test，未签字的周报配置在 test 以外不生成（jobs.weekly_reports 的守卫）。不触发学情档案页编译（不配学习服务，
   profile_pages 为空，与服务没配学习服务时同一行为）。重复运行同一周不重写；有学生被库里守卫拒收（failed）时退出码 1。
+- predict（specs/sie-exam-predict-trigger）：考试预测（jobs.predict_plans，不改 Sie03Store.predict 的算法、模板、可见范围与冻结规则）：
+  对当前、未到冻结时间、有范围的考试安排逐份生成或更新预测，写考试判断与 insight.exam_prediction 行（判断的可见范围取签字配置与模板上限的交集，本任务不改）；
+  考试当天零点之后由调度器的 freeze 任务冻结，本任务不再改。配置 INSIGHT_SIE03（与洞察服务同一份签字配置）：test 以外必须设、
+  合成占位只允许 test；可见范围为空在加载时即拒。连库后先核对预测模板已审核、可见范围与模板上限有交集（安全审查 F1 同一口径），
+  否则整个任务退出码 2。
+  --all 取“有这类考试安排的全部学生”；--limit 是本次最多处理的考试安排份数。输出按原因计数（written / updated /
+  insufficient_evidence / window_closed / not_matching）。
 --all 取“有当前节点键掌握行的全部学生”（platform.mastery_estimate，0028 已授洞察服务只读）。
 LT-06：--all 与点名的学生、周报的候选，都只留库层处理判据 platform.student_processing_allowed 为真的（迁移 0059：已退出内部测试、
 已删除、没有有效同意的学生不再同步、不算指标、不出周报）；判据函数不在时（0059 未执行）不过滤。
@@ -51,6 +59,10 @@ UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 LOCAL_ONLY = "洞察服务定时任务只连本机数据库（localhost、回环地址或 Unix socket）"
 STUDENTS_SQL = """SELECT DISTINCT m.student_id::text AS student_id FROM platform.mastery_estimate m
                    WHERE m.node_id IS NOT NULL AND m.is_current ORDER BY 1"""
+# predict --all：有当前、未到冻结时间、有范围的考试安排的学生（与 jobs.PREDICT_PLANS_SQL 同一条件）
+PLAN_STUDENTS_SQL = """SELECT DISTINCT r.student_id::text AS student_id FROM insight.exam_record r
+                        WHERE r.raw_score IS NULL AND r.superseded_at IS NULL AND cardinality(r.scope_node_ids) > 0
+                          AND insight.exam_freeze_at(r.exam_date) > now() ORDER BY 1"""
 
 
 class JobError(Exception):
@@ -156,6 +168,31 @@ async def _weekly(store: Any, conn_pool: Any, env: str, week: date | None, polic
             "outcomes": {s: run.count(s) for s in statuses}, "sampled": run.sampled, "profile_pages": dict(run.profile_pages)}
 
 
+def _sie03_config(env: str) -> Any:
+    """SIE-03 配置：test 以外必须显式设 INSIGHT_SIE03（与服务 F10 同口径）；合成占位只允许 test（sie03_policy 的守卫）"""
+    from .policy import TEST_ENV
+    from .sie03_policy import load_sie03
+    raw = os.environ.get("INSIGHT_SIE03")
+    if not raw and env != TEST_ENV:
+        raise JobError("缺少 INSIGHT_SIE03：test 以外必须指向签字的 SIE-03 配置")
+    try:
+        return load_sie03(Path(raw or CONFIG_DIR / "sie03.synthetic.json"), env=env)
+    except (PolicyError, OSError, ValueError) as e:
+        raise JobError(f"SIE-03 配置不可用：{type(e).__name__}") from None
+
+
+async def _predict(pool: Any, sie03: Any, students: list[str], limit: int) -> dict[str, Any]:
+    from . import jobs
+    from .store_sie03 import Sie03Store, Unavailable
+    ops = Sie03Store(pool)
+    try:
+        await jobs.check_prediction_ready(ops, sie03)
+    except Unavailable:
+        raise JobError("预测不可用：没有已审核的预测模板，或签字配置的 exam.prediction_visibility 与模板上限没有交集（至少要含 agent）") from None
+    run = await jobs.predict_plans(ops, sie03, students, limit)
+    return {"job": "predict", "students": len(students), **run}
+
+
 async def _run(cmd: str, students: list[str], all_students: bool, limit: int, week: date | None = None,
                skip: tuple[str, ...] = ()) -> dict[str, Any]:
     from . import jobs
@@ -169,12 +206,14 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
         except PolicyError as e:
             raise JobError(f"判断策略配置不可用：{e}") from None
     weekly_cfg = _weekly_configs(env) if cmd == "weekly" else None  # 连库之前先核对周报配置
+    sie03 = _sie03_config(env) if cmd == "predict" else None  # 连库之前先核对 SIE-03 配置
     pool = await create_pool(url)  # 角色断言：只继承 starbuddy_insight，否则关闭池并报错
     try:
         async with pool.acquire() as conn:
             await check_server(conn, env)
             if all_students:
-                students = [r["student_id"] for r in await conn.fetch(STUDENTS_SQL)]
+                sql = PLAN_STUDENTS_SQL if cmd == "predict" else STUDENTS_SQL
+                students = [r["student_id"] for r in await conn.fetch(sql)]
             # 库层处理判据（LT-06 决定记录（续）第 4 条）：--all 与点名的学生都只留判据为真的（已退出、已删除、没有有效同意的不同步、不算指标）
             students = await processing.keep_allowed(conn, students)
         store = InsightStore(pool)
@@ -186,6 +225,9 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
         if cmd == "weekly":
             assert weekly_cfg is not None
             return await _weekly(store, pool, env, week, policy, *weekly_cfg)
+        if cmd == "predict":
+            assert sie03 is not None
+            return await _predict(pool, sie03, students, limit)
         reasons: Counter[str] = Counter()
         skipped = 0
         missing: set[str] = set()
@@ -214,20 +256,24 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m insight.jobs", description="洞察服务定时任务（只连本机数据库，不接生产调度）")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name, help_ in (("sync", "按当前节点键掌握行生成与流转判断"), ("metrics", "中圈指标静默重算（只写 agent 可见的指标判断）")):
+    for name, help_ in (("sync", "按当前节点键掌握行生成与流转判断"), ("metrics", "中圈指标静默重算（只写 agent 可见的指标判断）"),
+                        ("predict", "考试预测：当前、未到冻结时间的考试安排逐份生成或更新预测（考试判断的可见范围取签字配置与模板上限的交集）")):
         sp = sub.add_parser(name, help=help_)
         g = sp.add_mutually_exclusive_group(required=True)
         g.add_argument("--student", action="append", help="学生 ID（可重复；会留在 shell 历史与进程列表里，只限本机合成库）")
-        g.add_argument("--all", action="store_true", help="有当前节点键掌握行的全部学生")
+        g.add_argument("--all", action="store_true",
+                       help="有当前、未到冻结时间的考试安排的全部学生" if name == "predict" else "有当前节点键掌握行的全部学生")
         if name == "metrics":
             sp.add_argument("--skip", action="append", help="本次不算的指标（可重复；只收 metrics.py CALCULATORS 里的名字）")
+        if name == "predict":
+            sp.add_argument("--limit", type=int, default=1000, help="本次最多处理的考试安排份数（1–100000）")
     sw =sub.add_parser("sweep", help="到期扫描：到期的假设 / 成立判断转待验证；兜底撤回已删考试记录上的判断")
     sw.add_argument("--limit", type=int, default=1000)
     wk = sub.add_parser("weekly", help="每周家长周报与学生成长手记（缺省上一个已结束的周）")
     wk.add_argument("--week-start", help="周一日期 YYYY-MM-DD（只接受已结束、35 天内的周）")
     a = p.parse_args(argv)
     try:
-        if a.cmd == "sweep" and not 1 <= a.limit <= 100_000:
+        if a.cmd in ("sweep", "predict") and not 1 <= a.limit <= 100_000:
             raise JobError("--limit 必须在 1–100000 之间")
         students = _students(getattr(a, "student", None))
         week = _week_start(getattr(a, "week_start", None))

@@ -481,6 +481,8 @@ spec:
             # 周报任务（insight.jobs weekly）的两份签字配置：不设时子命令退回合成配置，staging 拒绝加载，周报生成不了
             - {name: INSIGHT_WEEKLY_POLICY, value: /run/config/weekly.signed.json}
             - {name: INSIGHT_WEEKLY_CHECK, value: /run/config/weekly-check.signed.json}
+            # 考试预测任务（insight.jobs predict）：与洞察服务同一份 SIE-03 签字配置
+            - {name: INSIGHT_SIE03, value: /run/config/sie03.signed.json}
             - {name: LEARNING_ENV, value: staging}
             - {name: LEARNING_DATABASE_URL, valueFrom: {secretKeyRef: {name: starbuddy-learning, key: database-url}}}
             - {name: LEARNING_MASTERY_CONFIG_AYA, value: /run/config/mastery-aya.signed.json}

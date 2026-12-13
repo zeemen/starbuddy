@@ -49,15 +49,22 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
     # 配置
     "子命令不按身份限定": [(C, "_need(args[0] in ident.commands,", "_need(True,")],
     # 中圈指标静默重算（SIE-05）：insight 身份放行 metrics，其余未放行的子命令仍拒绝
-    "insight 身份不放行 metrics": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\"})", "frozenset({\"sweep\", \"weekly\"})")],
-    "insight 身份连带放行 sync": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"sync\"})")],
+    "insight 身份不放行 metrics": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\"})", "frozenset({\"sweep\", \"weekly\", \"predict\"})")],
+    "insight 身份连带放行 sync": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"sync\"})")],
     "调度器身份也放行 metrics": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\", \"retention-purge\", \"metrics\"})")],
     # 模型调用记录留存删除（specs/plt-model-call-log，迁移 0060）：只放行给调度器身份、每日一次、批量 1000
     "调度器身份不放行留存删除": [(C, "\"spot-check\", \"model-call-purge\",", "\"spot-check\",")],
     # 分区续建与保留期清理（specs/plt23-data-maintenance，迁移 0062、0063）：只放行给调度器身份
     "调度器身份不放行分区续建": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"retention-purge\"})")],
     "调度器身份不放行保留期清理": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\"})")],
-    "insight 身份也放行留存删除": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"model-call-purge\"})")],
+    # 考试预测（specs/sie-exam-predict-trigger）：只放行给 insight 身份、只带 SIE-03 配置变量、不补跑
+    "insight 身份不放行 predict": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\"})")],
+    "调度器身份也放行 predict": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\", \"retention-purge\", \"predict\"})")],
+    "insight 身份不收 INSIGHT_SIE03": [(C, "\"INSIGHT_WEEKLY_CHECK\", \"INSIGHT_SIE03\"})", "\"INSIGHT_WEEKLY_CHECK\"})")],
+    "考试预测可以启动补跑": [(C, "CATCH_UP_COMMANDS = frozenset({\"weekly\"})", "CATCH_UP_COMMANDS = frozenset({\"weekly\", \"predict\"})")],
+    "考试预测频率不是每日 23:20（纯配置）": [(Y, "    schedule: daily 23:20\n    identity: insight\n    args: [predict, --all]",
+                                  "    schedule: hourly :20\n    identity: insight\n    args: [predict, --all]")],
+    "insight 身份也放行留存删除": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"model-call-purge\"})")],
     "留存删除频率不是每日一次": [(Y, "    schedule: daily 04:10\n    identity: scheduler\n    args: [model-call-purge",
                              "    schedule: hourly :10\n    identity: scheduler\n    args: [model-call-purge")],
     "留存删除批量改了": [(Y, "    args: [model-call-purge, --batch, \"1000\"]", "    args: [model-call-purge, --batch, \"10000\"]")],

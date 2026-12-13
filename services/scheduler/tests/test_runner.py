@@ -35,7 +35,8 @@ ENV = {"SCHEDULER_ENV": "test", "SCHEDULER_DATABASE_URL": SOCK,
        "LEARNING_MASTERY_CONFIG_AYA": "/synthetic/aya.json", "LEARNING_MASTERY_CONFIG_SECRET": "x",
        "REVIEW_CONSOLE_ENV": "test", "REVIEW_CONSOLE_KGE_DATABASE_URL": "postgresql://kge_app@[::1]/x",
        "HOME": "/root", "PATH": "/opt/evil/bin:/usr/bin", "PYTHONPATH": "/opt/evil", "LD_PRELOAD": "/opt/evil.so",
-       "SCHEDULER_EXTRA": "not-declared", "INSIGHT_POLICY": "/synthetic/claims.json", "PGPASSWORD": "synthetic",
+       "SCHEDULER_EXTRA": "not-declared", "INSIGHT_POLICY": "/synthetic/claims.json", "INSIGHT_SIE03": "/synthetic/sie03.json",
+       "PGPASSWORD": "synthetic",
        # 带白名单前缀但是连接串类的名字：通配也不能匹配到
        "LEARNING_MASTERY_CONFIG_DATABASE_URL": "postgresql://u@db.example.cn/x", "LEARNING_MASTERY_CONFIG_X_URL": "http://x",
        "LEARNING_MASTERY_CONFIG_X_DSN": "x", "LEARNING_ADAPTER_AYA_URL": "http://x", "INSIGHT_LEARNING_URL": "http://x",
@@ -435,8 +436,9 @@ def test_cli_dry_run_lists_plan_without_values(capsys):
     rc, out, err = _cli(["--dry-run"], FULL_ENV, capsys)
     assert rc == 0, err
     plans = [json.loads(ln) for ln in out.splitlines()]
-    # 0060 起含调用记录留存删除，0062 / 0063 起含续建与清理，specs/review-replace-schedule 起含复核结案后写出判分
-    assert len(plans) == 14 and all(p["event"] == "plan" and len(p["next"]) == 3 for p in plans)
+    # 0060 起含调用记录留存删除，0062 / 0063 起含续建与清理，specs/review-replace-schedule 起含复核结案后写出判分，
+    # specs/sie-exam-predict-trigger 起含考试预测
+    assert len(plans) == 15 and all(p["event"] == "plan" and len(p["next"]) == 3 for p in plans)
     for v in ("/tmp", "localhost", "127.0.0.1", "/synthetic/", "synthetic", "/opt/evil"):
         assert v not in out
     by = {p["job"]: p for p in plans}
@@ -447,6 +449,8 @@ def test_cli_dry_run_lists_plan_without_values(capsys):
     assert by["model-call-purge"]["next"][0].endswith("04:10:00+08:00")
     assert by["model-call-purge"]["env"] == sorted(set(BASE_ENV) | {"SCHEDULER_ENV", "SCHEDULER_DATABASE_URL"})
     assert by["metrics"]["env"] == sorted(set(BASE_ENV) | {"INSIGHT_ENV", "INSIGHT_DATABASE_URL", "INSIGHT_POLICY"})
+    assert by["predict"]["next"][0].endswith("23:20:00+08:00")
+    assert by["predict"]["env"] == sorted(set(BASE_ENV) | {"INSIGHT_ENV", "INSIGHT_DATABASE_URL", "INSIGHT_SIE03"})
 
 
 def test_cli_bad_schedule_file(tmp_path, capsys):
