@@ -683,7 +683,7 @@ fields:
     teaching_decision: 评估触发规则是否奏效，避免同一提醒重复
     guardian_deletable: false
     exposed_via: insight.claim
-    note: 迁移 0033 落库；是规则按判断推出的动作建议（推断），每条引用成立或假设的判断、记规则参数版本；规则签字前只能是建议（suggested），不下发。触发规则的评估与下发已有库函数（insight jobs.evaluate_triggers / dispatch_triggers），但还没有接进任何定时任务或命令，所以还没有在采。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
+    note: 迁移 0033 落库；是规则按判断推出的动作建议（推断），每条引用成立或假设的判断、记规则参数版本；规则签字前只能是建议（suggested），不下发。触发规则的评估已接定时任务（insight.jobs triggers，调度器 triggers 任务；specs/sie-triggers-evaluate-job），签字时间表里的频率由人填，填之前不跑；评估只写建议（只对 Agent 可见）。下发（dispatch_triggers）要等规则签字与编排层读取，学习服务目前没有读建议的代码，所以仍不算在采。家长不能逐条删：经整档删除（0035）一并删除；认为结论不对时走异议（更正事实、验证题）（2026-12-11 用户确认）
   - id: through.g9.weekly_snapshot
     name: 每周画像快照
     layer: inference

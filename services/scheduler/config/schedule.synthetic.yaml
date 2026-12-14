@@ -116,6 +116,15 @@ jobs:
     identity: insight
     args: [reconcile, --all]
     env: [INSIGHT_SIE03]
+  triggers:
+    $comment: >-
+      触发规则评估（insight.jobs triggers --all → jobs.evaluate_students；specs/sie-triggers-evaluate-job）：逐个学生写建议
+      （insight.intervention_log，suggested，只对 Agent 可见），不下发（要规则签字与编排层读取，另立任务包）。读 SIE-03 配置的
+      triggers 段（INSIGHT_SIE03）。排在 sweep（02:30）与 metrics（03:20）之后；频率与时刻（合成默认每日 04:50）待人签字
+    schedule: daily 04:50
+    identity: insight
+    args: [triggers, --all]
+    env: [INSIGHT_SIE03]
   weekly:
     $comment: >-
       上一周的家长周报与学生成长手记（insight.jobs weekly → jobs.weekly_reports）；周报配置未签字时 test 以外不生成。

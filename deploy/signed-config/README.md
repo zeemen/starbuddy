@@ -186,6 +186,10 @@ staging 不启用中圈指标静默重算（`metrics` 任务，2026-12-04 决定
 家长可见（画像可见范围，必停项，由 SIE 负责人签），`exam.card_audience` 与这个可见范围没有交集、或对账模板未审核时任务退出码 2、不写。
 一份考试安排有多条当前成绩且分数不同时不对账（任务输出的 `scores_disagree`），录错的一方删掉后下一轮自动对账；高于区间仍阻断不出卡
 （输出的 `blocked`）。不填就不跑，不会生成对账卡。学生、家长要等 BFF 的对账读取通道接上才看得到（第⑤环，另立任务包）。
+`triggers`（触发规则评估，specs/sie-triggers-evaluate-job）：参数固定为 `[triggers, --all]`，只填 `schedule`（合成默认每日 04:50，
+排在 `sweep` 与 `metrics` 之后）。它读 `sie03.signed.json` 的 `triggers` 段，逐个学生写建议（`insight.intervention_log`，只对 Agent 可见），
+不下发：下发要等规则签字登记（`insight.intervention_rule_signoff`，由人执行 SQL）与编排层读取，另立任务包。有学生被核对拒收时任务退出码 1。
+建议目前没有保留期（只随整档删除），每天每个学生可能新增几条。
 `metrics`（中圈指标静默重算）staging 不启用（2026-12-04 决定），`model-call-purge` 在 0060 执行并决定启用后才加——两者在骨架里都是注释。
 
 ### 9. 周报 `weekly.signed.json` 与 `weekly-check.signed.json`（SIE 负责人 + 产品；词表另需数学教研）

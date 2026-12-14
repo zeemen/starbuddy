@@ -6,6 +6,7 @@
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs weekly [--week-start 2026-10-05]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs predict (--student <uuid> ... | --all) [--limit 1000]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs reconcile (--student <uuid> ... | --all) [--limit 1000]
+  INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs triggers (--student <uuid> ... | --all) [--limit 1000]
 
 - sync：判断生成接真实掌握（jobs.sync_mastery_from_db）：读该学生全部当前节点键掌握行，生成与流转判断；
 - sweep：每天的到期扫描（jobs.sweep）：到期的假设 / 成立判断转待验证；另兜底处理被录入人删除的考试记录遗留的考试判断与异议
@@ -32,6 +33,10 @@
   KGE-05，不传：偏差节点为空，高于区间仍阻断不出卡。配置 INSIGHT_SIE03 同 predict；连库后先核对对账模板已审核、卡片读者与可见范围有交集，
   否则整个任务退出码 2。--all 取“有这类考试安排的全部学生”；--limit 是本次最多处理的考试安排份数。输出按原因计数（written / exists /
   scores_disagree / not_matching），阻断按编码分项计（blocked）。
+- triggers（specs/sie-triggers-evaluate-job）：触发规则定时评估（jobs.evaluate_students → Sie03Store.evaluate_triggers，规则、参数、去重不改）：
+  逐个学生写建议（insight.intervention_log，status = suggested，只对 Agent 可见）；不下发（dispatch_triggers 要规则签字与编排层的
+  result_ref，本命令不接）。规则参数读 INSIGHT_SIE03（同 predict）；评估不要求签字。--all 取“有成立或假设、未过期判断的全部学生”；
+  --limit 是本次最多处理的学生数。输出按规则键分项计新增建议（suggestions）与被核对拒收的学生数（failed）；有拒收时退出码 1。
 --all 取“有当前节点键掌握行的全部学生”（platform.mastery_estimate，0028 已授洞察服务只读）。
 LT-06：--all 与点名的学生、周报的候选，都只留库层处理判据 platform.student_processing_allowed 为真的（迁移 0059：已退出内部测试、
 已删除、没有有效同意的学生不再同步、不算指标、不出周报）；判据函数不在时（0059 未执行）不过滤。
@@ -40,7 +45,7 @@ LT-06：--all 与点名的学生、周报的候选，都只留库层处理判据
 规则 9：只连本机数据库。连接前核对连接串里的全部主机（复用审核台命令行的 local_only：多主机写法、host 查询参数、
 hostaddr / service 一律拒），连上之后再核对服务端地址（check_server_local）；连接池的登录角色只继承 starbuddy_insight
 （store.create_pool 的角色断言）。INSIGHT_ENV 只收 dev、test；判断策略配置同服务（INSIGHT_POLICY，合成占位只允许 test）。
-输出一行 JSON：任务名、学生数与按原因计的写入条数，不含学生 ID、判断 ID 或任何内容。退出码：0 正常；1 周报有学生被拒收；
+输出一行 JSON：任务名、学生数与按原因计的写入条数，不含学生 ID、判断 ID 或任何内容。退出码：0 正常；1 周报或触发规则评估有学生被拒收；
 2 参数、环境或库拒绝。
 注意：--student 传的学生 ID 会留在 shell 历史与进程列表（ps）里，只限本机合成库使用（规则 8）。
 """
@@ -75,7 +80,10 @@ SCORED_STUDENTS_SQL = """SELECT DISTINCT p.student_id::text AS student_id FROM i
                           JOIN insight.exam_record s ON s.plan_record_id = p.exam_record_id AND s.student_id = p.student_id
                          WHERE p.frozen_at IS NOT NULL AND s.raw_score IS NOT NULL AND s.superseded_at IS NULL
                            AND NOT EXISTS (SELECT 1 FROM insight.exam_reconciliation r WHERE r.prediction_id = p.id) ORDER BY 1"""
-_ALL_SQL = {"predict": PLAN_STUDENTS_SQL, "reconcile": SCORED_STUDENTS_SQL}
+# triggers --all：有成立或假设、未过期判断的学生（Sie03Store.evaluate_triggers 只读这类判断）
+CLAIM_STUDENTS_SQL = """SELECT DISTINCT c.student_id::text AS student_id FROM insight.claim c
+                         WHERE c.status IN ('hypothesis', 'established') AND c.expires_at > now() ORDER BY 1"""
+_ALL_SQL = {"predict": PLAN_STUDENTS_SQL, "reconcile": SCORED_STUDENTS_SQL, "triggers": CLAIM_STUDENTS_SQL}
 
 
 class JobError(Exception):
@@ -218,6 +226,12 @@ async def _reconcile(pool: Any, sie03: Any, students: list[str], limit: int) -> 
     return {"job": "reconcile", "students": len(students), **run}
 
 
+async def _triggers(pool: Any, sie03: Any, students: list[str], limit: int) -> dict[str, Any]:
+    from . import jobs
+    from .store_sie03 import Sie03Store
+    return {"job": "triggers", **await jobs.evaluate_students(Sie03Store(pool), sie03, students, limit)}
+
+
 async def _run(cmd: str, students: list[str], all_students: bool, limit: int, week: date | None = None,
                skip: tuple[str, ...] = ()) -> dict[str, Any]:
     from . import jobs
@@ -256,6 +270,9 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
         if cmd == "reconcile":
             assert sie03 is not None
             return await _reconcile(pool, sie03, students, limit)
+        if cmd == "triggers":
+            assert sie03 is not None
+            return await _triggers(pool, sie03, students, limit)
         reasons: Counter[str] = Counter()
         skipped = 0
         missing: set[str] = set()
@@ -283,7 +300,8 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
 
 ALL_HELP = {"sync": "有当前节点键掌握行的全部学生", "metrics": "有当前节点键掌握行的全部学生",
             "predict": "有当前、未到冻结时间的考试安排的全部学生",
-            "reconcile": "有预测已冻结、还没有对账卡、已录成绩的考试安排的全部学生"}
+            "reconcile": "有预测已冻结、还没有对账卡、已录成绩的考试安排的全部学生",
+            "triggers": "有成立或假设、未过期判断的全部学生"}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -291,7 +309,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, help_ in (("sync", "按当前节点键掌握行生成与流转判断"), ("metrics", "中圈指标静默重算（只写 agent 可见的指标判断）"),
                         ("predict", "考试预测：当前、未到冻结时间的考试安排逐份生成或更新预测（考试判断的可见范围取签字配置与模板上限的交集）"),
-                        ("reconcile", "考后对账：预测已冻结、已录成绩的考试安排逐份生成对账判断与对账卡（多条成绩分数不同时不对账）")):
+                        ("reconcile", "考后对账：预测已冻结、已录成绩的考试安排逐份生成对账判断与对账卡（多条成绩分数不同时不对账）"),
+                        ("triggers", "触发规则评估：逐个学生写建议（只对 Agent 可见，不下发）")):
         sp = sub.add_parser(name, help=help_)
         g = sp.add_mutually_exclusive_group(required=True)
         g.add_argument("--student", action="append", help="学生 ID（可重复；会留在 shell 历史与进程列表里，只限本机合成库）")
@@ -299,7 +318,8 @@ def main(argv: list[str] | None = None) -> int:
         if name == "metrics":
             sp.add_argument("--skip", action="append", help="本次不算的指标（可重复；只收 metrics.py CALCULATORS 里的名字）")
         if name in _ALL_SQL:
-            sp.add_argument("--limit", type=int, default=1000, help="本次最多处理的考试安排份数（1–100000）")
+            sp.add_argument("--limit", type=int, default=1000,
+                            help="本次最多处理的学生数（1–100000）" if name == "triggers" else "本次最多处理的考试安排份数（1–100000）")
     sw =sub.add_parser("sweep", help="到期扫描：到期的假设 / 成立判断转待验证；兜底撤回已删考试记录上的判断")
     sw.add_argument("--limit", type=int, default=1000)
     wk = sub.add_parser("weekly", help="每周家长周报与学生成长手记（缺省上一个已结束的周）")
@@ -320,7 +340,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"insight.jobs：执行失败（{type(e).__name__}{' ' + state if state else ''}）", file=sys.stderr)
         return 2
     sys.stdout.write(json.dumps(out, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n")
-    return 1 if out["job"] == "weekly" and out["outcomes"]["failed"] else 0
+    return exit_code(out)
+
+
+def exit_code(out: dict[str, Any]) -> int:
+    """0 正常；1 周报有学生被拒收、触发规则评估有学生被核对拒收"""
+    if out["job"] == "weekly":
+        return 1 if out["outcomes"]["failed"] else 0
+    if out["job"] == "triggers":
+        return 1 if out["failed"] else 0
+    return 0
 
 
 if __name__ == "__main__":

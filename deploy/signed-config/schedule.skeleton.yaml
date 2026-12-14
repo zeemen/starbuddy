@@ -90,6 +90,14 @@ jobs:
     identity: insight
     args: [reconcile, --all]
     env: [INSIGHT_SIE03]
+  triggers:
+    $comment: >-
+      触发规则评估（specs/sie-triggers-evaluate-job）：逐个学生写建议（只对 Agent 可见），不下发；规则参数读 sie03.signed.json 的
+      triggers 段。频率由人填（合成默认每日 04:50，排在 sweep 与 metrics 之后）
+    schedule: ""
+    identity: insight
+    args: [triggers, --all]
+    env: [INSIGHT_SIE03]
   weekly:
     $comment: >-
       家长周报与学生成长手记。需要另两份签字配置 weekly.signed.json、weekly-check.signed.json

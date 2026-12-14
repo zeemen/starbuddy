@@ -431,7 +431,7 @@ def test_scheduler_sets_job_env(k8s_docs, compose_staging):
     sched = _deployments(k8s_docs)["scheduler"]["spec"]["template"]["spec"]["containers"][0]
     k8s_env = {e["name"]: e.get("value") for e in sched["env"]}
     compose_env = compose_staging["services"]["scheduler"]["environment"]
-    assert {"INSIGHT_WEEKLY_POLICY", "INSIGHT_WEEKLY_CHECK", "INSIGHT_SIE03"} <= _declared_job_env()  # 周报、考试预测与考后对账
+    assert {"INSIGHT_WEEKLY_POLICY", "INSIGHT_WEEKLY_CHECK", "INSIGHT_SIE03"} <= _declared_job_env()  # 周报、考试预测、考后对账与触发规则评估
     assert _missing_job_env(k8s_env) == [], "k8s 调度器缺少任务声明的变量"
     assert _missing_job_env(compose_env) == [], "compose 调度器缺少任务声明的变量"
     assert {k: v for k, v in k8s_env.items() if k in _declared_job_env()} == \
