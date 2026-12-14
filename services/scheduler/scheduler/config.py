@@ -11,6 +11,7 @@
   中圈指标静默重算 metrics 由 SIE-05（specs/sie05-silent-metrics）放行给 insight 身份，结果只写 agent 可见的指标判断；
   考试预测 predict 由 specs/sie-exam-predict-trigger 放行给 insight 身份（读 INSIGHT_SIE03），写考试判断与预测行（可见范围取签字配置与模板上限的交集）；
   考后对账 reconcile 由 specs/sie-exam-reconcile-trigger 放行给 insight 身份（读 INSIGHT_SIE03），写对账判断与对账卡（可见范围同上，卡片读者再取交集）；
+  触发规则评估 triggers 由 specs/sie-triggers-evaluate-job 放行给 insight 身份（读 INSIGHT_SIE03），只写建议（只对 Agent 可见），不下发；
   模型调用记录留存删除 model-call-purge 由 specs/plt-model-call-log（迁移 0060）放行给 scheduler 身份（库函数只授 starbuddy_scheduler）；
   复核结案后写出判分 review-replace 由 specs/review-replace-schedule 放行给 learning 身份（学习服务已有的一次性任务，不读掌握配置）；
   分区续建 partition-ensure 与保留期清理 retention-purge 由 specs/plt23-data-maintenance（迁移 0062、0063）放行给 scheduler 身份（同上）；
@@ -65,7 +66,7 @@ IDENTITIES: Mapping[str, Identity] = {
     "scheduler": Identity("scheduler", "insight", "insight.scheduled", "SCHEDULER_ENV", "SCHEDULER_DATABASE_URL",
                           frozenset({"meter-expire", "meter-renew", "erasures", "freeze", "spot-check", "model-call-purge",
                                      "partition-ensure", "retention-purge"})),
-    "insight": Identity("insight", "insight", "insight.jobs", "INSIGHT_ENV", "INSIGHT_DATABASE_URL", frozenset({"sweep", "weekly", "metrics", "predict", "reconcile"}),
+    "insight": Identity("insight", "insight", "insight.jobs", "INSIGHT_ENV", "INSIGHT_DATABASE_URL", frozenset({"sweep", "weekly", "metrics", "predict", "reconcile", "triggers"}),
                         extra_names=frozenset({"INSIGHT_POLICY", "INSIGHT_WEEKLY_POLICY", "INSIGHT_WEEKLY_CHECK", "INSIGHT_SIE03"})),
     # review-replace：复核结案后写出判分（specs/review-replace-schedule），不读掌握配置
     "learning": Identity("learning", "learning", "learning.jobs", "LEARNING_ENV", "LEARNING_DATABASE_URL",

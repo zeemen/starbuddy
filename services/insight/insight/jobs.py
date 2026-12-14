@@ -11,6 +11,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Mapping, Sequence
 
+import asyncpg
+
 from .claims import MasteryRow
 from .policy import Policy
 from .predict import EXAM_TYPES, DbMasterySource, MasterySource
@@ -247,6 +249,25 @@ async def reconcile_plans(ops: Sie03Store, sie03: Sie03Policy, students: Sequenc
 async def evaluate_triggers(ops: Sie03Store, student: str, sie03: Sie03Policy) -> list[tuple[str, Suggestion]]:
     """触发规则 v1：只写建议（suggested），给编排层与今日计划读（0033 授学习服务只读）"""
     return await ops.evaluate_triggers(student, sie03)
+
+
+# ---------- 触发规则定时评估（specs/sie-triggers-evaluate-job） ----------
+async def evaluate_students(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[str], limit: int) -> dict[str, Any]:
+    """逐个学生评估触发规则（Sie03Store.evaluate_triggers：规则、参数、去重一律沿用），只写建议，不下发。
+    调用方先过 processing.keep_allowed；最多处理 limit 个学生。某个学生被核对拒收（check_suggestions 的 ValueError 或 0033 守卫的
+    CheckViolationError）时该学生整笔回滚、计 failed，继续下一个。只返回计数，不带学生 ID 与判断 ID"""
+    batch = list(students)[:limit]
+    by_rule: dict[str, int] = {}
+    failed = 0
+    for s in batch:
+        try:
+            got = await ops.evaluate_triggers(s, sie03)
+        except (ValueError, asyncpg.CheckViolationError):
+            failed += 1
+            continue
+        for _id, sug in got:
+            by_rule[sug.rule_key] = by_rule.get(sug.rule_key, 0) + 1
+    return {"students": len(batch), "truncated": len(students) > limit, "suggestions": dict(sorted(by_rule.items())), "failed": failed}
 
 
 async def dispatch_triggers(ops: Sie03Store, student: str, sie03: Sie03Policy, result_refs: Mapping[str, str] | None = None) -> int:

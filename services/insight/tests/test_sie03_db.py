@@ -863,6 +863,47 @@ async def test_triggers_suggest_only_and_dispatch_needs_signoff(sie03db):
             await c.close()
 
 
+
+async def test_evaluate_students_job_writes_suggestions_only(sie03db):
+    """触发规则定时评估（specs/sie-triggers-evaluate-job）：逐个学生写建议、当天再跑去重、只处理点名的学生、--limit 截断；
+    全部是 suggested、不读写签字登记；某个学生被核对拒收时只回滚这一个、计 failed，其余照常"""
+    from insight import jobs
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    await sync(db, [mr(0, NODE_A, "execute", (0, 1), now), mr(1, NODE_B, "execute", (2, 3), now, retest=now + timedelta(days=1))])
+    await sync(db, [mr(0, NODE_A, "stable", (0, 1, 2, 3, 4, 5), now, conf=0.8), mr(1, NODE_B, "execute", (2, 3), now, retest=now + timedelta(days=1))], PS)
+    signoff = "SELECT count(*) FROM insight.intervention_rule_signoff"
+    before = q(db, signoff)
+    nobody = str(uuid.uuid4())
+    log = f"SELECT count(*) FROM insight.intervention_log WHERE student_id = '{S4}'"
+    async with Ops(db) as ops:
+        none = await jobs.evaluate_students(ops, P3, [], 100)  # 点名为空（全部被处理判据滤掉）：一个也不处理
+        assert none == {"students": 0, "truncated": False, "suggestions": {}, "failed": 0}
+        capped = await jobs.evaluate_students(ops, P3, [nobody, S4], 1)  # 只处理前 limit 个：没有判断的学生不出建议
+        assert capped == {"students": 1, "truncated": True, "suggestions": {}, "failed": 0}
+        assert q(db, log) == "0"
+        run = await jobs.evaluate_students(ops, P3, [S4], 100)
+        assert run == {"students": 1, "truncated": False, "suggestions": {"encourage.progress": 1, "reminder.review_due": 1}, "failed": 0}
+        assert q(db, log) == "2"
+        again = await jobs.evaluate_students(ops, P3, [S4], 100)  # dedup_days 内不重复
+        assert again["suggestions"] == {} and q(db, log) == "2"
+        assert (await jobs.evaluate_students(ops, P3, [S4], 1))["truncated"] is False  # 正好 limit 个：没有截断
+        assert q(db, f"SELECT string_agg(DISTINCT status, ',') FROM insight.intervention_log WHERE student_id = '{S4}'") == "suggested"
+
+        class Refusing(Sie03Store):  # 模拟核对拒收（check_suggestions 的 ValueError、0033 守卫的 CheckViolationError）
+            async def evaluate_triggers(self, student, params):
+                if student == nobody:
+                    raise ValueError("suggestion references a claim that is not usable")
+                if student == S5:
+                    raise asyncpg.CheckViolationError("intervention_claims_usable")
+                return await super().evaluate_triggers(student, params)
+        mixed = await jobs.evaluate_students(Refusing(ops.pool), P3, [nobody, S5, S4], 100)
+        assert mixed["students"] == 3 and mixed["failed"] == 2 and mixed["suggestions"] == {}
+    assert q(db, signoff) == before
+    reset(db)
+
+
 # ---------- 导出与删除 ----------
 class DbGuardianRequests:
     """测试专用：以 BFF 角色、家长会话调用 0035 的真实库函数（生产里洞察服务没有这条路，见 guardian_requests 说明）"""

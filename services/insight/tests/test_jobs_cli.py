@@ -228,3 +228,45 @@ def test_reconcile_job_on_local_db(sie03db, tmp_path):
         assert db.psql(cards).strip() == "1"
     finally:
         reset_sie03(db)
+
+
+def test_triggers_job_on_local_db(sie03db):
+    """triggers（specs/sie-triggers-evaluate-job）：只输出计数；写建议、当天再跑去重；test 以外必须设 INSIGHT_SIE03；
+    --limit 只收 1–100000；有学生被核对拒收时退出码 1"""
+    import asyncio
+    from datetime import timedelta
+
+    from insight.jobs_cli import exit_code
+    from sie03_seed import S4, reset as reset_sie03
+    from support import NODE_A, NODE_B
+    from test_sie03_db import PS, db_now, mr, sync
+    db = sie03db
+    env = {"INSIGHT_ENV": "test", "INSIGHT_DATABASE_URL": _url(db, APP_ROLE)}
+    log = f"SELECT count(*) FROM insight.intervention_log WHERE student_id = '{S4}'"
+    started = None
+    try:
+        reset_sie03(db)
+        now = started = asyncio.run(db_now(db))
+        asyncio.run(sync(db, [mr(0, NODE_A, "execute", (0, 1), now), mr(1, NODE_B, "execute", (2, 3), now, retest=now + timedelta(days=1))]))
+        asyncio.run(sync(db, [mr(0, NODE_A, "stable", (0, 1, 2, 3, 4, 5), now, conf=0.8),
+                              mr(1, NODE_B, "execute", (2, 3), now, retest=now + timedelta(days=1))], PS))
+        dev = _run("triggers", "--all", env={**env, "INSIGHT_ENV": "dev"})
+        assert dev.returncode == 2 and "缺少 INSIGHT_SIE03" in dev.stderr
+        for bad in ("0", "100001"):
+            assert _run("triggers", "--all", "--limit", bad, env=env).returncode == 2
+        assert db.psql(log).strip() == "0"
+        p = _run("triggers", "--student", S4, env=env)
+        assert p.returncode == 0, p.stderr
+        out = json.loads(p.stdout)
+        assert out == {"job": "triggers", "students": 1, "truncated": False,
+                       "suggestions": {"encourage.progress": 1, "reminder.review_due": 1}, "failed": 0}
+        assert not UUID_ANY.search(p.stdout) and len(p.stdout.splitlines()) == 1
+        a = _run("triggers", "--all", env=env)  # 当天再跑：去重，不再写
+        assert a.returncode == 0 and json.loads(a.stdout)["students"] >= 1 and json.loads(a.stdout)["failed"] == 0
+        assert db.psql(log).strip() == "2"
+        assert exit_code({"job": "triggers", "failed": 1}) == 1 and exit_code({"job": "triggers", "failed": 0}) == 0
+        assert exit_code({"job": "weekly", "outcomes": {"failed": 2}}) == 1 and exit_code({"job": "predict"}) == 0
+    finally:
+        reset_sie03(db)
+        if started is not None:  # --all 也给别的合成学生写了建议：清掉本用例写的，免得影响别的用例
+            db.psql(f"SET session_replication_role = replica; DELETE FROM insight.intervention_log WHERE created_at >= '{started.isoformat()}';")

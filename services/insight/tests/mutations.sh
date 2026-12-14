@@ -375,6 +375,14 @@ M=(
   $'对账命令行不先核对模板与读者\tinsight/jobs_cli.py\t        await jobs.check_reconcile_ready(ops, sie03)\t        pass\ttests/test_jobs_cli.py'
   $'对账命令行 --all 取预测的候选学生\tinsight/jobs_cli.py\t"reconcile": SCORED_STUDENTS_SQL}\t"reconcile": PLAN_STUDENTS_SQL}\ttests/test_jobs_cli.py'
   $'对账命令行 --limit 不核对范围\tinsight/jobs_cli.py\t        if a.cmd in ("sweep", *_ALL_SQL) and not 1 <= a.limit <= 100_000:\t        if a.cmd in ("sweep", "predict") and not 1 <= a.limit <= 100_000:\ttests/test_jobs_cli.py'
+  # 触发规则定时评估（specs/sie-triggers-evaluate-job）
+  $'触发任务不按 limit 截断\tinsight/jobs.py\t    batch = list(students)[:limit]\t    batch = list(students)\ttests/test_sie03_db.py'
+  $'触发任务截断标记多报\tinsight/jobs.py\t"truncated": len(students) > limit\t"truncated": len(students) >= limit\ttests/test_sie03_db.py'
+  $'触发任务库守卫拒收时中止\tinsight/jobs.py\t        except (ValueError, asyncpg.CheckViolationError):\t        except ValueError:\ttests/test_sie03_db.py'
+  $'触发任务拒收后不再处理后面的学生\tinsight/jobs.py\t            failed += 1\n            continue\t            failed += 1\n            break\ttests/test_sie03_db.py'
+  $'触发任务按动作而非规则键计数\tinsight/jobs.py\t            by_rule[sug.rule_key] = by_rule.get(sug.rule_key, 0) + 1\t            by_rule[sug.action] = by_rule.get(sug.action, 0) + 1\ttests/test_sie03_db.py'
+  $'触发命令行有拒收仍退出码 0\tinsight/jobs_cli.py\t        return 1 if out["failed"] else 0\t        return 0\ttests/test_jobs_cli.py'
+  $'触发命令行 --all 取不到学生\tinsight/jobs_cli.py\t WHERE c.status IN (\'hypothesis\', \'established\') AND c.expires_at > now() ORDER BY 1\t WHERE false ORDER BY 1\ttests/test_jobs_cli.py'
 )
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-insight-mut.XXXXXX")"
