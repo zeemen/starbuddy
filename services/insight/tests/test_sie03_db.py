@@ -786,6 +786,24 @@ async def test_reconcile_blocks_without_direction_or_on_forbidden_text(sie03db):
 
 
 # ---------- 触发规则 ----------
+async def ensure_s3_metric_claims(db) -> None:
+    """S3 的中圈指标判断（降负规则的引用对象）：库里没有就按种子数据算一遍"""
+    if not q(db, f"SELECT 1 FROM insight.claim WHERE student_id = '{S3}' AND target_type = 'metric' LIMIT 1"):
+        pool = await create_pool(**db.connect_kwargs(APP_ROLE))
+        try:
+            tags = {("aya", f"syn-item-{i:03d}"): ("MATH.SYN.EQ.LINEAR", "apply") for i in range(1, 27)}
+            await InsightStore(pool).recompute_metrics(S3, P, forbidden_matcher(), tags)
+        finally:
+            await pool.close()
+
+
+def s3_reduce_load_metric_ids(db) -> set[str]:
+    keys = ", ".join(f"'{k}'" for k in P3.triggers.reduce_load_metric_keys)
+    return set(q(db, f"SELECT string_agg(id::text, ',') FROM insight.claim WHERE student_id = '{S3}' AND target_type = 'metric' "
+                     f"AND status IN ('hypothesis', 'established') AND expires_at > now() "
+                     f"AND split_part(target_id, '.', 1) IN ({keys})").split(","))
+
+
 async def test_triggers_suggest_only_and_dispatch_needs_signoff(sie03db):
     db = sie03db
     reset(db)
@@ -830,13 +848,7 @@ async def test_triggers_suggest_only_and_dispatch_needs_signoff(sie03db):
         assert await ops.dispatch_triggers(S4, signed) == 1
         assert q(db, f"SELECT status FROM insight.intervention_log WHERE student_id = '{S4}'") == "dispatched"
         # 降负：S3 有中圈指标判断；最近一周“连错后退出”多于上一周 → 缩短、插熟悉题、询问原因
-        if not q(db, f"SELECT 1 FROM insight.claim WHERE student_id = '{S3}' AND target_type = 'metric' LIMIT 1"):
-            pool = await create_pool(**db.connect_kwargs(APP_ROLE))
-            try:
-                tags = {("aya", f"syn-item-{i:03d}"): ("MATH.SYN.EQ.LINEAR", "apply") for i in range(1, 27)}
-                await InsightStore(pool).recompute_metrics(S3, P, forbidden_matcher(), tags)
-            finally:
-                await pool.close()
+        await ensure_s3_metric_claims(db)
         db.psql(f"""INSERT INTO insight.behavior_event (student_id, kind, payload, occurred_at, recorded_by, idempotency_key) VALUES
           ('{S3}', 'exit_after_errors', '{{}}', now() - interval '1 day', 'orchestrator', gen_random_uuid()),
           ('{S3}', 'exit_after_errors', '{{}}', now() - interval '2 days', 'orchestrator', gen_random_uuid());""")
@@ -844,9 +856,7 @@ async def test_triggers_suggest_only_and_dispatch_needs_signoff(sie03db):
             got = await ops.evaluate_triggers(S3, P3)
             reduce = [s for _id, s in got if s.rule_key == "reduce_load.exit_after_errors"]
             assert {s.action for s in reduce} == {"shorten_task", "insert_familiar_item", "ask_reason"}
-            metric_ids = set(q(db, f"SELECT string_agg(id::text, ',') FROM insight.claim WHERE student_id = '{S3}' AND target_type = 'metric' "
-                                   "AND split_part(target_id, '.', 1) IN ('persistence', 'plan_completion_rate')").split(","))
-            assert all(set(s.claim_ids) == metric_ids for s in reduce)
+            assert all(set(s.claim_ids) == s3_reduce_load_metric_ids(db) for s in reduce)
         finally:
             db.psql(f"SET session_replication_role = replica; DELETE FROM insight.behavior_event WHERE student_id = '{S3}' "
                     f"AND kind = 'exit_after_errors'; DELETE FROM insight.intervention_log WHERE student_id = '{S3}';")
@@ -862,6 +872,41 @@ async def test_triggers_suggest_only_and_dispatch_needs_signoff(sie03db):
         finally:
             await c.close()
 
+
+
+async def test_reduce_load_break_reads_real_activity(sie03db):
+    """降负·中断（reduce_load.break）走真实的活动查询：最近一次活动取 behavior_event 的 session_start 与 platform.attempt
+    的较晚者（180 天内）；距今满 break_days 天才出三条降负建议，引用中圈指标判断；不足就不出；当天再评估去重。
+    不改种子数据的时间：按 S3 最近一次活动距今的整天数调 break_days（合成参数，只在本测试里用）"""
+    db = sie03db
+    reset(db)
+    db.psql(f"SET session_replication_role = replica; DELETE FROM insight.intervention_log WHERE student_id = '{S3}';")
+    await ensure_s3_metric_claims(db)
+    metric_ids = s3_reduce_load_metric_ids(db)
+    assert metric_ids
+    last = f"""GREATEST((SELECT max(occurred_at) FROM insight.behavior_event WHERE student_id = '{S3}' AND kind = 'session_start'
+                           AND occurred_at > now() - interval '180 days' AND occurred_at <= now()),
+                        (SELECT max(occurred_at) FROM platform.attempt WHERE student_id = '{S3}'
+                           AND occurred_at > now() - interval '180 days' AND occurred_at <= now()))"""
+    gap = int(q(db, f"SELECT floor(extract(epoch FROM now() - {last}) / 86400)::int"))
+    assert gap >= 1  # 种子：S3 最近的作答在约 1 天前，最近的 session_start 在 5 天前
+    # 不足 break_days：不出中断建议（较晚的作答把较早的 session_start 盖过）
+    waiting = dataclasses.replace(P3, triggers=dataclasses.replace(P3.triggers, break_days=gap + 1))
+    breaks = "reduce_load.break"
+    try:
+        async with Ops(db) as ops:
+            assert not [s for _id, s in await ops.evaluate_triggers(S3, waiting) if s.rule_key == breaks]
+            due = dataclasses.replace(P3, triggers=dataclasses.replace(P3.triggers, break_days=gap))
+            got = [s for _id, s in await ops.evaluate_triggers(S3, due) if s.rule_key.startswith("reduce_load")]
+            assert {s.rule_key for s in got} == {breaks}  # 没有“连错后退出”事件：只有中断这一条规则
+            assert sorted(s.action for s in got) == sorted(("shorten_task", "insert_familiar_item", "ask_reason"))
+            assert all(set(s.claim_ids) == metric_ids for s in got)
+            assert not [s for _id, s in await ops.evaluate_triggers(S3, due) if s.rule_key == breaks]  # dedup_days 内不重复
+        assert q(db, f"SELECT string_agg(DISTINCT status || '@' || params_version, ',') FROM insight.intervention_log "
+                     f"WHERE student_id = '{S3}' AND rule_key = '{breaks}'") == f"suggested@{P3.triggers.params_version}"
+        assert q(db, f"SELECT count(*) FROM insight.intervention_log WHERE student_id = '{S3}' AND rule_key = '{breaks}'") == "3"
+    finally:
+        db.psql(f"SET session_replication_role = replica; DELETE FROM insight.intervention_log WHERE student_id = '{S3}';")
 
 
 async def test_evaluate_students_job_writes_suggestions_only(sie03db):
