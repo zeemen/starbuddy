@@ -25,6 +25,7 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("不查合成数据声明", 'if rec.get("synthetic_inputs") is not True:', "if False:"),
     ("可以填生产环境", 'ENVIRONMENTS = ("staging", "local")', 'ENVIRONMENTS = ("staging", "local", "production")'),
     ("不核对清单指纹", 'or rec.get("checklist_sha256") != digest', ""),
+    ("邮箱模式去掉起点断言（平方级回溯）", '"邮箱": re.compile(r"(?<![\\w.+-])[\\w.+-]+@', '"邮箱": re.compile(r"[\\w.+-]+@'),
     ("不扫手机号", '"手机号": re.compile(r"(?<!\\d)1[3-9]\\d{9}(?!\\d)"),', '"手机号": re.compile(r"(?!x)x"),'),
     ("记录不扫真实数据", '    _pii("记录", rec, rep)\n', "\n"),
     ("附件不校验", "if att is not None and not (isinstance(att, list)", "if False and not (isinstance(att, list)"),
