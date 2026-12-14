@@ -383,6 +383,9 @@ M=(
   $'触发任务按动作而非规则键计数\tinsight/jobs.py\t            by_rule[sug.rule_key] = by_rule.get(sug.rule_key, 0) + 1\t            by_rule[sug.action] = by_rule.get(sug.action, 0) + 1\ttests/test_sie03_db.py'
   $'触发命令行有拒收仍退出码 0\tinsight/jobs_cli.py\t        return 1 if out["failed"] else 0\t        return 0\ttests/test_jobs_cli.py'
   $'触发命令行 --all 取不到学生\tinsight/jobs_cli.py\t WHERE c.status IN (\'hypothesis\', \'established\') AND c.expires_at > now() ORDER BY 1\t WHERE false ORDER BY 1\ttests/test_jobs_cli.py'
+  # 降负·中断的真实活动查询（库测试 test_reduce_load_break_reads_real_activity）
+  $'触发中断只看会话开始不看作答\tinsight/store_sie03.py\t                activity = tuple(x for x in (last["s"], last["a"]) if x is not None)\t                activity = tuple(x for x in (last["s"],) if x is not None)\ttests/test_sie03_db.py'
+  $'触发中断不看 break_days\tinsight/triggers.py\t        if acts and acts[-1] <= now - timedelta(days=params.break_days) and len(acts) >= 1:\t        if acts and acts[-1] <= now and len(acts) >= 1:\ttests/test_sie03_db.py'
 )
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-insight-mut.XXXXXX")"

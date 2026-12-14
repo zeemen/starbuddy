@@ -242,7 +242,7 @@ fields:
     status: planned
     teaching_decision: 考前冻结、考后对账，偏差分析修正个体参数与判断
     guardian_deletable: false
-    note: 迁移 0034 落库（区间上下界 interval_low / interval_high，考试当天零点冻结，对账卡在 insight.exam_reconciliation）。写入只经契约工具 insight.predict（只给编排层），目前 BFF 与学习服务都没有调用方，所以还没有在采；对学生与家长的可见范围由签字配置 prediction_visibility 决定（模板里为空），签字前考试详情页的区间组件不显示；契约 v0.9 report 的 forecast 已登记到 v1.0 评审。考试预测随所属考试记录的逐条删除级联删除；其余经整档删除（0035）一并删除（2026-12-11 用户确认）
+    note: 迁移 0034 落库（区间上下界 interval_low / interval_high，考试当天零点冻结，对账卡在 insight.exam_reconciliation）。写入经契约工具 insight.predict（只给编排层，BFF 与学习服务目前没有调用方）与洞察服务的定时任务：预测任务 insight.jobs predict（调度器命令 predict）、出成绩后的对账任务 insight.jobs reconcile（调度器命令 reconcile）已合并，但签字调度表里两者的频率还空着、签字配置的可见范围也未签，在部署上跑起来之前仍记为还没有在采；对学生与家长的可见范围由签字配置 prediction_visibility 决定（模板里为空），签字前考试详情页的区间组件不显示；契约 v0.9 report 的 forecast 已登记到 v1.0 评审。考试预测随所属考试记录的逐条删除级联删除；其余经整档删除（0035）一并删除（2026-12-11 用户确认）
     legacy_sources: [aya lib/exam.ts ExamAnalysis.scoreLow/scoreHigh, aya lib/consultation.ts Consultation.estLow/estHigh, wenli GradeResultSchema.score_range, 契约 v0.9 ReportFields.forecast]
 
   # ================= 内圈 · ③ 学科知识掌握 =================
