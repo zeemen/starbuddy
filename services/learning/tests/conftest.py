@@ -339,43 +339,6 @@ class InProcessResponse:
         return json.dumps(self._body, ensure_ascii=False)
 
 
-@asynccontextmanager
-async def legacy_v0(app_pool, fake_adapter: FakeAdapter, **over):
-    """插件契约 0.9.0 的写入，进程内调用（LT-04 决定记录（再续）第 1 条：/internal/v0 写入已从 HTTP 下线，一律 410）。
-    v0 / v1 共用的写入核心（幂等、租约、落库映射、平台核对）仍按 0.9.0 请求体测；错误映射与 app.handle 相同
-    （IngestError → 问题体；其余异常 → 500 INTERNAL、可重试）。0.9.0 不核对计量（不经 /internal/v1）。"""
-    from learning.app import UUID_RE
-    from learning.errors import IngestError
-    from learning.service import IngestService
-
-    client = httpx.AsyncClient(transport=httpx.MockTransport(fake_adapter.handler), trust_env=False, follow_redirects=False)
-    svc = IngestService(settings(**over), app_pool, client)
-
-    async def call(method: str, body: object) -> InProcessResponse:
-        wire = json.loads(json.dumps(body))  # 与 HTTP 一样拿到一份独立的请求体
-        ctx = wire.get("context") if isinstance(wire, dict) else None
-        rid = ctx.get("request_id") if isinstance(ctx, dict) else None
-        rid = rid if isinstance(rid, str) and UUID_RE.fullmatch(rid) else None
-        try:
-            summary, replayed = await svc.ingest(method, wire, "0.9.0")
-            return InProcessResponse(200, summary, {"idempotent-replayed": "true" if replayed else "false"})
-        except IngestError as e:
-            return InProcessResponse(e.status, e.problem(rid))
-        except Exception:  # noqa: BLE001
-            return InProcessResponse(500, IngestError(500, "INTERNAL", "internal error", retryable=True).problem(rid))
-    try:
-        yield call
-    finally:
-        await client.aclose()
-
-
-@pytest.fixture
-async def v0(pools, fake_adapter):
-    """进程内的 0.9.0 写入（见 legacy_v0）：v0(method, body) → InProcessResponse。"""
-    async with legacy_v0(pools[0], fake_adapter) as call:
-        yield call
-
-
 _seq = [0]
 
 
@@ -425,14 +388,14 @@ async def inproc_v1(app_pool, fake_adapter: FakeAdapter, **over):
     client = httpx.AsyncClient(transport=httpx.MockTransport(fake_adapter.handler), trust_env=False, follow_redirects=False)
     svc = IngestService(settings(**over), app_pool, client)
 
-    async def call(method: str, body: object) -> InProcessResponse:
+    async def call(method: str, body: object, version: str = "1.0.0") -> InProcessResponse:
         wire = json.loads(json.dumps(as_v1(body)))  # 与 HTTP 一样拿到一份独立的请求体
         req = wire.get("request") if isinstance(wire, dict) else None
         ctx = req.get("context") if isinstance(req, dict) else None
         rid = ctx.get("request_id") if isinstance(ctx, dict) else None
         rid = rid if isinstance(rid, str) and UUID_RE.fullmatch(rid) else None
         try:
-            summary, replayed = await svc.ingest(method, wire, "1.0.0")
+            summary, replayed = await svc.ingest(method, wire, version)
             return InProcessResponse(200, summary, {"idempotent-replayed": "true" if replayed else "false"})
         except IngestError as e:
             return InProcessResponse(e.status, e.problem(rid))

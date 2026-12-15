@@ -68,8 +68,7 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "开关缺省开": [(CF, 'process_diagnose_after_grade=process_raw == "1"', 'process_diagnose_after_grade=process_raw != "0"')],
     # 道法过程诊断（specs/zhixing-process-diagnose：service.py 放行与组装、store.py process_prior 与 persist）
     "过程诊断不放行": [(SV, 'DIAGNOSE_MODES = ("intake", "gap_test", "process")', 'DIAGNOSE_MODES = ("intake", "gap_test")')],
-    "0.9.0 也放行过程诊断": [(SV, '            if version == "0.9.0":\n                raise IngestError(422, "INVALID_REQUEST", "process diagnose needs',
-                          '            if False:\n                raise IngestError(422, "INVALID_REQUEST", "process diagnose needs')],
+    "写入核心也收 0.9.0": [(SV, "        if version not in WRITE_VERSIONS:", "        if False:")],
     "过程诊断收调用方自带的既往证据": [(SV, '            if "prior_evidence" in body:', '            if False:')],
     "过程诊断不从库里组装既往证据": [(SV, '            request = {**request, "prior_evidence": prior_records}', '            pass')],
     "不核对作答原文": [(ST, 'a["response"].get("text"), a.get("hint_level_used"),',
@@ -94,7 +93,7 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
                          "    metrics.PLAN_MAP_VERSION_CHECK.labels(outcome=outcome).inc()\n    if outcome == \"mismatch\":\n        return unavailable\n")],
     "今日计划不计数": [(PL, "    metrics.PLAN_MAP_VERSION_CHECK.labels(outcome=outcome).inc()\n", "")],
     # 计量核对
-    "v1 写入不核对计量": [(SV, "                    await M.require(self.pool, meter, method=method, ctx=ctx)\n", "                    pass\n")],
+    "v1 写入不核对计量": [(SV, "                await M.require(self.pool, meter, method=method, ctx=ctx)\n", "                pass\n")],
     "直接写入也放行已结算": [(LM, 'DIRECT = MeterBasis(frozenset({"reserved"}))', 'DIRECT = MeterBasis(frozenset({"reserved", "settled"}))')],
     "直接写入也放行过期未处理": [(LM, 'DIRECT = MeterBasis(frozenset({"reserved"}))', 'DIRECT = MeterBasis(frozenset({"reserved", "lapsed"}))')],
     "直接写入也认自练计次": [(LM, 'DIRECT = MeterBasis(frozenset({"reserved"}))', 'DIRECT = MeterBasis(frozenset({"reserved", "counted"}))')],
@@ -109,8 +108,8 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "核对用请求里的另一个 usage_id": [(LM, 'usage = basis.usage_id if basis.usage_id is not None else ctx.get("usage_id")',
                                 'usage = basis.usage_id if basis.usage_id is not None else ctx.get("request_id")')],
     "幂等重放也核对计量（结算后重试拿不回原结果）": [(SV, '            if c.kind == "done":\n                return c.summary or {}, True',
-                                       '            if c.kind == "done":\n                if ingest is not None:\n'
-                                       '                    await M.require(self.pool, meter, method=method, ctx=ctx)\n'
+                                       '            if c.kind == "done":\n'
+                                       '                await M.require(self.pool, meter, method=method, ctx=ctx)\n'
                                        '                return c.summary or {}, True')],
     # 用途与证据等级由学习服务推导
     "直接写入可自报用途": [(AT, 'if purpose != "practice" and not trusted_purpose:', "if False:")],
@@ -147,7 +146,7 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     # 决定记录（再续）第 4 条：启动时同时核对执行权
     "启动不查核对函数的执行权": [(APP, """if not await p.fetchval("SELECT has_function_privilege(current_user, $1, 'EXECUTE')", store.METER_CHECK_FUNCTION):""",
                          "if False:")],
-    # 决定记录（再续）第 1 条：v0 写入下线（410）
+    # 决定记录（再续）第 1 条：v0 写入下线（410）；进程内的 0.9.0 写入随后删除，接回 handle 也只会 400（不是 410）
     "v0 判分写入仍执行": [(APP, 'return retired_v0("grade")', 'return await handle("grade", request, "0.9.0")')],
     "v0 诊断写入仍执行": [(APP, 'return retired_v0("diagnose")', 'return await handle("diagnose", request, "0.9.0")')],
     "v0 下线回 404": [(APP, 'return _problem(IngestError(410, "INVALID_REQUEST", V0_RETIRED), None)',

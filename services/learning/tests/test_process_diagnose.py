@@ -120,11 +120,3 @@ async def test_intake_still_creates_new_attempts(api, pools, student):
     body["mode"] = "intake"
     r = await api.post("/internal/v1/diagnose", json=env(body))
     assert r.status_code == 409 and r.json()["code"] == "ATTEMPT_ID_CONFLICT", r.text
-
-
-async def test_process_needs_contract_1_0(v0, student):
-    """0.9.0 的证据记录不带 attempt_id，过程诊断无从配对：只在 1.0.0 及以后放行"""
-    b = diagnose_body(student, [{"item_ref": "aya:SYN-UNV", "occurred_at": "2026-10-08T19:30:00+08:00", "response": {"text": "41"}}])
-    b["mode"] = "process"
-    r = await v0("diagnose", b)
-    assert r.status_code == 422 and r.json()["title"] == "process diagnose needs plugin contract 1.0.0 or later", r.text
