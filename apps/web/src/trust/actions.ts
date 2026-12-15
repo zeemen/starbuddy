@@ -8,7 +8,7 @@ import type { FormResult } from '../auth/ResultForm.tsx';
 import { actionSession } from '../lib/session.ts';
 import { cancelErasure, confirmErasure, createExport, deleteExamRecord, fetchExamScopeOptions, raiseDispute, requestErasure, submitExamPlan, submitExamScore, withdrawDispute } from '../lib/trust-api.ts';
 import { trustEnabled, type TrustFeature } from '../shell/features.ts';
-import { CONFIRM_TOKEN, DISPUTE_KINDS, expandScope, IDEMPOTENCY_KEY, NEXT_STEPS, parseExamPlan, parseScore, pickScopeOptions, UUID } from './view.ts';
+import { CONFIRM_TOKEN, DISPUTE_KINDS, expandScope, IDEMPOTENCY_KEY, NEXT_STEPS, parseExamPlan, parseScore, pickScopeOptions, UUID, verifyByDay } from './view.ts';
 
 const text = (f: FormData, k: string): string => (typeof f.get(k) === 'string' ? (f.get(k) as string).trim() : '');
 /** 页面所在的一侧（只有两个固定取值，决定成功后回到哪里；不做开放跳转） */
@@ -40,8 +40,10 @@ export async function raiseDisputeAction(_: FormResult | null, f: FormData): Pro
   const r = await raiseDispute(b.s, b.student, claim, kind, key);
   if (!r.ok) return fail(r.code);
   revalidatePath(`${base(f, b.student)}/disputes`);
-  // 只回下一步的编码（页面映射成占位文案）；契约外的编码按出错处理
-  return { code: (NEXT_STEPS as readonly string[]).includes(r.value.next_step) ? r.value.next_step : 'INTERNAL' };
+  // 只回下一步的编码（页面映射成占位文案）与验证截止日期（只在安排验证题时有）；契约外的编码按出错处理
+  if (!(NEXT_STEPS as readonly string[]).includes(r.value.next_step)) return { code: 'INTERNAL' };
+  const date = verifyByDay(r.value.next_step, r.value.verify_by);
+  return date ? { code: r.value.next_step, date } : { code: r.value.next_step };
 }
 
 /** 撤回自己提出的异议（sie-deletion-generation 3c）：只回“已撤回”或错误码；成功后刷新异议列表 */

@@ -376,5 +376,12 @@ export function coolingLeft(until: string, now: number): { days: number; hours: 
 /** 页面上显示的日期（上海时区，YYYY-MM-DD） */
 export const shanghaiDay = (iso: string): string => new Date(Date.parse(iso) + 8 * 3600_000).toISOString().slice(0, 10);
 
+/** 异议提交后显示的验证截止日期（specs/trust-ui-sprint5 lessons 第 3 条）：只在“安排验证题”这一步、且 BFF 给了合法时间时才有；
+ *  其余下一步、缺失或不是时间的一律不显示（不猜）。只给日期，不给时分 */
+export function verifyByDay(step: string, verifyBy: unknown): string | undefined {
+  if (step !== 'verification_scheduled' || typeof verifyBy !== 'string' || Number.isNaN(Date.parse(verifyBy))) return undefined;
+  return shanghaiDay(verifyBy);
+}
+
 export const DOWNLOAD_REF = /^dl_[0-9a-f]{64}$/;
 export const CONFIRM_TOKEN = /^[0-9a-f]{64}$/;
