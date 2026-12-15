@@ -10,12 +10,12 @@ import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  ADJUSTMENT, ALL_SHELL_COPY, ALL_TRUST_COPY, DATA_RIGHTS, DEVIATION_DIRECTION, DISPUTE_KIND, DISPUTE_RESULT, DISPUTE_STATUS, ERASURE_SCOPE,
+  ADJUSTMENT, ALL_SHELL_COPY, ALL_TRUST_COPY, DATA_RIGHTS, DEVIATION_DIRECTION, DISPUTE, DISPUTE_KIND, DISPUTE_RESULT, DISPUTE_STATUS, ERASURE_SCOPE,
   ERASURE_STATUS, EVIDENCE_LEVEL, EVIDENCE_SOURCE, WEEKLY_SECTION, WEEKLY_SOURCE, WHY_STATUS,
 } from '../src/shell/copy.ts';
 import {
   ADJUSTMENTS, coolingLeft, DEVIATION_DIRECTIONS, DISPUTE_KINDS, disputeKindsFor, IDEMPOTENCY_KEY, newIdempotencyKey, NEXT_STEPS, parseExamPlan, expandScope, pickExamScope, pickScopeOptions, SCOPE_MAX,
-  parseScore, pickDisputes, pickErasures, pickPrediction, pickReconciliation, pickWeekly, pickWhy, defaultFullScore,
+  parseScore, pickDisputes, pickErasures, pickPrediction, pickReconciliation, pickWeekly, pickWhy, defaultFullScore, verifyByDay,
 } from '../src/trust/view.ts';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
@@ -110,6 +110,25 @@ test('“我不同意”：学生三条路，家长没有“那次只是失误�
   assert.match(newIdempotencyKey('4f0c1c5e-7e0b-4c8e-9a52-5d0f7a1b2c3d'), IDEMPOTENCY_KEY);
   assert.deepEqual([...NEXT_STEPS], ['verification_scheduled', 'observe_followups', 'open_fact_for_correction']);
   for (const n of NEXT_STEPS) assert.ok(DISPUTE_RESULT[n]);
+});
+
+test('异议提交后的验证截止日期：只在安排验证题且时间合法时给上海日期；其余一律不显示', () => {
+  assert.equal(verifyByDay('verification_scheduled', '2026-12-20T15:59:59Z'), '2026-12-20');
+  assert.equal(verifyByDay('verification_scheduled', '2026-12-20T16:00:00Z'), '2026-12-21', '按上海时区换日');
+  for (const step of ['observe_followups', 'open_fact_for_correction', 'INTERNAL']) {
+    assert.equal(verifyByDay(step, '2026-12-20T00:00:00Z'), undefined, step);
+  }
+  for (const bad of [null, undefined, '', 'not-a-date', 20261220, {}]) assert.equal(verifyByDay('verification_scheduled', bad), undefined, String(bad));
+  // 文案是占位键，进了信任界面文案总表（端到端逐个文本节点核对时认得它）
+  assert.match(DISPUTE.verifyBy, /^\{\{TODO_COPY:dispute\.verify_by\}\} /);
+  assert.ok(ALL_TRUST_COPY.includes(DISPUTE.verifyBy));
+  // 动作只回编码与日期；页面把前缀与日期接在下一步提示后面，日期放在 data-value 里（e2e/dom-leak.ts）
+  const act = code(read('src/trust/actions.ts'));
+  assert.ok(act.includes('const date = verifyByDay(r.value.next_step, r.value.verify_by);'));
+  assert.ok(act.includes('return date ? { code: r.value.next_step, date } : { code: r.value.next_step };'));
+  assert.match(code(read('src/trust/WhyPage.tsx')), /domCodes=\{DISPUTE_NEXT_DOM\} dateLabel=\{DISPUTE\.verifyBy\}/);
+  assert.ok(code(read('src/auth/ResultForm.tsx')).includes(
+    "{state?.date && dateLabel ? <>{' '}<span>{dateLabel}</span>{' '}<span data-value=\"date\">{state.date}</span></> : null}"));
 });
 
 test('异议列表：只挑编码列；不认识的类型或状态整行丢弃；结论码不带出来', () => {

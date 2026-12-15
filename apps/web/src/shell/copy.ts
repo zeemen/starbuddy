@@ -265,6 +265,8 @@ export const DISPUTE = {
   toList: T('dispute.to_list', '查看我提出的异议'),
   colAction: T('dispute.col.action', '撤回'),
   withdraw: T('dispute.withdraw', '撤回这条异议'),
+  /** 提交后安排了验证题时，下一步提示后面跟的截止日期前缀（日期本身由组件放在 data-value 里） */
+  verifyBy: T('dispute.verify_by', '验证截止'),
 } as const;
 /** 异议三条路（编码 → 占位键；one_off_slip 只给学生本人） */
 export const DISPUTE_KIND: Record<string, string> = {

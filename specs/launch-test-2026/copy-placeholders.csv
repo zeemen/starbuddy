@@ -533,3 +533,4 @@
 532,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.guardian.exam_month_routine,- key: exam_month_routine,,services/insight/templates/monthly_plan.v0.yaml:48,产品 + 教研（判断相关话术，必停）,,,
 533,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.guardian.mini_review_dates,- key: mini_review_dates,,services/insight/templates/monthly_plan.v0.yaml:52,产品 + 教研（判断相关话术，必停）,,,
 534,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.guardian.weekly_rhythm_support,- key: weekly_rhythm_support,,services/insight/templates/monthly_plan.v0.yaml:56,产品 + 教研（判断相关话术，必停）,,,
+535,P0 内测必需,“我不同意”与异议,学生与家长,前端文案,dispute.verify_by,verifyBy,验证截止,apps/web/src/shell/copy.ts:269,产品 + 教研（判断相关话术，必停）,,,2026-12-14 在 12-03 快照之后新增：安排验证题时跟在下一步提示后面的截止日期前缀
