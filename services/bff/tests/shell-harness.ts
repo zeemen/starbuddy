@@ -57,14 +57,15 @@ let phoneSeq = 0;
 export async function startShell(pool: pg.Pool, su: pg.Pool,
                                  extra: Partial<Pick<ShellDeps, 'log' | 'diagnosis' | 'now' | 'shell' | 'trust' | 'starMap' | 'practice' | 'retest'
                                                      | 'familyGoals' | 'monthlyPlan' | 'subjectGate' | 'internalTest' | 'exitGuard' | 'lesson' | 'entry'
-                                                     | 'onboarding'>> = {})
+                                                     | 'onboarding' | 'keys'>> = {})
   : Promise<ShellHarness> {
   // 测试库执行了全部迁移（含 0059）：与 main.ts 启动时的核对一致，退出判据缺省生效；测“迁移未执行”时显式传 exitGuard: false
   extra = { exitGuard: true, ...extra };
   const base0 = loadAuthConfig();
   const config: AuthConfig = { ...base0, rate_limits: Object.fromEntries(Object.entries(base0.rate_limits)
     .map(([k, v]) => [k, { ...v, limit: v.limit * 10_000 }])) };
-  const keys = randomKeys();
+  // 缺省每个实例一套随机密钥；测多实例时传同一套（同一部署的各实例共用密钥）
+  const keys = extra.keys ?? randomKeys();
   const sms = new CaptureSmsSender('test');
   const server = createShellServer({ pool, config, keys, env: 'test', sms, shellOrigin: ORIGIN, ...extra });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));

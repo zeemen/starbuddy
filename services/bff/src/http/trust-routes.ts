@@ -28,7 +28,7 @@ import { pickObjective, pickWeeklySentence, WEEKLY_SECTIONS, type WeeklySentence
 import {
   explainForAudience, pickExplain, pickReport, POLICY_VERSION, reportTexts, sectionMismatches, type EnvelopeNote, type ReadOutcome,
 } from '../trust/report.ts';
-import { recentLogins, trustMac } from '../trust/proof.ts';
+import { recentLogin, trustMac } from '../trust/proof.ts';
 import { P } from './problems.ts';
 import type { Ctx, Handler, Query, Reply, Route, ShellDeps } from './routes.ts';
 import { logHash, safeEqual } from './secrets.ts';
@@ -741,8 +741,8 @@ const erasureConfirm: Handler = async (ctx) => {
   const requestId = ctx.params['request_id']!;
   ctx.note('guardian_op', 'erasure_confirm');
   if (!(await requestOf(ctx.q, student(ctx), requestId))) return problem(P.NOT_FOUND);
-  // 本会话须在 10 分钟内经验证码登录过（安全审查 H1；短信复核需新库函数，必停）
-  if (!recentLogins(ctx.deps).fresh(ctx.deps.keys, ctx.session!.token, nowMs(ctx.deps))) return problem(P.REAUTH_REQUIRED);
+  // 本会话须在 10 分钟内经验证码登录过（安全审查 H1）：按会话签发时间查库（0079，多实例一致）；短信复核需新库函数，必停
+  if (!(await recentLogin(ctx.q, ctx.session!.token))) return problem(P.REAUTH_REQUIRED);
   if (!safeEqual(b['confirm_token'], confirmTokenFor(ctx, requestId))) return problem(P.CONFIRM_REQUIRED);
   try {
     // 库函数：只有发起人本人、仍有效绑定、发起后 24 小时内；确认后冷静期 7 天

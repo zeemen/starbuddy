@@ -342,6 +342,8 @@ INSERT INTO t.function_matrix_exempt VALUES
   ('platform.auth_session_resolve(text)', '家庭会话解析（0029）：参数是令牌，只返回令牌所属账号；79k_auth_session 的会话断言'),
   ('platform.auth_session_revoke(text)', '家庭会话登出（0029）：参数是令牌；79k_auth_session 的登出断言'),
   ('platform.auth_session_revoke_all(text)', '退出所有设备（0029）：只作废令牌所属账号的会话；79k_auth_session 的“别的账号不受影响”'),
+  ('platform.auth_session_recent_login(text,interval)',
+   '近期登录（0079）：参数是令牌与窗口，只回答这个令牌的会话是否近期经验证码签发，不涉及学生；79zx_auth_recent_login'),
   ('platform.auth_rate_hit(text,bytea,integer,integer)', '限流计数（0029）：键是摘要，不涉及学生；79k_auth_session 的限流断言'),
   ('insight.record_behavior_event(uuid,text,jsonb,timestamp with time zone,uuid)',
    '第二个 uuid 是幂等键（按学生隔离）；只认学生本人：79g_behavior_events 的“学生不能给别的学生写事件”“家长不能冒充学生写事件”'),

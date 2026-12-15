@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { disputeBody, displayableItemRefs, httpDisputeClient, pickDispute, pickPrediction, pickReconciliation, pickWithdraw, withdrawBody } from '../src/trust/clients.ts';
 import { randomKeys } from '../src/http/config.ts';
+import type { Query } from '../src/http/routes.ts';
 import { CLAIM_HOLD_MS, MAX_CLAIMS, MAX_HOLD_MS, MemoryExportStore } from '../src/trust/exports.ts';
-import { REAUTH_WINDOW_MS, RecentLogins, trustMac } from '../src/trust/proof.ts';
+import { REAUTH_WINDOW_MS, recentLogin, trustMac } from '../src/trust/proof.ts';
 import { parseTrustFeatures } from '../src/trust/features.ts';
 import { pickObjective, pickWeeklySentence } from '../src/trust/weekly.ts';
 import { forbiddenHits, lexicon, normalize, parseLexicon, parseT2S } from '../src/trust/lexicon.ts';
@@ -306,14 +307,28 @@ test('导出凭据占用：占用中到期或被按学生清掉，commit / relea
   assert.equal(s.totalBytes, 20);
 });
 
-test('近期登录：10 分钟内算；按会话；专用密钥（换密钥即不认，与限流、CSRF 的密钥分开）', () => {
+test('近期登录：按会话令牌问库（0079），窗口 10 分钟；只有库明确回答 true 才算', async () => {
+  const calls: { sql: string; params: unknown[] | undefined }[] = [];
+  let answer: unknown[] = [{ fresh: true }];
+  const q = (async (sql: string, params?: unknown[]) => {
+    calls.push({ sql, params });
+    return { rows: answer };
+  }) as Query;
+  assert.equal(await recentLogin(q, 'a'.repeat(64)), true);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]!.sql, /platform\.auth_session_recent_login\(\$1, make_interval\(secs => \$2\)\)/);
+  assert.deepEqual(calls[0]!.params, ['a'.repeat(64), 600]);
+  assert.equal(REAUTH_WINDOW_MS, 10 * 60_000);
+  answer = [{ fresh: false }];
+  assert.equal(await recentLogin(q, 'a'.repeat(64)), false);
+  answer = [];
+  assert.equal(await recentLogin(q, 'a'.repeat(64)), false, '没有行：不算');
+  answer = [{ fresh: null }];
+  assert.equal(await recentLogin(q, 'a'.repeat(64)), false, '空值：不算');
+});
+
+test('信任界面摘要：专用密钥（与限流、CSRF 的密钥分开），按用途分开', () => {
   const k = randomKeys();
-  const r = new RecentLogins();
-  r.record(k, 'a'.repeat(64), 1000);
-  assert.ok(r.fresh(k, 'a'.repeat(64), 1000 + REAUTH_WINDOW_MS - 1));
-  assert.ok(!r.fresh(k, 'a'.repeat(64), 1000 + REAUTH_WINDOW_MS));
-  assert.ok(!r.fresh(k, 'b'.repeat(64), 1001), '别的会话');
-  assert.ok(!r.fresh({ ...k, trust: randomKeys().trust }, 'a'.repeat(64), 1001), '换了信任界面密钥');
   assert.notEqual(trustMac(k, 'erasure-confirm', 'x'), trustMac({ ...k, trust: k.rate }, 'erasure-confirm', 'x'));
   assert.notEqual(trustMac(k, 'erasure-confirm', 'x'), trustMac(k, 'dispute-idem', 'x'), '按用途分开');
 });
