@@ -53,7 +53,7 @@ NOT_TAGGED = "不可计算：核心节点未标注"
 VERDICTS = {"met": "达到", "not_met": "未达到", "not_computable": "不可计算", "pending": "待填"}
 GAP_TEXT = {"no_cognitive_levels": "未声明认知层次", "no_published_item": "该层次没有已发布题目",
             "no_page": "没有已发布页面", "page_stale": "页面地图版本落后（待重编）"}
-C_LEVEL_NOTE = "学习服务侧 C 级约束已有测试；洞察服务侧约束测试待补（A3）"
+C_LEVEL_NOTE = "学习服务侧与洞察服务侧的 C 级约束都已有测试（洞察服务侧见 services/insight/tests/test_evidence_levels.py）；结论以准入记录 c_level.status 为准"
 HOLDOUT_NOTE = ("留出集由教研负责人在封存环境用 evals/kge-tagging/run_holdout.sh 执行（规则 14）；本报表不读留出集，"
                 "只收执行人填入的汇总数字与签字")
 

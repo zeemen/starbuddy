@@ -43,4 +43,5 @@
 
 ## 过程记录
 - 子代理发现沿用自 KGE-01 的邮箱模式在长串无 @ 的字母数字上回溯成平方级；本工具已加起点断言修正并有变异把关。`tools/kge-import` 同一模式未改，另起任务核对。
+  （2026-12-14 核对：`tools/kge-import/src/daofa/common.ts` 与 `tools/kge-inventory/src/import/build.ts` 都先限长（≤400 字）再匹配，最坏 400 字不到 1 ms，不改；`evals/lesson-acceptance/check.py` 不限长，2 万字约 2 秒，已加起点断言并有测试与变异把关。`packages/contracts/scripts/check_contract.py`、`check_services.py` 的同一模式在契约目录，改要走 [NEEDS-HUMAN]，留给人决定。）
 - `--aya` 输出目录因新 `--out` 守卫拒绝非空目录而换了新目录，正好验证守卫生效。

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -162,6 +163,14 @@ class RecordRules(unittest.TestCase):
         rec = all_pass()
         rec["items"]["A1"]["attachments"] = ["shots/syn-001.png", "syn-log-7"]
         self.assertEqual(run(rec)[0], "trial")
+
+    def test_pii_scan_does_not_backtrack_quadratically(self):
+        """3 万字无 @ 的字母串 300 ms 内扫完；去掉邮箱模式的起点断言要 4 秒上下"""
+        rep = C.Report()
+        t0 = time.monotonic()
+        C._pii("记录", "（合成示例）" + "a" * 30000, rep)
+        self.assertLess(time.monotonic() - t0, 0.3)
+        self.assertEqual(rep.problems, [])
 
     def test_pii_in_record(self):
         for text, kind in [("（合成示例）回拨 13912345678", "手机号"), ("（合成示例）证件 32010219990101123X", "身份证号"),

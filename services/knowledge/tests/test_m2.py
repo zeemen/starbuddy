@@ -556,7 +556,7 @@ def test_c_level_only_passed_or_failed(tmp_path, lexicon):
     att["c_level"] = {"status": "failed", "evidence": ["evidence/c-level-tests.txt"]}
     _write_att(d, att)
     it = item(build_report("aya", resolve_inputs(d, {})), "c_level.no_conclusion")
-    assert it["verdict"] == "not_met" and it["note"] == "学习服务侧 C 级约束已有测试；洞察服务侧约束测试待补（A3）"
+    assert it["verdict"] == "not_met" and it["note"] == "学习服务侧与洞察服务侧的 C 级约束都已有测试（洞察服务侧见 services/insight/tests/test_evidence_levels.py）；结论以准入记录 c_level.status 为准"
 
 
 @pytest.mark.parametrize("mv", ["9.9.9-syn", "0.9", "", 9])

@@ -15,6 +15,7 @@
 2. **C 级标记已存在（#4 的前提不成立）**。契约 `learning-internal.v1.yaml` / `plugin-api.v1.0.yaml` 已有 `evidence_level: A|B|C`，
    学习服务对 C 级不写能力观察与错因，已有测试（`services/learning/tests/test_evidence_attributes.py`）。报表里 C 级是一条准入记录项，
    只收 `passed / failed` + 证据文件，缺记录报待填；说明固定为“学习服务侧 C 级约束已有测试；洞察服务侧约束测试待补（A3）”。
+   （2026-12-14：A3 已补，说明改为“学习服务侧与洞察服务侧的 C 级约束都已有测试……结论以准入记录 c_level.status 为准”。）
    洞察服务侧的约束测试没有加（services/insight 不在本任务可改范围）。
 3. **道法 viewpoint 节点挂不了页面**。首期页面层只有知识点页（`page_type = kp`）；体检对 `kind = viewpoint` 节点的页面报孤立页（阻断），
    快照导出会拒绝，所以按现状道法核心节点的页面项达不到。M1 的“知识点页发布率”只数 `kind = kp`。报表对非 kp 的核心节点在两项说明里点出；
