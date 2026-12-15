@@ -1,6 +1,6 @@
 # B22 · BFF 进程内状态落库 · 规格草稿
 
-- 状态：**草稿，待人确认**（第五节）。确认前不写代码。
+- 状态：**已确认（2026-12-15，用户“五条按默认，先推 spec PR”）**：第五节五条都按默认；规格 PR 合并后从 PR 1 开始实现，每个实现 PR 首行 `[NEEDS-HUMAN]`。
 - 来源：
   - `docs/gates/w13-debt-and-decisions.md` B22（阻断级，“pilot 前须落库或换存储”）；
   - `specs/launch-test-2026/plan-from-1203.md` 第五节第 3 条；
