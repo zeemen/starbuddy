@@ -14,32 +14,40 @@ environment: local
 tester: （合成）测试者甲
 date: 2026-11-26
 synthetic_inputs: true
+# A 节自动比对（specs/lesson-acceptance-auto-a）：合成导出，作答 ID 都是占位；真实导出与记录一样不进本仓库
+evidence_export: sample-evidence-export.json
 items:
   A1:
     result: （合成示例）按清单 A1 操作，观察结果与期望一致
     outcome: pass
     evidence_kind_actual: independent
+    attempt_ref: a1a1a1a1-0000-4000-8000-00000000a001
     attachments: [syn-shot-001]
   A2:
     result: （合成示例）按清单 A2 操作，观察结果与期望一致
     outcome: pass
     evidence_kind_actual: hinted
+    attempt_ref: a2a2a2a2-0000-4000-8000-00000000a002
   A3:
     result: （合成示例）按清单 A3 操作，观察结果与期望一致
     outcome: pass
     evidence_kind_actual: hinted
+    attempt_ref: a3a3a3a3-0000-4000-8000-00000000a003
   A4:
     result: （合成示例）按清单 A4 操作，观察结果与期望一致
     outcome: pass
     evidence_kind_actual: hinted
+    attempt_ref: a4a4a4a4-0000-4000-8000-00000000a004
   A5:
     result: （合成示例）按清单 A5 操作，观察结果与期望一致
     outcome: pass
     evidence_kind_actual: transfer
+    attempt_ref: a5a5a5a5-0000-4000-8000-00000000a005
   A6:
     result: （合成示例）按清单 A6 操作，观察结果与期望一致
     outcome: pass
     evidence_kind_actual: independent
+    attempt_ref: a6a6a6a6-0000-4000-8000-00000000a006
   A7:
     result: （合成示例）按清单 A7 操作，观察结果与期望一致
     outcome: pass

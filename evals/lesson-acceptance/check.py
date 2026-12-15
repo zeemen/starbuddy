@@ -9,12 +9,17 @@
 用法：
   python check.py                     校验清单与仓库里的合成示例记录（make lesson-acceptance-check）
   python check.py <记录.yaml> ...     校验验收记录并打印结论（真实记录放教研台账，不进本仓库，#4）
+A 节自动比对（specs/lesson-acceptance-auto-a）：记录头写了 evidence_export（证据导出文件，相对记录文件的路径）时，
+  再核对导出本身（字段白名单、SQL 指纹、环境），并逐条比对 attempt_ref 对应作答在库里记下的证据情境：
+  作答与其证据必须一致、手填的 evidence_kind_actual 必须等于导出值、导出没有记下情境的不能记 pass。不连库：导出由人用
+  sql/export-a.readonly.sql 在本地或 staging 只读执行得到。
 退出码：0 全部合格；1 有问题（逐条列出）；2 用法或文件错误。
 依赖：PyYAML（与 packages/contracts 的检查同一环境）。
 """
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sys
 from dataclasses import dataclass, field
@@ -27,6 +32,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CHECKLIST = HERE / "checklist.yaml"
 SAMPLE = HERE / "examples" / "sample-record.yaml"
+EXPORT_SQL = HERE / "sql" / "export-a.readonly.sql"
 
 CHECKLIST_SCHEMA = "lesson-acceptance/0.1"
 RECORD_SCHEMA = "lesson-acceptance-record/0.1"
@@ -40,7 +46,14 @@ RECORD_FIELDS = {"schema_version", "checklist_version", "checklist_sha256", "tes
                  "synthetic_inputs", "items"}
 VERSION_KEYS = ("dsl", "adapter", "persona_prompt", "model_route", "contract")
 ENTRY_FIELDS = {"result", "outcome"}
-ENTRY_OPTIONAL = {"evidence_kind_actual", "repro", "n_a_reason", "attachments"}
+RECORD_OPTIONAL = {"evidence_export"}
+ENTRY_OPTIONAL = {"evidence_kind_actual", "repro", "n_a_reason", "attachments", "attempt_ref"}
+# 证据导出（sql/export-a.readonly.sql 的输出）：只许这些键，出现学生 ID、原文等其他键一律拒收（规则 8、13）
+EXPORT_SCHEMA = "lesson-acceptance-evidence/0.1"
+EXPORT_FIELDS = {"schema_version", "environment", "exported_at", "sql_sha256", "row_count", "rows"}
+EXPORT_ROW_FIELDS = {"attempt_id", "occurred_at", "attempt_evidence_kind", "hint_level_used", "evidence_kinds"}
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$")
 ID_RE = re.compile(r"^[A-Z][0-9]{1,2}$")
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -178,13 +191,108 @@ def checklist_digest(path: Path = CHECKLIST) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def check_record(rec: Any, cl: dict, items: list[dict], digest: str, rep: Report) -> str | None:
-    """校验一份记录；合格时返回结论 trial / passed / failed，不合格返回 None"""
+def sql_digest(path: Path = EXPORT_SQL) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_export(exp: Any, rep: Report, where: str = "导出") -> dict[str, dict]:
+    """校验证据导出本身；返回 attempt_id → 行（格式不对的行不返回）"""
+    if not isinstance(exp, dict):
+        rep.add(where, "不是 JSON 对象")
+        return {}
+    missing, extra = EXPORT_FIELDS - set(exp), set(exp) - EXPORT_FIELDS
+    if missing:
+        rep.add(where, f"缺字段 {sorted(missing)}")
+    if extra:
+        rep.add(where, f"白名单外的字段 {sorted(extra)}：导出只许 {sorted(EXPORT_FIELDS)}")
+    if exp.get("schema_version") != EXPORT_SCHEMA:
+        rep.add(f"{where}.schema_version", f"必须是 {EXPORT_SCHEMA}")
+    if exp.get("environment") not in ENVIRONMENTS:
+        rep.add(f"{where}.environment", f"只能是 {ENVIRONMENTS}（不连生产，规则 9）")
+    if not STAMP.match(str(exp.get("exported_at", ""))):
+        rep.add(f"{where}.exported_at", "必须是带时区的时间（YYYY-MM-DDTHH:MM:SS+08:00）")
+    if exp.get("sql_sha256") != sql_digest():
+        rep.add(f"{where}.sql_sha256", "与仓库里 sql/export-a.readonly.sql 的 SHA-256 不一致：必须用当前这份只读查询导出")
+    rows = exp.get("rows")
+    if not isinstance(rows, list):
+        rep.add(f"{where}.rows", "必须是列表")
+        return {}
+    if exp.get("row_count") != len(rows):
+        rep.add(f"{where}.row_count", "与 rows 的行数不一致")
+    out: dict[str, dict] = {}
+    for i, r in enumerate(rows):
+        w = f"{where}.rows[{i}]"
+        if not isinstance(r, dict):
+            rep.add(w, "不是 JSON 对象")
+            continue
+        if set(r) != EXPORT_ROW_FIELDS:
+            rep.add(w, f"字段必须正好是 {sorted(EXPORT_ROW_FIELDS)}（白名单外的键一律拒收）")
+            continue
+        aid = r["attempt_id"]
+        if not (isinstance(aid, str) and UUID_RE.match(aid)):
+            rep.add(w, "attempt_id 必须是小写 UUID")
+            continue
+        if aid in out:
+            rep.add(w, "attempt_id 重复")
+            continue
+        ok = True
+        if r["attempt_evidence_kind"] is not None and r["attempt_evidence_kind"] not in EVIDENCE_KINDS:
+            rep.add(w, f"attempt_evidence_kind 只能是 {EVIDENCE_KINDS} 或 null")
+            ok = False
+        kinds = r["evidence_kinds"]
+        if not (isinstance(kinds, list) and all(k is None or k in EVIDENCE_KINDS for k in kinds)):
+            rep.add(w, f"evidence_kinds 必须是由 {EVIDENCE_KINDS} 或 null 组成的列表")
+            ok = False
+        h = r["hint_level_used"]
+        if h is not None and not (isinstance(h, int) and not isinstance(h, bool) and 0 <= h <= 6):
+            rep.add(w, "hint_level_used 必须是 0–6 的整数或 null")
+            ok = False
+        if not STAMP.match(str(r["occurred_at"])):
+            rep.add(w, "occurred_at 必须是带时区的时间")
+            ok = False
+        if ok:
+            out[aid] = r
+    _pii(where, exp, rep)
+    return out
+
+
+def recorded_kind(row: dict) -> tuple[str | None, str | None]:
+    """库里这次作答记下的证据情境：(情境或 None, 不一致时的说明)。作答与它的证据必须是同一个取值。"""
+    kinds = row["evidence_kinds"]
+    if not kinds:
+        return None, "导出里没有这次作答的证据"
+    if len(kinds) != 1 or kinds[0] != row["attempt_evidence_kind"]:
+        return None, f"库内不一致：作答记 {row['attempt_evidence_kind']}，它的证据记 {kinds}"
+    return row["attempt_evidence_kind"], None
+
+
+def load_export(rec: dict, base: Path, rep: Report) -> dict[str, dict] | None:
+    """记录头写了 evidence_export 时读并校验导出；没写返回 None（旧记录照旧，不做比对）"""
+    if "evidence_export" not in rec:
+        return None
+    path = rec["evidence_export"]
+    if not (isinstance(path, str) and ATTACHMENT_RE.match(path) and path.endswith(".json")):
+        rep.add("记录.evidence_export", "只写相对记录文件的 .json 路径，不放链接或绝对路径")
+        return {}
+    try:
+        with open(base / path, encoding="utf-8") as f:
+            exp = json.load(f)
+    except (OSError, ValueError) as e:
+        rep.add("记录.evidence_export", f"读不了导出文件（{type(e).__name__}）")
+        return {}
+    return check_export(exp, rep)
+
+
+_UNSET = object()
+
+
+def check_record(rec: Any, cl: dict, items: list[dict], digest: str, rep: Report, base: Path | None = None) -> str | None:
+    """校验一份记录；合格时返回结论 trial / passed / failed，不合格返回 None。base：解析 evidence_export 的目录（记录所在目录）"""
     start = len(rep.problems)
     if not isinstance(rec, dict):
         rep.add("记录", "不是映射")
         return None
-    missing, extra = RECORD_FIELDS - set(rec), set(rec) - RECORD_FIELDS
+    missing, extra = RECORD_FIELDS - set(rec), set(rec) - RECORD_FIELDS - RECORD_OPTIONAL
     if missing:
         rep.add("记录", f"缺字段 {sorted(missing)}")
     if extra:
@@ -208,6 +316,8 @@ def check_record(rec: Any, cl: dict, items: list[dict], digest: str, rep: Report
     if not isinstance(entries, dict):
         rep.add("记录.items", "必须是“条目 id → 记录”的映射")
         return None
+    export = load_export(rec, SAMPLE.parent if base is None else base, rep)
+    used_refs: set[str] = set()
     want = {it["id"] for it in items}
     for iid in sorted(want - set(entries)):
         rep.add(f"记录 {iid}", "缺这一条：每条都要记")
@@ -238,11 +348,38 @@ def check_record(rec: Any, cl: dict, items: list[dict], digest: str, rep: Report
             rep.add(where, "n_a 必须写理由")
         expect = it.get("evidence_kind_expect")
         actual = e.get("evidence_kind_actual")
+        ref = e.get("attempt_ref")
+        if ref is not None and not (isinstance(ref, str) and UUID_RE.match(ref)):
+            rep.add(where, "attempt_ref 必须是这次作答的平台 attempt_id（小写 UUID）")
+            ref = None
+        exported: Any = _UNSET   # 导出里这次作答记下的情境；None = 没有记下
+        if export is not None and expect is not None and outcome in ("pass", "fail"):
+            if ref is None:
+                rep.add(where, "有证据导出时，这一条要写 attempt_ref（这次作答的 attempt_id）")
+            elif ref in used_refs:
+                rep.add(where, "attempt_ref 不能在两条里复用：每条要用自己那次作答")
+            elif ref not in export:
+                rep.add(where, "attempt_ref 在证据导出里找不到")
+            else:
+                exported, why = recorded_kind(export[ref])
+                if why:
+                    rep.add(where, why)
+                    exported = _UNSET
+        if ref is not None:
+            used_refs.add(ref)
         if expect is not None and outcome in ("pass", "fail"):
-            if actual not in EVIDENCE_KINDS:
+            if exported is None:
+                # 导出里这次作答没有记下情境（0017 之前的旧行，或没报提示等级）：不能当作任何期望值通过
+                if outcome == "pass":
+                    rep.add(where, "证据导出显示这次作答没有记下证据情境，不能记 pass")
+                if actual is not None:
+                    rep.add(where, "证据导出显示没有记下情境，evidence_kind_actual 不能填")
+            elif actual not in EVIDENCE_KINDS:
                 rep.add(where, f"这一条要记系统实际记下的证据情境（{EVIDENCE_KINDS}）")
             elif actual != expect and outcome == "pass":
                 rep.add(where, f"实际证据情境 {actual} 与期望 {expect} 不同，不能记 pass")
+            if isinstance(exported, str) and actual in EVIDENCE_KINDS and actual != exported:
+                rep.add(where, f"手填的 evidence_kind_actual {actual} 与证据导出 {exported} 不同：以库里记下的为准，先核对是否抄错")
         elif actual is not None and actual not in EVIDENCE_KINDS:
             rep.add(where, f"evidence_kind_actual 只能是 {EVIDENCE_KINDS}")
         att = e.get("attachments")
@@ -279,7 +416,7 @@ def main(argv: list[str]) -> int:
             print(f"lesson-acceptance-check：读不了记录 {p}（{type(e).__name__}）")
             return 2
         sub = Report()
-        v = check_record(rec, cl if isinstance(cl, dict) else {}, items, digest, sub)
+        v = check_record(rec, cl if isinstance(cl, dict) else {}, items, digest, sub, base=p.parent)
         rep.problems.extend(f"{p.name} {x}" for x in sub.problems)
         verdicts.append((p, v))
     for x in rep.problems:

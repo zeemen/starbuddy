@@ -1,0 +1,63 @@
+{
+  "schema_version": "lesson-acceptance-evidence/0.1",
+  "environment": "local",
+  "exported_at": "2026-11-26T11:00:00+08:00",
+  "sql_sha256": "b69b8422a9dfa7e8c6dbb207527b916281592c3c8d29858c2968f171a0dee3d5",
+  "row_count": 6,
+  "rows": [
+    {
+      "attempt_id": "a1a1a1a1-0000-4000-8000-00000000a001",
+      "occurred_at": "2026-11-26T10:01:00+08:00",
+      "attempt_evidence_kind": "independent",
+      "hint_level_used": 0,
+      "evidence_kinds": [
+        "independent"
+      ]
+    },
+    {
+      "attempt_id": "a2a2a2a2-0000-4000-8000-00000000a002",
+      "occurred_at": "2026-11-26T10:02:00+08:00",
+      "attempt_evidence_kind": "hinted",
+      "hint_level_used": 1,
+      "evidence_kinds": [
+        "hinted"
+      ]
+    },
+    {
+      "attempt_id": "a3a3a3a3-0000-4000-8000-00000000a003",
+      "occurred_at": "2026-11-26T10:03:00+08:00",
+      "attempt_evidence_kind": "hinted",
+      "hint_level_used": 1,
+      "evidence_kinds": [
+        "hinted"
+      ]
+    },
+    {
+      "attempt_id": "a4a4a4a4-0000-4000-8000-00000000a004",
+      "occurred_at": "2026-11-26T10:04:00+08:00",
+      "attempt_evidence_kind": "hinted",
+      "hint_level_used": 1,
+      "evidence_kinds": [
+        "hinted"
+      ]
+    },
+    {
+      "attempt_id": "a5a5a5a5-0000-4000-8000-00000000a005",
+      "occurred_at": "2026-11-26T10:05:00+08:00",
+      "attempt_evidence_kind": "transfer",
+      "hint_level_used": 0,
+      "evidence_kinds": [
+        "transfer"
+      ]
+    },
+    {
+      "attempt_id": "a6a6a6a6-0000-4000-8000-00000000a006",
+      "occurred_at": "2026-11-26T10:06:00+08:00",
+      "attempt_evidence_kind": "independent",
+      "hint_level_used": 0,
+      "evidence_kinds": [
+        "independent"
+      ]
+    }
+  ]
+}
