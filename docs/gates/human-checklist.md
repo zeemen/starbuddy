@@ -5,6 +5,44 @@
 - 10-01 之后已推进的：KGE-04 第二步代码（B04 只剩数值签字）、洞察服务授权核对（B15，迁移 0044 草稿）、考情库 PR1–PR3（迁移 0045–0050 草稿）。
 - 用法：按步骤顺序做，前一步是后一步的前提。每一步做完回到对话里说“第 N 步完成”，Claude 会核对、更新本清单，并准备下一步的材料。
 
+## 2026-12-15 更新：当前待人办（按对内测的影响排序）
+截至 2026-12-15 的 main（PR 170 合并后）。工程侧不需要人确认、能独立做的任务已基本做完，剩下的都要人来定或由人执行。
+下面第 0–10 步是 10-08 写的路线，没有逐条重新核对；哪些已经完成，以各 `specs/*/lessons.md` 与部署记录为准。
+
+### P0 · 内测前必须
+- [ ] **迁移演练与执行**：`db/migrations` 各迁移文件头都标为草稿（最新到 0078），先在副本演练 up / down，再执行。
+  - 按 `deploy/runbooks/staging-first-deploy.md` 与核对表 `deploy/runbooks/staging-first-deploy-checklist.md`。
+  - 执行后，再提 PR 解除开关矩阵里待迁移的 pending 项（核对表第 5 节）。
+- [ ] **文案定稿**：`specs/launch-test-2026/copy-placeholders.csv` 共 535 条，“定稿文字”列全部为空。
+  - 按优先级：P0 内测必需 448 条，P1 可后置 87 条。
+  - 按建议定稿人：产品 / 文案 274 条；产品 + 教研 201 条（判断相关话术，必停）；合规 / 法务 + 产品 60 条。
+- [ ] **签字时间表填频率**：`deploy/signed-config/schedule.skeleton.yaml` 里 `predict`（合成默认每日 23:20）、`reconcile`（每小时 :31）、
+  `triggers`（每日 04:50）三项。不填就不跑：不生成考试预测、对账卡、触发建议。
+- [ ] **画像可见范围**：`deploy/signed-config/sie03.skeleton.json` 的 `exam.prediction_visibility`、`reconcile_visibility`、`card_audience`，
+  由 SIE 负责人签字时确认（现为空；`prediction_visibility` 至少要含 `agent`，否则预测任务退出码 2）。
+
+### P1 · 可以稍后
+- [ ] **学生、家长读预测与对账卡的通道**（第⑤环）：没接上之前只有 Agent 能读。
+  - 涉及契约或迁移，需另立任务包；
+  - 见 `specs/sie-exam-predict-trigger/lessons.md`、`specs/sie-exam-reconcile-trigger/lessons.md`。
+- [ ] **讲评课验收**（`evals/lesson-acceptance/`）：
+  - 清单由教研负责人签字；
+  - 首次真实比对需要持有只读库身份的人在 staging 跑 `sql/export-a.readonly.sql`；
+  - A3、A4（看完讲评课后作答记成独立）、A5（写不出迁移）的证据情境推导口径，由教研与掌握口径负责人定（`specs/lesson-acceptance-auto-a/spec.md` 第五节第 5 条）。
+- [ ] **契约里的真实数据扫描**：`packages/contracts/scripts/check_contract.py` 的邮箱模式补起点断言，与 `evals/lesson-acceptance/check.py` 同口径（契约变更，`[NEEDS-HUMAN]`）。
+- [ ] **触发规则评估**：
+  - 学生多了以后 `--limit` 改成分批；
+  - `intervention_log` 是否加保留期（现在只随整档删除）。
+  - 见 `specs/sie-triggers-evaluate-job/lessons.md`。
+- [ ] **B22、B17、B16、B15 是否开始写草稿**（`specs/launch-test-2026/plan-from-1203.md` 第五节第 3–6 项、第七节第 7 条），都要改迁移或 RLS：
+  - B22：进程内状态落库；
+  - B17：家长在库层能读到的证据范围；
+  - B16：删除覆盖缺口；
+  - B15：导出与删除走哪条路。
+- [ ] **staging 基础设施**：`.terraform.lock.hcl` 由人另起 PR 提交（`specs/launch-lt03-cloud-staging/lessons.md` 待人确认 13）。
+- [ ] **KGE-09 地图校准**：两个 SECURITY DEFINER 导出函数草案另起 `[NEEDS-HUMAN]` PR（权限变更，`specs/kge09-map-calibration/lessons.md`）。
+- [ ] **压测**：SLO 各组通过线签字、“1 倍峰值”取值（`specs/loadtest-2x-peak-plt20/lessons.md`）。
+
 ## 第 0 步 · 定人（1–2 天，最先做）
 没有这一步，后面所有签字都没有签字人。
 - [ ] 确认团队模式：标准还是精简（开发计划 v2.0“人审不足时的精简方案”：寒假只做数学）。
