@@ -4,7 +4,7 @@
 完整的编排状态机（ADR 03）在后续冲刺。
 learning-internal v1（插件契约 1.0.0 的信封写入）签字后（LT-04）：写入前按 meter.MeterBasis 核对计量（不通过 409
 IDEMPOTENCY_KEY_SEALED），用途与证据等级由学习服务推导（attributes.derive）；幂等重放在核对之前返回。
-v0 写入已从 HTTP 下线（/internal/v0 一律 410，决定记录（再续）第 1 条）；0.9.0 只剩进程内调用（测试），不核对计量。
+v0 写入已从 HTTP 下线（/internal/v0 一律 410，决定记录（再续）第 1 条）；进程内的 0.9.0 写入分支随后删除，写入核心只收 1.0.0 信封。
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from . import map_check, metrics, processing, store
 from .adapter_client import call_adapter
 from .checks import collect_refs, local_id, parse_time, verify
 from .config import Settings
-from .attributes import Attributes, derive, v0_attributes
+from .attributes import Attributes, derive
 from .contract import UnsupportedContractVersion, internal_contract, plugin_contract
 from .errors import IngestError
 from .fingerprint import request_fingerprint, sha256_hex
@@ -35,6 +35,8 @@ log = logging.getLogger("starbuddy.learning.mastery")
 METHODS = ("grade", "diagnose")
 # 同步诊断接受的模式：process 是对已判分作答的过程诊断（道法，specs/zhixing-process-diagnose）；paper 不接（ADR 15）
 DIAGNOSE_MODES = ("intake", "gap_test", "process")
+# 写入核心只收插件契约 1.0.0 的信封（learning-internal.v1）；0.9.0 的写入已删除（v0 HTTP 早已 410）
+WRITE_VERSIONS = frozenset({"1.0.0"})
 
 
 def is_process(method: str, request: dict) -> bool:
@@ -75,7 +77,7 @@ class IngestService:
     # ---------- 请求校验（调适配器之前） ----------
     def _validate_request(self, method: str, body: object, version: str) -> dict:
         schema = "GradeRequest" if method == "grade" else "DiagnoseRequest"
-        # 迁移期两个契约版本并存：路径决定版本（/internal/v0 → 0.9.0，/internal/v1 → 1.0.0），请求声明的版本必须一致
+        # 调用方给定版本（/internal/v1 与进程内调用都是 1.0.0），请求声明的版本必须一致
         declared = body.get("context", {}).get("contract_version") if isinstance(body, dict) and isinstance(body.get("context"), dict) else None
         if declared != version:
             raise IngestError(400, "INVALID_REQUEST", "context.contract_version does not match this endpoint")
@@ -95,8 +97,6 @@ class IngestService:
         if is_process(method, body):
             # 过程诊断引用已判分的作答（specs/zhixing-process-diagnose）：每道作答都要带平台的 attempt_id，
             # 既往证据由学习服务从库里取，调用方不能自带（结论完全由这些内容决定）
-            if version == "0.9.0":
-                raise IngestError(422, "INVALID_REQUEST", "process diagnose needs plugin contract 1.0.0 or later")
             ids = [a.get("attempt_id") for a in body["attempts"]]
             if any(i is None for i in ids) or len(set(ids)) != len(ids):
                 raise IngestError(422, "INVALID_REQUEST", "process diagnose needs a distinct recorded attempt_id on every attempt")
@@ -137,10 +137,10 @@ class IngestService:
     async def replay(self, method: str, key: str, student_id: str, usage_id: str) -> store.Replay:
         return await store.replay(self.pool, method=method, key=key, student_id=student_id, usage_id=usage_id)
 
-    def _unwrap(self, method: str, body: object, version: str) -> tuple[object, dict | None]:
-        """v1 的请求体是信封 {request, ingest}（learning-internal.v1，specs/evidence-attributes-sprint1）；v0 就是插件请求本身。"""
-        if version == "0.9.0":
-            return body, None
+    def _unwrap(self, method: str, body: object, version: str) -> tuple[object, dict]:
+        """请求体是信封 {request, ingest}（learning-internal.v1，specs/evidence-attributes-sprint1）。"""
+        if version not in WRITE_VERSIONS:
+            raise IngestError(400, "INVALID_REQUEST", "contract version is not enabled on this service")
         if not isinstance(body, dict) or set(body) != {"request", "ingest"}:
             raise IngestError(400, "INVALID_REQUEST", "v1 request body must be an envelope {request, ingest}")
         errors = internal_contract("1.0.0").validate("IngestContext", body["ingest"])
@@ -151,13 +151,11 @@ class IngestService:
         return body["request"], body["ingest"]
 
     @staticmethod
-    def _fingerprint(method: str, request: dict, ingest: dict | None, trusted_purpose: bool = False) -> tuple[str, Attributes]:
-        fp = request_fingerprint(method, request)
-        attrs: Attributes = v0_attributes(method, request)
-        if ingest is not None:
-            attrs = derive(method, request, ingest, trusted_purpose=trusted_purpose)
-            # 指纹含推导后的平台上下文：同 key 换输入通道、用途或等级算冲突；语义相同的不同写法得到同一指纹（契约审查建议 7）
-            fp = sha256_hex({"request": fp, "ingest": {"channel": attrs.channel, "purpose": attrs.purpose, "level": attrs.evidence_level}})
+    def _fingerprint(method: str, request: dict, ingest: dict, trusted_purpose: bool = False) -> tuple[str, Attributes]:
+        attrs = derive(method, request, ingest, trusted_purpose=trusted_purpose)
+        # 指纹含推导后的平台上下文：同 key 换输入通道、用途或等级算冲突；语义相同的不同写法得到同一指纹（契约审查建议 7）
+        fp = sha256_hex({"request": request_fingerprint(method, request),
+                         "ingest": {"channel": attrs.channel, "purpose": attrs.purpose, "level": attrs.evidence_level}})
         return fp, attrs
 
     def envelope_fingerprint(self, method: str, body: object, version: str, meter: M.MeterBasis = M.DIRECT) -> str:
@@ -166,20 +164,19 @@ class IngestService:
         assert isinstance(inner, dict)
         return self._fingerprint(method, inner, ingest, meter.trusted_purpose)[0]
 
-    async def ingest(self, method: str, body: object, version: str = "0.9.0", *,
+    async def ingest(self, method: str, body: object, version: str, *,
                      meter: M.MeterBasis = M.DIRECT) -> tuple[dict, bool]:
         """返回 (摘要, 是否为重放)。
 
         meter：v1 写入前的计量核对依据（LT-04）。缺省 DIRECT = 直接经 HTTP 的 /internal/v1 写入（放行 reserved、用途只能 practice）；
-        再练、复测传 meter.COUNTED，诊断会话传 meter.diagnosis_session(...)。0.9.0（v0 HTTP 已下线，只剩进程内调用）不核对。"""
+        再练、复测传 meter.COUNTED，诊断会话传 meter.diagnosis_session(...)。"""
         inner, ingest = self._unwrap(method, body, version)
         request = self._validate_request(method, inner, version)
         ctx = request["context"]
         key = ctx["idempotency_key"]
         fp, attrs = self._fingerprint(method, request, ingest, meter.trusted_purpose)
-        if ingest is not None:
-            attrs = Attributes(attrs.channel, attrs.evidence_level, attrs.purpose,
-                               await store.map_version_for(self.pool, ctx["subject"], ctx.get("content_version")))
+        attrs = Attributes(attrs.channel, attrs.evidence_level, attrs.purpose,
+                           await store.map_version_for(self.pool, ctx["subject"], ctx.get("content_version")))
         attempts = [request["attempt"]] if method == "grade" else request["attempts"]
         proposed_ids = [a.get("attempt_id") or str(uuid.uuid4()) for a in attempts]
         # 写入与判分（调适配器、模型）之前：库层处理判据（LT-06 决定记录（续）第 4 条）
@@ -213,9 +210,6 @@ class IngestService:
                 usage_id=ctx.get("usage_id"),
             )
             if c.kind == "sealed":
-                # v0 契约的错误码枚举里没有 IDEMPOTENCY_KEY_SEALED：v0 路径用已有的 IDEMPOTENCY_CONFLICT（同为 409、不可重试）
-                if version == "0.9.0":
-                    raise IngestError(409, "IDEMPOTENCY_CONFLICT", "idempotency_key was sealed by a replay lookup; use a new key")
                 raise IngestError(409, "IDEMPOTENCY_KEY_SEALED", "idempotency_key was sealed by a replay lookup; use a new key")
             if c.kind == "conflict":
                 raise IngestError(409, "IDEMPOTENCY_CONFLICT", "idempotency_key was used with a different request body")
@@ -231,12 +225,10 @@ class IngestService:
                 backoff = min(backoff * 2, BUSY_MAX_POLL_SECONDS)
                 continue
             try:
-                if ingest is not None:
-                    # 计量核对（LT-04 决定第 2 条）：同键已成功的重放在上面 done 分支返回、不核对；新执行与接管失败过的键都要核对，
-                    # 对不上 409 IDEMPOTENCY_KEY_SEALED（不调适配器、不落库，下面标记失败）
-                    await M.require(self.pool, meter, method=method, ctx=ctx)
-                summary = await self._run(method, request, key, c, prior, attrs, versioned=ingest is not None,
-                                          recorded=recorded)
+                # 计量核对（LT-04 决定第 2 条）：同键已成功的重放在上面 done 分支返回、不核对；新执行与接管失败过的键都要核对，
+                # 对不上 409 IDEMPOTENCY_KEY_SEALED（不调适配器、不落库，下面标记失败）
+                await M.require(self.pool, meter, method=method, ctx=ctx)
+                summary = await self._run(method, request, key, c, prior, attrs, recorded=recorded)
             except store.LeaseLost:
                 continue  # 别人接管并可能已完成：回到幂等检查拿它的结果
             except IngestError as e:
@@ -250,7 +242,7 @@ class IngestService:
             return summary, False
 
     async def _run(self, method: str, request: dict, key: str, c: store.Claim, prior: dict[str, str], attrs: Attributes,
-                   *, versioned: bool, recorded: dict[str, str] | None = None) -> dict:
+                   *, recorded: dict[str, str] | None = None) -> dict:
         ctx = request["context"]
         # 转发给适配器：带上平台的 attempt_id（重试时沿用，适配器派生的证据 ID 因此不变）
         forward = copy.deepcopy(request)
@@ -283,8 +275,7 @@ class IngestService:
             raise IngestError(502, "ADAPTER_RESULT_REJECTED", "adapter result rejected by platform checks",
                               detail="map version mismatch")
         base = self._summary_base(method, forward, response, verified, c.attempt_ids)
-        if versioned:  # v0 摘要没有这两个字段（learning-internal.v0 不改）
-            base.update(evidence_level=attrs.evidence_level, learner_model_updated=attrs.learner_model_updated)
+        base.update(evidence_level=attrs.evidence_level, learner_model_updated=attrs.learner_model_updated)
         if not attrs.learner_model_updated:
             # 没有落库的错因与观察不出现在摘要里：否则就是没有依据的关于学生的陈述（规则 11；契约审查建议 4）
             base["error_categories"] = []

@@ -266,14 +266,19 @@ def test_meter_fixture_refuses_non_test_database(pg):
         pg.psql(f"DROP DATABASE {probe}")
 
 
-async def test_v0_read_only_paths_are_kept(api, v0, pools, student, fake_adapter):
-    """只读保留：0.9.0 写下的结果（下线前经 v0 写入；这里经进程内写）仍可经 v1 重放接口查回，写入不因下线丢失。"""
+async def test_v0_read_only_paths_are_kept(api, pools, student, fake_adapter):
+    """只读保留：0.9.0 写下的结果（摘要没有 evidence_level、learner_model_updated）仍可经 v1 重放接口原样查回，
+    写入不因下线丢失。0.9.0 的写入已删除，这里直接插一行 v0 形状的已成功写入记录来模拟下线前的行。"""
     _, admin = pools
-    body = grade_body(student)
-    body["context"]["idempotency_key"] = str(uuid.uuid4())
-    first = await v0("grade", body)
-    assert first.status_code == 200
-    ctx = body["context"]
-    r = await api.get(f"/internal/v1/replay/grade/{ctx['idempotency_key']}?student_ref={ctx['student_ref']}&usage_id={ctx['usage_id']}")
-    assert r.status_code == 200 and r.json() == first.json() and r.headers["idempotent-replayed"] == "true"
-    assert fake_adapter.calls == 1 and await counts(admin, student) == ONE_GRADE
+    key, usage = str(uuid.uuid4()), str(uuid.uuid4())
+    legacy = {"method": "grade", "subject": "aya", "attempt_ids": [str(uuid.uuid4())], "evidence_ids": [str(uuid.uuid4())],
+              "semantics": "replace", "human_review_required": False, "error_categories": [], "verdict": "correct"}
+    async with admin.acquire() as c:
+        await c.execute(
+            """INSERT INTO platform.ingest_request (method, idempotency_key, subject, student_id, request_fingerprint, attempt_ids,
+                                                   status, summary, usage_id)
+               VALUES ('grade', $1, 'aya', $2::uuid, repeat('a', 64), ARRAY[$3::uuid], 'succeeded', $4::jsonb, $5::uuid)""",
+            key, student, legacy["attempt_ids"][0], json.dumps(legacy), usage)
+    r = await api.get(f"/internal/v1/replay/grade/{key}?student_ref={student}&usage_id={usage}")
+    assert r.status_code == 200 and r.json() == legacy and r.headers["idempotent-replayed"] == "true", r.text
+    assert fake_adapter.calls == 0

@@ -445,7 +445,7 @@ def create_app(
                 body = strict_json(raw)
             except ValueError:
                 raise IngestError(400, "INVALID_REQUEST", "request body is not valid JSON") from None
-            inner = body.get("request", body) if isinstance(body, dict) and version != "0.9.0" else body  # v1 是信封
+            inner = body.get("request", body) if isinstance(body, dict) else body  # 信封 {request, ingest}
             candidate = inner.get("context", {}).get("request_id") if isinstance(inner, dict) and isinstance(inner.get("context"), dict) else None
             rid = candidate if isinstance(candidate, str) and UUID_RE.fullmatch(candidate) else None
             summary, replayed = await state["service"].ingest(method, body, version)

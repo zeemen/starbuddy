@@ -61,7 +61,7 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "过程原文证据不记到步骤上": [(SV, "await store.set_work_evidence(conn, step.id, evidence_id)", "pass")],
     "过程原文的准入跟题目走": [(SV, '"payload": {"text": work}, "admission": "pending_review"}',
                         '"payload": {"text": work}, "admission": (await store.item_admission(conn, s.subject, step.item_id or "")) or "pending_review"}')],
-    "作答不标键盘通道（走 v0 写入路径）": [(SV, 'GRADE_VERSION = "1.0.0"', 'GRADE_VERSION = "0.9.0"')],
+    "作答按 0.9.0 写入（写入核心应拒）": [(SV, 'GRADE_VERSION = "1.0.0"', 'GRADE_VERSION = "0.9.0"')],
     "合成题面不核对库名": [(APP, 'if not SYNTHETIC_DB.fullmatch(db or ""):', "if False:")],
     "知识服务响应不按契约校验": [(SRC, "if knowledge_contract().validate(schema, out):", "if False:")],
     "前置链到最大深度当作没有更下层": [(SRC, 'if s.get("depth", 0) >= MAX_DEPTH:', "if False:")],

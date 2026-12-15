@@ -9,7 +9,7 @@ import uuid
 
 import pytest
 
-from conftest import CREDENTIAL, at, counts, diagnose_body, env, grade_body, to_v1_body
+from conftest import CREDENTIAL, at, counts, diagnose_body, env, grade_body, inproc_v1, to_v1_body
 from learning import store
 
 ONE_GRADE = {"evidence_event": 2, "attempt": 1, "grade_result": 1, "grade_dimension": 1, "error_attribution": 1, "skill_observation": 0}
@@ -32,16 +32,15 @@ async def seals(admin, key: str) -> int:
         return await c.fetchval("SELECT count(*) FROM platform.replay_seal WHERE idempotency_key = $1", key)
 
 
-# ---------- 双版本写入 ----------
-async def test_same_attempt_writes_via_v0_and_v1(api, v0, pools, student, fake_adapter):
-    """0.9.0 的写入只剩进程内（HTTP 已下线，LT-04 决定记录（再续）第 1 条），与 v1 写入落到同一套表。"""
+# ---------- v1 写入 ----------
+async def test_v1_write_uses_request_attempt_id_and_usage(api, pools, student, fake_adapter):
+    """v1 写入用平台在请求里给的 attempt_id，计量的 usage_id 记在写入记录上（0.9.0 的写入已删除，写入只剩 1.0.0 信封）。"""
     _, admin = pools
     v1 = to_v1_body(grade_body(student))
-    r0 = await v0("grade", grade_body(student))
     r1 = await api.post("/internal/v1/grade", json=env(v1))
-    assert r0.status_code == 200 and r1.status_code == 200, (r0.text, r1.text)
+    assert r1.status_code == 200, r1.text
     assert r1.json()["attempt_ids"] == [v1["attempt"]["attempt_id"]], "v1.0 用平台在请求里给的 attempt_id"
-    assert await counts(admin, student) == {k: 2 * v for k, v in ONE_GRADE.items()}
+    assert await counts(admin, student) == ONE_GRADE
     async with admin.acquire() as c:
         assert await c.fetchval("SELECT usage_id::text FROM platform.ingest_request WHERE idempotency_key = $1",
                                 v1["context"]["idempotency_key"]) == v1["context"]["usage_id"]
@@ -82,13 +81,20 @@ async def test_v1_evidence_pointing_at_foreign_attempt_is_rejected(api, pools, s
     assert r.status_code == 502 and await counts(admin, student) == NOTHING
 
 
-async def test_declared_version_must_match_endpoint(api, v0, student, fake_adapter):
-    """路径（或进程内调用的版本）决定契约版本，请求声明的版本必须一致：/internal/v1 收 0.9.0 的请求、0.9.0 的写入收 1.0.0 的请求都 400。"""
+async def test_declared_version_must_match_endpoint(api, pools, student, fake_adapter):
+    """调用方决定契约版本，请求声明的版本必须一致：/internal/v1 收 0.9.0 的请求 400、信封里声明 0.9.0 也 400；
+    写入核心只收 1.0.0，进程内调用传 0.9.0 同样 400（0.9.0 的写入已删除），都不调适配器、不落库。"""
+    _, admin = pools
     r = await api.post("/internal/v1/grade", json=grade_body(student))
     assert r.status_code == 400 and r.json()["code"] == "INVALID_REQUEST"
-    r = await v0("grade", to_v1_body(grade_body(student)))
+    old = to_v1_body(grade_body(student))
+    old["context"]["contract_version"] = "0.9.0"
+    r = await api.post("/internal/v1/grade", json=env(old))
     assert r.status_code == 400 and r.json()["code"] == "INVALID_REQUEST"
-    assert fake_adapter.calls == 0
+    async with inproc_v1(pools[0], fake_adapter) as call:
+        r = await call("grade", grade_body(student), "0.9.0")
+    assert r.status_code == 400 and r.json()["title"] == "contract version is not enabled on this service", r.text
+    assert fake_adapter.calls == 0 and await counts(admin, student) == NOTHING
 
 
 @pytest.mark.parametrize("method", ["grade", "diagnose"])
@@ -296,17 +302,6 @@ async def test_legacy_row_without_usage_id_is_matched_by_student(api, pools, stu
     await _legacy_row(admin, student, other["context"]["idempotency_key"], "failed")
     assert (await api.get(replay_url("grade", other))).status_code == 404
     assert await seals(admin, other["context"]["idempotency_key"]) == 0, "旧行学生对不上：不封存"
-
-
-async def test_sealed_key_on_v0_path_uses_v0_error_code(api, v0, pools, student, fake_adapter):
-    """安全审查必须改 3：v0 契约没有 IDEMPOTENCY_KEY_SEALED，0.9.0 的写入（进程内）返回 409 IDEMPOTENCY_CONFLICT。"""
-    _, admin = pools
-    body = grade_body(student)
-    body["context"]["idempotency_key"] = str(uuid.uuid4())
-    assert (await api.get(replay_url("grade", body))).status_code == 404
-    r = await v0("grade", body)
-    assert r.status_code == 409 and r.json()["code"] == "IDEMPOTENCY_CONFLICT" and r.json()["retryable"] is False
-    assert fake_adapter.calls == 0 and await counts(admin, student) == NOTHING
 
 
 async def test_startup_refuses_without_migration_0016():

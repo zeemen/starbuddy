@@ -212,7 +212,7 @@ async def test_map_version_follows_content_version(api, pools, student):
     assert {e["map_version_id"] for e in ev} == {map_id} and attempts[0]["map_version_id"] == map_id
 
 
-# ---------- 信封与 v0 ----------
+# ---------- 信封 ----------
 @pytest.mark.parametrize("mangle", [
     lambda b: b.pop("ingest"),
     lambda b: b["ingest"].pop("channel"),
@@ -226,19 +226,6 @@ async def test_bad_envelope_is_rejected(api, student, fake_adapter, mangle):
     assert r.status_code == 400 and fake_adapter.calls == 0
 
 
-async def test_v0_path_writes_kind_only(v0, pools, student):
-    """插件契约 0.9.0 的写入（HTTP 已下线、只剩进程内，LT-04 决定记录（再续）第 1 条）只写证据种类、不写等级与通道。"""
-    _, admin = pools
-    body = grade_body(student)
-    body["attempt"]["hint_level_used"] = 1
-    r = await v0("grade", body)
-    assert r.status_code == 200 and "evidence_level" not in r.json()
-    ev, attempts = await rows(admin, student)
-    assert {(e["evidence_kind"], e["evidence_level"], e["channel"]) for e in ev} == {("hinted", None, None)}
-    assert attempts[0]["evidence_kind"] == "hinted"
-
-
-# ---------- 安全审查必须改 2、3 与建议 3、4 ----------
 async def test_missing_hint_level_leaves_kind_empty(trusted, pools, student):
     _, admin = pools
     body = v1_grade(student)
@@ -294,16 +281,6 @@ async def test_keypad_with_recognition_evidence_is_rejected(api, pools, student,
     fake_adapter.mutate = to_ocr
     r = await post(api, v1_grade(student))
     assert r.status_code == 502 and (await counts(admin, student))["evidence_event"] == 0
-
-
-async def test_v0_appeal_skips_learner_model(v0, pools, student):
-    """建议 4：v0（0.9.0，进程内）的申诉同样不写能力观察与错因（ADR 15“申诉中”）。"""
-    _, admin = pools
-    body = grade_body(student)
-    body["appeal"] = True
-    assert (await v0("grade", body)).status_code == 200
-    c = await counts(admin, student)
-    assert (c["grade_result"], c["error_attribution"]) == (1, 0)
 
 
 async def test_appeal_on_photo_is_still_rejected(api, student, fake_adapter):

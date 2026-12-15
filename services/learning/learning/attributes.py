@@ -11,7 +11,8 @@
 - purpose（同一条）：直接经 HTTP 的写入只能是 practice（缺省），自报其他值 400；复测、迁移检验的用途只由进程内调用方
   按票据写入（trusted_purpose）；
 - C 级：照常写证据、作答、判分结果（批改要展示），不写能力观察与错因（不进入学习者模型）。
-v0 路径（插件契约 0.9.0）没有 ingest：只按提示等级写 evidence_kind，等级与通道为空；申诉同样不写能力观察与错因（安全审查建议 4）。
+插件契约 0.9.0 的写入已删除（库里早先 v0 写下的行等级与通道为空）。V0（通道、等级、用途都为空）仍是落库函数的缺省值，
+诊断会话写过程书写原文（不判分、不经写入核心）时用。
 """
 from __future__ import annotations
 
@@ -30,7 +31,6 @@ class Attributes:
     evidence_level: str | None
     purpose: str | None
     map_version_id: str | None = None
-    model_blocked: bool = False  # v0 申诉：没有等级，但同样不进入学习者模型
 
     def kind_for(self, hint_level_used: int | None, hint_signal: bool = False) -> str | None:
         if hint_signal or (hint_level_used or 0) > 0:
@@ -41,14 +41,10 @@ class Attributes:
 
     @property
     def learner_model_updated(self) -> bool:
-        return self.evidence_level != "C" and not self.model_blocked
+        return self.evidence_level != "C"
 
 
 V0 = Attributes(channel=None, evidence_level=None, purpose=None)
-
-
-def v0_attributes(method: str, request: dict) -> Attributes:
-    return Attributes(None, None, None, model_blocked=method == "grade" and request.get("appeal") is True)
 
 
 def derive(method: str, request: dict, ingest: dict, *, trusted_purpose: bool = False) -> Attributes:
