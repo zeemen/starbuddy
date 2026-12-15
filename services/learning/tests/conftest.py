@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import json
 import os
 import uuid
@@ -376,6 +377,78 @@ async def v0(pools, fake_adapter):
 
 
 _seq = [0]
+
+
+def _uuid4_from(seed: str) -> str:
+    """由种子确定地派生一个 UUIDv4 形状的值（同一种子总得到同一个值）"""
+    b = bytearray(hashlib.sha256(seed.encode("utf-8")).digest()[:16])
+    b[6] = (b[6] & 0x0F) | 0x40
+    b[8] = (b[8] & 0x3F) | 0x80
+    return str(uuid.UUID(bytes=bytes(b)))
+
+
+_UUID4 = __import__("re").compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+
+
+def v1_key(key: str) -> str:
+    """测试请求体里的幂等键在 v1 写入里的样子（v1 要 UUIDv4）：已是 UUIDv4 的原样，其余确定地派生——同键同值、异键异值"""
+    return key if isinstance(key, str) and _UUID4.fullmatch(key) else _uuid4_from(f"key:{key}")
+
+
+def as_v1(body: object, **ingest) -> object:
+    """把测试里按插件请求写法拼的请求体换成 learning-internal v1 信封（缺省键盘作答）：契约版本 1.0.0、幂等键换成 v1_key、
+    没带 attempt_id 的作答按幂等键与序号确定地补一个（同一请求重试时 attempt_id 不变）。形状不对的请求体原样包进信封，交给校验去拒。"""
+    if not isinstance(body, dict) or not isinstance(body.get("context"), dict):
+        return {"request": body, "ingest": {"channel": "keypad", **ingest}}
+    b = copy.deepcopy(body)
+    ctx = b["context"]
+    if ctx.get("contract_version") == "0.9.0":
+        ctx["contract_version"] = "1.0.0"
+    key = ctx.get("idempotency_key")
+    if isinstance(key, str):
+        ctx["idempotency_key"] = v1_key(key)
+    attempts = [b["attempt"]] if isinstance(b.get("attempt"), dict) else b.get("attempts") if isinstance(b.get("attempts"), list) else []
+    for i, a in enumerate(attempts):
+        if isinstance(a, dict) and "attempt_id" not in a:
+            a["attempt_id"] = _uuid4_from(f"attempt:{ctx.get('idempotency_key')}:{i}")
+    return env(b, **ingest)
+
+
+@asynccontextmanager
+async def inproc_v1(app_pool, fake_adapter: FakeAdapter, **over):
+    """进程内的 v1 写入（插件契约 1.0.0 信封，与 /internal/v1 同一个 IngestService.ingest；计量由自动夹具代建）。
+    用例照旧按插件请求写法拼请求体，这里经 as_v1 换成信封；错误映射与 app.handle 相同（IngestError → 问题体；其余异常 → 500 INTERNAL、可重试）。"""
+    from learning.app import UUID_RE
+    from learning.errors import IngestError
+    from learning.service import IngestService
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(fake_adapter.handler), trust_env=False, follow_redirects=False)
+    svc = IngestService(settings(**over), app_pool, client)
+
+    async def call(method: str, body: object) -> InProcessResponse:
+        wire = json.loads(json.dumps(as_v1(body)))  # 与 HTTP 一样拿到一份独立的请求体
+        req = wire.get("request") if isinstance(wire, dict) else None
+        ctx = req.get("context") if isinstance(req, dict) else None
+        rid = ctx.get("request_id") if isinstance(ctx, dict) else None
+        rid = rid if isinstance(rid, str) and UUID_RE.fullmatch(rid) else None
+        try:
+            summary, replayed = await svc.ingest(method, wire, "1.0.0")
+            return InProcessResponse(200, summary, {"idempotent-replayed": "true" if replayed else "false"})
+        except IngestError as e:
+            return InProcessResponse(e.status, e.problem(rid))
+        except Exception:  # noqa: BLE001
+            return InProcessResponse(500, IngestError(500, "INTERNAL", "internal error", retryable=True).problem(rid))
+    try:
+        yield call
+    finally:
+        await client.aclose()
+
+
+@pytest.fixture
+async def ingest(pools, fake_adapter):
+    """进程内的 v1 写入（见 inproc_v1）：ingest(method, body) → InProcessResponse。"""
+    async with inproc_v1(pools[0], fake_adapter) as call:
+        yield call
 
 
 def grade_body(student_id: str, item: str = "SYN-UNV", text: str = "41", **over) -> dict:
