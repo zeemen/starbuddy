@@ -1,6 +1,6 @@
 # 讲评课验收清单 A 节自动比对 · 规格草稿
 
-- 状态：**草稿，待人确认**（第五节）。确认前不写代码。
+- 状态：**已确认（2026-12-15，用户“五条按默认，先推 spec PR”）**：第五节五条都按默认；规格 PR 合并后再实现。
 - 来源：`specs/lesson-acceptance-checklist/spec.md` 第二节第 4 条、第三节，以及该任务 lessons“讲评课上线后，A 节可以从 staging 合成账号的证据记录自动比对，另起任务”。用户 2026-12-15 选“起草 A 节自动比对 spec”。
 - **依据**：
   - 清单 `evals/lesson-acceptance/checklist.yaml` A1–A7 的 `evidence_kind_expect`；
