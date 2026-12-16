@@ -647,6 +647,24 @@ M+=(
   ["认证：BFF 可直接建会话"]="GRANT EXECUTE ON FUNCTION platform.auth_new_session(uuid, text, uuid, timestamptz, integer, integer) TO starbuddy_bff;"
 )
 
+# 近期登录（0079，specs/b22-in-process-state PR 1）：由 79zx_auth_recent_login 发现。DBMUT_FILTER=近期登录 只跑这一组
+RL='platform.auth_session_recent_login(text, interval)'
+M+=(
+  ["近期登录：不看签发时间"]="$(afr "$RL" "'AND s.created_at > v_now - p_window AND s.created_at <= v_now'" "''")"
+  ["近期登录：窗口左闭"]="$(afr "$RL" "'s.created_at > v_now - p_window'" "'s.created_at >= v_now - p_window'")"
+  ["近期登录：签发时间可晚于当前时钟"]="$(afr "$RL" "' AND s.created_at <= v_now'" "''")"
+  ["近期登录：认学生模式会话"]="$(afr "$RL" "'AND s.origin = ''otp'' AND a.kind = ''guardian'''" "''")"
+  ["近期登录：不查撤销"]="$(afr "$RL" "'s.revoked_at IS NULL AND '" "''")"
+  ["近期登录：不查绝对期限"]="$(afr "$RL" "'s.expires_at > v_now AND '" "''")"
+  ["近期登录：不查空闲"]="$(afr "$RL" "' AND s.last_seen_at + s.idle_timeout > v_now'" "''")"
+  ["近期登录：不查账号状态"]="$(afr "$RL" "'a.status = ''active'' AND '" "''")"
+  ["近期登录：窗口不卡上限"]="$(afr "$RL" "' OR p_window > interval ''1 hour'''" "''")"
+  ["近期登录：窗口不卡下限"]="$(afr "$RL" "' OR p_window < interval ''1 minute'''" "''")"
+  ["近期登录：时钟用系统时间"]="$(afr "$RL" "'v_now timestamptz := platform.auth_now();'" "'v_now timestamptz := now();'")"
+  ["近期登录：查询时刷新最近活动"]="$(afr "$RL" "' STABLE '" "' VOLATILE '") $(afr "$RL" "'  RETURN EXISTS ('" "'  UPDATE platform.auth_session SET last_seen_at = v_now WHERE token_hash = v_hash; RETURN EXISTS ('")"
+  ["近期登录：学习服务可调用"]="GRANT EXECUTE ON FUNCTION $RL TO starbuddy_learning;"
+)
+
 # 计量只读函数（0030，specs/unified-shell-sprint4 H3）：由 79l_meter_guard 发现（去掉授权检查也被 80 的函数越权矩阵发现）
 MG='platform.meter_guard_status(uuid)'
 M+=(

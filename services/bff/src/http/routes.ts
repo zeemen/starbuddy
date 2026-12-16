@@ -38,7 +38,6 @@ import type { StarMapNodesClient } from '../star-map/nodes-client.ts';
 import type { DisputeClient, ExamViewClient } from '../trust/clients.ts';
 import type { ExportStore } from '../trust/exports.ts';
 import type { InsightReadClient } from '../trust/report.ts';
-import { recentLogins } from '../trust/proof.ts';
 import { P } from './problems.ts';
 import { codeMac, csrfFor, E164, newCode } from './secrets.ts';
 import type { SmsSender } from './sms.ts';
@@ -214,8 +213,6 @@ const otpVerify: Handler = async (ctx) => {
     ctx.deps.stagingOtp.onVerify(phone, ok, account);
   }
   if (r?.outcome === 'ok' && r.session_token) {
-    // 信任界面：删除的二次确认要求本会话近期登录过（src/trust/proof.ts，进程内）
-    recentLogins(ctx.deps).record(ctx.deps.keys, r.session_token, (ctx.deps.now ? ctx.deps.now() : new Date()).getTime());
     return json(200, { account_kind: 'guardian', session_token: r.session_token, csrf_token: csrfFor(ctx.deps.keys, r.session_token) });
   }
   if (r?.outcome === 'contact_support') return problem(P.CONTACT_SUPPORT);

@@ -32,7 +32,7 @@ let shell: ShellHarness;  // 开关全开
 let off: ShellHarness;    // 缺省（开关全关）
 let dropExamScope: () => Promise<void> = async () => {};
 const logs: Record<string, unknown>[] = [];
-let offset = 0;  // 注入时钟的偏移（删除确认的近期登录窗口用）
+let offset = 0;  // 注入时钟的偏移（导出包占用超时用）
 // 单包上限放大：中途断开的用例用 32 MB 合成包，保证本机回环的内核缓冲吃不下（specs/export-download-voucher）
 const store = new MemoryExportStore(200, 64 * 1024 * 1024, 256 * 1024 * 1024);
 
@@ -869,15 +869,27 @@ test('删除：发起 → 会话内二次确认（换会话、错凭据 403）�
   const co = await post(coGuardian, `/students/${F.kid.id}/erasure`);
   assert.equal(co.body.request_id, r.body.request_id);
   assert.equal((await post(coGuardian, confirm, { confirm_token: co.body.confirm_token })).status, 404);
-  // 本会话重新发起拿到新凭据；登录超过 10 分钟：403 要求重新登录（安全审查 H1）
+  // 本会话重新发起拿到新凭据；登录超过 10 分钟：403 要求重新登录（安全审查 H1）。
+  // 近期登录按库里的会话签发时间算（0079），所以把本会话的签发时间往前拨 11 分钟，而不是拨 BFF 的时钟
   const fresh = await post(F.guardian, `/students/${F.kid.id}/erasure`);
-  offset = 11 * 60_000;
+  const gSess = await shell.sessionFor(F.guardian);
+  const shift = (sign: '-' | '+') => h.su.query(
+    `UPDATE platform.auth_session SET created_at = created_at ${sign} interval '11 minutes' WHERE token_hash = sha256(convert_to($1, 'UTF8'))`, [gSess.token]);
+  await shift('-');
   try {
     assert.equal((await post(F.guardian, confirm, { confirm_token: fresh.body.confirm_token })).text, P.REAUTH_REQUIRED);
   } finally {
-    offset = 0;
+    await shift('+');
   }
-  const ok = await post(F.guardian, confirm, { confirm_token: fresh.body.confirm_token });
+  // 多实例（B22 PR 1）：会话在本实例登录，换一个共用同一库与密钥的实例确认，照样算近期登录（原来记在进程内，换实例一律 403）
+  const twin = await startShell(h.bff, h.su, { log: () => undefined, shell: { config: cfg, insight }, keys: shell.keys,
+                                               trust: { features: new Set(TRUST_FEATURES), dispute: disputes, exams, exports: store } });
+  let ok: Awaited<ReturnType<typeof callAs>>;
+  try {
+    ok = await callAs(twin.base, 'POST', confirm, gSess, { confirm_token: fresh.body.confirm_token });
+  } finally {
+    await twin.close();
+  }
   assert.equal(ok.status, 200, ok.text);
   const until = Date.parse(ok.body.cooling_off_until);
   assert.ok(until - Date.now() > 6.9 * 86400_000 && until - Date.now() <= 7 * 86400_000 + 60_000, '冷静期 7 天');

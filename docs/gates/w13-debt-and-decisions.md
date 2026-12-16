@@ -90,6 +90,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 
 本节之后的更新（上表不改行）：
 - **B03**（2026-11-30，`specs/zhixing-process-diagnose`）：剩余里的“道法没有诊断入口”已做——学习服务的 `/internal/v1/diagnose` 接受 `mode = process`，既往证据由学习服务从库里取，引用已判分的作答、只写观察；三科联调每名学生加一步道法过程诊断，新增 `diagnose_observations` 断言，样例已重生。BFF 与前端入口、是否扣次另起。其余三项（节点全部 `evidence_only`、真实内测只读核对角色、合成证据口径）不变。
+- **B22**（2026-12-15，`specs/b22-in-process-state` PR 1）：四项里洞察服务异议幂等已在 zeemen/starbuddy#135 落库；删除确认要求的近期登录改为查会话签发时间（迁移 0079 草稿 `platform.auth_session_recent_login`，只授 BFF），`trust/proof.ts` 的进程内记录已删除。剩余两项：连续使用提醒计时（`shell/rest.ts`，PR 2）、导出包暂存（`trust/exports.ts`，PR 3）。0079 由人执行；执行前当前 BFF 镜像的删除确认出错（部署手册 3.3 第 2 步）。
 
 ---
 

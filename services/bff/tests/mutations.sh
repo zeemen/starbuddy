@@ -203,13 +203,14 @@ SM=(
   # 这个分支走不到，是等价变异（specs/export-download-voucher/lessons.md 经验 3）；分支留作防御
   $'信任：导出下载事务提交失败不释放\tsrc/http/server.ts\t      settle(false);  // handler 的回复没送出去\t      // handler 的回复没送出去'
   $'信任：导出下载写完不结算\tsrc/http/trust-routes.ts\t      if (delivered) claim.commit();\t      if (delivered) { /* 不作废 */ }'
-  $'信任：删除确认不要求近期登录\tsrc/http/trust-routes.ts\tif (!recentLogins(ctx.deps).fresh(ctx.deps.keys, ctx.session!.token, nowMs(ctx.deps))) return problem(P.REAUTH_REQUIRED);\t'
+  $'信任：删除确认不要求近期登录\tsrc/http/trust-routes.ts\tif (!(await recentLogin(ctx.q, ctx.session!.token))) return problem(P.REAUTH_REQUIRED);\t'
   $'信任：对账卡不核对预测判断\tsrc/http/trust-routes.ts\tif (!pred || pred.prediction_id !== card.prediction_id || !shown.has(pred.claim_id)) {\tif (false) {'
   $'信任：异议结果不要求 fact_ref\tsrc/trust/clients.ts\tif (step === \'open_fact_for_correction\' && (typeof r[\'fact_ref\'] !== \'string\' || !FACT_REF.test(r[\'fact_ref\']))) return null;\t'
   $'信任：验证任务引用当题目展示\tsrc/trust/clients.ts\tconst NOT_ITEM_PREFIXES = [\'verify-task-\', \'stub-verify-\'] as const;\tconst NOT_ITEM_PREFIXES = [\'stub-verify-\'] as const;'
   $'信任：不核对统一信封\tsrc/trust/clients.ts\tconst value = envelopeOk(body) ? pickDispute(body.result) : null;\tconst value = pickDispute(body.result);'
   $'信任：异议列表不限流\tsrc/http/trust-routes.ts\tdisputeList, [{ bucket: \'trust_read.session.minute\', dim: \'session\' }]\tdisputeList, []'
-  $'信任：近期登录不看时间\tsrc/trust/proof.ts\treturn t !== undefined && now - t < REAUTH_WINDOW_MS && now >= t;\treturn t !== undefined;'
+  $'信任：近期登录库没回答 true 也算\tsrc/trust/proof.ts\treturn rows[0]?.fresh === true;\treturn rows[0]?.fresh !== false;'
+  $'信任：近期登录窗口按毫秒传给库\tsrc/trust/proof.ts\t[sessionToken, REAUTH_WINDOW_MS / 1000]\t[sessionToken, REAUTH_WINDOW_MS]'
   # 冲刺 5-H 跨科周报 v0（weekly，0036）：每句库内再核判断、白名单、学生版不收家长观察、形状再挑、按会话限流
   $'信任：周报不在库内再核判断\tsrc/http/trust-routes.ts\t    return c !== undefined && c.ref === ref && cfg.externalTemplates.has(ref) && clean(s.text);\t    return clean(s.text);'
   $'信任：周报不看对外模板白名单\tsrc/http/trust-routes.ts\t && c.ref === ref && cfg.externalTemplates.has(ref) && clean(s.text);\t && c.ref === ref && clean(s.text);'
