@@ -198,8 +198,8 @@ export const RATE_EXEMPT: Record<string, string> = {
   'POST /students/{student_id}/enrollments/{subject}/pause': '同上（AA）',
   'GET /students/{student_id}/balance': '只读（AA）',
   'GET /students/{student_id}/time-guard': '只读（AA）',
-  'GET /students/{student_id}/rest-reminder': '进程内计时，只读（AA）',
-  'POST /students/{student_id}/rest-reminder/ack': '进程内计时（AA）',
+  'GET /students/{student_id}/rest-reminder': '会话表上的提醒计时（0080），不写个人层表（AA）',
+  'POST /students/{student_id}/rest-reminder/ack': '会话表上的提醒计时（0080），不写个人层表（AA）',
   'GET /students/{student_id}/internal-test': '只读一个布尔（是否已退出内部测试，LT-06）',
 };
 

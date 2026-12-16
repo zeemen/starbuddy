@@ -502,22 +502,37 @@ test('时长设置：只能调低、只能收紧；学生端下一次请求看�
 
 // ---------------------------------------------------------------- 连续使用提醒（第 10 节）
 
-test('连续使用提醒：可注入时钟下连续 40 分钟出现；停 10 分钟或确认休息后从头计；家长端没有', { skip: !HAS_DB }, async () => {
+test('连续使用提醒：计时在会话表上（0080）；连续 40 分钟出现；停够 10 分钟或确认休息后从头计；换实例接着计；家长端没有', { skip: !HAS_DB }, async () => {
   const P = F.kids['P']!;
   const path = `/students/${P.id}/rest-reminder`;
-  const t0 = clock;
-  const at = async (min: number) => { clock = t0 + min * 60_000; return (await get(P.account, path)).body; };
-  assert.equal((await at(0)).show, false);
-  for (const m of [5, 10, 15, 20, 25, 30, 35]) assert.equal((await at(m)).show, false, String(m));
-  const v = await at(40);
-  assert.deepEqual(v, { enabled: true, show: true, continuous_minutes: 40, threshold_minutes: 40, suggest_break_minutes: 10 });
+  const s = await shell.sessionFor(P.account);
+  // 计时用库里的时钟（platform.auth_now()），BFF 的注入时钟不起作用：直接把本会话的两个时间戳拨到“开始于 a 分钟前、最近一次请求在 b 分钟前”。
+  // 以 platform.auth_now() 为准而不是 now()：同一测试库里 auth.integration 会把它换成可推进的时钟
+  const mark = (a: number, b: number) => h.su.query(
+    `UPDATE platform.auth_session SET rest_since = platform.auth_now() - make_interval(mins => $2), rest_last = platform.auth_now() - make_interval(mins => $3)
+      WHERE token_hash = sha256(convert_to($1, 'UTF8'))`, [s.token, a, b]);
+  const first = (await get(P.account, path)).body;
+  assert.deepEqual([first.enabled, first.show, first.continuous_minutes], [true, false, 0]);
+  await mark(39, 1);
+  assert.deepEqual([(await get(P.account, path)).body.show, (await get(P.account, path)).body.continuous_minutes], [false, 39]);
+  await mark(40, 5);
+  assert.deepEqual((await get(P.account, path)).body, { enabled: true, show: true, continuous_minutes: 40, threshold_minutes: 40, suggest_break_minutes: 10 });
   const ack = await post(P.account, `${path}/ack`);
-  assert.deepEqual([ack.status, ack.body.show], [200, false]);
-  assert.equal((await at(45)).show, false);
-  assert.equal((await at(90)).continuous_minutes, 0);  // 停了 45 分钟：视为休息过
+  assert.deepEqual([ack.status, ack.body.show, ack.body.continuous_minutes], [200, false, 0]);
+  assert.equal((await get(P.account, path)).body.continuous_minutes, 0, '确认休息后从头计');
+  await mark(30, 10);
+  assert.equal((await get(P.account, path)).body.continuous_minutes, 0, '停了 10 分钟：视为休息过');
+  // 多实例（B22 PR 2）：另一个共用同一库与密钥的实例接着计（原来记在进程内，换实例从头计）
+  await mark(20, 1);
+  const twin = await startShell(h.bff, h.su, { log: () => undefined, shell: { config: cfg, plan, insight }, keys: shell.keys });
+  try {
+    const t = await callAs(twin.base, 'GET', path, s);
+    assert.deepEqual([t.status, t.body.continuous_minutes], [200, 20]);
+  } finally {
+    await twin.close();
+  }
   assert.equal((await get(F.guardian, path)).status, 403);
   assert.equal((await get(F.kids['T']!.account, path)).status, 404);  // 学生只读得到自己
-  clock = t0;
 });
 
 // ---------------------------------------------------------------- 信任界面预留与计量入口（第 12 节、第二轮 7.7）

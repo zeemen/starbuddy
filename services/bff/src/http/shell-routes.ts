@@ -12,14 +12,12 @@ import { withAccount } from '../metering/db.ts';
 import { loadShellConfig, type ShellConfig } from '../shell/config.ts';
 import type { Audience } from '../shell/insight-client.ts';
 import type { PlanSection, PlanSubject } from '../shell/plan-client.ts';
-import { MemoryRestStore, type RestStore } from '../shell/rest.ts';
+import { restAck, restTouch } from '../shell/rest.ts';
 import type { OrderedList } from '../shell/today-orch.ts';
 import { linkIdFor, nodeClaims, resolveStatements, templateRef, type ShownStatement, type StatementJob } from '../shell/statements.ts';
 import { P } from './problems.ts';
-import { isLocalEnv, type RunEnv } from './config.ts';
 import { publishedNodeNames } from '../node-names.ts';
 import type { Ctx, Handler, Query, Reply, Route, ShellDeps } from './routes.ts';
-import { rateKey } from './secrets.ts';
 
 const json = (status: number, v: unknown): Reply => ({ status, body: JSON.stringify(v) });
 const problem = (body: string): Reply => ({ status: (JSON.parse(body) as { status: number }).status, body });
@@ -29,19 +27,8 @@ const audienceOf = (ctx: Ctx): Audience => (ctx.session!.kind === 'student' ? 's
 
 let defaultConfig: ShellConfig | null = null;
 const shellConfig = (deps: ShellDeps): ShellConfig => deps.shell?.config ?? (defaultConfig ??= loadShellConfig());
-const restStores = new WeakMap<ShellDeps, RestStore>();
-const restStore = (deps: ShellDeps): RestStore => {
-  if (deps.shell?.rest) return deps.shell.rest;
-  let s = restStores.get(deps);
-  if (!s) {
-    s = new MemoryRestStore(deps.config.session.student.absolute_seconds * 1000);
-    restStores.set(deps, s);
-  }
-  return s;
-};
 /** BFF 的请求时钟（deps.now，测试注入）：推算当前年级（platform.current_grade）等按“此刻”取值的读点都用它，不用数据库的 now() */
 export const asOf = (deps: ShellDeps): Date => (deps.now ? deps.now() : new Date());
-const nowMs = (deps: ShellDeps): number => asOf(deps).getTime();
 
 /**
  * 该会话能读到的学生档案（RLS：学生本人或已绑定家长）；读不到 = 无权或不存在，同一个 404。
@@ -409,18 +396,16 @@ const cohortCorrect: Handler = async (ctx) => {
 
 // ---------------------------------------------------------------- 连续使用提醒（第 10 节）
 
-const restKey = (ctx: Ctx): string => rateKey(ctx.deps.keys, 'rest', ctx.session!.token).toString('hex');
-/** 进程内计时只在 dev / test，或明确声明单实例部署（rest_reminder.single_instance）时启用；pilot 前须把计时落到会话表（lessons H4） */
-export const restEnabled = (env: RunEnv, cfg: ShellConfig['rest']): boolean => isLocalEnv(env) || cfg.singleInstance;
-
+// 计时在会话表上（迁移 0080，src/shell/rest.ts），所有环境都启用；多实例、重启后连续
 const rest = (reset: boolean): Handler => async (ctx) => {
   if (!(await profile(ctx.q, student(ctx), asOf(ctx.deps)))) return problem(P.NOT_FOUND);  // 学生会话只读得到自己
   const cfg = shellConfig(ctx.deps).rest;
-  if (!restEnabled(ctx.deps.env, cfg)) {
+  const token = ctx.session!.token;
+  const view = reset ? await restAck(ctx.q, token, cfg) : await restTouch(ctx.q, token, cfg);
+  // 库只认有效的学生会话；路由已要求学生会话，走到这里还没有行（例如会话刚好在这一刻失效）就不提醒
+  if (!view) {
     return json(200, { enabled: false, show: false, continuous_minutes: 0, threshold_minutes: cfg.continuousMinutes, suggest_break_minutes: cfg.breakMinutes });
   }
-  const store = restStore(ctx.deps);
-  const view = reset ? store.reset(restKey(ctx), nowMs(ctx.deps), cfg) : store.touch(restKey(ctx), nowMs(ctx.deps), cfg);
   return json(200, { enabled: true, ...view });
 };
 

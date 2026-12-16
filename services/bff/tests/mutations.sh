@@ -211,6 +211,11 @@ SM=(
   $'信任：异议列表不限流\tsrc/http/trust-routes.ts\tdisputeList, [{ bucket: \'trust_read.session.minute\', dim: \'session\' }]\tdisputeList, []'
   $'信任：近期登录库没回答 true 也算\tsrc/trust/proof.ts\treturn rows[0]?.fresh === true;\treturn rows[0]?.fresh !== false;'
   $'信任：近期登录窗口按毫秒传给库\tsrc/trust/proof.ts\t[sessionToken, REAUTH_WINDOW_MS / 1000]\t[sessionToken, REAUTH_WINDOW_MS]'
+  # B22 PR 2：连续使用提醒计时落库（0080）；这几条跑 tests/shell-units.test.ts 与 tests/shell-pages.integration.test.ts（BFFMUT_FILTER=提醒计时：）
+  $'提醒计时：到阈值不提醒\tsrc/shell/rest.ts\treturn { show: minutes >= rule.continuousMinutes,\treturn { show: minutes > rule.continuousMinutes,'
+  $'提醒计时：休息时长按秒传给库\tsrc/shell/rest.ts\t[sessionToken, rule.breakMinutes]\t[sessionToken, rule.breakMinutes * 60]'
+  $'提醒计时：确认休息不重置\tsrc/http/shell-routes.ts\tconst view = reset ? await restAck(ctx.q, token, cfg) : await restTouch(ctx.q, token, cfg);\tconst view = await restTouch(ctx.q, token, cfg);'
+  $'提醒计时：库没回答也提醒\tsrc/shell/rest.ts\treturn r ? restView(r.since.getTime(), r.now.getTime(), rule) : null;\treturn r ? restView(r.since.getTime(), r.now.getTime(), rule) : restView(0, Date.now(), rule);'
   # 冲刺 5-H 跨科周报 v0（weekly，0036）：每句库内再核判断、白名单、学生版不收家长观察、形状再挑、按会话限流
   $'信任：周报不在库内再核判断\tsrc/http/trust-routes.ts\t    return c !== undefined && c.ref === ref && cfg.externalTemplates.has(ref) && clean(s.text);\t    return clean(s.text);'
   $'信任：周报不看对外模板白名单\tsrc/http/trust-routes.ts\t && c.ref === ref && cfg.externalTemplates.has(ref) && clean(s.text);\t && c.ref === ref && clean(s.text);'
@@ -863,6 +868,7 @@ star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑�
   [[ "${2:-}" == 节点名：* ]] && tests="tests/node-names.test.ts tests/node-names.integration.test.ts"
   [[ "${2:-}" == 数据库超时：* ]] && tests="tests/db-timeouts.test.ts"
   [[ "${2:-}" == 闸门日志：* ]] && tests="tests/gate-log-fields.test.ts"
+  [[ "${2:-}" == 提醒计时：* ]] && tests="tests/shell-units.test.ts tests/shell-pages.integration.test.ts"
   [[ "${2:-}" == 不是本人：* ]] && tests="tests/diagnosis.integration.test.ts tests/events.integration.test.ts tests/route-matrix.integration.test.ts"
   [[ "${2:-}" == OTP：* ]] && tests="tests/staging-otp-units.test.ts tests/staging-otp.integration.test.ts tests/shell-startup.test.ts tests/star-map-v1.test.ts"
   [[ "${2:-}" == 内测：* ]] && tests="tests/internal-test-units.test.ts tests/internal-test.integration.test.ts tests/staging-otp-units.test.ts tests/auth.integration.test.ts tests/shell-openapi.test.ts"

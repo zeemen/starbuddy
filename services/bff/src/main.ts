@@ -164,7 +164,7 @@ try {
   if (gateOn) {
     const gateConfig = concurrencyPath === undefined ? loadConcurrencyConfig() : loadConcurrencyConfig(concurrencyPath);
     // 闸门的占用与队列在进程内：多实例部署时每个实例各算各的（spec 待人确认 #3）。dev / test 以外没声明 single_instance 就不建并告警，
-    // 建了也告警（同 rest.singleInstance 先例）
+    // 建了也告警
     const decision = decideSubjectGate(env, gateConfig);
     if (decision.build) {
       shellDeps.subjectGate = createSubjectGate(gateConfig);
@@ -172,10 +172,6 @@ try {
       startGateStatsLog(shellDeps.subjectGate, (r) => emit('info', r));
     }
     emit('warn', decision.warning);
-  }
-  // 连续使用提醒的计时在进程内（src/shell/rest.ts）：dev / test 以外没声明单实例部署就不启用，并在启动时告警（pilot 前须完成会话表加列迁移）
-  if (!isLocalEnv(env) && !shellDeps.shell!.config!.rest.singleInstance) {
-    emit('warn', { event: 'rest_reminder_disabled', reason: 'in_process_timer_requires_single_instance' });
   }
 } catch (e) {
   refuse((e as Error).message);

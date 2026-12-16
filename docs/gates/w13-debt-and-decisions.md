@@ -91,6 +91,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 本节之后的更新（上表不改行）：
 - **B03**（2026-11-30，`specs/zhixing-process-diagnose`）：剩余里的“道法没有诊断入口”已做——学习服务的 `/internal/v1/diagnose` 接受 `mode = process`，既往证据由学习服务从库里取，引用已判分的作答、只写观察；三科联调每名学生加一步道法过程诊断，新增 `diagnose_observations` 断言，样例已重生。BFF 与前端入口、是否扣次另起。其余三项（节点全部 `evidence_only`、真实内测只读核对角色、合成证据口径）不变。
 - **B22**（2026-12-15，`specs/b22-in-process-state` PR 1）：四项里洞察服务异议幂等已在 zeemen/starbuddy#135 落库；删除确认要求的近期登录改为查会话签发时间（迁移 0079 草稿 `platform.auth_session_recent_login`，只授 BFF），`trust/proof.ts` 的进程内记录已删除。剩余两项：连续使用提醒计时（`shell/rest.ts`，PR 2）、导出包暂存（`trust/exports.ts`，PR 3）。0079 由人执行；执行前当前 BFF 镜像的删除确认出错（部署手册 3.3 第 2 步）。
+- **B22**（2026-12-16，PR 2）：连续使用提醒计时落到会话表（迁移 0080 草稿：`auth_session` 加 `rest_since`、`rest_last`，`auth_session_rest_touch` / `auth_session_rest_ack` 只授 BFF），`shell/rest.ts` 的进程内存储、`rest_reminder.single_instance` 开关与 `rest_reminder_disabled` 启动告警已删除。剩余一项：导出包暂存（PR 3）。0080 由人执行；执行前提醒接口出错，前端不显示提醒条。
 
 ---
 
@@ -453,7 +454,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 - BFF 地址白名单（staging 以上只认 RFC 1918 IPv4 字面量）—— `specs/unified-shell-sprint4/lessons.md:109,148`
 - HSTS 只在 staging 以上；所有脚本设 `NEXT_TELEMETRY_DISABLED=1`；`apps/web` 只能用 `npm ci` —— `specs/unified-shell-sprint4/lessons.md:116,141`；`specs/star-map-sprint3/lessons.md:71,137`
 - CI 必须 `CONTRACT_STRICT=1`；本地默认值是否改严格见 2.8 —— `specs/adapter-aya-sprint1/lessons.md:42`
-- 休息提醒在未声明单实例部署时停用（`rest_reminder.single_instance`）—— `specs/unified-shell-sprint4/lessons.md:263-264`
+- ~~休息提醒在未声明单实例部署时停用（`rest_reminder.single_instance`）~~ 已随 B22 PR 2 删除（计时落库，迁移 0080 草稿）—— `specs/unified-shell-sprint4/lessons.md:263-265`
 - 页面仓库：托管平台、主分支保护、CODEOWNERS、CI 样例中的 SHA 与镜像 digest 占位须替换 —— `specs/kge-03-compile-layer/lessons.md:188-196,270-271`；`docs/adr/12-compiled-pages-git-pilot.md:63-66`
 
 ### 4.6 调度任务（尚未接调度，须定执行身份与频率）（4）
