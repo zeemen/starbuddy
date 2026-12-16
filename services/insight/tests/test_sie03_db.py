@@ -20,7 +20,6 @@ import asyncpg
 import pytest
 
 from insight.claims import MasteryRow
-from insight.guardian_requests import ticket_from_erasure, ticket_from_export
 from insight.policy import CONFIG_DIR
 from insight.predict import NoMasterySource
 from insight.scheduled import SchedulerRoleError, assert_scheduler_role, connect_scheduler, execute_due_erasures, freeze_due_predictions
@@ -949,39 +948,10 @@ async def test_evaluate_students_job_writes_suggestions_only(sie03db):
     reset(db)
 
 
-# ---------- 导出与删除 ----------
-class DbGuardianRequests:
-    """测试专用：以 BFF 角色、家长会话调用 0035 的真实库函数（生产里洞察服务没有这条路，见 guardian_requests 说明）"""
-
-    def __init__(self, db) -> None:
-        self.db = db
-
-    async def export(self, actor_ref, link_id, student):
-        c = await bff(self.db, actor_ref)
-        try:
-            pkg = await c.fetchval("SELECT platform.export_student_data($1::uuid)", student)
-        except asyncpg.InsufficientPrivilegeError:
-            raise PermissionError() from None
-        finally:
-            await c.close()
-        pkg = json.loads(pkg)
-        assert set(pkg["topics"]) and all(str(r.get("student_id", student)) == student for rows in pkg["topics"].values() for r in rows)
-        return ticket_from_export(pkg, student)
-
-    async def erase(self, actor_ref, link_id, student, confirmation_code):
-        c = await bff(self.db, actor_ref)
-        try:
-            rid = await c.fetchval("SELECT platform.request_erasure($1::uuid)", student)
-            await c.fetchval("SELECT platform.confirm_erasure($1::uuid)", rid)
-            row = await c.fetchrow("SELECT id, status, confirmed_at, scopes FROM platform.erasure_request WHERE id = $1", rid)
-        except asyncpg.InsufficientPrivilegeError:
-            raise PermissionError() from None
-        finally:
-            await c.close()
-        return ticket_from_erasure(row, P3.erase_scopes)
-
-
+# ---------- 导出与删除（B15：不经洞察服务，BFF 直连 0035） ----------
 async def test_export_and_erase_via_library_functions(sie03db):
+    """导出与删除由 BFF 以家长会话直接调 0035 的库函数（specs/b15-export-erase-wiring）；洞察服务里这两个名字是未知工具（404）。
+    这里以 BFF 角色走一遍库函数，再由洞察服务的调度器执行删除，核对判断账本随个人层清单一起删、别的学生不受影响"""
     db = sie03db
     reset(db, (S5,))
     now = await db_now(db)
@@ -991,26 +961,27 @@ async def test_export_and_erase_via_library_functions(sie03db):
         from insight.dispute import StubVerificationScheduler
         await ops.raise_dispute(S5, s5_claim, "one_off_slip", "student", SA5, StubVerificationScheduler(), P3)
     s4_claims = q(db, f"SELECT count(*) FROM insight.claim WHERE student_id = '{S4}'")
-    g = DbGuardianRequests(db)
-    async with running_app(db, verifier=VERIFIER, sie03=P3, guardian=g) as client:
-        r = await call(client, "insight.export", {"context": gua("syn-export-key-0001", S5, GC, LINK_C5)}, "bff")
-        assert r.status_code == 200, r.text
-        assert C.validate("InsightExportResponse", r.json()) == [] and r.json()["result"]["status"] == "ready"
-        r = await call(client, "insight.export", {"context": gua("syn-export-key-0002", S5, GB, LINK_C5)}, "bff")
-        assert r.status_code == 404  # 没有绑定的家长
-        body = {"context": gua("syn-erase-key-0001", S5, GC, LINK_C5), "confirmation_code": "SYNTH001"}
-        r = await call(client, "insight.erase", body, "bff")
-        assert r.status_code == 200, r.text
-        out = r.json()
-        assert C.validate("InsightEraseResponse", out) == [] and out["result"]["status"] == "scheduled"
-        registry = q(db, "SELECT string_agg(DISTINCT erase_scope, ',' ORDER BY erase_scope) FROM platform.personal_table_registry "
-                         "WHERE strategy = 'delete'")
-        assert sorted(out["result"]["scopes"]) == registry.split(",") == sorted(P3.erase_scopes)
-        retry = copy.deepcopy(body)
-        retry["context"]["request_id"] = str(uuid.uuid4())
-        r = await call(client, "insight.erase", retry, "bff")
-        assert r.json() == out
-    rid = out["result"]["erase_receipt_id"]
+    async with running_app(db, verifier=VERIFIER, sie03=P3) as client:
+        for tool in ("insight.export", "insight.erase"):
+            r = await call(client, tool, {"context": gua(f"syn-{tool[8:]}-key-0001", S5, GC, LINK_C5)}, "bff")
+            assert r.status_code == 404 and f"/v0/{tool}" not in {getattr(rt, "path", None) for rt in client.app.routes}
+    c = await bff(db, GC)
+    try:
+        pkg = json.loads(await c.fetchval("SELECT platform.export_student_data($1::uuid)", S5))
+        assert set(pkg["topics"]) and all(str(r.get("student_id", S5)) == S5 for rows in pkg["topics"].values() for r in rows)
+        rid = await c.fetchval("SELECT platform.request_erasure($1::uuid)", S5)
+        await c.fetchval("SELECT platform.confirm_erasure($1::uuid)", rid)
+    finally:
+        await c.close()
+    c = await bff(db, GB)  # 没有绑定的家长
+    try:
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await c.fetchval("SELECT platform.export_student_data($1::uuid)", S5)
+    finally:
+        await c.close()
+    registry = q(db, "SELECT string_agg(DISTINCT erase_scope, ',' ORDER BY erase_scope) FROM platform.personal_table_registry "
+                     "WHERE strategy = 'delete'")
+    assert registry.split(",") == sorted(P3.erase_scopes)  # 配置里的删除范围仍与 0035 清单一致（B15 lessons：字段待下一版签字配置删）
     # 冷静期满（超级用户 replica 改时间，只为夹具）→ 调度器执行
     db.psql(f"SET session_replication_role = replica; UPDATE platform.erasure_request SET requested_at = now() - interval '9 days', "
             f"confirmed_at = now() - interval '8 days', cooling_off_until = now() - interval '1 day' WHERE id = '{rid}';")
@@ -1021,17 +992,15 @@ async def test_export_and_erase_via_library_functions(sie03db):
         await conn.close()
     pg = await asyncpg.connect(**db.connect_kwargs("postgres"))
     try:
-        row = await pg.fetchrow("SELECT id, status, confirmed_at, scopes FROM platform.erasure_request WHERE id = $1::uuid", rid)
+        row = await pg.fetchrow("SELECT status, scopes FROM platform.erasure_request WHERE id = $1::uuid", rid)
     finally:
         await pg.close()
-    done = ticket_from_erasure(row, P3.erase_scopes)
-    assert done.status == "completed" and sorted(done.scopes) == registry.split(",")
+    assert row["status"] == "executed" and sorted(row["scopes"]) == registry.split(",")
     for sql in (f"SELECT count(*) FROM insight.claim WHERE student_id = '{S5}'", f"SELECT count(*) FROM insight.dispute WHERE student_id = '{S5}'",
                 f"SELECT count(*) FROM insight.claim_history h WHERE h.claim_id = '{s5_claim}'"):
         assert q(db, sql) == "0"
     assert q(db, f"SELECT status FROM platform.account WHERE id = '{SA5}'") == "disabled"
     assert q(db, f"SELECT count(*) FROM insight.claim WHERE student_id = '{S4}'") == s4_claims  # 别的学生不受影响
-
 
 
 # ---------- 安全审查 F2、F4、F6 ----------

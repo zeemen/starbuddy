@@ -134,7 +134,8 @@ M=(
   $'撤回不核对提出人的身份\tinsight/store_sie03.py\t                if d is None or d["raised_by_role"] != actor_role or str(d["raised_by"]) != actor_ref:\t                if d is None or str(d["raised_by"]) != actor_ref:\ttests/test_sie03_db.py'
   $'已撤回的不返回现状\tinsight/store_sie03.py\t                if d["status"] == "withdrawn":\n                    return WithdrawOutcome(str(d["id"]), d["resolved_at"])\t                if False:\n                    return WithdrawOutcome(str(d["id"]), d["resolved_at"])\ttests/test_sie03_db.py'
   $'撤回不记幂等\tinsight/idempotency.py\t    "insight.dispute_withdraw": ("dispute", "dispute_id"),\t\ttests/test_sie03_db.py'
-  $'导出缺省不接线却放行\tinsight/guardian_requests.py\t        raise NotWired("export library function is granted to the BFF session only")\t        return ExportTicket("00000000-0000-4000-8000-000000000000", "queued")\ttests/test_service_unit.py'
+  # 导出与删除不经洞察服务（B15）：两个名字不得回到准入表
+  $'导出回到准入表\tinsight/service/tools.py\t    "insight.reconcile": frozenset({"orchestrator"}),\n\t    "insight.reconcile": frozenset({"orchestrator"}), "insight.export": frozenset({"bff"}),\n\ttests/test_service_unit.py'
   # 考试记录被录入人删除之后（specs/sie-guardian-item-deletion 第九节第 1 条）：撤回考试判断、结案异议、只收 BFF、actor 再核
   $'已删的考试记录不算事实已更正\tinsight/store_sie03.py\tSELECT NOT EXISTS (SELECT 1 FROM insight.exam_record WHERE id = $1 AND superseded_at IS NULL)\tSELECT EXISTS (SELECT 1 FROM insight.exam_record WHERE id = $1 AND superseded_at IS NOT NULL)\ttests/test_sie03_db.py'
   $'已删记录上的考试判断不撤回\tinsight/store_sie03.py\t"UPDATE insight.claim SET status = \'withdrawn\', change_reason = \'fact_corrected\' WHERE id = $1", r["id"])\t"SELECT $1", r["id"])\ttests/test_sie03_db.py'

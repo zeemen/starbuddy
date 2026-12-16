@@ -30,7 +30,6 @@ SIE-03 PR②（`specs/sie-03-dispute-reconcile/spec.md`）：异议三路、考�
 | `insight/predict.py` | 预测区间（范围节点 × 掌握 × 权重 × 题型，向先验收缩，证据少则宽，80% 区间）与对账（区间内外、偏差节点、契约四方向；高于区间不出卡）、对账句子检查（与 0034 守卫同一条件）；`MasterySource` 接口与真实实现 `DbMasterySource`（KGE-04 第二步 PR 3：直接读 `platform.mastery_estimate` 的节点键当前行，只认当前已发布地图里的节点与层次；`create_app` 缺省用它，没有行 → 证据不足） |
 | `insight/triggers.py` | 触发规则 v1 的纯函数：提醒、证据化鼓励、降负（连续中断、连错后退出增多）；只引用成立 / 假设、未过期的判断，去重 |
 | `insight/store_sie03.py` | SIE-03 数据库层：提出异议（库函数再核提出人 + 洞察服务核对身份一致，i_know 同事务转待验证并登记验证任务）、事实更正后撤回相关判断并重算、异议清理与指标、预测、对账卡生成与读取、触发建议与下发 |
-| `insight/guardian_requests.py` | `insight.export` / `insight.erase` 的接口与形状映射；0035 的库函数只授 BFF 会话，缺省实现不接线（501） |
 | `insight/scheduled.py` | 调度器入口：`freeze_due_predictions`、`execute_due_erasures`，PLT-13 第一步补 `meter_expire_due`、`meter_renew_due`（小批量循环）、`sample_spot_checks` 与命令行（`starbuddy_scheduler` 连接，角色断言） |
 | `insight/shared.py` | 只读引用学习服务的 `learning.mastery.consistency`（一致性检查规则引擎）与认知层次；禁用推断词表经同一模块取 `docs/design/sie/sie_lexicon.py` |
 | `insight/service/` | FastAPI（`POST /v0/<工具名>`）：`config`（环境变量）、`contract`（契约加载与严格校验）、`tools`（唯一实现层）、`app`（鉴权、Host 校验、请求体限制） |
@@ -45,8 +44,10 @@ SIE-03 PR②（`specs/sie-03-dispute-reconcile/spec.md`）：异议三路、考�
 | `insight.dispute` | BFF（学生本人 / 家长） | 先经 `ActorVerifier` 核对 actor（按账号、受众与学生在库里再核，link_id 不进核对；核对不可用时不通过，与 explain 同口径），再按与库函数同条件预检判断可见性；三路异议：`i_know` → 判断转待验证、登记验证任务（非 test 环境：学习服务建的真实任务；test：接口桩 2 道）、`verify_by` = 提出后 24 小时；`one_off_slip`（只学生本人）→ 只记自述、不改判断；`data_error` → 由判断推出原始事实（考试记录，或证据唯一对上的作答）、进复核队列、返回 `fact_ref`（原始事实的内部引用，BFF 不得转发给前端）。响应的 `evidence_ids` 是被异议判断的证据。提出人由库函数按关系核对，身份与 actor 不一致、判断不属于或不可见都按同一个 404 |
 | `insight.predict` | 编排层 | 找学生 / 家长录入的考试安排（`mock` 对应一模、二模），按节点键当前掌握行（`DbMasterySource`）估 80% 区间，写考试类判断（只给 agent）与预测；考试当天零点起返回原结果不再重算；`frozen_at` 未冻结时是预定冻结时间；满分超过 150（契约响应上限）回 400；没有证据回 409 |
 | `insight.reconcile` | 编排层 | 只读对账卡（成绩或考试安排的 ID）；陈述只由判断渲染；卡片由 `jobs.reconcile_exam` 在成绩上传后生成 |
-| `insight.export` / `insight.erase` | BFF（家长） | 经 `GuardianRequests`；缺省不接线回 501（0035 的库函数只授 BFF 会话，lessons 待人确认） |
 | `insight.report` | BFF（学生本人 / 家长） | SIE-02b 第二步（契约草稿追加）：先核对 actor，再复用 `jobs.report_inputs` + `report.build_first_report`（可见范围、一致性、禁用推断）；每句带 `claim_id`，学生版假设标 `preliminary`、不带置信度，家长版每句带 `confidence_band`；无权、没有报告、检查不过同一个 404（阻断编码只记日志）；报告单独上限（每节 200 句、全报告 400 个判断 ID，与契约一致），超出按阻断（`too_many_claims` / `over_length`）同一个 404，不截断；`result.policy_version` 是所用策略配置版本（固定文字须与该版本登记文字逐字一致）；BFF 只转发 `result`，信封外层的 `confidence`、`evidence_ids` 不得转给前端 |
+
+导出与删除不经洞察服务（B15，`specs/b15-export-erase-wiring`）：家长端由 BFF 按家长会话直接调迁移 0035 的库函数，
+删除由 `starbuddy_eraser` 执行（调度器 `execute_due_erasures`）；`insight.export` / `insight.erase` 不在契约里，按未知工具回 404。
 
 BFF 调用的授权再核对（`ActorVerifier`）：`create_app` 缺省用 `DbActorVerifier`，调迁移 0044（草稿）的 `insight.verify_actor`
 （属主 authz，只授洞察服务，只返回真假）；函数不存在或没有执行权限时一律不通过（fail closed）。BFF 的按档案授权照旧，两道都过才放行。

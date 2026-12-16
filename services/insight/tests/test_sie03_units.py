@@ -12,7 +12,6 @@ import pytest
 
 from insight.claims import ClaimRow
 from insight.dispute import NEXT_STEP, STEPS, StubVerificationScheduler, fact_ref, i_know_outcome, step_allowed, verify_by
-from insight.guardian_requests import EXPORT_FORMAT, ExportTicket, erase_result, export_result, ticket_from_erasure, ticket_from_export
 from insight.policy import CONFIG_DIR, PolicyError
 from insight.predict import EXAM_TYPES, PredictInputError, SentenceClaim, check_sentences, predict_interval, reconcile_plan
 from insight.service.contract import contract
@@ -100,8 +99,8 @@ def test_code_sets_match_contract():
     rec = C.doc["components"]["schemas"]["InsightReconcileResponse"]["allOf"][1]["properties"]["result"]["properties"]
     assert set(rec["deviation_directions"]["items"]["enum"]) == set(DIRECTIONS)
     assert set(rec["adjustments"]["items"]["enum"]) == set(ADJUSTMENTS)
-    er = C.doc["components"]["schemas"]["InsightEraseResponse"]["allOf"][1]["properties"]["result"]["properties"]
-    assert set(er["scopes"]["items"]["enum"]) == set(ERASE_SCOPES)
+    # 删除范围只锚 0035 的 registry.erase_scope（test_code_sets_match_migrations）；B15 起契约里没有删除接口
+    assert not any(k.startswith(("InsightExport", "InsightErase")) for k in C.doc["components"]["schemas"])
     assert set(C.doc["components"]["schemas"]["InsightDisputeRequest"]["properties"]["kind"]["enum"]) == {"i_know", "one_off_slip", "data_error"}
     assert set(EXAM_TYPES) == set(C.doc["components"]["schemas"]["ExamSpec"]["properties"]["exam_type"]["enum"])
 
@@ -328,32 +327,6 @@ def test_trigger_rules_quiet_without_signals_or_claims():
     assert evaluate(no_metric, TP, T0) == []
     with pytest.raises(ValueError):
         evaluate(quiet, TP, datetime(2026, 10, 1))
-
-
-# ---------- 导出与删除的形状映射 ----------
-def test_export_and_erase_mapping_is_contract_shaped():
-    job = "00000000-0000-4000-8000-00000000f501"
-    pkg = {"format": EXPORT_FORMAT, "export_job_id": job, "status": "ready", "download_ref": "dl_" + "a" * 64,
-           "expires_at": "2026-10-02T08:00:00+08:00", "student_id": STUDENT, "topics": {"claims": [{"x": 1}]}}
-    t = ticket_from_export(pkg, STUDENT)
-    res = export_result(t)
-    assert "topics" not in res and res["status"] == "ready"
-    env = {"contract_version": "0.9.0", "result": res, "evidence_ids": [], "confidence": 1, "source_version": "algo:sie-export@0.1.0",
-           "model_version": "algo:sie-export@0.1.0", "human_review_required": False}
-    assert C.validate("InsightExportResponse", env) == []
-    assert C.validate("InsightExportResponse", {**env, "result": export_result(ExportTicket(job, "queued"))}) == []
-    with pytest.raises(ValueError):
-        ticket_from_export({**pkg, "student_id": "c2000000-0000-4000-8000-0000000000c2"}, STUDENT)
-    req = {"id": job, "status": "pending", "confirmed_at": T0, "scopes": None}
-    sched = ticket_from_erasure(req, P3.erase_scopes)
-    assert sched.status == "scheduled" and sched.scopes == P3.erase_scopes
-    done = ticket_from_erasure({**req, "status": "executed", "scopes": ["reports", "claim_ledger"]}, P3.erase_scopes)
-    assert done.status == "completed" and done.scopes == ("claim_ledger", "reports")
-    for t2 in (sched, done):
-        assert C.validate("InsightEraseResponse", {**env, "result": erase_result(t2)}) == []
-    for bad in ({**req, "confirmed_at": None}, {**req, "status": "cancelled"}):
-        with pytest.raises(ValueError):
-            ticket_from_erasure(bad, P3.erase_scopes)
 
 
 # ---------- 幂等记录（进程内实现；库实现见 test_sie03_db 与 db/tests/79zq） ----------
