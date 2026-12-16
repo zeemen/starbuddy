@@ -180,29 +180,25 @@ SM=(
   $'信任：预测不核对判断可见\tsrc/http/trust-routes.ts\tconst view = p && shown.has(p.claim_id) ? p : null;\tconst view = p;'
   $'信任：对账句子不核对判断可见\tsrc/http/trust-routes.ts\tconst statements = card.statements.filter((s) => shown.get(s.claim_id) === templateRef(s.template_key, s.template_version) && s.display === \'solid\');\tconst statements = card.statements;'
   $'信任：对账卡保留没有 claim_id 的句子\tsrc/trust/clients.ts\tif (st) statements.push(st); else dropped += 1;\tstatements.push((st ?? s) as RenderedStatement);'
-  $'信任：导出凭据可重复兑换\tsrc/trust/exports.ts\tif (current()) this.#drop(k);  // 送达即作废\t'
-  $'信任：导出兑换不核对发起账号\tsrc/trust/exports.ts\t || e.accountId !== match.accountId) return null;\t) return null;'
-  $'信任：导出兑换不再核绑定\tsrc/http/trust-routes.ts\tif (rows[0]?.linked !== true) {\tif (false) {'
+  # 导出包暂存落库（0081，specs/b22-in-process-state PR 3）：占用排他、次数上限、超时接手、1 小时与总量上限、核对账号 / 学生 / 绑定 / 删除状态、
+  # 删除确认与解除绑定时清掉，这些规则都在库函数与触发器里，变异在 db/tests/mutations.sh 的“导出暂存”组（79zz 发现）。
+  # BFF 下载路由先核绑定与删除状态、库里的占用函数再核一次：去掉 BFF 这一道回的是同一个 404，是等价变异，不登记
+  $'信任：导出凭据可重复兑换\tsrc/trust/exports.ts\t        await finish(true);\n\t'
+  $'信任：导出凭据释放即作废\tsrc/trust/exports.ts\t        const outcome = await finish(false);\t        const outcome = await finish(true);'
+  $'信任：导出结算不带占用序号\tsrc/trust/exports.ts\t[downloadRef, row.claim_seq, delivered]\t[downloadRef, 1, delivered]'
+  $'信任：导出结算失败不兜住\tsrc/http/trust-routes.ts\t          outcome = \'error\';\t          throw new Error(\'synthetic\');'
+  $'信任：导出默认仍按实例暂存\tsrc/http/trust-routes.ts\t    s = new DbExportStore(deps.pool);\t    s = new (class { m = new Map<string, unknown>(); async put(r: string, e: unknown) { this.m.set(r, e); return true; } async claim() { return null; } })() as unknown as ExportStore;'
   $'信任：删除确认不核对会话内凭据\tsrc/http/trust-routes.ts\tif (!safeEqual(b[\'confirm_token\'], confirmTokenFor(ctx, requestId))) return problem(P.CONFIRM_REQUIRED);\t'
   $'信任：删除凭据不绑定会话\tsrc/http/trust-routes.ts\t`${ctx.session!.token}:${requestId}`\t`${ctx.session!.accountId}:${requestId}`'
   # 审查处理（安全审查 M1–M3、H1、H2、L4b；契约审查 L1）
-  $'信任：导出下载不查删除状态\tsrc/http/trust-routes.ts\t  if (await erasureBlocked(ctx.q, id)) {\t  if (false) {'
   $'信任：已确认删除仍可导出\tsrc/http/trust-routes.ts\tif (await erasureBlocked(q, id)) return \'blocked\' as const;\t'
-  $'信任：删除确认不清暂存\tsrc/http/trust-routes.ts\t    exportStore(ctx.deps).purgeStudent(student(ctx));\t'
-  $'信任：解除绑定兑换不清暂存\tsrc/http/trust-routes.ts\t    exportStore(ctx.deps).purgeStudent(id, account);\t'
   $'信任：导出下载日志不记账号摘要\tsrc/http/trust-routes.ts\t  ctx.note(\'account\', logHash(ctx.deps.keys, account));\t'
-  $'信任：暂存不限 1 小时\tsrc/trust/exports.ts\texpiresAt: Math.min(entry.expiresAt, now + MAX_HOLD_MS)\texpiresAt: entry.expiresAt'
-  $'信任：暂存总量不设上限\tsrc/trust/exports.ts\t || this.#total + size > this.maxTotalBytes) return false;\t) return false;'
   # 导出凭据响应写完才作废（specs/export-download-voucher，PR 28 增量审查 N8）：占用排他、断开可重试、重试上限、超时接手、送达判据
-  $'信任：导出凭据占用不排他\tsrc/trust/exports.ts\tif (e.claimUntil > now) return null;\tif (false) return null;'
-  $'信任：导出凭据释放即作废\tsrc/trust/exports.ts\t        e.claimUntil = 0;\\n        return \'released\';\t        this.#drop(k);\\n        return \'released\';'
-  $'信任：导出凭据不设重试上限\tsrc/trust/exports.ts\t        if (e.attempts >= MAX_CLAIMS) {\\n          this.#drop(k);\\n          return \'released_final\';\\n        }\\n\t'
-  $'信任：导出凭据超时接手后旧释放解除新占用\tsrc/trust/exports.ts\tif (!current() || e.claimSeq !== seq) return \'stale\';\tif (!current()) return \'stale\';'
   $'信任：导出下载 finish 即送达（不看连接是否已断）\tsrc/http/server.ts\tconst intact = (): boolean => sock !== null && !sock.destroyed && !sock.errored;\tconst intact = (): boolean => true;'
   # “close 早于 finish 当成送达”不登记：Node 22 里调用过 res.end() 之后，对端重置、服务器自己销毁连接都先发 finish 再发 close，
   # 这个分支走不到，是等价变异（specs/export-download-voucher/lessons.md 经验 3）；分支留作防御
   $'信任：导出下载事务提交失败不释放\tsrc/http/server.ts\t      settle(false);  // handler 的回复没送出去\t      // handler 的回复没送出去'
-  $'信任：导出下载写完不结算\tsrc/http/trust-routes.ts\t      if (delivered) claim.commit();\t      if (delivered) { /* 不作废 */ }'
+  $'信任：导出下载写完不结算\tsrc/http/trust-routes.ts\t          if (delivered) await claim.commit();\t          if (delivered) { /* 不作废 */ }'
   $'信任：删除确认不要求近期登录\tsrc/http/trust-routes.ts\tif (!(await recentLogin(ctx.q, ctx.session!.token))) return problem(P.REAUTH_REQUIRED);\t'
   $'信任：对账卡不核对预测判断\tsrc/http/trust-routes.ts\tif (!pred || pred.prediction_id !== card.prediction_id || !shown.has(pred.claim_id)) {\tif (false) {'
   $'信任：异议结果不要求 fact_ref\tsrc/trust/clients.ts\tif (step === \'open_fact_for_correction\' && (typeof r[\'fact_ref\'] !== \'string\' || !FACT_REF.test(r[\'fact_ref\']))) return null;\t'
@@ -315,8 +311,7 @@ SM=(
   $'H6：新路由不登记样例\tsrc/http/shell-routes.ts\t  read(`${S}/balance`, \'session\', balance),\t  read(`${S}/balance`, \'session\', balance), read(`${S}/balance-copy`, \'session\', balance),'
   $'H6：学生会话可改时长设置\tsrc/http/shell-routes.ts\tauth: \'guardian\', csrf: \'session\', body: true, handler: timeGuardPut\tauth: \'session\', csrf: \'session\', body: true, handler: timeGuardPut'
   $'H6：选科越权回 403\tsrc/http/shell-routes.ts\t    return json(200, Object.fromEntries(ENROLL_KEYS.filter((k) => k in r).map((k) => [k, r[k]])));\\n  } catch (e) {\\n    if (pgCode(e) === \'42501\') return problem(P.NOT_FOUND);\t    return json(200, Object.fromEntries(ENROLL_KEYS.filter((k) => k in r).map((k) => [k, r[k]])));\\n  } catch (e) {\\n    if (pgCode(e) === \'42501\') return problem(P.FORBIDDEN);'
-  # 安全审查 M1：跨对象（自己孩子的路径带兄妹的导出任务与凭据）
-  $'H6：导出兑换不核对学生\tsrc/trust/exports.ts\t || e.studentId !== match.studentId || \t || '
+  # 安全审查 M1：跨对象（自己孩子的路径带兄妹的导出任务与凭据）——0081 起占用函数在库里核对学生，变异在 db/tests/mutations.sh“导出暂存：占用不核对学生”
   # 契约审查 M3：只认本人路由的拒绝码按接口定义（x-sb-not-self）
   $'H6：事件与探针的“不是本人”改回 403\tsrc/http/feature-routes.ts\tReply): Reply =>\\n  o.kind === \'not_found\' ? problem(P.NOT_FOUND)\tReply): Reply =>\\n  o.kind === \'not_found\' ? problem(P.FORBIDDEN)'
   $'H6：方法不对回 404\tsrc/http/server.ts\tif (!found) throw new Stop(P.METHOD_NOT_ALLOWED);\tif (!found) throw new Stop(P.NOT_FOUND);'
@@ -819,7 +814,6 @@ declare -A EXPECT_H6=(
   ["H6：响应带 CORS 放行头"]="H6 授权矩阵|没有 CORS 头"
   ["H6：诊断开始收前端带来的字段"]="H6 计量入口（静态）|诊断开始拒收"
   ["H6：诊断失败不释放预留"]="H6 计量入口（集成）|学习服务确定失败时预留被释放"
-  ["H6：导出兑换不核对学生"]="H6 跨对象|跨对象（兄妹 S2 的二级 ID）POST /students/{student_id}/exports/{export_job_id}/download"
   ["H6：事件与探针的“不是本人”改回 403"]="H6 授权矩阵|不存在 POST /students/{student_id}/events（x-sb-not-self 404）"
   ["H6：考试成绩不核对考试属于这个学生"]="H6 跨对象|跨对象（另一户 T 的二级 ID）POST /students/{student_id}/exams/{exam_id}/score"
 )

@@ -693,6 +693,49 @@ M+=(
   ["提醒计时：BFF 可直接改两列"]="GRANT UPDATE (rest_since, rest_last) ON platform.auth_session TO starbuddy_bff;"
 )
 
+# 导出包暂存（0081，specs/b22-in-process-state PR 3）：由 79zz_export_package 发现（删除覆盖由 79q）。DBMUT_FILTER=导出暂存 只跑这一组
+EP='platform.export_package_put(text, uuid, uuid, bytea)'
+EC='platform.export_package_claim(text, uuid, uuid)'
+EF='platform.export_package_finish(text, integer, boolean)'
+M+=(
+  ["导出暂存：收别的账号发起的任务"]="$(afr "$EP" "' AND j.requested_by = platform.current_account_id()'" "''")"
+  ["导出暂存：收凭据对不上的任务"]="$(afr "$EP" "' AND j.download_ref_digest = v_digest'" "''")"
+  ["导出暂存：收学生对不上的任务"]="$(afr "$EP" "' AND j.student_id = p_student'" "''")"
+  ["导出暂存：不限 1 小时"]="$(afr "$EP" "'least(v_job_expires, now() + interval ''1 hour'')'" "'v_job_expires'") ALTER TABLE platform.export_package DROP CONSTRAINT export_package_hold;"
+  ["导出暂存：单包不设上限"]="$(afr "$EP" "'IF v_size > 8388608 THEN'" "'IF false THEN'") ALTER TABLE platform.export_package DROP CONSTRAINT export_package_body_check;"
+  ["导出暂存：总量不设上限"]="$(afr "$EP" "' + v_size > 67108864'" "' + v_size < 0'")"
+  ["导出暂存：条数不设上限"]="$(afr "$EP" "'WHERE e.expires_at > now()) >= 200'" "'WHERE e.expires_at > now()) >= 200000'")"
+  ["导出暂存：过期的也算总量"]="$(afr "$EP" "'(SELECT coalesce(sum(octet_length(e.body)), 0) FROM platform.export_package e WHERE e.expires_at > now())'" "'(SELECT coalesce(sum(octet_length(e.body)), 0) FROM platform.export_package e)'")"
+  ["导出暂存：占用不核对账号"]="$(afr "$EC" "' OR e.account_id IS DISTINCT FROM platform.current_account_id()'" "''")"
+  ["导出暂存：占用不核对任务"]="$(afr "$EC" "'NOT FOUND OR e.export_job_id <> p_job OR '" "'NOT FOUND OR '")"
+  ["导出暂存：占用不核对学生"]="$(afr "$EC" "' OR e.student_id <> p_student'" "''")"
+  ["导出暂存：占用不再核绑定"]="$(afr "$EC" "'IF NOT platform.is_linked_guardian(p_student)'" "'IF false'")"
+  ["导出暂存：占用不查删除请求"]="$(afr "$EC" "'(r.status = ''executed'' OR (r.status = ''pending'' AND r.confirmed_at IS NOT NULL))'" "'r.status = ''executed'''")"
+  ["导出暂存：过期仍可占用"]="$(afr "$EC" "'IF e.expires_at <= now() THEN'" "'IF false THEN'")"
+  ["导出暂存：占用不排他"]="$(afr "$EC" "'IF e.claim_until IS NOT NULL AND e.claim_until > now() THEN'" "'IF false THEN'")"
+  ["导出暂存：占用不设次数上限"]="$(afr "$EC" "'IF e.attempts >= 3 THEN'" "'IF false THEN'") ALTER TABLE platform.export_package DROP CONSTRAINT export_package_attempts_check;"
+  ["导出暂存：占用超时 1 小时"]="$(afr "$EC" "'claim_until = now() + interval ''2 minutes'''" "'claim_until = now() + interval ''1 hour'''")"
+  ["导出暂存：占用不记序号"]="$(afr "$EC" "'claim_seq = x.claim_seq + 1'" "'claim_seq = greatest(x.claim_seq, 1)'")"
+  ["导出暂存：写完不作废"]="$(afr "$EF" "'      PERFORM platform.export_package_drop(e.download_ref_digest);  -- 送达即作废'" "'      NULL;  -- 送达即作废'")"
+  ["导出暂存：释放即作废"]="$(afr "$EF" "'  UPDATE platform.export_package x SET claim_until = NULL WHERE x.download_ref_digest = e.download_ref_digest;'" "'  PERFORM platform.export_package_drop(e.download_ref_digest);'")"
+  ["导出暂存：次数用完释放不作废"]="$(afr "$EF" "'    RETURN ''released_final'';'" "'    UPDATE platform.export_package x SET claim_until = NULL WHERE x.download_ref_digest = e.download_ref_digest; RETURN ''released_final'';'") $(afr "$EF" "'  IF e.attempts >= 3 THEN
+    PERFORM platform.export_package_drop(e.download_ref_digest);'" "'  IF e.attempts >= 3 THEN'")"
+  ["导出暂存：旧占用的释放解除新占用"]="$(afr "$EF" "' OR e.claim_seq <> p_seq'" "''")"
+  ["导出暂存：别的账号可结算"]="$(afr "$EF" "'  IF FOUND AND e.account_id IS DISTINCT FROM platform.current_account_id() THEN'" "'  IF false THEN'")"
+  ["导出暂存：解除绑定不清暂存"]="DROP TRIGGER export_package_on_unlink ON platform.guardian_student_link;"
+  ["导出暂存：解除绑定清掉全部家长的"]="$(afr 'platform.export_package_on_unlink()' "'NEW.student_id, NEW.guardian_account_id'" "'NEW.student_id, NULL'")"
+  ["导出暂存：删除确认不清暂存"]="DROP TRIGGER export_package_on_erasure_confirm ON platform.erasure_request;"
+  ["导出暂存：删除发起即清暂存"]="DROP TRIGGER export_package_on_erasure_confirm ON platform.erasure_request; CREATE TRIGGER export_package_on_erasure_confirm AFTER INSERT ON platform.erasure_request FOR EACH ROW EXECUTE FUNCTION platform.export_package_on_erasure_confirm();"
+  ["导出暂存：清理不分账号"]="$(afr 'platform.export_package_purge(uuid, uuid)' "' AND (p_account IS NULL OR account_id = p_account)'" "''")"
+  ["导出暂存：保留期清理删未过期的"]="$(afr 'platform.retention_purge_export_package(timestamptz, integer)' "'WHERE x.expires_at <= p_now'" "'WHERE true'")"
+  ["导出暂存：保留期清理不分批"]="$(afr 'platform.retention_purge_export_package(timestamptz, integer)' "' LIMIT p_batch'" "''")"
+  ["导出暂存：不随删除执行删除"]="UPDATE platform.personal_table_registry SET strategy = 'exempt', exempt_reason = 'x', delete_order = NULL, erase_scope = NULL WHERE relname = 'export_package'; REVOKE DELETE ON platform.export_package FROM starbuddy_eraser;"
+  ["导出暂存：不挂删除封口"]="DROP TRIGGER erasure_fence ON platform.export_package;"
+  ["导出暂存：BFF 可直接读表"]="GRANT SELECT ON platform.export_package TO starbuddy_bff; CREATE POLICY m ON platform.export_package FOR SELECT TO starbuddy_bff USING (true);"
+  ["导出暂存：BFF 可按学生清掉"]="GRANT EXECUTE ON FUNCTION platform.export_package_purge(uuid, uuid) TO starbuddy_bff;"
+  ["导出暂存：学习服务可占用"]="GRANT EXECUTE ON FUNCTION $EC TO starbuddy_learning;"
+)
+
 # 计量只读函数（0030，specs/unified-shell-sprint4 H3）：由 79l_meter_guard 发现（去掉授权检查也被 80 的函数越权矩阵发现）
 MG='platform.meter_guard_status(uuid)'
 M+=(

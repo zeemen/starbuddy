@@ -154,6 +154,11 @@ SELECT t.ok(NOT EXISTS (
      AND NOT (p.oid = 'insight.retention_purge_tool_idempotency(timestamptz, integer)'::regprocedure AND g.nspname = 'insight' AND g.relname = 'tool_idempotency')
      -- 0072：考试记录逐条删除只删录入人本人的一条（学生本人 / 已绑定家长本人，只授 BFF；79zr）
      AND NOT (p.oid = 'insight.delete_exam_record(uuid, uuid)'::regprocedure AND g.nspname = 'insight' AND g.relname = 'exam_record')
+     -- 0081（B22 PR 3）：导出包暂存只删暂存本身——按凭据摘要作废一份、删除确认与解除绑定时按学生（加账号）清掉、过期即删；
+     -- 前两个是内部函数，不授任何应用角色；保留期清理只授调度器（79zz）
+     AND NOT (p.oid = 'platform.export_package_drop(bytea)'::regprocedure AND g.nspname = 'platform' AND g.relname = 'export_package')
+     AND NOT (p.oid = 'platform.export_package_purge(uuid, uuid)'::regprocedure AND g.nspname = 'platform' AND g.relname = 'export_package')
+     AND NOT (p.oid = 'platform.retention_purge_export_package(timestamptz, integer)'::regprocedure AND g.nspname = 'platform' AND g.relname = 'export_package')
      AND (p.prosrc ~* ('delete\s+from\s+(only\s+)?"?' || g.nspname || '"?\s*\.\s*"?' || g.relname || '"?(\s|;|$)')
           OR p.prosrc ~* 'delete\s+from\s+%[is]')),
   '攻击面：除删除执行函数外，没有函数删除个人层清单里的表');
@@ -347,6 +352,12 @@ INSERT INTO t.function_matrix_exempt VALUES
   ('platform.auth_session_rest_touch(text,interval)',
    '提醒计时（0080）：参数是令牌与建议休息时长，只读写这个令牌自己的学生会话上的两个时间戳，没有别的对象可作参数；79zy_auth_rest'),
   ('platform.auth_session_rest_ack(text)', '提醒“知道了”（0080）：参数是令牌，只重置这个令牌自己的学生会话的计时；79zy_auth_rest'),
+  ('platform.export_package_put(text,uuid,uuid,bytea)',
+   '导出包暂存（0081）：第一个参数是下载凭据；只收当前账号刚建的导出任务（凭据摘要、任务、学生、发起人都对上，否则 42501）；79zz_export_package'),
+  ('platform.export_package_claim(text,uuid,uuid)',
+   '导出包占用（0081）：第一个参数是下载凭据；凭据、任务、学生、当前账号都对上且仍是有效绑定家长才返回，否则无行；79zz_export_package'),
+  ('platform.export_package_finish(text,integer,boolean)',
+   '导出包结算（0081）：参数是下载凭据与占用序号；别的账号的凭据什么也不改（stale）；79zz_export_package'),
   ('platform.auth_rate_hit(text,bytea,integer,integer)', '限流计数（0029）：键是摘要，不涉及学生；79k_auth_session 的限流断言'),
   ('insight.record_behavior_event(uuid,text,jsonb,timestamp with time zone,uuid)',
    '第二个 uuid 是幂等键（按学生隔离）；只认学生本人：79g_behavior_events 的“学生不能给别的学生写事件”“家长不能冒充学生写事件”'),

@@ -17,6 +17,7 @@ PLT-23 数据维护（specs/plt23-data-maintenance，迁移 0062、0063）补了
   之后读 platform.partition_horizon，任何一张表已建到的最后一个月不足“当月 + 3 个月”就退出码 1（告警；正常情况下续建后是当月 + 6）；
 - 保留期清理（五个 retention_purge_* 函数，只授 starbuddy_scheduler）：写入幂等 30 天、验证码过期后 1 天、会话失效后 30 天、
   限流计数 2 天、行为事件 180 天（保留期写在库函数里，这里不另设）；每张表小批量循环、一批不满即停，同上。
+  之后加入同一循环的：0070 洞察服务幂等记录、0081 导出包暂存（都是过期即删）。
 命令行（services/scheduler 按时间表以子进程调用；也可手动，只连本机数据库）：
 
   SCHEDULER_ENV=dev SCHEDULER_DATABASE_URL=postgresql://...@localhost/... python -m insight.scheduled freeze
@@ -163,7 +164,7 @@ HORIZON_FUNC = "platform.partition_horizon"
 MIN_MONTHS_AHEAD = 3                             # 续建之后，任何一张表已建到的最后一个月不足“当月 + 3 个月”即告警（spec 默认）
 PARTITIONED = ("attempt", "evidence_event", "model_call_log", "usage_ledger")
 # 表 → 库函数（保留期写在库函数里：写入幂等 30 天、验证码过期后 1 天、会话失效后 30 天、限流计数 2 天、行为事件 180 天；
-# 0070 洞察服务幂等记录：过期（24 小时有效期）即删）
+# 0070 洞察服务幂等记录：过期（24 小时有效期）即删；0081 导出包暂存：过期（最长 1 小时）即删）
 RETENTION_FUNCS = {
     "ingest_request": "platform.retention_purge_ingest_request",
     "auth_otp_challenge": "platform.retention_purge_auth_otp",
@@ -171,6 +172,7 @@ RETENTION_FUNCS = {
     "auth_rate_counter": "platform.retention_purge_auth_rate_counter",
     "behavior_event": "insight.retention_purge_behavior_event",
     "tool_idempotency": "insight.retention_purge_tool_idempotency",
+    "export_package": "platform.retention_purge_export_package",
 }
 
 
@@ -188,7 +190,7 @@ async def ensure_partitions(conn: asyncpg.Connection) -> dict[str, Any]:
 
 
 async def purge_retention(conn: asyncpg.Connection, batch: int = 1000, max_batches: int = 10_000) -> tuple[dict[str, int], int, bool]:
-    """六张表依次清理（0063 的五张与 0070 的幂等记录）：每张表每批一个事务、一批不满即停。返回（表 → 删除条数, 总批次数, 是否有表到了批次上限仍可能有到期）"""
+    """七张表依次清理（0063 的五张、0070 的幂等记录与 0081 的导出包暂存）：每张表每批一个事务、一批不满即停。返回（表 → 删除条数, 总批次数, 是否有表到了批次上限仍可能有到期）"""
     if not 1 <= batch <= MAX_PURGE_BATCH or max_batches < 1:
         raise ValueError("batch must be 1-10000 and max_batches positive")
     await assert_scheduler_role(conn)
@@ -283,7 +285,7 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     mp.add_argument("--batch", type=int, default=1000, help=f"每批条数（1–{MAX_PURGE_BATCH}，每批一个事务）")
     mp.add_argument("--max-batches", type=int, default=10_000, help="本轮最多批次（到了上限仍有到期时退出码 1，下一轮接着处理）")
     sub.add_parser("partition-ensure", help="分区续建（platform.ensure_partitions_ahead）；续建后仍有表剩余不足 3 个月时退出码 1")
-    rp = sub.add_parser("retention-purge", help="过程数据保留期清理（五个 retention_purge_* 函数）")
+    rp = sub.add_parser("retention-purge", help="过程数据保留期清理（七个 retention_purge_* 函数）")
     rp.add_argument("--batch", type=int, default=1000, help=f"每批条数（1–{MAX_PURGE_BATCH}，每批一个事务）")
     rp.add_argument("--max-batches", type=int, default=10_000, help="每张表本轮最多批次（到了上限仍有到期时退出码 1，下一轮接着处理）")
     sc = sub.add_parser("spot-check", help="判分抽检进统一复核队列（platform.review_sample_spot_checks）")

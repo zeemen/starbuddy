@@ -17,7 +17,6 @@ import { TRUST_ROUTES } from '../src/http/trust-routes.ts';
 import { loadShellConfig, type ShellConfig } from '../src/shell/config.ts';
 import type { ExplainRequest, InsightClient, RenderedStatement } from '../src/shell/insight-client.ts';
 import type { DisputeClient, DisputeOutcome, DisputeRequest, ExamViewClient, ExamViewRequest, WithdrawOutcome, WithdrawRequest } from '../src/trust/clients.ts';
-import { CLAIM_HOLD_MS, MemoryExportStore } from '../src/trust/exports.ts';
 import { TRUST_FEATURES } from '../src/trust/features.ts';
 import { HASHED_FIELDS, LOG_FIELDS } from '../src/observability/log.ts';
 import { ensureExamScopeNodes, HAS_DB, setupHarness, type Harness } from './harness.ts';
@@ -32,9 +31,7 @@ let shell: ShellHarness;  // 开关全开
 let off: ShellHarness;    // 缺省（开关全关）
 let dropExamScope: () => Promise<void> = async () => {};
 const logs: Record<string, unknown>[] = [];
-let offset = 0;  // 注入时钟的偏移（导出包占用超时用）
-// 单包上限放大：中途断开的用例用 32 MB 合成包，保证本机回环的内核缓冲吃不下（specs/export-download-voucher）
-const store = new MemoryExportStore(200, 64 * 1024 * 1024, 256 * 1024 * 1024);
+// 导出包暂存在库里（0081，BFF 默认的 DbExportStore）：本文件不注入替身，多实例兑换用共用同一库与密钥的第二个实例核对
 
 // ---------------------------------------------------------------- 假洞察服务
 class FakeDispute implements DisputeClient {
@@ -173,13 +170,18 @@ before(async () => {
   await h.su.query(`INSERT INTO platform.account (id, kind) VALUES ($1, 'guardian'), ($2, 'guardian')`, [coGuardian, unlinked]);
   await h.su.query(`INSERT INTO platform.guardian_student_link (guardian_account_id, student_id, granted_via) VALUES ($1, $2, 'household_creator')`,
                    [coGuardian, F.kid.id]);
-  shell = await startShell(h.bff, h.su, { log: (l) => logs.push(l), shell: { config: cfg, insight }, now: () => new Date(Date.now() + offset),
-                                          trust: { features: new Set(TRUST_FEATURES), dispute: disputes, exams, exports: store } });
+  shell = await startShell(h.bff, h.su, { log: (l) => logs.push(l), shell: { config: cfg, insight },
+                                          trust: { features: new Set(TRUST_FEATURES), dispute: disputes, exams } });
   off = await startShell(h.bff, h.su, { log: () => undefined, shell: { config: cfg } });
+  // 中途断开的用例要 32 MB 的合成包（本机回环的内核缓冲吃不下，specs/export-download-voucher），超过库里 8 MB 的单包上限：
+  // 本文件期间由超级用户临时去掉这条约束，结束时删掉合成大包再加回（单包上限本身由 db/tests/79zz 覆盖）
+  await h.su.query('ALTER TABLE platform.export_package DROP CONSTRAINT export_package_body_check');
 });
 
 after(async () => {
   if (!HAS_DB) return;
+  await h.su.query(`DELETE FROM platform.export_package WHERE octet_length(body) > 8388608`);
+  await h.su.query('ALTER TABLE platform.export_package ADD CONSTRAINT export_package_body_check CHECK (octet_length(body) BETWEEN 1 AND 8388608)');
   await shell.close();
   await off.close();
   await dropExamScope();
@@ -714,7 +716,8 @@ test('导出：绑定家长建任务、拿一次性凭据；经 BFF 兑换一次
   } finally {
     await relink(coGuardian, F.kid.id);  // 绑定只能解除不能恢复：重新绑定一条
   }
-  // 解除绑定时的兑换尝试清掉了这位家长的暂存：重新绑定后旧凭据也不能再用（安全审查 M1）
+  // 解除绑定时库里的触发器清掉了这位家长的暂存（0081）：重新绑定后旧凭据也不能再用（安全审查 M1）
+  assert.equal(await packages(y.body.download_ref), 0, '解除绑定即清掉这位家长的暂存');
   assert.equal((await post(coGuardian, `/students/${F.kid.id}/exports/${y.body.export_job_id}/download`, { download_ref: y.body.download_ref })).status, 404);
   // 访问日志：导出与兑换记账号摘要与任务 ID（安全审查 M2），不记账号原文与凭据
   const lines = logs.filter((l) => l['guardian_op'] === 'export' || l['guardian_op'] === 'export_download');
@@ -722,16 +725,49 @@ test('导出：绑定家长建任务、拿一次性凭据；经 BFF 兑换一次
   assert.ok(lines.some((l) => l['export_job'] === x.body.export_job_id));
 });
 
+test('导出（多实例，B22 PR 3）：一个实例导出，共用同一库与密钥的另一个实例兑换成功；兑换后两边都 404', { skip: !HAS_DB }, async () => {
+  const x = await post(F.guardian, `/students/${F.kid.id}/exports`);
+  assert.equal(x.status, 201, x.text);
+  assert.equal(await packages(x.body.download_ref), 1, '暂存在库里');
+  const twin = await startShell(h.bff, h.su, { log: () => undefined, shell: { config: cfg, insight }, keys: shell.keys,
+                                               trust: { features: new Set(TRUST_FEATURES), dispute: disputes, exams } });
+  const dl = `/students/${F.kid.id}/exports/${x.body.export_job_id}/download`;
+  try {
+    const gSess = await shell.sessionFor(F.guardian);
+    const d = await callAs(twin.base, 'POST', dl, gSess, { download_ref: x.body.download_ref });
+    assert.equal(d.status, 200, d.text);
+    assert.equal(d.body.export_job_id, x.body.export_job_id);
+    for (let i = 0; i < 200 && (await packages(x.body.download_ref)) > 0; i += 1) await new Promise((r) => setTimeout(r, 25));
+    assert.equal(await packages(x.body.download_ref), 0, '写完即作废（库里删除）');
+    assert.equal((await callAs(twin.base, 'POST', dl, gSess, { download_ref: x.body.download_ref })).status, 404);
+  } finally {
+    await twin.close();
+  }
+  assert.equal((await post(F.guardian, dl, { download_ref: x.body.download_ref })).status, 404, '发起导出的实例也拿不到了');
+});
+
 // ---------------------------------------------------------------- 导出凭据：响应写完才作废（specs/export-download-voucher，PR 28 增量审查 N8）
 
 const BIG = 32 * 1024 * 1024;
-/** 暂存一份合成大包（绑定给定家长与孩子），返回凭据、任务与内容 */
-function stageBig(account: string, kid: string): { ref: string; job: string; body: string } {
+/** 库里这张凭据的暂存条数（0 或 1） */
+async function packages(ref: string): Promise<number> {
+  const { rows } = await h.su.query(`SELECT count(*)::int AS n FROM platform.export_package WHERE download_ref_digest = sha256(convert_to($1, 'UTF8'))`, [ref]);
+  return rows[0].n;
+}
+/** 暂存一份合成大包（绑定给定家长与孩子），返回凭据、任务与内容：超级用户直接写导出任务与暂存行（不占导出次数；
+ *  暂存函数本身由 db/tests/79zz 覆盖），合成包 32 MB，保证本机回环的内核缓冲吃不下（specs/export-download-voucher） */
+async function stageBig(account: string, kid: string): Promise<{ ref: string; job: string; body: string }> {
   const ref = `dl_${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`;
-  const job = randomUUID();
   const body = JSON.stringify({ format: 'starbuddy-export@1', pad: 'x'.repeat(BIG) });
-  const now = Date.now() + offset;
-  assert.ok(store.put(ref, { jobId: job, studentId: kid, accountId: account, expiresAt: now + 600_000, body }, now));
+  // 导出任务记成两天前建的（不占这个孩子“24 小时 10 次”的导出上限；任务本身已过期不要紧：兑换只看暂存行的有效期）
+  const { rows } = await h.su.query(
+    `INSERT INTO platform.export_job (student_id, requested_by, status, download_ref_digest, expires_at, topics, row_count, created_at)
+     VALUES ($1, $2, 'ready', sha256(convert_to($3, 'UTF8')), now() - interval '1 day', '{}', 0, now() - interval '2 days') RETURNING id`,
+    [kid, account, ref]);
+  const job = String(rows[0].id);
+  await h.su.query(`INSERT INTO platform.export_package (download_ref_digest, export_job_id, student_id, account_id, body, expires_at)
+                    VALUES (sha256(convert_to($1, 'UTF8')), $2, $3, $4, convert_to($5, 'UTF8'), now() + interval '10 minutes')`,
+                   [ref, job, kid, account, body]);
   return { ref, job, body };
 }
 
@@ -778,7 +814,7 @@ const dropOnce = async (account: string, kid: string, x: { job: string; ref: str
 };
 
 test('导出凭据：中途断开可在原有效期内再兑换；占用中并发的第二个请求与“凭据不对”同一个 404；写完才作废', { skip: !HAS_DB, timeout: 120_000 }, async () => {
-  const x = stageBig(F.guardian, F.kid.id);
+  const x = await stageBig(F.guardian, F.kid.id);
   const dl = `/students/${F.kid.id}/exports/${x.job}/download`;
   const wrong = await post(F.guardian, dl, { download_ref: `dl_${'e'.repeat(64)}` });
   assert.equal(wrong.status, 404);
@@ -792,17 +828,12 @@ test('导出凭据：中途断开可在原有效期内再兑换；占用中并�
   assert.equal(text, x.body, '重试拿到完整的同一份包');
   assert.deepEqual(await waitSettled(x.job, 2), ['released', 'delivered']);
   same(await post(F.guardian, dl, { download_ref: x.ref }), wrong, '写完即作废');
-  offset += CLAIM_HOLD_MS + 1;  // 是作废而不是一直占着：拨过占用超时仍 404
-  try {
-    same(await post(F.guardian, dl, { download_ref: x.ref }), wrong, '拨过占用超时仍作废');
-  } finally {
-    offset -= CLAIM_HOLD_MS + 1;
-  }
+  assert.equal(await packages(x.ref), 0, '是作废（库里删除）而不是一直占着');
   assert.equal(settledLines(x.job).length, 2, '拿不到占用的请求不结算');
 });
 
 test('导出凭据：最多 3 次，第 3 次也没写完即作废；之后 404', { skip: !HAS_DB, timeout: 120_000 }, async () => {
-  const x = stageBig(F.guardian, F.kid.id);
+  const x = await stageBig(F.guardian, F.kid.id);
   for (let i = 1; i <= 3; i += 1) {
     await dropOnce(F.guardian, F.kid.id, x);
     await waitSettled(x.job, i);
@@ -811,8 +842,8 @@ test('导出凭据：最多 3 次，第 3 次也没写完即作废；之后 404'
   assert.equal((await post(F.guardian, `/students/${F.kid.id}/exports/${x.job}/download`, { download_ref: x.ref })).status, 404);
 });
 
-test('导出凭据：占用中家长解除绑定，断开后再兑换 404 并清掉暂存；重新绑定也不能再用（授权口径不变）', { skip: !HAS_DB, timeout: 120_000 }, async () => {
-  const x = stageBig(coGuardian, F.kid.id);
+test('导出凭据：占用中家长解除绑定即清掉暂存（库里的触发器），断开后的释放是 stale；再兑换 404；重新绑定也不能再用（授权口径不变）', { skip: !HAS_DB, timeout: 120_000 }, async () => {
+  const x = await stageBig(coGuardian, F.kid.id);
   const held = await rawDownload(coGuardian, F.kid.id, x.job, x.ref);
   assert.equal(held.status, 200);
   // 别的家长、别的孩子路径带这张凭据：404（占用不放松绑定）
@@ -820,18 +851,18 @@ test('导出凭据：占用中家长解除绑定，断开后再兑换 404 并清
   assert.equal((await post(O.guardian, `/students/${O.kid.id}/exports/${x.job}/download`, { download_ref: x.ref })).status, 404);
   await h.su.query(`UPDATE platform.guardian_student_link SET status = 'revoked' WHERE guardian_account_id = $1 AND student_id = $2 AND status = 'active'`, [coGuardian, F.kid.id]);
   try {
+    assert.equal(await packages(x.ref), 0, '解除绑定即清掉这位家长的暂存（占用中也清）');
     held.drop();
-    assert.deepEqual(await waitSettled(x.job, 1), ['released']);
+    assert.deepEqual(await waitSettled(x.job, 1), ['stale'], '暂存已清掉：释放什么也不改');
     assert.equal((await post(coGuardian, `/students/${F.kid.id}/exports/${x.job}/download`, { download_ref: x.ref })).status, 404);
   } finally {
     await relink(coGuardian, F.kid.id);
   }
-  assert.equal(store.purgeStudent(F.kid.id, coGuardian), 0, '解除绑定时的兑换尝试已清掉暂存');
   assert.equal((await post(coGuardian, `/students/${F.kid.id}/exports/${x.job}/download`, { download_ref: x.ref })).status, 404);
 });
 
 test('导出凭据：兑换与结算的日志只有白名单里的元数据，账号是摘要，不含凭据与包内容', { skip: !HAS_DB, timeout: 60_000 }, async () => {
-  const x = stageBig(F.guardian, F.kid.id);
+  const x = await stageBig(F.guardian, F.kid.id);
   const held = await rawDownload(F.guardian, F.kid.id, x.job, x.ref);
   await held.rest();
   await waitSettled(x.job, 1);
@@ -883,7 +914,7 @@ test('删除：发起 → 会话内二次确认（换会话、错凭据 403）�
   }
   // 多实例（B22 PR 1）：会话在本实例登录，换一个共用同一库与密钥的实例确认，照样算近期登录（原来记在进程内，换实例一律 403）
   const twin = await startShell(h.bff, h.su, { log: () => undefined, shell: { config: cfg, insight }, keys: shell.keys,
-                                               trust: { features: new Set(TRUST_FEATURES), dispute: disputes, exams, exports: store } });
+                                               trust: { features: new Set(TRUST_FEATURES), dispute: disputes, exams } });
   let ok: Awaited<ReturnType<typeof callAs>>;
   try {
     ok = await callAs(twin.base, 'POST', confirm, gSess, { confirm_token: fresh.body.confirm_token });
@@ -938,17 +969,23 @@ test('删除已确认：未兑换的导出包作废、下载 404、不能新导�
   const kid = O.kid.id;
   const a = await post(O.guardian, `/students/${kid}/exports`);
   assert.equal(a.status, 201, a.text);
-  const before = store.size;
+  assert.equal(await packages(a.body.download_ref), 1);
   shell.forget(O.guardian);  // 重新登录：删除确认要求近期登录
   const r = await post(O.guardian, `/students/${kid}/erasure`);
   assert.equal((await post(O.guardian, `/students/${kid}/erasure/${r.body.request_id}/confirm`, { confirm_token: r.body.confirm_token })).status, 200);
-  assert.equal(store.size, before - 1, '确认时清掉该学生的暂存');
+  assert.equal(await packages(a.body.download_ref), 0, '确认时库里的触发器清掉该学生的暂存');
   assert.equal((await post(O.guardian, `/students/${kid}/exports/${a.body.export_job_id}/download`, { download_ref: a.body.download_ref })).status, 404);
-  // 另一个实例上确认的删除（本实例的暂存没被清）：兑换时查到已确认的删除请求，同样 404 并清掉
+  // 触发器失效时的第二道：超级用户放回一份暂存（确认之后），兑换时查到已确认的删除请求，同样 404
   const ref = `dl_${'7'.repeat(64)}`;
-  assert.ok(store.put(ref, { jobId: a.body.export_job_id, studentId: kid, accountId: O.guardian, expiresAt: Date.now() + 600_000, body: '{}' }, Date.now()));
-  assert.equal((await post(O.guardian, `/students/${kid}/exports/${a.body.export_job_id}/download`, { download_ref: ref })).status, 404);
-  assert.equal(store.purgeStudent(kid), 0, '兑换时已清掉');
+  await h.su.query(`INSERT INTO platform.export_package (download_ref_digest, export_job_id, student_id, account_id, body, expires_at)
+                    VALUES (sha256(convert_to($1, 'UTF8')), $2, $3, $4, '\\x7b7d', now() + interval '10 minutes')`,
+                   [ref, a.body.export_job_id, kid, O.guardian]);
+  try {
+    assert.equal((await post(O.guardian, `/students/${kid}/exports/${a.body.export_job_id}/download`, { download_ref: ref })).status, 404);
+    assert.equal(await packages(ref), 1, '拿不到：没有占用，也没有改动');
+  } finally {
+    await h.su.query(`DELETE FROM platform.export_package WHERE download_ref_digest = sha256(convert_to($1, 'UTF8'))`, [ref]);
+  }
   const blocked = await post(O.guardian, `/students/${kid}/exports`);
   assert.equal(blocked.status, 409);
   assert.equal(blocked.text, P.STATE_CONFLICT);
