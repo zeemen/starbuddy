@@ -185,7 +185,7 @@
 | I-6 | `insight.predict`：请求满分 1–300，而响应 `low` / `high` 与 `actual_score` 上限 150，满分超过 150 时回 400；`scope_node_ids` 契约 400、库里 64 | 只登记，未改契约 | 洞察服务、考情库 | 【IS】:611,632-633,661；`specs/sie-03-dispute-reconcile/lessons.md:159` | |
 | I-7 | `insight.reconcile`：`exam_record_id` 接受两种 ID；学生版 / 家长版对账卡没有读取工具；预测与对账卡没有 BFF 只读工具（如 `insight.exam_view`） | 待人定：契约新增工具，或给 BFF 读授权（迁移） | BFF（两个 GET 现回 503） | `specs/sie-03-dispute-reconcile/lessons.md:162,225` | |
 | I-8 | `insight.record` 的写入路径：给编排层开写入函数，还是从 v1.0 去掉或改只读转发；`BehaviorEvent` 加 payload 与探针事件 | 待人定（迁移、契约） | 编排层、BFF 行为事件 | `specs/sie-02b-claims-first-report/lessons.md:59-60`；`specs/behavior-events-sprint2/lessons.md:47` | |
-| I-9 | `insight.export` / `insight.erase`：契约的一次性确认码、异步导出与库里的“发起 → 24 小时确认 → 冷静期 7 天”不一致；洞察服务没有执行权限，缺省回 501 | 待人定：BFF 直接调库函数并把两个工具移出洞察服务，或给洞察服务授权 | BFF、迁移 0035 | `specs/sie-03-dispute-reconcile/lessons.md:167-170`；【IS】:191,210 | |
+| I-9 | `insight.export` / `insight.erase`：契约的一次性确认码、异步导出与库里的“发起 → 24 小时确认 → 冷静期 7 天”不一致；洞察服务没有执行权限，缺省回 501 | 已定（2026-12-16，B15）：BFF 直接调库函数，两个工具已从洞察服务契约草稿移出 | BFF、迁移 0035 | `specs/sie-03-dispute-reconcile/lessons.md:167-170`；【IS】:191,210 | |
 | I-10 | `insight.report`（第十个工具）：只给 BFF；信封外层溯源字段不得转发前端；首份报告的取用接口 | 已在草稿内；取用接口待定 | BFF 首份报告 | 【IS】:225-237；`specs/sie-02b-claims-first-report/lessons.md:70` | |
 | I-11 | 周报工具：新增 `insight.weekly` 或扩展 `insight.claims`（现在 BFF 直读迁移 0036） | 待人定 | BFF 周报 | `specs/trust-ui-sprint5/lessons.md:163` | |
 | I-12 | 错误码：服务特有错误码未进枚举；冲突 / 证据不足暂用 409 + `INVALID_REQUEST` | 原定 W4 冻结时一起定 | 插件 API 共享 Problem 枚举 | `specs/service-openapi-v0.9/lessons.md:142`；`specs/sie-03-dispute-reconcile/lessons.md:164` | |

@@ -61,8 +61,16 @@ def contract_sets() -> dict[str, set[str]]:
         "next_step": set(_result(c, "InsightDisputeResponse")["next_step"]["enum"]),
         "direction": set(_result(c, "InsightReconcileResponse")["deviation_directions"]["items"]["enum"]),
         "adjustment": set(_result(c, "InsightReconcileResponse")["adjustments"]["items"]["enum"]),
-        "erase_scope": set(_result(c, "InsightEraseResponse")["scopes"]["items"]["enum"]),
     }
+
+
+def registry_erase_scopes() -> set[str]:
+    """删除范围编码只以 0035 个人层清单的 erase_scope 为准（B15：契约里不再有删除接口）"""
+    s35 = read(MIG / "0035_platform__erasure.up.sql")
+    scopes = s35.split("erase_scope        text CHECK (erase_scope IN (", 1)[1].split(")", 1)[0]
+    found = set(re.findall(r"'([a-z_]+)'", scopes))
+    assert found, "0035 里找不到 erase_scope 的取值"
+    return found
 
 
 def bff_sets() -> dict[str, set[str]]:
@@ -229,7 +237,7 @@ def migration_files() -> list[Path]:
 
 
 def insight_module_files() -> list[Path]:
-    names = ("dispute", "predict", "triggers", "guardian_requests", "sie03_policy", "store_sie03", "jobs", "scheduled")
+    names = ("dispute", "predict", "triggers", "sie03_policy", "store_sie03", "jobs", "scheduled")
     return [INSIGHT / "insight" / f"{n}.py" for n in names]
 
 
@@ -312,7 +320,7 @@ SOURCES: dict[str, tuple[Callable[[], set[str]], set[str]]] = {
     "migrations": (migration_strings, {"i_know", "self_statement_recorded", "plan_review_node", "diagnosis_optimistic", "uploads",
                                        "insight.dispute", "platform.error_attribution"}),
     "bff": (bff_strings, {"i_know", "verification_scheduled", "calculation_slip", "confirm_expired", "state_conflict", "reauth_required"}),
-    "contract": (contract_strings, {"i_know", "one_off_slip", "diagnosis_optimistic", "claim_ledger", "bff"}),
+    "contract": (contract_strings, {"i_know", "one_off_slip", "diagnosis_optimistic", "item_type_transfer", "bff"}),  # B15 起契约里没有删除范围
     "web": (web_strings, {"dispute.kind.2", "i_know", "one_off_slip"}),
 }
 
@@ -382,7 +390,7 @@ def test_raw_codes_never_rendered():
 
 
 def test_every_code_has_a_placeholder_mapping():
-    """前端拿到的每个编码都有映射到占位键（映射缺了才可能想去渲染原文）；编码集合从契约与 BFF 接口派生"""
+    """前端拿到的每个编码都有映射到占位键（映射缺了才可能想去渲染原文）；编码集合从契约、BFF 接口与 0035 清单派生"""
     src = strip_ts_comments(read(COPY_TS))
 
     def mapping(name: str) -> set[str]:
@@ -395,7 +403,7 @@ def test_every_code_has_a_placeholder_mapping():
     assert cs["adjustment"] <= mapping("ADJUSTMENT")
     assert bs["dispute_status"] <= mapping("DISPUTE_STATUS")
     assert cs["next_step"] <= mapping("DISPUTE_RESULT")
-    assert cs["erase_scope"] <= mapping("ERASURE_SCOPE")
+    assert registry_erase_scopes() <= mapping("ERASURE_SCOPE")
     assert bs["cancel_reason"] <= mapping("ERASURE_CANCEL_REASON")
 
 

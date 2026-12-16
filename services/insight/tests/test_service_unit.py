@@ -108,15 +108,18 @@ async def test_sie03_tools_without_store_return_501(tool):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("tool", ["insight.export", "insight.erase"])
-async def test_export_erase_unwired_return_501(tool):
-    """0035 的导出与删除库函数只授 BFF 会话：缺省实现不接线，一律 501（fail closed）；缺省授权核对不放行时先 404"""
-    status, out = await core().call(tool, body_for(tool), "bff")
-    assert status == 404 and "detail" not in out
+@pytest.mark.parametrize("caller", ["bff", "orchestrator"])
+async def test_export_erase_are_not_insight_tools(tool, caller):
+    """B15：导出与删除不经洞察服务（BFF 直连 0035）。两个名字不在契约、准入表与实现里，按未知工具回 404，
+    即便调用方放行、授权核对也放行，且不带 detail"""
     from support import StaticVerifier
+    assert tool not in contract().tools and tool not in ALLOWED_CALLERS and tool not in IMPLEMENTED
+    body = body_for("insight.report")  # 契约里已没有导出与删除的请求体，借一份带家长 actor 的
     c = ToolCore(NoStore(), contract(), synthetic_policy(), forbidden_matcher(),
                  StaticVerifier({("00000000-0000-4000-8000-00000000a201", "guardian", "00000000-0000-4000-8000-00000000a001")}))
-    status, out = await c.call(tool, body_for(tool), "bff")
-    assert status == 501 and out["code"] == "METHOD_NOT_IMPLEMENTED" and contract().problem_errors(out) == []
+    for core_ in (core(), c):
+        status, out = await core_.call(tool, body, caller)
+        assert status == 404 and "detail" not in out and contract().problem_errors(out) == []
 
 
 def test_default_scheduler_is_stub_only_in_test():
@@ -142,7 +145,7 @@ async def test_caller_admission_and_binding():
     assert status == 403
     status, _ = await c.call("insight.context", body_for("insight.context"), "bff")
     assert status == 403
-    status, _ = await c.call("insight.export", body_for("insight.export"), "orchestrator")
+    status, _ = await c.call("insight.report", body_for("insight.report"), "orchestrator")
     assert status == 403
     status, _ = await c.call("insight.dispute", {"context": agent_ctx()}, "orchestrator")
     assert status == 403  # 异议只能代表学生本人或家长提出（v0.9 只给 BFF）

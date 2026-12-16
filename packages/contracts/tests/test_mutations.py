@@ -172,7 +172,10 @@ SERVICE_MUTATIONS = {
     "洞察描述写入禁用推断": svc("insight", assign(f"{S}.RenderedStatement.description", "例如：孩子很聪明")),
     "示例用字段字典之外的字段": svc("insight", assign(
         "components.examples.InsightRecordRequest.value.event.field_id", "outer.g1.not_in_dictionary")),
-    "删除 insight.erase 路径": svc("insight", lambda d: d["paths"].pop("/v0/insight.erase")),
+    "删除 insight.report 路径": svc("insight", lambda d: d["paths"].pop("/v0/insight.report")),
+    # B15（specs/b15-export-erase-wiring）：导出与删除不经洞察服务，加回来要被发现（复制 report 的路径改名，其余结构都合法）
+    "加回 insight.export 路径": svc("insight", lambda d: d["paths"].__setitem__("/v0/insight.export", {"post": {
+        **d["paths"]["/v0/insight.report"]["post"], "operationId": "insight_export"}})),
     "insight.explain 的 operationId 写错": svc("insight", lambda d: d["paths"]["/v0/insight.explain"]["post"].__setitem__("operationId", "explain")),
     "洞察响应去掉 unevaluatedProperties": svc("insight", delete(f"{S}.InsightExplainResponse.unevaluatedProperties")),
     "信封去掉 source_version 必填": svc("knowledge", assign(f"{S}.ServiceResultBase.required",
@@ -202,14 +205,6 @@ SERVICE_MUTATIONS = {
     "删除“家长必须带绑定关系”": svc_drop_allof("insight", "Actor", "家长访问必须带绑定关系"),
     "上下文包对 BFF 开放": svc("insight", assign(f"{S}.InsightContextRequest.properties.context",
                                               {"$ref": "#/components/schemas/InsightContext"})),
-    "删除改为学生也能发起": svc("insight", assign(f"{S}.InsightEraseRequest.properties.context",
-                                               {"$ref": "#/components/schemas/InsightWriteContext"})),
-    "删除的确认码改为可选": svc("insight", assign(f"{S}.InsightEraseRequest.required", ["context"])),
-    "删除范围允许为空": svc("insight", delete(
-        f"{S}.InsightEraseResponse.allOf.1.properties.result.properties.scopes.minItems")),
-    "导出完成可以不给凭据": svc("insight", delete(f"{S}.InsightExportResponse.allOf.1.properties.result.allOf")),
-    "下载凭据允许任意引用": svc("insight", assign(
-        f"{S}.InsightExportResponse.allOf.1.properties.result.properties.download_ref.pattern", "^.{1,300}$")),
     "删除“学生自述只由本人提交”": svc_drop_allof("insight", "InsightRecordRequest", "学生自述只能由学生本人提交"),
     "删除“行为事件只由编排层记录”": svc_drop_allof("insight", "InsightRecordRequest", "行为事件只能由编排层记录"),
     "删除“失误只能学生本人提出”": svc_drop_allof("insight", "InsightDisputeRequest", "只能由学生本人提出"),

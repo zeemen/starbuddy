@@ -28,7 +28,7 @@ DIRECTIONS = ("item_type_transfer", "time_shortage", "calculation_slip", "diagno
 ADJUSTMENTS = ("claims_to_verify", "retest_scheduled", "interval_widened", "model_parameter_adjusted", "none")
 # 0033 intervention_log.action
 ACTIONS = ("plan_review_node", "plan_verification_item", "encourage_with_evidence", "shorten_task", "insert_familiar_item", "ask_reason")
-# 0035 registry.erase_scope 与契约 InsightEraseResponse.scopes
+# 0035 registry.erase_scope（B15 起契约里没有删除接口；配置字段 erase_scopes 已无代码读取，随下一版签字配置删，见 B15 lessons）
 ERASE_SCOPES = ("claim_ledger", "facts", "evidence", "inference", "reports", "uploads")
 PARAMS_VERSION = re.compile(r"^[a-z0-9][a-z0-9_.\-]{0,31}@[0-9]+\.[0-9]+\.[0-9]+$")  # 0033 params_version
 METRIC_KEYS = ("independent_solve_rate", "hint_dependency", "transfer_gap", "self_assessment_calibration", "retention_rate",
@@ -191,7 +191,7 @@ def parse_sie03(doc: Mapping[str, Any], *, env: str, forbidden: Forbidden | None
 
     scopes = doc["erase_scopes"]
     _need(isinstance(scopes, list) and scopes and set(scopes) <= set(ERASE_SCOPES) and len(set(scopes)) == len(scopes),
-          "erase_scopes 只能是契约 scopes 的非空子集")
+          "erase_scopes 只能是 0035 清单 erase_scope 的非空子集")
 
     fp = hashlib.sha256(json.dumps(doc, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
     return Sie03Policy(doc["config_version"], doc["synthetic"], signed, dispute, exam, triggers, copy,

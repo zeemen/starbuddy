@@ -25,7 +25,6 @@ from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..dispute import VerificationScheduler, default_scheduler
-from ..guardian_requests import GuardianRequests
 from ..idempotency import DbIdempotencyStore
 from ..monthly import MonthlyConfig, TemplateLibrary, load_monthly_config, load_templates
 from ..policy import Policy, load_check_config, load_policy
@@ -147,11 +146,11 @@ class HostGuard:
 def create_app(settings: Settings, *, pool: asyncpg.Pool | None = None, contract: Contract | None = None,
                policy: Policy | None = None, verifier: ActorVerifier | None = None, sie03: Sie03Policy | None = None,
                scheduler: VerificationScheduler | None = None, mastery: MasterySource | None = None,
-               guardian: GuardianRequests | None = None, monthly: MonthlyConfig | None = None,
+               monthly: MonthlyConfig | None = None,
                monthly_templates: TemplateLibrary | None = None) -> FastAPI:
     """pool、contract、policy、verifier（缺省 DbActorVerifier，调 0044 insight.verify_actor）与 SIE-03 的 sie03（配置）、scheduler（验证任务：test 环境缺省接口桩，其他环境配置了
     INSIGHT_LEARNING_URL / _TOKEN 就调学习服务，否则不可用）、mastery（掌握行来源，缺省直接读 platform.mastery_estimate 的节点键当前行）、
-    guardian（导出与删除，缺省不接线）、monthly / monthly_templates（PLT-14 第 2 步月度计划的配置与模板库）供测试注入；不传时按配置创建。
+    monthly / monthly_templates（PLT-14 第 2 步月度计划的配置与模板库）供测试注入；不传时按配置创建。
     注入的池同样要过角色断言"""
     state: dict[str, Any] = {}
     if pool is None:
@@ -187,7 +186,7 @@ def create_app(settings: Settings, *, pool: asyncpg.Pool | None = None, contract
                                        sie03=the_sie03, ops=ops,
                                        scheduler=scheduler or default_scheduler(settings.env, settings.learning),
                                        mastery=mastery or DbMasterySource(p),
-                                       guardian=guardian, check_cfg=check_cfg,
+                                       check_cfg=check_cfg,
                                        idempotency=DbIdempotencyStore(p)))  # 0070 持久幂等记录（3b）
             state["ready_pool"] = p  # 就绪探针（LT-03）：角色断言与全部装配通过之后才放进来
             yield

@@ -15,11 +15,11 @@ SIE-03（specs/sie-03-dispute-reconcile，PR②）：
 - insight.predict（只给编排层）：掌握行来源 MasterySource（create_app 缺省直接读 platform.mastery_estimate 的节点键当前行；
   ToolCore 单独构造时缺省没有掌握行 → 证据不足 409）。
 - insight.reconcile（只给编排层，只读）：读对账卡，陈述只由判断渲染（每句带 claim_id，只取 agent 可见的判断）。
-- insight.export / insight.erase（只给家长）：经 GuardianRequests；0035 的库函数只授 BFF 会话，缺省实现不通（501，lessons）。
+- 导出与删除不经洞察服务（B15，specs/b15-export-erase-wiring）：家长端由 BFF 直连迁移 0035 的库函数；
+  insight.export / insight.erase 不在契约里，按未知工具回 404。
 - 幂等：契约要求同 key 同体返回同一结果的当前状态、同 key 异体 409。insight.dispute、insight.dispute_withdraw 与 insight.predict 的记录存在库里（迁移 0070、0071
   insight.tool_idempotency，sie-deletion-generation 3b；作用域 调用方 + 工具 + 学生 + key，24 小时），只存请求指纹与结果 ID，
-  重放时按 ID 回库重组（返回那条异议 / 预测的当前状态，见 insight.idempotency）。导出与删除（未接线，501）、record（501）
-  不记录，导出与删除请求靠 0035 库函数的天然幂等。
+  重放时按 ID 回库重组（返回那条异议 / 预测的当前状态，见 insight.idempotency）。record（501）不记录。
 
 - insight.claims、insight.context 只给编排层（受众 agent）；insight.explain 给 BFF（学生本人 / 家长）与编排层。
 - 前端受众（student / guardian）只看到可见范围含该受众的非终态、未到期、模板已审核的判断；看不到的判断与“不存在”
@@ -50,7 +50,6 @@ import yaml
 from ..claims import NODE_ID
 from ..dispute import UnavailableVerificationScheduler, VerificationScheduler
 from ..idempotency import RESULT_KINDS, IdempotencyStore, MemoryIdempotencyStore, request_digest
-from ..guardian_requests import GuardianRequests, NotWired, UnwiredGuardianRequests, erase_result, export_result
 from ..metrics import METRIC_DEFS
 from ..policy import Policy
 from ..predict import MODEL_VERSION as PREDICT_MODEL_VERSION
@@ -72,7 +71,7 @@ ALLOWED_CALLERS: dict[str, frozenset[str]] = {
     "insight.context": frozenset({"orchestrator"}), "insight.claims": frozenset({"orchestrator"}),
     "insight.explain": frozenset({"bff", "orchestrator"}), "insight.record": frozenset({"bff", "orchestrator"}),
     "insight.dispute": frozenset({"bff"}), "insight.predict": frozenset({"orchestrator"}),
-    "insight.reconcile": frozenset({"orchestrator"}), "insight.export": frozenset({"bff"}), "insight.erase": frozenset({"bff"}),
+    "insight.reconcile": frozenset({"orchestrator"}),
     "insight.report": frozenset({"bff"}), "insight.dispute_withdraw": frozenset({"bff"}),
 }
 FIELD_DICTIONARY = ROOT / "docs" / "design" / "sie" / "field-dictionary.v0.9.yaml"
@@ -80,7 +79,7 @@ NODE_FIELD = "inner.g3.node_mastery"
 VERSIONED_ALGO = re.compile(r"^algo:([a-z0-9][a-z0-9\-]{0,47})@([A-Za-z0-9][A-Za-z0-9._\-]{0,31})$")
 EVIDENCE_SOURCE = {"objective": "objective", "model_inference": "inferred"}  # platform.evidence_source_type → 契约 SourceType
 MAX_CONTEXT_EVIDENCE = 50
-WRITE_TOOLS = ("insight.dispute", "insight.dispute_withdraw", "insight.predict", "insight.record", "insight.export", "insight.erase")
+WRITE_TOOLS = ("insight.dispute", "insight.dispute_withdraw", "insight.predict", "insight.record")
 SIE03_VERSION = "0.1.0"
 
 
@@ -152,7 +151,7 @@ class ToolCore:
     def __init__(self, store: ClaimReader, contract: Contract, policy: Policy, forbidden: Forbidden,
                  verifier: ActorVerifier | None = None, fields: Mapping[str, Mapping[str, Any]] | None = None, *,
                  sie03: Sie03Policy | None = None, ops: Sie03Store | None = None, scheduler: VerificationScheduler | None = None,
-                 mastery: MasterySource | None = None, guardian: GuardianRequests | None = None,
+                 mastery: MasterySource | None = None,
                  check_cfg: "consistency.CheckConfig | None" = None, idempotency: IdempotencyStore | None = None) -> None:
         self.store = store
         self.check_cfg = check_cfg  # 首份报告一致性检查词表（insight.report；不配置时 501）
@@ -165,13 +164,12 @@ class ToolCore:
         self.ops = ops
         self.scheduler = scheduler or UnavailableVerificationScheduler()  # 接口桩只由 create_app 在 test 环境注入（F2）
         self.mastery = mastery or NoMasterySource()
-        self.guardian = guardian or UnwiredGuardianRequests()
         # 幂等记录：create_app 注入库实现（0070 insight.tool_idempotency）；单独构造时是进程内实现
         self.idempotency = idempotency or MemoryIdempotencyStore()
         self.handlers: dict[str, Callable[[dict, str], Awaitable[tuple[dict, dict]]]] = {
             "insight.claims": self.claims, "insight.context": self.context, "insight.explain": self.explain,
             "insight.dispute": self.dispute, "insight.predict": self.predict, "insight.reconcile": self.reconcile,
-            "insight.export": self.export, "insight.erase": self.erase, "insight.report": self.report,
+            "insight.report": self.report,
             "insight.dispute_withdraw": self.dispute_withdraw,
         }
 
@@ -467,34 +465,6 @@ class ToolCore:
                 "source_version": self._sie03_source("reconcile") + f";algo:{card['algorithm_version']}",
                 "model_version": RECONCILE_MODEL_VERSION}
         return result, meta
-
-    # ---------- SIE-03：insight.export / insight.erase ----------
-    def _guardian_meta(self, tool: str) -> dict:
-        version = self.sie03.config_version if self.sie03 is not None else "none"
-        return {"evidence_ids": [], "confidence": 1.0, "source_version": f"algo:sie-{tool}@{SIE03_VERSION};algo:sie03-policy@{version}",
-                "model_version": f"algo:sie-{tool}@{SIE03_VERSION}"}
-
-    async def export(self, body: dict, caller: str) -> tuple[dict, dict]:  # noqa: ARG002
-        ctx = body["context"]
-        actor = ctx["actor"]
-        try:
-            ticket = await self.guardian.export(actor["actor_ref"], actor["link_id"], ctx["student_ref"])
-        except NotWired:
-            raise not_implemented("export is not wired to the insight service (library functions are granted to the BFF)") from None
-        except PermissionError:
-            raise not_found() from None
-        return export_result(ticket), self._guardian_meta("export")
-
-    async def erase(self, body: dict, caller: str) -> tuple[dict, dict]:  # noqa: ARG002
-        ctx = body["context"]
-        actor = ctx["actor"]
-        try:
-            ticket = await self.guardian.erase(actor["actor_ref"], actor["link_id"], ctx["student_ref"], body["confirmation_code"])
-        except NotWired:
-            raise not_implemented("erase is not wired to the insight service (library functions are granted to the BFF)") from None
-        except PermissionError:
-            raise not_found() from None
-        return erase_result(ticket), self._guardian_meta("erase")
 
     # ---------- insight.report（SIE-02b 第二步：首份画像报告） ----------
     async def report(self, body: dict, caller: str) -> tuple[dict, dict]:  # noqa: ARG002

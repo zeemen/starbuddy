@@ -352,7 +352,7 @@ fields:
     storage: insight.behavior_event.payload
     source_column: insight.behavior_event.source_type
     status: live
-    note: 冲刺 2-L（迁移 0025）落库；学生端只写会话与计划四类，连错后退出与异议由后端与编排层写（未实现）；来源按类别（迁移 0057，按行记在 insight.behavior_event.source_type）——会话、连错后退出、异议是客观记录，计划完成与跳过为学生主动标记（学生自述，不是核实过的完成）；周报只显示汇总计数（学生自己标记完成、跳过的任务数），不显示逐条事件（豁免见 PLT-15 lessons 决定记录）；时间戳只用于降负触发，不做作息分析；家长单独删除的入口待 insight.erase 实现，目前随学生档案级联删除。家长不能逐条删：作答过程中的逐条记录，经整档删除（0035）一并删除，行为事件另有保留期清理（0063）（2026-12-11 用户确认）
+    note: 冲刺 2-L（迁移 0025）落库；学生端只写会话与计划四类，连错后退出与异议由后端与编排层写（未实现）；来源按类别（迁移 0057，按行记在 insight.behavior_event.source_type）——会话、连错后退出、异议是客观记录，计划完成与跳过为学生主动标记（学生自述，不是核实过的完成）；周报只显示汇总计数（学生自己标记完成、跳过的任务数），不显示逐条事件（豁免见 PLT-15 lessons 决定记录）；时间戳只用于降负触发，不做作息分析；随学生档案级联删除（整档删除由 BFF 直连 0035，不经洞察服务，B15）。家长不能逐条删：作答过程中的逐条记录，经整档删除（0035）一并删除，行为事件另有保留期清理（0063）（2026-12-11 用户确认）
     teaching_decision: 降负触发（连续中断、连错后退出）与计划调整
     guardian_deletable: false
   - id: middle.g5.plan_completion_rate
@@ -445,7 +445,7 @@ fields:
     visibility: [agent]
     storage: insight.confidence_probe.prediction
     status: live
-    note: 冲刺 2-L（迁移 0025）落库；实际对错按关联作答去判分表取（未被取代的那条；correct 算对、incorrect 算错，partial、needs_review、not_applicable 不进校准），不在探针表另存；家长单独删除的入口待 insight.erase 实现，目前随学生档案级联删除。家长不能逐条删：作答过程中的逐条记录，经整档删除（0035）一并删除，行为事件另有保留期清理（0063）（2026-12-11 用户确认）
+    note: 冲刺 2-L（迁移 0025）落库；实际对错按关联作答去判分表取（未被取代的那条；correct 算对、incorrect 算错，partial、needs_review、not_applicable 不进校准），不在探针表另存；随学生档案级联删除（整档删除由 BFF 直连 0035，不经洞察服务，B15）。家长不能逐条删：作答过程中的逐条记录，经整档删除（0035）一并删除，行为事件另有保留期清理（0063）（2026-12-11 用户确认）
     teaching_decision: 自评校准的输入；高估的学生多安排自检
     guardian_deletable: false
   - id: middle.g7.independent_solve_rate

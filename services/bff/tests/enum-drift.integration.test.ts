@@ -113,7 +113,6 @@ export const ROWS: Row[] = [
   { name: '周报客观栏学科', values: () => web(V, 'OBJECTIVE_SUBJECTS'),
     source: { dbFn: ['insight.valid_weekly_objective(jsonb)', /\(s ->> 'subject'\) NOT IN \(([^)]*)\)/] } },
   { name: '删除范围', values: () => web(V, 'SCOPES'), source: { db: ['platform', 'personal_table_registry', 'erase_scope'] } },
-  { name: '删除范围（契约）', values: () => web(V, 'SCOPES'), source: { contract: [CONTRACT, 'required: [erase_receipt_id, status, scopes]', 'items:'] } },
   { name: '删除撤回原因', values: () => web(V, 'CANCEL_REASONS'), source: { db: ['platform', 'erasure_request', 'cancel_reason'] } },
   // ---- 错题再练
   { name: '再练条目状态', values: () => web(P, 'ENTRY_STATUSES'), source: { bff: BFF_PRACTICE_ENTRY, where: 'services/bff/src/practice/service.ts' } },
