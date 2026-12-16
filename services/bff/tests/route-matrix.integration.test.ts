@@ -34,7 +34,6 @@ import type { PlanClient, PlanSection, PlanSubject } from '../src/shell/plan-cli
 import type { InsightReadClient } from '../src/trust/report.ts';
 import { loadShellConfig } from '../src/shell/config.ts';
 import type { DisputeClient, DisputeOutcome, ExamViewClient, WithdrawOutcome } from '../src/trust/clients.ts';
-import { MemoryExportStore } from '../src/trust/exports.ts';
 import { TRUST_FEATURES } from '../src/trust/features.ts';
 import { STAR_MAP_FEATURES } from '../src/star-map/features.ts';
 import type { StarMapNodesClient } from '../src/star-map/nodes-client.ts';
@@ -451,7 +450,7 @@ before(async () => {
     log: () => undefined, now: () => new Date(FIXED_NOW),
     // 对外白名单只列合成模板 TPL：单条解释先在库里核对判断（白名单外 404），阳性对照要能走到洞察服务（假实现回 503）
     shell: { plan, config: { ...loadShellConfig(), externalTemplates: new Set([`${TPL}@1`]) } }, diagnosis: { learning, retryDelaysMs: [1] },
-    trust: { features: new Set(TRUST_FEATURES), dispute, exams, exports: new MemoryExportStore(), read: insightRead },
+    trust: { features: new Set(TRUST_FEATURES), dispute, exams, read: insightRead },
     starMap: { features: new Set(STAR_MAP_FEATURES), nodes: starNodes },
     practice: { enabled: true, learning: practiceLearning, retryDelaysMs: [1] },
     retest: { enabled: true, learning: retestLearning, retryDelaysMs: [1] },

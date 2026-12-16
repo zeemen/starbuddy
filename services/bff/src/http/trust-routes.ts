@@ -22,7 +22,7 @@ import type { Audience } from '../shell/insight-client.ts';
 import { linkIdFor, resolveStatements, templateRef, type StatementJob } from '../shell/statements.ts';
 import { productOf } from './shell-routes.ts';
 import { DISPUTE_KINDS, IDEMPOTENCY_KEY, pickPrediction, pickReconciliation, type DisputeKind, type Who } from '../trust/clients.ts';
-import { MemoryExportStore, type ExportStore, type ReleaseOutcome } from '../trust/exports.ts';
+import { DbExportStore, type ExportStore, type ReleaseOutcome } from '../trust/exports.ts';
 import { forbiddenHits, lexicon } from '../trust/lexicon.ts';
 import { pickObjective, pickWeeklySentence, WEEKLY_SECTIONS, type WeeklySentence } from '../trust/weekly.ts';
 import {
@@ -611,7 +611,7 @@ const exportStore = (deps: ShellDeps): ExportStore => {
   if (deps.trust?.exports) return deps.trust.exports;
   let s = exportStores.get(deps);
   if (!s) {
-    s = new MemoryExportStore();
+    s = new DbExportStore(deps.pool);  // 库里的暂存（0081）：多实例、重启后都能兑换
     exportStores.set(deps, s);
   }
   return s;
@@ -651,9 +651,8 @@ const exportCreate: Handler = async (ctx) => {
   }
   if (out === 'blocked') return problem(P.STATE_CONFLICT);
   ctx.note('export_job', out.jobId);
-  // 事务提交之后才暂存（契约审查 M1）：放不进（条数、单包、总量上限）回 503，库里的导出任务照样留作审计
-  if (!exportStore(ctx.deps).put(out.ref, { jobId: out.jobId, studentId: id, accountId: s.accountId, expiresAt: Date.parse(out.expiresAt), body: out.body },
-                                 nowMs(ctx.deps))) {
+  // 事务提交之后才暂存（契约审查 M1；暂存函数只认已提交的导出任务）：放不进（条数、单包、总量上限）回 503，库里的导出任务照样留作审计
+  if (!(await exportStore(ctx.deps).put(out.ref, { jobId: out.jobId, studentId: id, accountId: s.accountId, body: out.body }))) {
     ctx.note('export_store', 'full');
     return problem(P.TRUST_UNAVAILABLE);
   }
@@ -669,21 +668,15 @@ const exportDownload: Handler = async (ctx) => {
   ctx.note('guardian_op', 'export_download');
   ctx.note('account', logHash(ctx.deps.keys, account));
   ctx.note('export_job', jobId);
-  // 兑换时再核一次（安全审查 M1、L2）：仍是这个孩子的有效绑定家长；学生未删除、没有已确认或已执行的删除请求。
-  // 不满足时清掉暂存（解除绑定：只清这位家长发起的；删除：清这个学生全部），与凭据不对同一个 404
+  // 兑换时再核一次（安全审查 M1、L2）：仍是这个孩子的有效绑定家长；学生未删除、没有已确认或已执行的删除请求；与凭据不对同一个 404。
+  // 暂存的清理在库里：解除绑定（只清这位家长发起的）与删除确认（清这个学生全部）由触发器做，占用函数也再核一次（0081）
   const { rows } = await ctx.q<{ linked: boolean }>('SELECT platform.is_linked_guardian($1) AS linked', [id]);
-  if (rows[0]?.linked !== true) {
-    exportStore(ctx.deps).purgeStudent(id, account);
-    return problem(P.NOT_FOUND);
-  }
-  if (await erasureBlocked(ctx.q, id)) {
-    exportStore(ctx.deps).purgeStudent(id);
-    return problem(P.NOT_FOUND);
-  }
+  if (rows[0]?.linked !== true) return problem(P.NOT_FOUND);
+  if (await erasureBlocked(ctx.q, id)) return problem(P.NOT_FOUND);
   // 兑换留痕：库里的 export_job 对 BFF 不可读、也没有兑换记录列（迁移，必停，lessons）；访问日志记账号摘要与任务 ID
   // 只占用、不作废（specs/export-download-voucher，PR 28 增量审查 N8）：响应写完才作废，没写完（写出失败、连接中途断开、事务提交失败）
   // 解除占用，凭据在原有效期内可再用（最多 MAX_CLAIMS 次）
-  const claim = exportStore(ctx.deps).claim(b['download_ref'], { jobId, studentId: id, accountId: account }, nowMs(ctx.deps));
+  const claim = await exportStore(ctx.deps).claim(b['download_ref'], { jobId, studentId: id, accountId: account });
   if (claim === null) {
     ctx.note('export_store', 'miss');  // 凭据不对、已用过、过期、不是本人发起、正被占用、次数用完：同一个 404，日志也不细分
     return problem(P.NOT_FOUND);
@@ -691,16 +684,23 @@ const exportDownload: Handler = async (ctx) => {
   ctx.note('export_store', 'claimed');
   ctx.note('attempts', String(claim.attempt));
   if (!ctx.onDelivered) {
-    claim.commit();  // 没有响应结果回调（直接调 handler）：退回兑换即作废，失败即关闭
+    await claim.commit();  // 没有响应结果回调（直接调 handler）：退回兑换即作废，失败即关闭
   } else {
     const keys = ctx.deps.keys;
     const log = ctx.deps.log ?? ((line: Record<string, unknown>) => emit('info', line));
     ctx.onDelivered((delivered) => {
-      let outcome: 'delivered' | ReleaseOutcome = 'delivered';
-      if (delivered) claim.commit();
-      else outcome = claim.release();
-      // 写出结束另记一行（访问日志在写出之前已落）：只有元数据
-      log({ event: 'export_download_settled', export_job: jobId, account: logHash(keys, account), outcome, attempts: String(claim.attempt) });
+      void (async () => {
+        let outcome: 'delivered' | ReleaseOutcome | 'error' = 'delivered';
+        try {
+          if (delivered) await claim.commit();
+          else outcome = await claim.release();
+        } catch {
+          // 结算失败（库不可达）：占用 2 分钟后自动视为已释放，凭据在原有效期内仍可再兑换（次数照算）；只记一行
+          outcome = 'error';
+        }
+        // 写出结束另记一行（访问日志在写出之前已落）：只有元数据
+        log({ event: 'export_download_settled', export_job: jobId, account: logHash(keys, account), outcome, attempts: String(claim.attempt) });
+      })();
     });
   }
   return { status: 200, body: claim.body, headers: { 'content-disposition': `attachment; filename="starbuddy-export-${jobId}.json"` } };
@@ -747,7 +747,7 @@ const erasureConfirm: Handler = async (ctx) => {
   try {
     // 库函数：只有发起人本人、仍有效绑定、发起后 24 小时内；确认后冷静期 7 天
     const { rows } = await ctx.q<{ until: Date }>('SELECT platform.confirm_erasure($1) AS until', [requestId]);
-    exportStore(ctx.deps).purgeStudent(student(ctx));  // 删除已确认：清掉该学生未兑换的导出包
+    // 删除已确认：该学生未兑换的导出包由库里的触发器清掉（0081）
     return json(200, { request_id: requestId, cooling_off_until: rows[0]!.until.toISOString() });
   } catch (e) {
     return erasureError(e);

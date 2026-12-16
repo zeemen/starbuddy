@@ -76,7 +76,10 @@ BEGIN
   FOR r IN SELECT * FROM platform.personal_table_registry WHERE strategy = 'delete' LOOP
     FOR c IN SELECT a.attname, a.atttypid FROM pg_attribute a
               WHERE a.attrelid = format('%I.%I', r.nspname, r.relname)::regclass AND a.attnum > 0 AND NOT a.attisdropped
-                AND (a.atttypid = 'bytea'::regtype OR (a.atttypid = 'text'::regtype AND a.attname ~ '(idempotency_key|digest|fingerprint|phone)')) LOOP
+                AND (a.atttypid = 'bytea'::regtype OR (a.atttypid = 'text'::regtype AND a.attname ~ '(idempotency_key|digest|fingerprint|phone)'))
+                -- 导出包的键（0081）就是导出任务里的下载凭据摘要：导出审计（export_job，豁免）按理由保留同一个值，不作内容标记；
+                -- 导出包的内容（body）照样是内容标记
+                AND NOT (r.nspname = 'platform' AND r.relname = 'export_package' AND a.attname = 'download_ref_digest') LOOP
       EXECUTE format('SELECT array_agg(DISTINCT %s) FROM %I.%I WHERE %s',
                      CASE WHEN c.atttypid = 'bytea'::regtype THEN format('encode(%I, ''hex'')', c.attname) ELSE quote_ident(c.attname) END,
                      r.nspname, r.relname, r.student_predicate) USING p_student INTO v;
@@ -144,6 +147,7 @@ DECLARE
   v_node uuid := t.q_id(s, 'claim.node'); v_old uuid := t.q_id(s, 'claim.old'); v_exam uuid := t.q_id(s, 'claim.exam');
   v_key text := 'synthetic-coverage-' || p_token;
   v_lkey uuid := gen_random_uuid();
+  v_export jsonb;
 BEGIN
   -- ---- 家长侧入口（BFF 函数）：同意、开通、选科、时长守护、自由文本、邀请与另一位家长兑换
   PERFORM t.p_bff(g, format($f$INSERT INTO platform.consent_record (student_id, guardian_account_id, consent_type, document_version, decision)
@@ -379,8 +383,10 @@ BEGIN
   PERFORM t.p_bff(g, format($f$WITH i AS (INSERT INTO platform.feedback (submitter_account_id, student_id, source, category, body)
       VALUES (%L, %L, 'guardian_observation', 'slow', %L)) SELECT 'ok'$f$, g, s, '合成家长反馈-' || p_token));
   PERFORM t.p_bff(g, format('SELECT newly::text FROM platform.exit_internal_test(%L)', s));
-  -- ---- 导出（家长，0035）：导出任务是豁免表
-  PERFORM t.p_bff(g, format('SELECT platform.export_student_data(%L)::text', s));
+  -- ---- 导出（家长，0035）：导出任务是豁免表；导出包暂存（0081）经 BFF 的暂存函数写入，包里带该学生的内容标记
+  v_export := t.p_bff(g, format('SELECT platform.export_student_data(%L)::text', s))::jsonb;
+  PERFORM t.p_bff(g, format('SELECT platform.export_package_put(%L, %L, %L, convert_to(%L, ''UTF8''))::text', v_export ->> 'download_ref',
+                            v_export ->> 'export_job_id', s, '{"synthetic":"合成导出包-' || p_token || '"}'));
 END $$;
 SELECT t.q_seed(:X1, :aX1, :g9, :g9b, 1, 'q4mark1zz', 'trial');
 SELECT t.q_seed(:X2, :aX2, :g9, :g9b, 2, 'q4mark2zz', 'pilot_virtual');
@@ -441,8 +447,11 @@ ROLLBACK TO SAVEPOINT shadow;
 SELECT t.p_bff(:g9, format('SELECT platform.request_erasure(%L)::text', :X1))::uuid AS req \gset
 SELECT t.p_bff(:g9, format('SELECT platform.confirm_erasure(%L)::text', :'req'));
 SELECT t.ok(t.m_as('starbuddy_scheduler', NULL, 'SELECT platform.execute_due_erasures(now())::text')::int = 0
-            AND t.p_counts(:X1::uuid) = :'x1_all'::jsonb - 'platform.erasure_request' || jsonb_build_object('platform.erasure_request', 1),
-            '冷静期内：定时任务不执行，学生 X1 的数据原样');
+            AND t.p_counts(:X1::uuid) = :'x1_all'::jsonb - 'platform.erasure_request' - 'platform.export_package'
+                                        || jsonb_build_object('platform.erasure_request', 1, 'platform.export_package', 0)
+            AND (:'x1_all'::jsonb ->> 'platform.export_package')::int = 1
+            AND (t.p_counts(:X2::uuid) ->> 'platform.export_package')::int = 1,
+            '冷静期内：定时任务不执行，学生 X1 的数据原样；只有未兑换的导出包在二次确认时已清掉（0081），兄弟姐妹 X2 的不动');
 -- 冷静期满：沿用 79p 的时钟做法（超级用户把时间改到过去；守卫不许改确认时间，所以临时停用守卫，只动这三列）
 ALTER TABLE platform.erasure_request DISABLE TRIGGER erasure_request_guard;
 UPDATE platform.erasure_request SET requested_at = now() - interval '8 days', confirmed_at = now() - interval '8 days',

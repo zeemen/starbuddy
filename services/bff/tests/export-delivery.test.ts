@@ -13,7 +13,7 @@ import { loadAuthConfig, randomKeys } from '../src/http/config.ts';
 import type { ShellDeps } from '../src/http/routes.ts';
 import { csrfFor, SESSION_TOKEN } from '../src/http/secrets.ts';
 import { createShellServer } from '../src/http/server.ts';
-import { CLAIM_HOLD_MS, MemoryExportStore } from '../src/trust/exports.ts';
+import { CLAIM_HOLD_MS, FakeExportStore } from './fake-export-store.ts';
 
 const ORIGIN = 'http://shell.test';
 const GUARDIAN = randomUUID();
@@ -22,10 +22,10 @@ const TOKEN = 'a'.repeat(64);
 const BIG = 32 * 1024 * 1024;
 
 const keys = randomKeys();
-const store = new MemoryExportStore(20, 64 * 1024 * 1024, 256 * 1024 * 1024);
+let skew = 0;  // 替身暂存的时钟偏移：拨过占用超时
+const store = new FakeExportStore(() => Date.now() + skew);
 const logs: Record<string, unknown>[] = [];
 const db = { failCommit: false, commits: 0 };
-let skew = 0;  // 注入时钟的偏移：拨过占用超时
 
 const client = {
   query: async (sql: string) => {
@@ -60,11 +60,11 @@ before(async () => {
 after(() => new Promise<void>((r) => server.close(() => r())));
 
 /** 暂存一份合成包，返回下载凭据与任务 */
-function stage(size: number): { ref: string; job: string; body: string } {
+async function stage(size: number): Promise<{ ref: string; job: string; body: string }> {
   const ref = `dl_${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`;
   const job = randomUUID();
   const body = JSON.stringify({ format: 'starbuddy-export@1', pad: 'x'.repeat(size) });
-  assert.ok(store.put(ref, { jobId: job, studentId: KID, accountId: GUARDIAN, expiresAt: Date.now() + 600_000, body }, Date.now()));
+  assert.ok(await store.put(ref, { jobId: job, studentId: KID, accountId: GUARDIAN, body }));
   return { ref, job, body };
 }
 
@@ -101,7 +101,7 @@ async function waitSettled(job: string, n: number): Promise<Record<string, unkno
 }
 
 test('写完才作废：读完整个响应 → delivered，同一凭据再兑换 404', { timeout: 60_000 }, async () => {
-  const x = stage(1024);
+  const x = await stage(1024);
   const d = await download(x.job, x.ref, 'read');
   assert.equal(d.status, 200);
   assert.equal(d.text, x.body);
@@ -120,7 +120,7 @@ test('写完才作废：读完整个响应 → delivered，同一凭据再兑换
 });
 
 test('收到响应头就断开（finish 之前 close）→ released，同一凭据可再兑换、内容完整；之后 404', { timeout: 60_000 }, async () => {
-  const x = stage(BIG);
+  const x = await stage(BIG);
   assert.equal((await download(x.job, x.ref, 'drop')).status, 200);
   const [first] = await waitSettled(x.job, 1);
   assert.equal(first!['outcome'], 'released');
@@ -134,7 +134,7 @@ test('收到响应头就断开（finish 之前 close）→ released，同一凭�
 });
 
 test('handler 之后事务提交失败（回 500）→ released；提交恢复后同一凭据可再兑换', { timeout: 60_000 }, async () => {
-  const x = stage(1024);
+  const x = await stage(1024);
   db.failCommit = true;
   try {
     assert.equal((await download(x.job, x.ref, 'read')).status, 500);
@@ -150,7 +150,7 @@ test('handler 之后事务提交失败（回 500）→ released；提交恢复�
 });
 
 test('结算行只有元数据：键在白名单里，账号是 16 位摘要，不含凭据、凭据摘要与包内容', { timeout: 60_000 }, async () => {
-  const x = stage(64);
+  const x = await stage(64);
   assert.equal((await download(x.job, x.ref, 'read')).status, 200);
   const [line] = await waitSettled(x.job, 1);
   assert.deepEqual(Object.keys(line!).sort(), ['account', 'attempts', 'event', 'export_job', 'outcome']);
@@ -159,4 +159,26 @@ test('结算行只有元数据：键在白名单里，账号是 16 位摘要，�
   const text = JSON.stringify(logs);
   assert.ok(!text.includes(x.ref) && !text.includes(x.ref.slice(3)), '日志不含凭据');
   assert.ok(!text.includes('starbuddy-export@1'), '日志不含包内容');
+});
+
+test('结算失败（库不可达）：照样回 200，结算行记 error，不抛出未处理的异常；占用超时后同一凭据可再兑换', { timeout: 60_000 }, async () => {
+  const x = await stage(64);
+  store.failFinish = true;
+  try {
+    assert.equal((await download(x.job, x.ref, 'read')).status, 200);
+    const [line] = await waitSettled(x.job, 1);
+    assert.equal(line!['outcome'], 'error');
+  } finally {
+    store.failFinish = false;
+  }
+  assert.equal((await download(x.job, x.ref, 'read')).status, 404, '占用还在：没有作废，也不放行第二个');
+  skew = CLAIM_HOLD_MS + 1;
+  try {
+    const d = await download(x.job, x.ref, 'read');
+    assert.equal(d.status, 200);
+    assert.equal(d.text, x.body);
+  } finally {
+    skew = 0;
+  }
+  assert.deepEqual((await waitSettled(x.job, 2)).map((l) => [l['outcome'], l['attempts']]), [['error', '1'], ['delivered', '2']]);
 });

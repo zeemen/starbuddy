@@ -46,3 +46,9 @@
 3. **前端注释**：`apps/web/src/lib/trust-api.ts` 里 `EXPORT_DOWNLOAD_TIMEOUT_MS` 的注释和下载路由的注释仍写“兑换一次即作废”。
    按 spec 本任务不改前端，行为上也没矛盾（前端超时中止后 BFF 会释放）；文字是否跟着改，请定。
 4. **浏览器那一跳**仍不覆盖（spec 待人确认 6）：前端路由拿到整包之后浏览器再断，凭据已作废，建议另起。
+
+## 后续
+- 2026-12-16（specs/b22-in-process-state PR 3）：暂存从 BFF 进程内的 `MemoryExportStore` 移到库表 `platform.export_package`（迁移 0081 草稿），
+  占用—确认 / 释放、3 次上限、2 分钟占用、1 小时最长暂存的语义原样搬到库函数 `export_package_put / claim / finish`；
+  上面“测试”“变异”两节提到的进程内存储用例与变异已删除，改为库测试 `db/tests/79zz_export_package.sql` 与库变异组“导出暂存”，
+  BFF 侧只留调库的接线测试与测试替身 `tests/fake-export-store.ts`。
