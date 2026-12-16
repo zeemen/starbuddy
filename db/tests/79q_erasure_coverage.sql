@@ -170,6 +170,9 @@ BEGIN
   v_tok := t.q_login((SELECT phone_e164 FROM platform.account_contact WHERE account_id = g)) ->> 'session_token';
   PERFORM t.p_bff(g, format('SELECT platform.auth_issue_student_session(%L, %L, %s, %s)', s, v_tok, 7 * 86400, 86400));
   INSERT INTO platform.account_contact (account_id, phone_e164, verified_at) VALUES (acct, '+9990000099' || p_n, now());
+  -- 验证码（0029；0083 起进清单，按学生账号手机号的 sha256 删）：学生没有验证码登录入口，由超级用户按 auth_otp_issue 的写法写一条
+  INSERT INTO platform.auth_otp_challenge (phone_digest, code_mac, created_at, expires_at, max_attempts)
+    VALUES (sha256(convert_to('+9990000099' || p_n, 'UTF8')), sha256(convert_to('合成验证码-' || p_token, 'UTF8')), now(), now() + interval '5 minutes', 5);
   -- ---- 学习服务写入（starbuddy_learning）：证据事件与登记、作答、判分与维度、观测、错因、掌握、诊断会话与步骤、写入幂等与重放封存
   PERFORM t.m_as('starbuddy_learning', NULL, format($f$INSERT INTO platform.evidence_event (evidence_id, occurred_at, student_id, subject, kind,
       item_id, skill_local_id, admission, payload, source_method, request_id, request_idempotency_key)
@@ -394,11 +397,18 @@ SELECT t.q_seed(:X2, :aX2, :g9, :g9b, 2, 'q4mark2zz', 'pilot_virtual');
 -- 写不了的表（逐张说明）：staff 九表只收教研账号——凭据表与 staff 权限表（0048）有库层守卫，下面直接证明学生账号写不进去；
 -- 会话、五张签字表（含 0039 的内容版本与准入审核记录 release_record、0040 的考情签字 policy_signoff）与来源清单操作记录（0048）
 -- 只由属主 authz 的函数写入（函数只认 staff 账号），应用角色都没有 INSERT，学生账号在这几张表里只能是零行
--- （这七张没有库层守卫，只靠函数路径，见 lessons PR④ 缺口 1）
+-- （这七张原先只靠函数路径，见 lessons PR④ 缺口 1；0083 起也有库层守卫，下面逐张证明：守卫先于非空约束触发，只填账号列就能看到 23514）
 SELECT t.throws_like(format($$INSERT INTO platform.staff_credential (account_id, login, password_hash, totp_secret)
                              VALUES (%L, 'synthetic-student-login', 'x', '\x00')$$, :aX1), '23514', 'staff', 'staff_credential：学生账号写不进去（库层守卫）');
 SELECT t.throws_like(format($$INSERT INTO platform.staff_permission (staff_id, permission, granted_by) VALUES (%L, 'policy_source_admin', 'synthetic-dba')$$, :aX1),
                      '23514', 'staff', 'staff_permission：学生账号写不进去（库层守卫，0048）');
+SELECT t.throws_like(format($$INSERT INTO platform.staff_session (account_id) VALUES (%L)$$, :aX1), '23514', 'staff', 'staff_session：学生账号写不进去（库层守卫，0083）');
+SELECT t.throws_like(format($$INSERT INTO platform.content_signoff (account_id) VALUES (%L)$$, :aX1), '23514', 'staff', 'content_signoff：学生账号写不进去（库层守卫，0083）');
+SELECT t.throws_like(format($$INSERT INTO platform.map_change_signoff (account_id) VALUES (%L)$$, :aX1), '23514', 'staff', 'map_change_signoff：学生账号写不进去（库层守卫，0083）');
+SELECT t.throws_like(format($$INSERT INTO platform.tag_candidate_signoff (account_id) VALUES (%L)$$, :aX1), '23514', 'staff', 'tag_candidate_signoff：学生账号写不进去（库层守卫，0083）');
+SELECT t.throws_like(format($$INSERT INTO platform.release_record (signer) VALUES (%L)$$, :aX1), '23514', 'staff', 'release_record：学生账号写不进去（库层守卫，0083）');
+SELECT t.throws_like(format($$INSERT INTO platform.policy_signoff (account_id) VALUES (%L)$$, :aX1), '23514', 'staff', 'policy_signoff：学生账号写不进去（库层守卫，0083）');
+SELECT t.throws_like(format($$INSERT INTO platform.policy_source_domain_change (actor_account_id) VALUES (%L)$$, :aX1), '23514', 'staff', 'policy_source_domain_change：学生账号写不进去（库层守卫，0083）');
 SELECT t.ok(NOT EXISTS (SELECT 1 FROM unnest(ARRAY['platform.staff_session', 'platform.content_signoff', 'platform.map_change_signoff',
                                                    'platform.tag_candidate_signoff', 'platform.release_record', 'platform.policy_signoff',
                                                    'platform.staff_permission', 'platform.policy_source_domain_change']) tb,
@@ -465,7 +475,8 @@ SELECT t.p_counts(:X1::uuid, 'delete') AS x1_before, t.p_counts(:X1::uuid, 'exem
        t.p_public_counts() AS public_before, t.q_all_counts() AS all_before, t.q_unregistered_md5() AS unreg_before,
        (SELECT md5(string_agg(to_jsonb(x)::text, '|' ORDER BY x.id)) FROM platform.account x WHERE x.id IN (:g9, :g9b)) AS guardians_before,
        (SELECT md5(string_agg(to_jsonb(x)::text, '|' ORDER BY x.account_id)) FROM platform.account_contact x WHERE x.account_id IN (:g9, :g9b)) AS contacts_before,
-       (SELECT md5(to_jsonb(x)::text) FROM platform.household x WHERE x.id = :H9) AS household_before \gset
+       (SELECT md5(to_jsonb(x)::text) FROM platform.household x WHERE x.id = :H9) AS household_before,
+       (SELECT claimed_at FROM platform.trial_claim WHERE household_id = :H9 AND student_id = :X1) AS x1_trial_at \gset
 SELECT t.ok(t.m_as('starbuddy_scheduler', NULL, 'SELECT platform.execute_due_erasures(now())::text')::int = 1, '冷静期满：定时任务执行 1 条删除');
 SELECT receipt::text AS receipt, scopes::text AS scopes FROM platform.erasure_request WHERE id = :'req' \gset
 
@@ -489,27 +500,33 @@ SELECT t.ok(NOT EXISTS (SELECT 1 FROM platform.model_call_log l
 SELECT t.q_mentions(:'x1_ids'::text[]) AS x1_ids_after, t.q_mentions(:'x1_content'::text[]) AS x1_content_after \gset
 SELECT t.ok(:'x1_content_after'::jsonb = '{}', '全库扫描：执行后学生 X1 的内容标记（文本、幂等键、令牌与摘要、手机号）全库零处（残留：'
             || coalesce((SELECT string_agg(k, '、') FROM jsonb_object_keys(:'x1_content_after'::jsonb) k), '无') || '）');
--- ID 标记只剩理由已确认的豁免表（档案骨架、账号、监护绑定、同意、计量、回执、导出审计）；试用领取另列（见下一条）
-SELECT t.ok((SELECT string_agg(k, '、' ORDER BY k) FROM jsonb_object_keys(:'x1_ids_after'::jsonb - 'platform.trial_claim') k)
+-- ID 标记只剩理由已确认的豁免表（档案骨架、账号、监护绑定、同意、计量、回执、导出审计）；试用领取的学生键已置空（0083），不再出现
+SELECT t.ok((SELECT string_agg(k, '、' ORDER BY k) FROM jsonb_object_keys(:'x1_ids_after'::jsonb) k)
             = 'platform.account、platform.consent_record、platform.entitlement、platform.erasure_request、platform.export_job、'
               'platform.guardian_student_link、platform.internal_test_exit、platform.practice_log、platform.student_profile、platform.subscription、'
               'platform.usage_ledger、platform.usage_reservation',
             '全库扫描：执行后学生 X1 的 ID 只出现在理由已确认的豁免表里（实际：'
             || coalesce((SELECT string_agg(k, '、' ORDER BY k) FROM jsonb_object_keys(:'x1_ids_after'::jsonb) k), '无') || '）');
--- 现状，待人确认（lessons PR④ 缺口 2）：试用领取的豁免理由写“档案删除时学生键置空”，但删除执行不删档案，学生键仍在
-SELECT t.ok((:'x1_ids_after'::jsonb ->> 'platform.trial_claim')::int = 1
-            AND EXISTS (SELECT 1 FROM platform.trial_claim WHERE student_id = :X1::uuid),
-            '现状（待人确认）：试用领取行在删除执行后仍带被删学生的 ID（理由所说的置空只在档案行被删时发生）');
+-- 试用领取（lessons PR④ 缺口 2，0083）：删除执行显式置空学生键；行按家庭保留（防重复领取），领取时间不变
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM platform.trial_claim WHERE student_id = :X1::uuid)
+            AND (SELECT student_id IS NULL AND claimed_at = :'x1_trial_at'::timestamptz FROM platform.trial_claim WHERE household_id = :H9::uuid),
+            '试用领取：删除执行后该家庭的领取行还在、学生键为空、领取时间不变');
+-- 验证码（0083）：不经清单谓词，直接按两名学生的合成手机号查（t.q_seed 写的 '+9990000099' || 序号）
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM platform.auth_otp_challenge WHERE phone_digest = sha256(convert_to('+99900000991', 'UTF8')))
+            AND EXISTS (SELECT 1 FROM platform.auth_otp_challenge WHERE phone_digest = sha256(convert_to('+99900000992', 'UTF8'))),
+            '验证码：被删学生手机号的验证码记录已删，兄弟姐妹的还在（不经清单谓词直接查）');
 SELECT t.ok(NOT EXISTS (SELECT 1 FROM jsonb_object_keys(:'x1_ids_after'::jsonb) k
                          JOIN platform.personal_table_registry r ON r.nspname || '.' || r.relname = k WHERE r.strategy <> 'exempt')
             AND t.q_unlisted(:'x1_ids_after'::jsonb) = '',
             '执行后仍含学生 X1 ID 的表全部是清单里的 exempt 表');
 -- 豁免表按理由保留：行数不变；整行内容不变，只有设计上会改的列（档案 erased_at、账号停用、本条删除请求的状态与回执）
-SELECT t.ok(t.p_counts(:X1::uuid, 'exempt') = :'x1_exempt_before'::jsonb, '豁免表行数不变（没有新增，也没有误删）');
+SELECT t.ok(t.p_counts(:X1::uuid, 'exempt') = :'x1_exempt_before'::jsonb || '{"platform.trial_claim": 0}'::jsonb
+            AND (:'x1_exempt_before'::jsonb ->> 'platform.trial_claim')::int = 1,
+            '豁免表行数不变（没有新增，也没有误删）；只有试用领取按学生键数不到了（学生键置空，行还在，见上一条）');
 SELECT t.ok(t.q_digest(:X1::uuid, 'exempt', ARRAY['platform.student_profile.erased_at', 'platform.account.status', 'platform.erasure_request.status',
                        'platform.erasure_request.executed_at', 'platform.erasure_request.receipt', 'platform.erasure_request.scopes'])
-            = :'x1_exempt_digest'::jsonb,
-            '豁免表整行内容不变：除档案删除标记、账号停用与回执外，没有写入任何新数据');
+            - 'platform.trial_claim' = :'x1_exempt_digest'::jsonb - 'platform.trial_claim',
+            '豁免表整行内容不变：除档案删除标记、账号停用、回执与试用领取的学生键外，没有写入任何新数据');
 SELECT t.ok((SELECT s.erased_at IS NOT NULL AND a.status = 'disabled' FROM platform.student_profile s JOIN platform.account a ON a.id = s.account_id
               WHERE s.id = :X1::uuid)
             AND (SELECT s.erased_at IS NULL AND a.status = 'active' FROM platform.student_profile s JOIN platform.account a ON a.id = s.account_id

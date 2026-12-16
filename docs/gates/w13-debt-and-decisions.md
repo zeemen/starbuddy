@@ -78,7 +78,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 | B13 | 未变（签字） | 词表仍是草稿；“粗心”单独出现仍不命中；`learning style` 已有词条，anxiety 只有 `anxiety disorder`；“名次与录取概率”在另一份草稿词表 | `docs/design/sie/forbidden-inference.v0.yaml`；`docs/design/sie/no-promise.v0.draft.yaml` |
 | B14 | 未变 | 只有 `syn.*` 模板，`external_claim_templates` 为空；`TODO_COPY` 占位随新功能增加 | `services/bff/config/shell.json`；`services/insight/config/claims.synthetic.json` |
 | B15 | 部分完成 | 授权再核对已接线（缺省 `DbActorVerifier` 调 0044 草稿 `insight.verify_actor`，不可用时一律不通过）。剩余：0044 由人执行；导出、删除经洞察服务仍回 501，接线二选一未定 | `db/migrations/0044_insight__verify_actor.up.sql`；`services/insight/insight/service/app.py` |
-| B16 | 部分完成 | 档案页已有表并进删除清单（0037）；认证两表有留存清理（0063）但未进删除清单。剩余：`trial_claim` 豁免、staff 四表守卫、库外存储、计量流水、14 周岁以上本人入口 | `db/migrations/0037_platform__mastery_node_keys.up.sql`；`db/migrations/0063_platform__retention_purge.up.sql` |
+| B16 | 部分完成 | 档案页已有表并进删除清单（0037）；迁移草稿 0083：staff 七表守卫、`trial_claim` 学生键置空、验证码表进删除清单，限流表靠 0063 留存兜底（2 天）。剩余：库外存储、计量流水、14 周岁以上本人入口、导出不含原始作答；0083 待人执行 | `db/migrations/0037_platform__mastery_node_keys.up.sql`；`db/migrations/0063_platform__retention_purge.up.sql`；`db/migrations/0083_platform__erasure_coverage_gaps.up.sql` |
 | B17 | 未变 | `evidence_read` 仍按 `can_read_student` 放行 | `db/migrations/0004_platform__evidence.up.sql` |
 | B18 | 部分完成 | KGE 掌握计算排除 C 级、B 级封顶；洞察服务 11-29 补齐（C 级不进判断、“成立”要 A 级、等级未知按 B）；申诉期间原证据不降级 11-22 已定；非键盘通道一律 400（LT-04），现在只有 A（键盘）与 C（申诉）。剩余：`skill_observation` 等级标记（要迁移）；输入通道服务上线后的定级口径（人） | `services/learning/learning/mastery/evidence.py`；`specs/sie-evidence-level-claims`；`services/learning/learning/attributes.py`；`specs/appeal-original-evidence` |
 | B19 | 未变 | 生产标识仍是占位；密钥备份、连接器、分支保护没有核验记录 | `.claude/hooks/guard.py` |
@@ -94,6 +94,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 - **B22**（2026-12-16，PR 2）：连续使用提醒计时落到会话表（迁移 0080 草稿：`auth_session` 加 `rest_since`、`rest_last`，`auth_session_rest_touch` / `auth_session_rest_ack` 只授 BFF），`shell/rest.ts` 的进程内存储、`rest_reminder.single_instance` 开关与 `rest_reminder_disabled` 启动告警已删除。剩余一项：导出包暂存（PR 3）。0080 由人执行；执行前提醒接口出错，前端不显示提醒条。
 - **B22**（2026-12-16，PR 3）：导出包暂存落库（迁移 0081 草稿 `platform.export_package`：`export_package_put` / `claim` / `finish` 只授 BFF，`retention_purge_export_package` 只授调度器；进删除清单、带删除围栏；删除确认与解除关联由触发器清除），`trust/exports.ts` 的 `MemoryExportStore` 已删除，上限不变（单包 8 MB、200 包、合计 64 MB），没有新增存储服务。B22 四项代码侧全部完成；剩余：0079–0081 由人执行，执行前对应接口出错（部署手册 3.3）。
 - **B17**（2026-12-16，`specs/b17-guardian-evidence-scope`）：核对发现 BFF 代码不读证据、作答、能力观测、错因、判分、判分维度 6 张表，导出也不含它们；迁移草稿 0082 收回 BFF 对这 6 张表的 SELECT 并删掉 6 条读策略（家长会话与学生本人会话同一库角色，一并收回）。学习服务、洞察服务（列级）、审核台专用函数不动。剩余：0082 由人执行（不受部署先后约束）；以后要给家长或学生看证据，另起引用判断账本的库函数。
+- **B16**（2026-12-16，`specs/b16-erasure-coverage-gaps`）：迁移草稿 0083 关掉三项——staff 七表（原登记“四表”，后来又加了三张）加库层守卫，只收 staff 账号；删除执行在停用账号前把 `trial_claim.student_id` 置空（行按家庭保留，豁免理由随之改写）；`auth_otp_challenge` 进删除清单（按被删学生账号手机号的 sha256 删，排在 `account_contact` 之前）。`auth_rate_counter` 的键是 BFF 侧 HMAC，库里算不出，不进清单，靠 0063 的留存清理兜底（最长 2 天）。79p 谓词漏检已由 T20 补上。剩余（只登记）：库外存储（对象存储、备份、日志）、计量流水与删除权、14 周岁以上本人入口、导出不含原始作答；0083 由人执行（不受部署先后约束）。
 
 ---
 

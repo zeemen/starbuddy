@@ -146,6 +146,8 @@ SELECT t.ok(NOT EXISTS (
      -- 0063（PLT-23）：保留期清理各自只删自己那张表里超过保留期的行（不按学生删，只授调度器）
      AND NOT (p.oid = 'platform.retention_purge_ingest_request(timestamptz, integer)'::regprocedure AND g.nspname = 'platform' AND g.relname = 'ingest_request')
      AND NOT (p.oid = 'platform.retention_purge_auth_session(timestamptz, integer)'::regprocedure AND g.nspname = 'platform' AND g.relname = 'auth_session')
+     -- 0083（B16）起验证码进清单：它的保留期清理（0063）只删过期 1 天后的行，不按学生删
+     AND NOT (p.oid = 'platform.retention_purge_auth_otp(timestamptz, integer)'::regprocedure AND g.nspname = 'platform' AND g.relname = 'auth_otp_challenge')
      AND NOT (p.oid = 'insight.retention_purge_behavior_event(timestamptz, integer)'::regprocedure AND g.nspname = 'insight' AND g.relname = 'behavior_event')
      -- 0069（3a）：逐条删除只删本人一个字段的历史并留墓碑（学生本人 / 已绑定家长本人，只授 BFF；79zp）
      AND NOT (p.oid = 'insight.delete_self_report(uuid, text, integer)'::regprocedure AND g.nspname = 'insight' AND g.relname = 'self_report')
