@@ -93,6 +93,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 - **B22**（2026-12-15，`specs/b22-in-process-state` PR 1）：四项里洞察服务异议幂等已在 zeemen/starbuddy#135 落库；删除确认要求的近期登录改为查会话签发时间（迁移 0079 草稿 `platform.auth_session_recent_login`，只授 BFF），`trust/proof.ts` 的进程内记录已删除。剩余两项：连续使用提醒计时（`shell/rest.ts`，PR 2）、导出包暂存（`trust/exports.ts`，PR 3）。0079 由人执行；执行前当前 BFF 镜像的删除确认出错（部署手册 3.3 第 2 步）。
 - **B22**（2026-12-16，PR 2）：连续使用提醒计时落到会话表（迁移 0080 草稿：`auth_session` 加 `rest_since`、`rest_last`，`auth_session_rest_touch` / `auth_session_rest_ack` 只授 BFF），`shell/rest.ts` 的进程内存储、`rest_reminder.single_instance` 开关与 `rest_reminder_disabled` 启动告警已删除。剩余一项：导出包暂存（PR 3）。0080 由人执行；执行前提醒接口出错，前端不显示提醒条。
 - **B22**（2026-12-16，PR 3）：导出包暂存落库（迁移 0081 草稿 `platform.export_package`：`export_package_put` / `claim` / `finish` 只授 BFF，`retention_purge_export_package` 只授调度器；进删除清单、带删除围栏；删除确认与解除关联由触发器清除），`trust/exports.ts` 的 `MemoryExportStore` 已删除，上限不变（单包 8 MB、200 包、合计 64 MB），没有新增存储服务。B22 四项代码侧全部完成；剩余：0079–0081 由人执行，执行前对应接口出错（部署手册 3.3）。
+- **B17**（2026-12-16，`specs/b17-guardian-evidence-scope`）：核对发现 BFF 代码不读证据、作答、能力观测、错因、判分、判分维度 6 张表，导出也不含它们；迁移草稿 0082 收回 BFF 对这 6 张表的 SELECT 并删掉 6 条读策略（家长会话与学生本人会话同一库角色，一并收回）。学习服务、洞察服务（列级）、审核台专用函数不动。剩余：0082 由人执行（不受部署先后约束）；以后要给家长或学生看证据，另起引用判断账本的库函数。
 
 ---
 

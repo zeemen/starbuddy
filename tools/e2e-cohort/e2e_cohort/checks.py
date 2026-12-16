@@ -368,13 +368,16 @@ async def _counts_as(conn, sqls: dict, ids: list[str], account_id: str | None, a
 
 
 async def _visible_students(conn, account_id: str | None) -> dict[str, set[str]]:
-    """BFF 视角能看到的学生（不限名单）：档案与 5 张学习数据表，用来发现名单外学生的泄漏。"""
+    """BFF 视角能看到的学生（不限名单）：档案与 5 张学习数据表，用来发现名单外学生的泄漏。
+    BFF 连 student_id 列都读不到的表跳过（读不到就不会泄漏；0082 起证据与推断判分表都是这样，B17）。"""
     async with conn.transaction(readonly=True):
+        readable = [t for t in LEARNING_TABLES
+                    if await conn.fetchval("SELECT has_column_privilege('starbuddy_bff', $1, 'student_id', 'SELECT')", f"platform.{qi(t)}")]
         await conn.execute("SET LOCAL ROLE starbuddy_bff")
         if account_id is not None:
             await conn.execute("SELECT set_config('app.account_id', $1, true)", account_id)
         out = {"student_profile": {r[0] for r in await conn.fetch("SELECT id::text FROM platform.student_profile")}}
-        for t in LEARNING_TABLES:
+        for t in readable:
             out[t] = {r[0] for r in await conn.fetch(f"SELECT DISTINCT student_id::text FROM platform.{t}")}
     return out
 

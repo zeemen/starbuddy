@@ -5,7 +5,7 @@ SET ROLE starbuddy_bff;
 -- ================= 未登录 =================
 SELECT t.as_account(NULL);
 SELECT t.ok((SELECT count(*) FROM platform.student_profile) = 0, '未登录：读不到任何学生档案');
-SELECT t.ok((SELECT count(*) FROM platform.evidence_event) = 0, '未登录：读不到任何证据');
+SELECT t.throws($$SELECT count(*) FROM platform.evidence_event$$, '42501', '未登录：BFF 读证据一律拒绝（0082 起 BFF 没有读权限）');
 SELECT t.ok((SELECT count(*) FROM platform.mastery_estimate) = 0, '未登录：读不到任何掌握度');
 SELECT t.ok((SELECT count(*) FROM platform.account) = 0, '未登录：读不到任何账号');
 
@@ -33,24 +33,19 @@ SELECT t.ok((SELECT array_agg(id) FROM platform.student_profile) = ARRAY['c10000
             'gA 只看到自己绑定的学生 S1');
 SELECT t.ok((SELECT count(*) FROM platform.student_profile WHERE id = 'c2000000-0000-4000-8000-0000000000c2') = 0,
             '同手机号不能跨档案：S2 的账号与 gA 同号，gA 仍看不到 S2');
-SELECT t.ok((SELECT count(*) FROM platform.evidence_event WHERE student_id = 'c2000000-0000-4000-8000-0000000000c2') = 0,
-            '同手机号不能跨档案：gA 看不到 S2 的证据');
 SELECT t.ok((SELECT count(*) FROM platform.account) = 1, '账号只能读到自己');
 SELECT t.ok((SELECT count(*) FROM platform.household) = 1, 'gA 只看到自己的家庭');
 SELECT t.ok((SELECT count(*) FROM platform.guardian_student_link) = 1, 'gA 只看到自己的绑定');
 -- 每张学习数据表都只能看到 S1 的
 SELECT t.ok((SELECT count(*) FROM platform.mastery_estimate) = 1, 'gA 只看到 S1 的掌握度');
-SELECT t.ok((SELECT count(*) FROM platform.evidence_event) = 1, 'gA 只看到 S1 的证据');
-SELECT t.ok((SELECT count(DISTINCT student_id) FROM platform.attempt) = 1
-            AND (SELECT bool_and(student_id = 'c1000000-0000-4000-8000-0000000000c1') FROM platform.attempt),
-            'gA 只看到 S1 的作答');
-SELECT t.ok((SELECT count(*) FROM platform.skill_observation WHERE student_id <> 'c1000000-0000-4000-8000-0000000000c1') = 0
-            AND (SELECT count(*) FROM platform.skill_observation) = 1, 'gA 只看到 S1 的能力观测');
-SELECT t.ok((SELECT count(*) FROM platform.error_attribution WHERE student_id <> 'c1000000-0000-4000-8000-0000000000c1') = 0
-            AND (SELECT count(*) FROM platform.error_attribution) = 1, 'gA 只看到 S1 的错因');
-SELECT t.ok((SELECT count(*) FROM platform.grade_result WHERE student_id <> 'c1000000-0000-4000-8000-0000000000c1') = 0
-            AND (SELECT count(*) FROM platform.grade_result) = 1, 'gA 只看到 S1 的判分');
-SELECT t.ok((SELECT count(*) FROM platform.grade_dimension) = 1, 'gA 只看到 S1 判分的维度');
+-- B17（0082）：原始证据与推断判分 6 张表，BFF 一律读不到（家长会话、学生本人会话同一库角色）；看证据走判断账本与专用函数
+SELECT t.throws($$SELECT count(*) FROM platform.evidence_event$$, '42501', 'gA 读不到证据（含 S1 的作答原文与转写）');
+SELECT t.throws($$SELECT count(*) FROM platform.attempt$$, '42501', 'gA 读不到作答记录');
+SELECT t.throws($$SELECT count(*) FROM platform.skill_observation$$, '42501', 'gA 读不到能力观测（模型推断）');
+SELECT t.throws($$SELECT count(*) FROM platform.error_attribution$$, '42501', 'gA 读不到错因（模型推断）');
+SELECT t.throws($$SELECT count(*) FROM platform.grade_result$$, '42501', 'gA 读不到判分');
+SELECT t.throws($$SELECT count(*) FROM platform.grade_dimension$$, '42501', 'gA 读不到判分维度');
+SELECT t.throws($$SELECT student_id FROM platform.evidence_event$$, '42501', 'gA 连证据的学生列也读不到（没有列级授权）');
 SELECT t.ok((SELECT count(*) FROM platform.consent_record) = 1, 'gA 只看到 S1 的同意记录');
 SELECT t.ok((SELECT count(*) FROM platform.subject_enrollment) = 1, 'gA 只看到 S1 的选科');
 -- 内容：只有已发布 / 已准入的
@@ -223,7 +218,7 @@ SELECT t.ok((SELECT status FROM platform.guardian_student_link WHERE guardian_ac
 SET ROLE starbuddy_bff;
 SELECT t.as_account('cc000000-0000-4000-8000-0000000000cc');
 SELECT t.ok((SELECT count(*) FROM platform.student_profile) = 0, '解除绑定后 gC 看不到 S2');
-SELECT t.ok((SELECT count(*) FROM platform.evidence_event) = 0, '解除绑定后 gC 看不到 S2 的证据');
+SELECT t.throws($$SELECT count(*) FROM platform.evidence_event$$, '42501', '解除绑定后 gC 读证据同样被拒（0082 起 BFF 没有读权限）');
 SELECT t.as_account('b0000000-0000-4000-8000-00000000000b');
 SELECT t.throws(format('SELECT platform.redeem_guardian_invite(%L)', (SELECT token FROM inv2)), '22023',
                 '被解除的家长预签的邀请失效（阻断 4）');
@@ -259,6 +254,20 @@ SELECT t.ok((SELECT count(*) FROM platform.student_profile) = 0, '禁用的学�
 RESET ROLE;
 UPDATE platform.account SET status = 'active' WHERE id = 'a1000000-0000-4000-8000-0000000000a1';
 SELECT t.as_account(NULL);
+
+-- B17（0082）：BFF 对 6 张表没有任何表级、列级 SELECT，也没有任何策略（防止以后用列级授权或新策略绕回来）
+SELECT t.ok(NOT EXISTS (
+  SELECT 1 FROM unnest(ARRAY['platform.evidence_event', 'platform.attempt', 'platform.skill_observation', 'platform.error_attribution',
+                             'platform.grade_result', 'platform.grade_dimension']::regclass[]) r
+   WHERE has_table_privilege('starbuddy_bff', r, 'SELECT') OR has_any_column_privilege('starbuddy_bff', r, 'SELECT')
+      OR EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = r AND 'starbuddy_bff'::regrole = ANY (p.polroles))),
+  'BFF 对证据、作答、观测、错因、判分、判分维度都没有读权限与策略（B17）');
+-- 学习服务、洞察服务的读权限不变（0082 只收 BFF）
+-- 洞察服务是列级授权（0028，不含证据原文 payload），所以按“任一列”核对
+SELECT t.ok((SELECT bool_and(has_table_privilege('starbuddy_learning', r, 'SELECT') AND has_any_column_privilege('starbuddy_insight', r, 'SELECT'))
+               FROM unnest(ARRAY['platform.evidence_event', 'platform.attempt', 'platform.skill_observation', 'platform.error_attribution',
+                                 'platform.grade_result']::regclass[]) r),
+            '学习服务、洞察服务仍能读证据与推断判分（0082 不动）');
 
 -- 分区上不得授予任何应用角色权限（安全审查建议 9）
 SELECT t.ok(NOT EXISTS (
