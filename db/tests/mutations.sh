@@ -1945,6 +1945,24 @@ M+=(
   ["攻击面：分区续建属主换成别的角色"]="ALTER FUNCTION platform.ensure_partitions_ahead(timestamp with time zone) OWNER TO starbuddy_kge;"
 )
 
+# 删除覆盖（0083，specs/b16-erasure-coverage-gaps）：staff 七表守卫、删除执行置空试用领取、验证码进清单。
+# 由 79q_erasure_coverage 发现（staff 七表各一条 23514；试用领取置空；清单表两名学生都有行；全库内容标记零处）。DBMUT_FILTER=删除覆盖 只跑这一组
+M+=(
+  ["删除覆盖：会话表不守卫"]="DROP TRIGGER guard_staff_account ON platform.staff_session;"
+  ["删除覆盖：内容签字不守卫"]="DROP TRIGGER guard_staff_account ON platform.content_signoff;"
+  ["删除覆盖：地图变更签字不守卫"]="DROP TRIGGER guard_staff_account ON platform.map_change_signoff;"
+  ["删除覆盖：标签候选签字不守卫"]="DROP TRIGGER guard_staff_account ON platform.tag_candidate_signoff;"
+  ["删除覆盖：发布记录不守卫"]="DROP TRIGGER guard_staff_account ON platform.release_record;"
+  ["删除覆盖：考情签字不守卫"]="DROP TRIGGER guard_staff_account ON platform.policy_signoff;"
+  ["删除覆盖：来源清单操作记录不守卫"]="DROP TRIGGER guard_staff_account ON platform.policy_source_domain_change;"
+  ["删除覆盖：守卫放行任何账号"]="$(afr 'platform.guard_staff_account()' "' AND a.kind = ''staff'''" "''")"
+  ["删除覆盖：删除执行不置空试用领取"]="$(afr 'platform.execute_due_erasures(timestamp with time zone)' "'UPDATE platform.trial_claim SET student_id = NULL WHERE student_id = r.student_id;'" "''")"
+  ["删除覆盖：删除执行删掉试用领取"]="$(afr 'platform.execute_due_erasures(timestamp with time zone)' "'UPDATE platform.trial_claim SET student_id = NULL WHERE student_id = r.student_id;'" "'DELETE FROM platform.trial_claim WHERE student_id = r.student_id;'") GRANT DELETE ON platform.trial_claim TO starbuddy_eraser;"
+  ["删除覆盖：验证码谓词改坏"]="UPDATE platform.personal_table_registry SET student_predicate = student_predicate || ' AND false' WHERE nspname = 'platform' AND relname = 'auth_otp_challenge';"
+  ["删除覆盖：验证码排在联系方式之后"]="UPDATE platform.personal_table_registry SET delete_order = 72 WHERE nspname = 'platform' AND relname = 'auth_otp_challenge';"
+  ["删除覆盖：验证码不在清单"]="DELETE FROM platform.personal_table_registry WHERE nspname = 'platform' AND relname = 'auth_otp_challenge';"
+)
+
 # 并行执行（每个变异各起一个一次性 Postgres，互不影响）；DBMUT_JOBS 控制并发数，默认等于 CPU 核数
 JOBS="${DBMUT_JOBS:-$(nproc 2>/dev/null || echo 2)}"
 RES="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-dbmut.XXXXXX")"

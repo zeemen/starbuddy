@@ -116,7 +116,7 @@ SELECT t.ok(NOT EXISTS (
      -- 0060：模型调用记录的留存删除函数（属主 authz）只删 180 天前的行、不按学生删；按学生删仍只经 eraser
      AND NOT (g.nspname = 'platform' AND g.relname = 'model_call_log' AND r = 'starbuddy_authz')
      -- 0063（PLT-23）：保留期清理函数（属主 authz）只删超过保留期的行、不按学生删
-     AND NOT (g.nspname = 'platform' AND g.relname IN ('ingest_request', 'auth_session') AND r = 'starbuddy_authz')
+     AND NOT (g.nspname = 'platform' AND g.relname IN ('ingest_request', 'auth_session', 'auth_otp_challenge') AND r = 'starbuddy_authz')
      AND NOT (g.nspname = 'insight' AND g.relname = 'behavior_event' AND r = 'starbuddy_authz')
      -- 0069（3a）：逐条删除函数（属主 authz）只删一个字段的历史并留墓碑；守卫另要本事务设了对应的放行参数（79zp）
      AND NOT (g.nspname = 'insight' AND g.relname IN ('self_report', 'guardian_report') AND r = 'starbuddy_authz')

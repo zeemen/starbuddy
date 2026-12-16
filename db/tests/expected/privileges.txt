@@ -154,6 +154,7 @@ col|platform.account.kind|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.account.status|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.account.status|starbuddy_eraser|UPDATE|SUPERUSER
 col|platform.account_contact.account_id|starbuddy_eraser|SELECT|SUPERUSER
+col|platform.account_contact.phone_e164|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.attempt.attempt_id|starbuddy_insight|SELECT|SUPERUSER
 col|platform.attempt.channel|starbuddy_insight|SELECT|SUPERUSER
 col|platform.attempt.elapsed_sec|starbuddy_insight|SELECT|SUPERUSER
@@ -165,6 +166,7 @@ col|platform.attempt.occurred_at|starbuddy_insight|SELECT|SUPERUSER
 col|platform.attempt.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.attempt.student_id|starbuddy_insight|SELECT|SUPERUSER
 col|platform.attempt.subject|starbuddy_insight|SELECT|SUPERUSER
+col|platform.auth_otp_challenge.phone_digest|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.auth_session.account_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.curriculum_version.content_version|starbuddy_learning|UPDATE|SUPERUSER
 col|platform.curriculum_version.exam_year|starbuddy_learning|UPDATE|SUPERUSER
@@ -471,6 +473,8 @@ col|platform.today_plan_item.student_id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.today_plan_item.student_id|starbuddy_bff|SELECT|SUPERUSER
 col|platform.today_plan_item.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.today_plan_item.subject|starbuddy_bff|SELECT|SUPERUSER
+col|platform.trial_claim.student_id|starbuddy_eraser|SELECT|SUPERUSER
+col|platform.trial_claim.student_id|starbuddy_eraser|UPDATE|SUPERUSER
 col|platform.usage_ledger.actor|starbuddy_bff|SELECT|SUPERUSER
 col|platform.usage_ledger.corrects_entry_id|starbuddy_bff|SELECT|SUPERUSER
 col|platform.usage_ledger.corrects_kind|starbuddy_bff|SELECT|SUPERUSER
@@ -1403,6 +1407,7 @@ rel|platform.auth_otp_challenge|starbuddy_authz|DELETE|SUPERUSER
 rel|platform.auth_otp_challenge|starbuddy_authz|INSERT|SUPERUSER
 rel|platform.auth_otp_challenge|starbuddy_authz|SELECT|SUPERUSER
 rel|platform.auth_otp_challenge|starbuddy_authz|UPDATE|SUPERUSER
+rel|platform.auth_otp_challenge|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.auth_rate_counter|starbuddy_authz|DELETE|SUPERUSER
 rel|platform.auth_rate_counter|starbuddy_authz|INSERT|SUPERUSER
 rel|platform.auth_rate_counter|starbuddy_authz|SELECT|SUPERUSER
