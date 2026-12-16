@@ -111,10 +111,10 @@ SELECT t.ok(NOT EXISTS (
    WHERE p.pronamespace = 'platform'::regnamespace AND p.proname LIKE 'auth\_%' AND has_function_privilege(r.role, p.oid, 'EXECUTE')),
   'BFF 以外的应用角色不能调用任何 auth_ 函数（含内部函数）');
 SELECT t.ok((SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'platform'::regnamespace AND p.proname LIKE 'auth\_%'
-               AND has_function_privilege('starbuddy_bff', p.oid, 'EXECUTE')) = 8
+               AND has_function_privilege('starbuddy_bff', p.oid, 'EXECUTE')) = 10
             AND NOT has_function_privilege('starbuddy_bff', 'platform.auth_new_session(uuid, text, uuid, timestamptz, integer, integer)', 'EXECUTE')
             AND NOT has_function_privilege('starbuddy_bff', 'platform.auth_now()', 'EXECUTE'),
-            'BFF 只能调用八个对外函数（0029 七个，0079 近期登录一个），不能直接建会话、不能读时钟替身');
+            'BFF 只能调用十个对外函数（0029 七个，0079 近期登录一个，0080 提醒计时两个），不能直接建会话、不能读时钟替身');
 DO $$
 DECLARE r text;
 BEGIN

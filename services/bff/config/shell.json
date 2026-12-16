@@ -11,7 +11,7 @@
   "star_map": { "timeout_ms": 3000, "mastery_templates": [], "transfer_templates": [] },
   "explain": { "max_per_page": 10, "timeout_ms": 1500, "concurrency": 4, "page_deadline_ms": 3000 },
   "plan": { "timeout_ms": 8000 },
-  "rest_reminder": { "continuous_minutes": 40, "break_minutes": 10, "single_instance": false },
+  "rest_reminder": { "continuous_minutes": 40, "break_minutes": 10 },
   "curfew_near_minutes": 30,
   "_doc_meter_defaults": "计量缺省值的唯一出处（BFF 与前端都不写死）：默认宵禁与留存态每天自练次数。platform.meter_guard_status 目前不返回这两个值（它们写在 0015 的函数体里），改函数属必停项，见 lessons H4 待人确认；在那之前必须与 0015 保持一致（tests/shell-units.test.ts 核对）。",
   "meter_defaults": { "curfew_start": "22:00", "curfew_end": "06:00", "retained_daily_practice": 5 }

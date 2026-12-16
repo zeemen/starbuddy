@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { restEnabled, shanghaiDaysBetween } from '../src/http/shell-routes.ts';
+import { shanghaiDaysBetween } from '../src/http/shell-routes.ts';
+import type { Query } from '../src/http/routes.ts';
 import { loadShellConfig } from '../src/shell/config.ts';
 import { explainBody, pickStatement } from '../src/shell/insight-client.ts';
 import { pickSections } from '../src/shell/plan-client.ts';
-import { MemoryRestStore, restState } from '../src/shell/rest.ts';
+import { restAck, restTouch, restView } from '../src/shell/rest.ts';
 
 const task = { kind: 'retest', target_node_ids: ['MATH.SYN.T1.N1'], priority: 0.9, estimated_minutes: 10, rationale_code: 'retest_scheduled' };
 
@@ -59,21 +60,31 @@ test('explain 请求体：caller = bff、带 actor；家长带 link_id，学生�
   assert.deepEqual(g.context.actor, { role: 'guardian', actor_ref: 'G', link_id: 'L' });
 });
 
-test('连续使用提醒：满阈值才提醒；停够建议休息分钟数从头计；时钟倒退从头计', () => {
+test('连续使用提醒：按库返回的开始时间与现在算整分钟，满阈值才提醒；时钟异常按 0', () => {
   const rule = { continuousMinutes: 40, breakMinutes: 10 };
   const M = 60_000;
-  let mark = restState(undefined, 0, rule).mark;
-  for (let m = 9; m <= 36; m += 9) mark = restState(mark, m * M, rule).mark;
-  assert.equal(restState(mark, 39 * M, rule).view.show, false);
-  assert.equal(restState(mark, 40 * M, rule).view.show, true);
-  assert.equal(restState(mark, 46 * M, rule).view.continuous_minutes, 0);  // 距上次 10 分钟：休息过
-  assert.equal(restState(mark, -1, rule).view.continuous_minutes, 0);
-  const store = new MemoryRestStore(3600_000, 2);
-  store.touch('a', 0, rule);
-  store.touch('b', 0, rule);
-  store.touch('c', 0, rule);  // 超过容量：丢最早的
-  assert.equal(store.touch('a', 9 * M, rule).continuous_minutes, 0);
-  assert.equal(store.reset('c', 5 * M, rule).continuous_minutes, 0);
+  assert.deepEqual(restView(0, 39 * M + 59_999, rule), { show: false, continuous_minutes: 39, threshold_minutes: 40, suggest_break_minutes: 10 });
+  assert.deepEqual(restView(0, 40 * M, rule), { show: true, continuous_minutes: 40, threshold_minutes: 40, suggest_break_minutes: 10 });
+  assert.equal(restView(5 * M, 0, rule).continuous_minutes, 0);
+});
+
+test('连续使用提醒：调库（0080）的 SQL 与参数；没有行（不是有效的学生会话）返回 null', async () => {
+  const rule = { continuousMinutes: 40, breakMinutes: 10 };
+  const calls: { sql: string; params: unknown[] | undefined }[] = [];
+  let rows: unknown[] = [];
+  const q = (async (sql: string, params?: unknown[]) => { calls.push({ sql, params }); return { rows }; }) as Query;
+  rows = [{ since: new Date('2027-01-01T00:00:00Z'), now: new Date('2027-01-01T00:41:30Z') }];
+  assert.deepEqual(await restTouch(q, 'a'.repeat(64), rule), { show: true, continuous_minutes: 41, threshold_minutes: 40, suggest_break_minutes: 10 });
+  assert.match(calls[0]!.sql, /platform\.auth_session_rest_touch\(\$1, make_interval\(mins => \$2\)\)/);
+  assert.deepEqual(calls[0]!.params, ['a'.repeat(64), 10]);
+  rows = [];
+  assert.equal(await restTouch(q, 'a'.repeat(64), rule), null);
+  rows = [{ since: new Date('2027-01-01T00:00:00Z') }];
+  assert.deepEqual(await restAck(q, 'b'.repeat(64), rule), { show: false, continuous_minutes: 0, threshold_minutes: 40, suggest_break_minutes: 10 });
+  assert.match(calls.at(-1)!.sql, /platform\.auth_session_rest_ack\(\$1\)/);
+  assert.deepEqual(calls.at(-1)!.params, ['b'.repeat(64)]);
+  rows = [{ since: null }];
+  assert.equal(await restAck(q, 'b'.repeat(64), rule), null);
 });
 
 test('试用剩余天数按上海自然日：跨 UTC 零点仍是同一天', () => {
@@ -91,7 +102,7 @@ test('显示规则配置：仓库里的白名单为空（人登记前不显示�
   const base = JSON.parse(JSON.stringify({ rationale_codes: { content: ['a'], about_student: ['b'] }, external_claim_templates: ['x.y@1'],
     rationale_templates: { b: ['x.y@1'] }, star_map: { timeout_ms: 3000, mastery_templates: ['x.y@1'], transfer_templates: [] },
     explain: { max_per_page: 10, timeout_ms: 1500, concurrency: 4, page_deadline_ms: 3000 }, plan: { timeout_ms: 8000 },
-    rest_reminder: { continuous_minutes: 40, break_minutes: 10, single_instance: false }, curfew_near_minutes: 30,
+    rest_reminder: { continuous_minutes: 40, break_minutes: 10 }, curfew_near_minutes: 30,
     meter_defaults: { curfew_start: '22:00', curfew_end: '06:00', retained_daily_practice: 5 } }));
   const bad = (mut: (x: any) => void) => {
     const x = JSON.parse(JSON.stringify(base));
@@ -108,7 +119,7 @@ test('显示规则配置：仓库里的白名单为空（人登记前不显示�
   assert.throws(bad((x) => { x.rationale_templates = { a: ['x.y@1'] }; }), '内容类编码不能登记模板');
   assert.throws(bad((x) => { x.rationale_templates = { b: ['z.w@1'] }; }), '登记的模板必须在白名单里');
   assert.throws(bad((x) => { x.meter_defaults.curfew_start = '22'; }));
-  assert.throws(bad((x) => { delete x.rest_reminder.single_instance; }));
+  assert.throws(bad((x) => { x.rest_reminder.single_instance = false; }), /已删除/, '计时已落库（0080），单实例声明不再接受');
   // H5 星图 v1：两维模板表必须是白名单子集、互不相交；仓库里两张表为空（画像可见范围，由人登记）
   assert.throws(bad((x) => { delete x.star_map; }));
   assert.throws(bad((x) => { x.star_map.mastery_templates = ['z.w@1']; }), '知识掌握模板必须在白名单里');
@@ -130,14 +141,4 @@ test('计量缺省值只在 config/shell.json 一处，并与迁移里写死的�
   // BFF 路由里不写死这些值
   const src = readFileSync(new URL('../src/http/shell-routes.ts', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.ok(!/'22:00'|'06:00'|\b5 次/.test(src));
-});
-
-test('连续使用提醒的进程内计时：dev / test 启用；其余环境只有声明单实例部署才启用', () => {
-  const rule = { continuousMinutes: 40, breakMinutes: 10 };
-  assert.equal(restEnabled('test', { ...rule, singleInstance: false }), true);
-  assert.equal(restEnabled('dev', { ...rule, singleInstance: false }), true);
-  for (const env of ['staging', 'pilot', 'production'] as const) {
-    assert.equal(restEnabled(env, { ...rule, singleInstance: false }), false, env);
-    assert.equal(restEnabled(env, { ...rule, singleInstance: true }), true, env);
-  }
 });

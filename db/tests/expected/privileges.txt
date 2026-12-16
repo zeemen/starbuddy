@@ -769,6 +769,10 @@ func|platform.auth_session_recent_login(text,interval)|starbuddy_authz|EXECUTE|s
 func|platform.auth_session_recent_login(text,interval)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|platform.auth_session_resolve(text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.auth_session_resolve(text)|starbuddy_bff|EXECUTE|starbuddy_authz
+func|platform.auth_session_rest_ack(text)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.auth_session_rest_ack(text)|starbuddy_bff|EXECUTE|starbuddy_authz
+func|platform.auth_session_rest_touch(text,interval)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.auth_session_rest_touch(text,interval)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|platform.auth_session_revoke(text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.auth_session_revoke(text)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|platform.auth_session_revoke_all(text)|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1089,6 +1093,8 @@ owner|platform.auth_otp_login(text,bytea,integer,integer,text)|starbuddy_authz
 owner|platform.auth_rate_hit(text,bytea,integer,integer)|starbuddy_authz
 owner|platform.auth_session_recent_login(text,interval)|starbuddy_authz
 owner|platform.auth_session_resolve(text)|starbuddy_authz
+owner|platform.auth_session_rest_ack(text)|starbuddy_authz
+owner|platform.auth_session_rest_touch(text,interval)|starbuddy_authz
 owner|platform.auth_session_revoke(text)|starbuddy_authz
 owner|platform.auth_session_revoke_all(text)|starbuddy_authz
 owner|platform.can_read_household(uuid)|starbuddy_authz
@@ -1725,6 +1731,8 @@ secdef|platform.auth_otp_login(text,bytea,integer,integer,text)
 secdef|platform.auth_rate_hit(text,bytea,integer,integer)
 secdef|platform.auth_session_recent_login(text,interval)
 secdef|platform.auth_session_resolve(text)
+secdef|platform.auth_session_rest_ack(text)
+secdef|platform.auth_session_rest_touch(text,interval)
 secdef|platform.auth_session_revoke(text)
 secdef|platform.auth_session_revoke_all(text)
 secdef|platform.can_read_household(uuid)

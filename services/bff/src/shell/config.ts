@@ -18,8 +18,8 @@ export interface ShellConfig {
   /** H5 星图 v1：调学习服务 star-map/nodes 的单次时限；白名单里哪些模板算“知识掌握”（画星、星数说明）、哪些算“知识迁移”（只用于摘要位）。
    *  两张表都是 externalTemplates 的子集、互不相交（画像可见范围，必停） */
   starMap: { timeoutMs: number; masteryTemplates: ReadonlySet<string>; transferTemplates: ReadonlySet<string> };
-  /** singleInstance：提醒计时在进程内（见 rest.ts）；dev / test 以外只有明确声明单实例部署才启用 */
-  rest: { continuousMinutes: number; breakMinutes: number; singleInstance: boolean };
+  /** 连续使用提醒：计时在会话表上（迁移 0080，见 rest.ts），所有环境都启用 */
+  rest: { continuousMinutes: number; breakMinutes: number };
   curfewNearMinutes: number;
   /** 计量缺省值的唯一出处（meter_guard_status 不返回；与 0015 一致，见 lessons） */
   meterDefaults: { curfewStart: string; curfewEnd: string; retainedDailyPractice: number };
@@ -64,7 +64,8 @@ export function loadShellConfig(path: URL | string = SHELL_CONFIG_PATH): ShellCo
   if (!md || typeof md.curfew_start !== 'string' || !HHMM.test(md.curfew_start) || typeof md.curfew_end !== 'string' || !HHMM.test(md.curfew_end)) {
     throw new Error('shell.json：meter_defaults 的宵禁应为 HH:MM');
   }
-  if (typeof raw['rest_reminder']?.single_instance !== 'boolean') throw new Error('shell.json：rest_reminder.single_instance 应为布尔');
+  // 计时已落到会话表（0080），单实例声明不再有意义；留着容易让人以为还要单实例部署
+  if (raw['rest_reminder'] && 'single_instance' in raw['rest_reminder']) throw new Error('shell.json：rest_reminder.single_instance 已删除（计时已落库，迁移 0080）');
   const sm = raw['star_map'];
   const smList = (k: string): string[] => {
     const v = sm?.[k];
@@ -88,8 +89,7 @@ export function loadShellConfig(path: URL | string = SHELL_CONFIG_PATH): ShellCo
     plan: { timeoutMs: int(raw['plan']?.timeout_ms, 100, 30_000, 'plan.timeout_ms') },
     starMap: { timeoutMs: int(sm?.timeout_ms, 100, 10_000, 'star_map.timeout_ms'),
                masteryTemplates: new Set(masteryTemplates), transferTemplates: new Set(transferTemplates) },
-    rest: { continuousMinutes: cont, breakMinutes: int(raw['rest_reminder']?.break_minutes, 1, cont, 'rest_reminder.break_minutes'),
-            singleInstance: raw['rest_reminder'].single_instance as boolean },
+    rest: { continuousMinutes: cont, breakMinutes: int(raw['rest_reminder']?.break_minutes, 1, cont, 'rest_reminder.break_minutes') },
     curfewNearMinutes: int(raw['curfew_near_minutes'], 1, 120, 'curfew_near_minutes'),
     meterDefaults: { curfewStart: md.curfew_start, curfewEnd: md.curfew_end,
                      retainedDailyPractice: int(md.retained_daily_practice, 0, 100, 'meter_defaults.retained_daily_practice') },

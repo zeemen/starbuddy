@@ -262,6 +262,7 @@ PR 首行应写 `[NEEDS-HUMAN]`：含契约变更（`learning-internal.v1.yaml` 
    全部被发现。
 2. **休息提醒的进程内计时**：`rest_reminder.single_instance`（缺省 false）；dev / test 以外没声明单实例部署时不启用（响应 `enabled: false`）并在启动时告警
    （`rest_reminder_disabled`）。**pilot 前须完成 `auth_session` 加列迁移（必停）**，见“需要的 db 变更”。
+   **2026-12-16 更新**：计时已落到会话表（迁移 0080 草稿，specs/b22-in-process-state PR 2），`single_instance` 开关与启动告警已删除。
 3. **计量缺省值单处取值**：`platform.meter_guard_status` 不返回默认宵禁与留存态每天自练次数（写在 0015 / 0030 的函数体里），BFF 暂从
    `config/shell.json` 的 `meter_defaults` 单处读取并下发（`time-guard.default_curfew`、`balance.practice_daily_limit`），前端文案改为参数；
    单测核对与迁移里的值一致，静态检查 BFF 路由与壳前端不写死 22:00 / 06:00 / 5 次。**待人确认 X**：让 `meter_guard_status` 返回这些值（改函数，必停）。

@@ -665,6 +665,34 @@ M+=(
   ["近期登录：学习服务可调用"]="GRANT EXECUTE ON FUNCTION $RL TO starbuddy_learning;"
 )
 
+# 提醒计时（0080，specs/b22-in-process-state PR 2）：由 79zy_auth_rest 发现。DBMUT_FILTER=提醒计时 只跑这一组
+RT='platform.auth_session_rest_touch(text, interval)'
+RA='platform.auth_session_rest_ack(text)'
+M+=(
+  ["提醒计时：停够也不从头计"]="$(afr "$RT" "' OR v_now - s.rest_last >= p_break'" "''")"
+  ["提醒计时：停的时长按大于算"]="$(afr "$RT" "'v_now - s.rest_last >= p_break'" "'v_now - s.rest_last > p_break'")"
+  ["提醒计时：时钟倒退不从头计"]="$(afr "$RT" "' OR v_now < s.rest_since'" "''")"
+  ["提醒计时：每次都从头计"]="$(afr "$RT" "'THEN v_now ELSE s.rest_since END'" "'THEN v_now ELSE v_now END'")"
+  ["提醒计时：不记最近一次请求"]="$(afr "$RT" "'         rest_last = v_now'" "'         rest_last = coalesce(s.rest_last, v_now)'")"
+  ["提醒计时：家长会话也计"]="$(afr "$RT" "'AND s.origin = ''guardian_handoff'''" "''")"
+  ["提醒计时：不查撤销"]="$(afr "$RT" "'s.revoked_at IS NULL AND '" "''")"
+  ["提醒计时：不查空闲"]="$(afr "$RT" "' AND s.last_seen_at + s.idle_timeout > v_now'" "''")"
+  ["提醒计时：不查绝对期限"]="$(afr "$RT" "'s.expires_at > v_now AND '" "''")"
+  ["提醒计时：不查账号状态"]="$(afr "$RT" "'a.status = ''active'' AND '" "''")"
+  ["提醒计时：不核对账号是学生"]="$(afr "$RT" "' AND a.kind = ''student'''" "''")"
+  ["提醒计时：休息时长不卡上限"]="$(afr "$RT" "' OR p_break > interval ''240 minutes'''" "''")"
+  ["提醒计时：休息时长不卡下限"]="$(afr "$RT" "' OR p_break < interval ''1 minute'''" "''")"
+  ["提醒计时：时钟用系统时间"]="$(afr "$RT" "'v_now timestamptz := platform.auth_now();'" "'v_now timestamptz := now();'")"
+  ["提醒计时：确认不重置"]="$(afr "$RA" "'SET rest_since = v_now, rest_last = v_now'" "'SET rest_since = coalesce(s.rest_since, v_now), rest_last = v_now'")"
+  ["提醒计时：确认认家长会话"]="$(afr "$RA" "'AND s.origin = ''guardian_handoff'''" "''")"
+  ["提醒计时：确认不查撤销"]="$(afr "$RA" "'s.revoked_at IS NULL AND '" "''")"
+  ["提醒计时：确认不查账号状态"]="$(afr "$RA" "'a.status = ''active'' AND '" "''")"
+  ["提醒计时：两列可一空一非空"]="ALTER TABLE platform.auth_session DROP CONSTRAINT auth_session_rest_pair;"
+  ["提醒计时：最近一次可早于开始"]="ALTER TABLE platform.auth_session DROP CONSTRAINT auth_session_rest_order;"
+  ["提醒计时：学习服务可调用"]="GRANT EXECUTE ON FUNCTION $RT TO starbuddy_learning;"
+  ["提醒计时：BFF 可直接改两列"]="GRANT UPDATE (rest_since, rest_last) ON platform.auth_session TO starbuddy_bff;"
+)
+
 # 计量只读函数（0030，specs/unified-shell-sprint4 H3）：由 79l_meter_guard 发现（去掉授权检查也被 80 的函数越权矩阵发现）
 MG='platform.meter_guard_status(uuid)'
 M+=(
