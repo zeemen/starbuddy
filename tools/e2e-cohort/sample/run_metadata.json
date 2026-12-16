@@ -22,7 +22,7 @@
   "seed": 20260930,
   "students": 20
  },
- "commit": "99862e8249af00dbc730578a761710dec058718c",
+ "commit": "569b1398da92ff126c1fda6de66871bcabf3468a",
  "contracts": {
   "learning-internal": "1.1.0",
   "plugin-api": "1.0.0",

@@ -30,7 +30,7 @@
 - `events.csv` 5cf29b901add67fab4eb2d9d891ae96ec595c9e8babd7a4d3d79e1b72c555744
 - `nodes.csv` 636a37eed85e6f74d17006f3e2f5308a68a25386f731be566a6bba27497932f3
 - `retests.csv` f9283cf27316e9ea2c1e263f0d88eb8d7ff3d3a28b437d17bf67c8c3ce57a7f4
-- `checks.json` debea61ad4064cbdcae5feac73080392740781e664c610b10c38c380c1b9b605
+- `checks.json` 5dcd697eff3cdb65680d35c046c7e21f0e95bc9737f6ceee48a0f16f3f6d15cf
 
 ## 星图截图
 
