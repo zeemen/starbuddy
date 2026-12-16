@@ -1396,7 +1396,6 @@ rel|platform.account|starbuddy_authz|INSERT|SUPERUSER
 rel|platform.account|starbuddy_authz|SELECT|SUPERUSER
 rel|platform.account|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.attempt|starbuddy_authz|SELECT|SUPERUSER
-rel|platform.attempt|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.attempt|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.attempt|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.attempt|starbuddy_learning|SELECT|SUPERUSER
@@ -1440,11 +1439,9 @@ rel|platform.erasure_request|starbuddy_authz|UPDATE|SUPERUSER
 rel|platform.erasure_request|starbuddy_eraser|SELECT|SUPERUSER
 rel|platform.erasure_request|starbuddy_eraser|UPDATE|SUPERUSER
 rel|platform.error_attribution|starbuddy_authz|SELECT|SUPERUSER
-rel|platform.error_attribution|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.error_attribution|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.error_attribution|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.error_attribution|starbuddy_learning|SELECT|SUPERUSER
-rel|platform.evidence_event|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.evidence_event|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.evidence_event|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.evidence_event|starbuddy_learning|SELECT|SUPERUSER
@@ -1464,12 +1461,10 @@ rel|platform.export_package|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.feedback|starbuddy_authz|SELECT|SUPERUSER
 rel|platform.feedback|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.grade_dimension|starbuddy_authz|SELECT|SUPERUSER
-rel|platform.grade_dimension|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.grade_dimension|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.grade_dimension|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.grade_dimension|starbuddy_learning|SELECT|SUPERUSER
 rel|platform.grade_result|starbuddy_authz|SELECT|SUPERUSER
-rel|platform.grade_result|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.grade_result|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.grade_result|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.grade_result|starbuddy_learning|SELECT|SUPERUSER
@@ -1571,7 +1566,6 @@ rel|platform.skill_node|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.skill_node|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.skill_node|starbuddy_learning|SELECT|SUPERUSER
 rel|platform.skill_observation|starbuddy_authz|SELECT|SUPERUSER
-rel|platform.skill_observation|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.skill_observation|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.skill_observation|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.skill_observation|starbuddy_learning|SELECT|SUPERUSER

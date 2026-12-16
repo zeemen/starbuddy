@@ -249,7 +249,7 @@ async def test_diagnose_observation_check_detects_missing_and_dangling(report, p
 
 
 async def test_registry_missing_falls_back_and_is_marked(report, pools, monkeypatch):
-    """个人表清单（0035）不存在时：私有副本 (c) 标“待 0035”并跳过，隔离回退 6 张表并标注，不报错"""
+    """个人表清单（0035）不存在时：私有副本 (c) 标“待 0035”并跳过，隔离回退 6 张表并标注（BFF 读得到的逐表比对），不报错"""
     _, admin = pools
     pop = _households(report, 0)
     monkeypatch.setattr(C, "REGISTRY", "platform.no_such_registry_e2e")
@@ -257,7 +257,9 @@ async def test_registry_missing_falls_back_and_is_marked(report, pools, monkeypa
         got = await C.check_no_private_copies(c, pop)
         assert got.passed and got.detail["registry"].startswith("pending_0035")
         iso = await C.check_isolation(c, pop)
-        assert iso.passed and iso.detail["table_source"].startswith("fallback_6_tables") and iso.detail["tables_compared"] == 6
+        # 0082 起 BFF 读不到回退表里的 5 张学习数据表（B17），能比对的只剩学生档案
+        assert iso.passed and iso.detail["table_source"].startswith("fallback_6_tables") and iso.detail["tables_compared"] == 1
+        assert iso.detail["tables_bff_cannot_read"] == 5
 
 
 async def test_cross_household_link_is_detected(report, pools):
@@ -283,10 +285,12 @@ async def test_cross_household_link_is_detected(report, pools):
 
 
 async def test_permissive_policy_is_detected(report, pools, pg):
-    """临时加一条 USING (true) 的放行策略：学生视角与两种未登录视角都判失败；另用全新连接（从未调用 set_config）复核"""
+    """临时给 BFF 授权并加一条 USING (true) 的放行策略（0082 起 BFF 没有证据表的读权限，只加策略读不到）：
+    学生视角与两种未登录视角都判失败；另用全新连接（从未调用 set_config）复核"""
     _, admin = pools
     pop = _households(report, 0, -1)
     async with admin.acquire() as c:
+        await c.execute("GRANT SELECT ON platform.evidence_event TO starbuddy_bff")
         await c.execute("CREATE POLICY e2e_leak ON platform.evidence_event FOR SELECT TO starbuddy_bff USING (true)")
         try:
             got = await C.check_isolation(c, pop)
@@ -301,9 +305,12 @@ async def test_permissive_policy_is_detected(report, pools, pg):
                 await fresh.close()
         finally:
             await c.execute("DROP POLICY e2e_leak ON platform.evidence_event")
+            await c.execute("REVOKE SELECT ON platform.evidence_event FROM starbuddy_bff")
     fresh = await asyncpg.connect(**pg.dsn("postgres"))
     try:
-        assert (await C._visible_students(fresh, None))["evidence_event"] == set(), "从未设置账号的连接什么也看不到"
+        visible = await C._visible_students(fresh, None)
+        assert visible["student_profile"] == set(), "从未设置账号的连接什么也看不到"
+        assert "evidence_event" not in visible, "0082 起 BFF 读不到证据表，泄漏检查跳过它（B17）"
     finally:
         await fresh.close()
 
