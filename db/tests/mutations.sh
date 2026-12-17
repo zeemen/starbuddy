@@ -1656,6 +1656,25 @@ M+=(
     IF r.state = ''reserved'' AND r.expires_at > platform.meter_now() THEN'") ALTER FUNCTION $LMC VOLATILE;"
 )
 
+# B06① 模型路由接口的计量核对（0086 platform.route_meter_check，specs/b06-route-meter-check 第三节第 1 条）：
+# 由 79zzc 发现（授权类的同时由 80 的快照发现）。DBMUT_FILTER=路由计量 只跑这一组
+RMC='platform.route_meter_check(uuid)'
+M+=(
+  ["路由计量：授给 BFF"]="GRANT EXECUTE ON FUNCTION $RMC TO starbuddy_bff;"
+  ["路由计量：对 PUBLIC 开放"]="GRANT EXECUTE ON FUNCTION $RMC TO PUBLIC;"
+  ["路由计量：改为调用者权限"]="ALTER FUNCTION $RMC SECURITY INVOKER;"
+  ["路由计量：不固定 search_path"]="ALTER FUNCTION $RMC RESET search_path;"
+  ["路由计量：学习服务可直接读预留表"]="GRANT SELECT ON platform.usage_reservation TO starbuddy_learning; CREATE POLICY t_rmc_read ON platform.usage_reservation FOR SELECT TO starbuddy_learning USING (true);"
+  ["路由计量：已释放也放行"]="$(afr "$RMC" "'IF v_state = ''released'' THEN'" "'IF false THEN'")"
+  ["路由计量：窗口放宽到 24 小时"]="$(afr "$RMC" "'interval ''60 minutes'''" "'interval ''24 hours'''")"
+  ["路由计量：窗口含左端点"]="$(afr "$RMC" "'v_at > v_since'" "'v_at >= v_since'")"
+  ["路由计量：预留不看时间"]="$(afr "$RMC" "'SELECT r.state, r.reserved_at INTO'" "'SELECT r.state, platform.meter_now() INTO'")"
+  ["路由计量：自练计次不看时间"]="$(afr "$RMC" "'SELECT l.occurred_at INTO'" "'SELECT platform.meter_now() INTO'")"
+  ["路由计量：按数据库时间而不是计量时钟"]="$(afr "$RMC" "'platform.meter_now() - interval'" "'now() - interval'")"
+  ["路由计量：不查自练计次"]="$(afr "$RMC" "'WHERE l.usage_id = p_usage'" "'WHERE false'")"
+  ["路由计量：返回预留时间"]="$(afr "$RMC" "'RETURN CASE WHEN v_at > v_since THEN ''live'' ELSE ''stale'' END;'" "'RETURN CASE WHEN v_at > v_since THEN ''live'' ELSE ''stale:'' || v_at::text END;'")"
+)
+
 # LT-06 内部成员测试运营（0059 问题反馈与退出测试，specs/launch-lt06-internal-test-ops）：由 79zg 发现（授权类的同时由 80 的快照发现，
 # 清单类的同时由 79p 发现）。DBMUT_FILTER=内测 只跑这一组
 FB_CHECK="submitter_account_id = platform.current_account_id() AND status = 'new' AND status_changed_at IS NULL AND status_changed_by IS NULL"

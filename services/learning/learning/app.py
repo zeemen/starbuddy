@@ -24,7 +24,7 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import health, mastery_routes, metrics, obs, processing, store
+from . import health, mastery_routes, metrics, obs, processing, route_guard, store
 from .adapter_client import strict_json
 from .config import Settings
 from .contract import UnsupportedContractVersion, internal_contract, plugin_contract
@@ -230,7 +230,8 @@ def create_app(
 ) -> FastAPI:
     """pool、transport、model_router、diagnosis_params、mastery、profile、practice_clock、practice_lock_pool、diagnosis_clock、
     call_log_pool 供测试注入；不传时按配置创建。注入业务池又开了再练时必须一并注入再练锁池（锁连接不能取自业务池，审查 B2）。"""
-    state: dict = {"router": model_router}
+    # 路由接口去重（specs/b06-route-meter-check 第三节第 3 条）：进程内，不依赖迁移，不进 lifespan（测试不跑 lifespan 也生效）
+    state: dict = {"router": model_router, "route_dedup": route_guard.RouteDedup()}
     if pool is None or (settings.model_call_log and call_log_pool is None):
         # LT-03 决定记录（续）第 6 条：staging 连库必须 verify-full + 固定 CA（/run/rds-ca/ca.pem），在建任何连接之前拒绝。
         # 注入了业务池但开了调用记录落库、没注入调用记录池时，下面会按 LEARNING_DATABASE_URL 自建调用记录池，同样先核对（审查建议）
@@ -320,6 +321,10 @@ def create_app(
         # LT-06 决定记录（续）第 4 条：库层处理判据（迁移 0059）在就无条件生效——写入与模型处理入口先问库，退出、删除、没有有效同意的学生 404
         state["pool"] = p
         state["processing"] = await processing.available(p)
+        # 路由接口的计量核对（B06①，迁移 0086）：函数不在时照旧放行，启动时告警一次（spec 第五节 #5）；之后每次调用都按函数在来调，
+        # 0086 执行后不用重启即生效
+        if settings.route_clients and not await route_guard.available(p):
+            log.warning(json.dumps({"event": "route_meter_check_unavailable", "reason": "migration_0086_missing"}, ensure_ascii=False))
         state["service"] = IngestService(settings, p, client, mastery=engine, processing=state["processing"])
         state["plan"] = (p, client)
         if settings.diagnosis_presenter == "synthetic":
@@ -572,7 +577,21 @@ def create_app(
                 raise RouteApiError(400, "INVALID_REQUEST", "request body is not valid JSON") from None
             req = parse_request(body, subject)
             record.update(task=req.task.value, data_class=req.data_class.value)
-            out = await route_call(state["router"], req)
+            # 调路由前核对计量（B06①，迁移 0086）：只有 live 放行；只记结果，不记 usage_id
+            checked = await route_guard.meter_check(state.get("pool"), req.usage_id)
+            metrics.ROUTE_METER_CHECK.labels(outcome=checked).inc()
+            if checked == route_guard.REFUSED:
+                raise RouteApiError(400, "ROUTE_REJECTED", "route request rejected", detail=route_guard.METER_NOT_LIVE)
+            if checked == route_guard.UNCHECKED:
+                record["note"] = "meter_unchecked"
+            try:
+                out, replayed = await state["route_dedup"].run(req, lambda: route_call(state["router"], req))
+            except route_guard.Conflict:
+                metrics.ROUTE_DEDUP.labels(outcome="conflict").inc()
+                raise RouteApiError(400, "ROUTE_REJECTED", "route request rejected", detail=route_guard.IDEMPOTENCY_CONFLICT) from None
+            if replayed:
+                metrics.ROUTE_DEDUP.labels(outcome="dedup").inc()
+                record["replayed"] = True
             record["status"] = 200
             return JSONResponse(out)
         except RouteApiError as e:

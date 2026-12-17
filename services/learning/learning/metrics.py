@@ -30,6 +30,14 @@ COST = obs.counter("starbuddy_model_estimated_cost_cny_total", "估算成本（�
                    ("provider", "task"))
 METER_CHECK = obs.counter("starbuddy_learning_meter_check_total", "写入前的计量核对（allowed 放行；sealed 即 409 IDEMPOTENCY_KEY_SEALED）",
                           ("outcome",))
+# 模型路由接口的计量核对与去重（specs/b06-route-meter-check，迁移 0086，learning/route_guard.py）：
+# 核对 outcome = allowed（放行）/ refused（400 ROUTE_METER_NOT_LIVE）/ unavailable（0086 未执行，照旧放行）；
+# 去重 outcome = dedup（同键同内容，返回缓存结果、不打供应商）/ conflict（同键不同内容，400 ROUTE_IDEMPOTENCY_CONFLICT）
+ROUTE_METER_CHECK = obs.counter("starbuddy_model_route_meter_check_total",
+                                "模型路由接口调模型前的计量核对（allowed 放行；refused 即 400；unavailable 是 0086 未执行、没核对就放行）",
+                                ("outcome",))
+ROUTE_DEDUP = obs.counter("starbuddy_model_route_dedup_total",
+                          "模型路由接口按 (学科, usage_id, 幂等键) 去重（dedup 返回缓存结果；conflict 同键不同内容即 400）", ("outcome",))
 # 地图版本交叉核对（PLT-25，learning/map_check.py）：outcome = match / mismatch / unbound / absent。写入（grade、diagnose）mismatch 即拒收；
 # 今日计划只计数（另一个指标族，不与写入混在一起）
 MAP_VERSION_CHECK = obs.counter("starbuddy_learning_map_version_check_total",

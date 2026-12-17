@@ -81,6 +81,11 @@ learning-internal v1 已于 2026-10-20 签字为 1.1.0（specs/launch-lt04-learn
 写入前经迁移 0058 的 `platform.learning_meter_check` 核对计量（**0058 须由人在副本演练后先于本版本执行**，学习服务启动时核对它存在），
 用途与证据等级由学习服务推导。staging 上诊断、再练、复测与今日编排只待教研签字内容（开关矩阵只标 `signed_content`）。
 `LEARNING_DIAGNOSIS_SOURCE` 在 staging 缺省为 knowledge（合成夹具只在 test）。
+模型路由接口 `/internal/v1/model/route`（各科适配器调模型，令牌 `LEARNING_ROUTE_CLIENT_<SUBJECT>_TOKEN`）调模型前经迁移 0086 的
+`platform.route_meter_check` 按 usage_id 核对计量（specs/b06-route-meter-check）：没有有效记录回 400 `ROUTE_REJECTED`（detail
+`ROUTE_METER_NOT_LIVE`）；同一个 (学科, usage_id, 幂等键) 内容不同回 400 `ROUTE_REJECTED`（detail `ROUTE_IDEMPOTENCY_CONFLICT`），
+内容相同返回进程内缓存的结果。**0086 不要求先于本版本执行**：没执行时照旧放行（启动日志 `route_meter_check_unavailable`），
+执行后不用重启即生效；不新增环境变量。
 
 ## 5.2 环境变量的反向核对（契约审查 A3）
 `deploy/tests/test_env_reads.py` 扫描各服务源码里读取环境变量的调用，被读取的名字都必须在 `env-inventory.yaml` 登记；白名单例外（运行时自带、

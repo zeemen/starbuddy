@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
@@ -11,9 +12,11 @@ import uuid
 import httpx
 import pytest
 
+from learning import obs, route_guard
 from learning.app import create_app
 from learning.config import Settings
 from learning.contract import internal_contract
+from learning.route_api import parse_request
 from learning.model_router import DEFAULT_PATH, FakeProvider, MemorySink, ModelRouter, ProviderError, ProviderReply, Usage, load
 
 from conftest import ADAPTER_CREDENTIAL, CREDENTIAL, settings
@@ -137,3 +140,142 @@ def test_settings_read_route_clients_and_require_distinct_tokens():
         Settings.from_env(base | {"LEARNING_ROUTE_CLIENT_ZHIXING_TOKEN": "short"})
     with pytest.raises(RuntimeError):
         Settings.from_env(base | {"LEARNING_ROUTE_CLIENT_ZHIXING_TOKEN": CREDENTIAL})
+
+
+# ---------------------------------------------------------------- B06①：去重与“未核对”（specs/b06-route-meter-check 第三节第 3、4 条）
+def counting_router() -> tuple[ModelRouter, list[int]]:
+    calls = [0]
+
+    async def ok(t, m, k):
+        calls[0] += 1
+        return ProviderReply(output=f'{{"n": {calls[0]}}}', usage=Usage(3, 4), reported_model=t.api_name)
+
+    return make_router(ok), calls
+
+
+def meter_value(outcome: str) -> float:
+    return obs.REGISTRY.get_sample_value("starbuddy_model_route_meter_check_total", {"outcome": outcome}) or 0.0
+
+
+def dedup_value(outcome: str) -> float:
+    return obs.REGISTRY.get_sample_value("starbuddy_model_route_dedup_total", {"outcome": outcome}) or 0.0
+
+
+async def test_same_key_same_content_is_replayed_without_calling_the_provider(caplog):
+    router, calls = counting_router()
+    app = create_app(settings(route_clients={"zhixing": ZX}), model_router=router)
+    b = body()
+    d0 = dedup_value("dedup")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        first = await c.post("/internal/v1/model/route", json=b, headers=auth(ZX))
+        # deadline_ms 不算请求内容：换了也是同一个请求
+        with caplog.at_level(logging.INFO, logger="starbuddy.learning"):
+            again = await c.post("/internal/v1/model/route", json=b | {"deadline_ms": 5000}, headers=auth(ZX))
+    assert first.status_code == 200 and again.status_code == 200
+    assert again.json() == first.json() and calls[0] == 1
+    assert dedup_value("dedup") == d0 + 1
+    rec = json.loads(next(line for line in caplog.messages if '"model_route"' in line))
+    assert rec["replayed"] is True and b["usage_id"] not in caplog.text and b["idempotency_key"] not in caplog.text
+
+
+async def test_same_key_different_content_is_rejected():
+    router, calls = counting_router()
+    app = create_app(settings(route_clients={"zhixing": ZX}), model_router=router)
+    b = body()
+    c0 = dedup_value("conflict")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        assert (await c.post("/internal/v1/model/route", json=b, headers=auth(ZX))).status_code == 200
+        for over in ({"messages": [{"role": "user", "content": "另一份合成作答"}]}, {"prompt_version": "0.1.1"}, {"data_class": "L1"}):
+            r = await c.post("/internal/v1/model/route", json=b | over, headers=auth(ZX))
+            assert r.status_code == 400, over
+            p = r.json()
+            assert p["code"] == "ROUTE_REJECTED" and p["detail"] == "ROUTE_IDEMPOTENCY_CONFLICT" and p["retryable"] is False
+            assert internal_contract("1.0.0").validate("Problem", p) == []
+    assert calls[0] == 1 and dedup_value("conflict") == c0 + 3
+
+
+async def test_dedup_key_includes_subject_usage_and_key():
+    router, calls = counting_router()
+    app = create_app(settings(route_clients={"zhixing": ZX, "aya": AYA}), model_router=router)
+    b = body()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        assert (await c.post("/internal/v1/model/route", json=b, headers=auth(ZX))).status_code == 200
+        # 同一个 usage_id、另一个路由幂等键；同一个幂等键、另一个 usage_id；另一科（令牌绑定学科）：都是新请求
+        for extra, tok in (({"idempotency_key": str(uuid.uuid4())}, ZX), ({"usage_id": str(uuid.uuid4())}, ZX),
+                           ({"subject": "aya", "prompt_template": "aya-grade"}, AYA)):
+            r = await c.post("/internal/v1/model/route", json=b | extra, headers=auth(tok))
+            assert r.status_code == 200, (extra, r.text)
+    assert calls[0] == 4
+
+
+async def test_failures_are_not_cached():
+    state = {"fail": True, "calls": 0}
+
+    async def flaky(t, m, k):
+        state["calls"] += 1
+        if state["fail"]:
+            raise ProviderError("server")
+        return ProviderReply(output='{"points": []}', usage=Usage(3, 4), reported_model=t.api_name)
+
+    app = create_app(settings(route_clients={"zhixing": ZX}), model_router=make_router(flaky))
+    b = body()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        assert (await c.post("/internal/v1/model/route", json=b, headers=auth(ZX))).status_code == 503
+        state["fail"] = False
+        n = state["calls"]
+        r = await c.post("/internal/v1/model/route", json=b, headers=auth(ZX))
+        assert r.status_code == 200 and state["calls"] > n
+
+
+async def test_without_migration_0086_the_route_is_unchecked_and_allowed(caplog):
+    # 测试不跑 lifespan、没有连接池：与 0086 未执行同一路径（照旧放行，指标记 unavailable，日志 note 写明）
+    router, calls = counting_router()
+    app = create_app(settings(route_clients={"zhixing": ZX}), model_router=router)
+    u0 = meter_value("unavailable")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        with caplog.at_level(logging.INFO, logger="starbuddy.learning"):
+            r = await c.post("/internal/v1/model/route", json=body(), headers=auth(ZX))
+    assert r.status_code == 200 and calls[0] == 1
+    assert meter_value("unavailable") == u0 + 1
+    rec = json.loads(next(line for line in caplog.messages if '"model_route"' in line))
+    assert rec["note"] == "meter_unchecked"
+
+
+async def test_concurrent_same_key_calls_the_provider_once():
+    gate = asyncio.Event()
+    calls = [0]
+
+    async def slow(t, m, k):
+        calls[0] += 1
+        await gate.wait()
+        return ProviderReply(output='{"points": []}', usage=Usage(3, 4), reported_model=t.api_name)
+
+    app = create_app(settings(route_clients={"zhixing": ZX}), model_router=make_router(slow))
+    b = body()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        tasks = [asyncio.create_task(c.post("/internal/v1/model/route", json=b, headers=auth(ZX))) for _ in range(3)]
+        await asyncio.sleep(0.05)
+        gate.set()
+        rs = await asyncio.gather(*tasks)
+    assert [r.status_code for r in rs] == [200, 200, 200] and calls[0] == 1
+
+
+def test_dedup_cache_is_bounded_and_expires():
+    now = [0.0]
+    d = route_guard.RouteDedup(ttl=10, max_entries=3, clock=lambda: now[0])
+
+    async def go():
+        reqs = [parse_request(body(), "zhixing") for _ in range(4)]
+        for r in reqs:
+            await d.run(r, lambda: _ok())
+        assert len(d) == 3  # 最旧的一条被淘汰
+        out, replayed = await d.run(reqs[0], lambda: _ok({"fresh": True}))
+        assert replayed is False and out == {"fresh": True}
+        now[0] = 11.0
+        out, replayed = await d.run(reqs[3], lambda: _ok({"after_ttl": True}))
+        assert replayed is False and out == {"after_ttl": True}
+
+    async def _ok(v=None):
+        return v or {"output": "x"}
+
+    asyncio.run(go())

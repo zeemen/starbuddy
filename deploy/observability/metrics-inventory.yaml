@@ -31,6 +31,8 @@ services:
     - starbuddy_model_estimated_cost_cny_total
     - starbuddy_model_provider_calls_total
     - starbuddy_model_route_calls_total
+    - starbuddy_model_route_dedup_total
+    - starbuddy_model_route_meter_check_total
     - starbuddy_ready
     - starbuddy_review_queue_backlog
     - starbuddy_review_queue_oldest_seconds

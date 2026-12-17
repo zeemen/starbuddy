@@ -74,5 +74,6 @@
 - 契约：`learning-internal.v1.yaml` 给路由接口加请求、响应示例；`check_contract.py` 的 v1 反例加 8 条（未知字段、非 v4 幂等键、学科越界、任务越界、tool 角色、prompt 名带斜杠、模型版本写 routed、缺 model_mismatch）。
 - **计量缺口按默认写成已接受风险（待人签字）**：路由接口只校验 usage_id 格式，不核对计量预留、不按 (usage_id, idempotency_key) 去重；拿到学科令牌的一方理论上可以不经计量调用模型。
   缓解：令牌只发给该科适配器、只在内网；适配器自身有幂等缓存；学习服务上游的 grade / diagnose 已经过 BFF 计量预留。核对预留需要读计量表、改计量逻辑（必停项），放到计量 v2。
+  **更新（2026-12-17，B06①）**：已按 specs/b06-route-meter-check 实现——路由接口调模型前经迁移 0086 按 usage_id 核对计量（只有 60 分钟内未释放的预留或自练计次放行），并按 (学科, usage_id, 幂等键) 在进程内去重；0086 执行后本条风险关闭，执行前仍按已接受风险处理。
 - 其他记在这里：generate_variation 候选声明的 `admission` 来自适配器内容包，平台编排层应按 `platform.item` 再核一次（另起任务）；
   Makefile 非严格模式下缺依赖显示“跳过”却是绿的，而且“跳过”分支里的 `exit 0` 只结束那一行（CI 用 `CONTRACT_STRICT=1` 不受影响，另起任务修）。
