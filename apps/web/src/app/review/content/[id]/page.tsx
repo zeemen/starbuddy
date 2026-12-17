@@ -4,12 +4,12 @@ import { notFound, redirect } from 'next/navigation';
 import { currentSession } from '../../../../lib/review-session.ts';
 import {
   ACTION_LABEL, ADMISSIONS, ADMISSION_LABEL, DECISION_LABEL, LICENSE_STATUSES, RESULT_LABEL, RETIRE_BASIS, SOURCE_TYPES, STATUS_LABEL,
-  formatTime, getContentView, isVersionId, signerTail, type ContentItem,
+  canSignSubmission, formatTime, getContentView, isVersionId, signerTail, submissionNote, type ContentItem,
 } from '../../../../lib/review.ts';
 import { ActionForm } from '../../ActionForm.tsx';
 import { DiffTable } from '../../DiffTable.tsx';
 import {
-  applyAdmissionAction, publishContentAction, retireContentAction, signAdmissionAction, signContentAction,
+  applyAdmissionAction, publishContentAction, retireContentAction, signAdmissionAction, signContentAction, submitContentAction,
 } from '../../actions.ts';
 
 export const dynamic = 'force-dynamic';
@@ -99,6 +99,20 @@ export default async function ContentVersionPage({ params }: { params: Promise<{
 
       <section aria-labelledby="h-cv-sign">
         <h2 id="h-cv-sign">签字与发布</h2>
+        {isDraft && d.submission.enabled ? (
+          // 两人审核（迁移 0084）：先提交当前内容，再由不是提交人的教研签字
+          <div data-testid="cv-submission" data-submitted={String(d.submission.submitted)} data-by-me={String(d.submission.by_me)}>
+            <p>{submissionNote(d.submission)}</p>
+            {!d.submission.by_me ? (
+              <ActionForm action={submitContentAction} labels={RESULT_LABEL} testId="cv-submit">
+                <input type="hidden" name="cv" value={v.id} />
+                <input type="hidden" name="expected_digest" value={d.digest} />
+                <p>提交后你就不能再签这份内容（摘要 <code>{d.digest.slice(0, 12)}</code>）。</p>
+                <button type="submit">提交审核</button>
+              </ActionForm>
+            ) : null}
+          </div>
+        ) : null}
         {isDraft ? (
           <>
             <ActionForm action={signContentAction} labels={RESULT_LABEL} testId="cv-sign">
@@ -106,8 +120,8 @@ export default async function ContentVersionPage({ params }: { params: Promise<{
               <input type="hidden" name="expected_digest" value={d.digest} />
               <p><label htmlFor="cv-basis">依据编码（可不填）</label>{' '}<input id="cv-basis" name="basis_code" pattern="[a-z0-9_]{1,48}" /></p>
               <p>我已核对上面列出的全部差异与发布前提（摘要 <code>{d.digest.slice(0, 12)}</code>）。</p>
-              <button type="submit" name="decision" value="approved">批准</button>{' '}
-              <button type="submit" name="decision" value="rejected">驳回</button>
+              <button type="submit" name="decision" value="approved" disabled={!canSignSubmission(d.submission)}>批准</button>{' '}
+              <button type="submit" name="decision" value="rejected" disabled={!canSignSubmission(d.submission)}>驳回</button>
             </ActionForm>
             <ActionForm action={publishContentAction} labels={RESULT_LABEL} testId="cv-publish">
               <input type="hidden" name="cv" value={v.id} />

@@ -11,7 +11,7 @@ import {
   isItemId, isNodeId, isResolutionCode, isReviewLevel, isSourceHost, isSourceNote, isSourceRef, isSubject, isTaskId, isVersionId, lines,
   loginRequest, logoutRequest, publishContentVersion, publishScheme, publishVersion, releaseTask, resolveTask, retireContentVersion,
   retireSourceDomain, retireVersion, signAdmission, signChange, signContentVersion, signPage, signPolicyRecord, signScheme, signSpotCheck,
-  signVersion, takeTask, type AdmissionSign, type Result, decideTag, isTagDecision, isFeedbackStatus, setFeedbackStatus, taskAnswer,
+  signVersion, submitContentVersion, submitVersion, takeTask, type AdmissionSign, type Result, decideTag, isTagDecision, isFeedbackStatus, setFeedbackStatus, taskAnswer,
   type TaskAnswer, REGRADE_RESOLUTION_CODE, isRegradeVerdict, parseRegradeScore, regradeTask,
 } from '../../lib/review.ts';
 import { reviewFeatureEnabled } from '../../lib/review-features.ts';
@@ -76,7 +76,19 @@ export async function editNodeAction(_: ActionState | null, f: FormData): Promis
     excludes: lines(text(f, 'excludes')),
     examples: lines(text(f, 'examples')),
   };
-  return done(await editNode(who, version, node, body), 'saved', version);
+  const r = await editNode(who, version, node, body);
+  // 迁移 0084 起改稿人自动成为改后内容的提交人（后端给 submitted_at），提示里说清楚“你不能再签这份内容”
+  return done(r, r.ok && r.value.submitted_at ? 'saved_submitted' : 'saved', version);
+}
+
+/** 提交审核（迁移 0084）：带上看到的摘要；提交人不能签，由另一名教研签字 */
+export async function submitVersionAction(_: ActionState | null, f: FormData): Promise<ActionState> {
+  const who = await staff();
+  if (!who) return { code: 'UNAUTHENTICATED' };
+  const version = text(f, 'version');
+  const digest = text(f, 'expected_digest');
+  if (!isVersionId(version) || !isDigest(digest)) return INVALID;
+  return done(await submitVersion(who, version, { expected_digest: digest }), 'submitted', version);
 }
 
 export async function signVersionAction(_: ActionState | null, f: FormData): Promise<ActionState> {
@@ -194,6 +206,15 @@ function doneAt<T>(r: Result<T>, okCode: string, ...paths: string[]): ActionStat
   if (!r.ok) return { code: r.problem.code, detail: r.problem.detail };
   for (const p of paths) revalidatePath(p);
   return { code: okCode };
+}
+
+export async function submitContentAction(_: ActionState | null, f: FormData): Promise<ActionState> {
+  const who = await staff();
+  if (!who) return { code: 'UNAUTHENTICATED' };
+  const id = text(f, 'cv');
+  const digest = text(f, 'expected_digest');
+  if (!isVersionId(id) || !isDigest(digest)) return INVALID;
+  return doneAt(await submitContentVersion(who, id, { expected_digest: digest }), 'submitted', `/review/content/${id}`);
 }
 
 export async function signContentAction(_: ActionState | null, f: FormData): Promise<ActionState> {

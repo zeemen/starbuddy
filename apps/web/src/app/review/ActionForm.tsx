@@ -5,7 +5,7 @@ import { useActionState, useEffect, useState, type ReactNode } from 'react';
 import type { ActionState } from './actions.ts';
 
 const OK = new Set(['saved', 'signed', 'published', 'retired', 'change_signed', 'taken', 'released', 'resolved', 'applied', 'recorded',
-  'source_added', 'source_retired', 'written', 'status_changed']);
+  'source_added', 'source_retired', 'written', 'status_changed', 'submitted', 'saved_submitted']);
 
 export function ActionForm({
   action, labels, children, testId,

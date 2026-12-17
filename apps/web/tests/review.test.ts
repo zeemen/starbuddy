@@ -255,3 +255,20 @@ test('复核队列页面不取、不显示学生 id 与作答原文（只用 stu
     assert.ok(!/student_id|payload|response_text|\.text\b/.test(text), f);
   }
 });
+
+// 两人审核（specs/b12-review-two-person，迁移 0084）：0084 未执行时照旧能签；执行后要有人提交、且自己不是提交人
+test('两人审核：签字按钮与提交状态提示', async () => {
+  const { canSignSubmission, submissionNote } = await import('../src/lib/review.ts');
+  const off = { enabled: false, submitted: false, by_me: false, submitters: 0 };
+  assert.equal(canSignSubmission(off), true);
+  assert.equal(submissionNote(off), '');
+  assert.equal(canSignSubmission({ ...off, enabled: true }), false);
+  assert.match(submissionNote({ ...off, enabled: true }), /还没有人提交/);
+  const mine = { enabled: true, submitted: true, by_me: true, submitters: 2 };
+  assert.equal(canSignSubmission(mine), false);
+  assert.match(submissionNote(mine), /提交人不能签/);
+  const others = { ...mine, by_me: false };
+  assert.equal(canSignSubmission(others), true);
+  assert.match(submissionNote(others), /你可以签字/);
+  assert.doesNotMatch(submissionNote(others), /[0-9a-f]{8}-/);   // 不列别人的账号
+});

@@ -68,7 +68,7 @@ declare -A M=(
   ["审核台：已批准原子可原地改"]="DO \$\$ DECLARE d text := pg_get_functiondef('kge.guard_atom_approval()'::regprocedure); BEGIN IF position('IF v_was_ok AND v_now_ok AND v_digest IS DISTINCT FROM v_old_digest THEN' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'IF v_was_ok AND v_now_ok AND v_digest IS DISTINCT FROM v_old_digest THEN', 'IF false THEN'); END \$\$;"
   ["审核台：版本审核可按低风险签"]="ALTER TABLE kge.content_review DROP CONSTRAINT content_review_version_risk;"
   ["审核台：撤下可不写依据"]="DO \$\$ DECLARE d text := pg_get_functiondef('kge.retire_map_version(uuid, text)'::regprocedure); BEGIN IF position('IF p_basis_code IS NULL THEN' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'IF p_basis_code IS NULL THEN', 'IF false THEN'); END \$\$;"
-  ["审核台：结构性发布一人签字即可"]="DO \$\$ DECLARE d text := pg_get_functiondef('kge.publish_map_version(uuid)'::regprocedure); BEGIN IF position('IF v_signers < 2 THEN' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'IF v_signers < 2 THEN', 'IF v_signers < 1 THEN'); END \$\$;"
+  ["审核台：结构性发布一人签字即可"]="DO \$\$ DECLARE d text := pg_get_functiondef('kge.publish_map_version(uuid)'::regprocedure); BEGIN IF position('IF v_structural AND v_signers < 2 THEN' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'IF v_structural AND v_signers < 2 THEN', 'IF v_structural AND v_signers < 1 THEN'); END \$\$;"
   ["审核台：驳回前的批准仍算数"]="DO \$\$ DECLARE d text := pg_get_functiondef('kge.publish_map_version(uuid)'::regprocedure); BEGIN IF position('AND x.decided_at > coalesce(v_last_reject, ''-infinity'')' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'AND x.decided_at > coalesce(v_last_reject, ''-infinity'')', ''); END \$\$;"
   ["审核台：结构性变更单只需一人"]="DO \$\$ DECLARE d text := pg_get_functiondef('kge.map_change_required_signers(text)'::regprocedure); BEGIN IF position('THEN 2 ELSE 1' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'THEN 2 ELSE 1', 'THEN 1 ELSE 1'); END \$\$;"
   ["审核台：变更单签字不比看到的摘要"]="DO \$\$ DECLARE d text := pg_get_functiondef('kge.sign_map_change(uuid, text, text)'::regprocedure); BEGIN IF position('IF p_expected_digest IS DISTINCT FROM v_digest THEN' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'IF p_expected_digest IS DISTINCT FROM v_digest THEN', 'IF false THEN'); END \$\$;"
@@ -1943,6 +1943,42 @@ M+=(
   ["攻击面：分区续建接受未来时钟"]="$(afr 'platform.ensure_partitions_ahead(timestamp with time zone)' "' OR p_now > now() OR '" "' OR '")"
   ["攻击面：保留期清理接受未来时钟"]="$(afr 'platform.retention_args_ok(timestamp with time zone, integer)' "' OR p_now > now() OR '" "' OR '")"
   ["攻击面：分区续建属主换成别的角色"]="ALTER FUNCTION platform.ensure_partitions_ahead(timestamp with time zone) OWNER TO starbuddy_kge;"
+)
+
+# 两人审核（0084，specs/b12-review-two-person）：提交审核、提交人不能签、批准人只数非提交人。
+# 由 79zza_review_two_person 发现（守卫与表权限另由 79q）。DBMUT_FILTER=两人审核 只跑这一组
+SRV='kge.sign_review(text, text, text, text, text)'
+PMV='kge.publish_map_version(uuid)'
+CDS='platform.check_draft_signer(text, uuid, text, uuid)'
+SMV='kge.submit_map_version(uuid, text)'
+SCN='platform.submit_content_version(uuid, text)'
+M+=(
+  ["两人审核：地图签字不查提交"]="$(afr "$SRV" "'PERFORM platform.check_draft_signer(''map_version'', p_object_id::uuid, v_digest, v_staff);'" "''")"
+  ["两人审核：内容签字不查提交"]="$(afr 'platform.sign_content_version(uuid, text, text, text)' "'PERFORM platform.check_draft_signer(''content_version'', p_cv, v_digest, v_staff);'" "''")"
+  ["两人审核：提交人可以签"]="$(afr "$CDS" "'AND d.digest = p_digest AND d.account_id = p_staff) THEN'" "'AND d.digest = p_digest AND d.account_id = p_staff AND false) THEN'")"
+  ["两人审核：未提交可以签"]="$(afr "$CDS" "'IF NOT EXISTS (SELECT 1 FROM platform.draft_submission d WHERE'" "'IF false AND NOT EXISTS (SELECT 1 FROM platform.draft_submission d WHERE'")"
+  ["两人审核：旧摘要的提交也算"]="$(afr "$CDS" "'d.object_id = p_object AND d.digest = p_digest) THEN'" "'d.object_id = p_object) THEN'")"
+  ["两人审核：地图发布不查提交"]="$(afr "$PMV" "'IF NOT EXISTS (SELECT 1 FROM platform.draft_submission d WHERE d.line = ''map_version'''" "'IF false AND NOT EXISTS (SELECT 1 FROM platform.draft_submission d WHERE d.line = ''map_version'''")"
+  ["两人审核：地图批准人算上提交人"]="$(afr "$PMV" "'AND NOT EXISTS (SELECT 1 FROM platform.draft_submission d'" "'AND true OR NOT EXISTS (SELECT 1 FROM platform.draft_submission d'")"
+  ["两人审核：非结构性零名批准人也能发布"]="$(afr "$PMV" "'IF v_signers < 1 THEN'" "'IF false THEN'")"
+  ["两人审核：内容发布不查提交"]="$(afr "$PCV" "'IF NOT EXISTS (SELECT 1 FROM platform.draft_submission d WHERE d.line = ''content_version'''" "'IF false AND NOT EXISTS (SELECT 1 FROM platform.draft_submission d WHERE d.line = ''content_version'''")"
+  ["两人审核：内容批准人算上提交人"]="$(afr "$PCV" "'AND NOT EXISTS (SELECT 1 FROM platform.draft_submission d'" "'AND true OR NOT EXISTS (SELECT 1 FROM platform.draft_submission d'")"
+  ["两人审核：内容零名批准人也能发布"]="$(afr "$PCV" "'IF v_signers < 1 THEN'" "'IF false THEN'")"
+  ["两人审核：地图提交不比摘要"]="$(afr "$SMV" "'IF p_expected_digest IS DISTINCT FROM v_digest THEN'" "'IF false THEN'")"
+  ["两人审核：内容提交不比摘要"]="$(afr "$SCN" "'IF p_expected_digest IS DISTINCT FROM v_digest THEN'" "'IF false THEN'")"
+  ["两人审核：已发布的也能提交"]="$(afr "$SMV" "'AND v.status = ''draft'' FOR SHARE;'" "' FOR SHARE;'")"
+  ["两人审核：地图提交认任何有效账号"]="$(afr "$SMV" "'v_staff uuid := kge.current_staff();'" "'v_staff uuid := platform.current_account_id();'")"
+  ["两人审核：内容提交认任何有效账号"]="$(afr "$SCN" "'v_staff uuid := platform.review_current_staff();'" "'v_staff uuid := platform.current_account_id();'")"
+  ["两人审核：提交人列表不限当前摘要"]="$(afr 'platform.draft_submitters(text, uuid)' "' AND d.digest = platform.draft_digest(p_line, p_object)'" "''")"
+  ["两人审核：提交人列表不查 staff"]="$(afr 'platform.draft_submitters(text, uuid)' "'v_staff uuid := platform.review_current_staff();'" "'v_staff uuid := NULL;'")"
+  ["两人审核：提交记录可改"]="DROP TRIGGER reject_signoff_change ON platform.draft_submission;"
+  ["两人审核：提交记录可清空"]="DROP TRIGGER reject_signoff_truncate ON platform.draft_submission;"
+  ["两人审核：提交记录不守卫"]="DROP TRIGGER guard_staff_account ON platform.draft_submission;"
+  ["两人审核：审核台可直接写提交记录"]="GRANT INSERT ON platform.draft_submission TO starbuddy_review;"
+  ["两人审核：知识服务可提交"]="GRANT EXECUTE ON FUNCTION $SMV TO starbuddy_kge;"
+  ["两人审核：知识服务可读提交人"]="GRANT EXECUTE ON FUNCTION platform.draft_submitters(text, uuid) TO starbuddy_kge;"
+  ["两人审核：审核台可直接调签字人检查"]="GRANT EXECUTE ON FUNCTION $CDS TO starbuddy_review;"
+  ["两人审核：提交记录不在清单"]="DELETE FROM platform.personal_table_registry WHERE nspname = 'platform' AND relname = 'draft_submission';"
 )
 
 # 删除覆盖（0083，specs/b16-erasure-coverage-gaps）：staff 七表守卫、删除执行置空试用领取、验证码进清单。

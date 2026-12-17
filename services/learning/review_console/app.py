@@ -114,6 +114,11 @@ class PublishBody(_Strict):
     expected_digest: str = Field(pattern=DIGEST)
 
 
+class SubmitBody(_Strict):
+    """提交审核（迁移 0084）：带上看到的摘要，与当前不符就拒绝"""
+    expected_digest: str = Field(pattern=DIGEST)
+
+
 class RetireBody(_Strict):
     basis_code: str = Field(pattern=BASIS)
 
@@ -400,14 +405,29 @@ def create_app(settings: ReviewSettings | None = None, authenticate: StaffAuthen
         return {"items": norm(await state["kge"].list_versions(_subject(subject)))}
 
     @app.get("/review/v0/map-versions/{version_id}/diff", **_resp("GET /review/v0/map-versions/{version_id}/diff"))
-    async def diff(version_id: uuid.UUID):
-        return await service.diff_view(state["kge"], version_id)
+    async def diff(version_id: uuid.UUID, request: Request):
+        staff = request.state.staff
+        subs = await state["review"].submitters(staff, "map_version", version_id)
+        return await service.diff_view(state["kge"], version_id, subs, staff)
 
     @app.patch("/review/v0/map-versions/{version_id}/nodes/{node_id}", **_resp("PATCH /review/v0/map-versions/{version_id}/nodes/{node_id}"))
-    async def edit_node(version_id: uuid.UUID, node_id: str, body: NodeEdit):
+    async def edit_node(version_id: uuid.UUID, node_id: str, body: NodeEdit, request: Request):
         if not NODE_ID.match(node_id):
             raise ReviewError(422, "INVALID_PARAMETER", "节点 ID 格式不对")
-        return {"digest": await state["kge"].edit_node(version_id, node_id, body.fields(), body.expected_digest)}
+        digest = await state["kge"].edit_node(version_id, node_id, body.fields(), body.expected_digest)
+        # 0084（specs/b12-review-two-person lessons 偏差 1）：在审核台改稿的人自动成为改后内容的提交人，不能再签自己的改动。
+        # 改稿与提交是两笔事务：提交失败（间隙里又被改过、0084 未执行）不撤销已保存的修改，只是不带提交时间
+        out: dict[str, Any] = {"digest": digest}
+        try:
+            out["submitted_at"] = (await state["review"].submit_version(request.state.staff, version_id, digest)).isoformat()
+        except ReviewError:
+            pass   # 修改已保存；界面按差异视图里的提交状态提示“还没有提交”
+        return out
+
+    @app.post("/review/v0/map-versions/{version_id}/submit", **_resp("POST /review/v0/map-versions/{version_id}/submit"))
+    async def submit(version_id: uuid.UUID, body: SubmitBody, request: Request):
+        at = await state["review"].submit_version(request.state.staff, version_id, body.expected_digest)
+        return {"submitted_at": at.isoformat()}
 
     @app.post("/review/v0/map-versions/{version_id}/sign", **_resp("POST /review/v0/map-versions/{version_id}/sign"))
     async def sign(version_id: uuid.UUID, body: SignBody, request: Request):
@@ -521,8 +541,15 @@ def create_app(settings: ReviewSettings | None = None, authenticate: StaffAuthen
         return await service.content_versions_view(state["kge"], _subject(subject))
 
     @app.get("/review/v0/content-versions/{cv}/diff", **_resp("GET /review/v0/content-versions/{cv}/diff"))
-    async def content_diff(cv: uuid.UUID):
-        return await service.content_view(state["kge"], cv)
+    async def content_diff(cv: uuid.UUID, request: Request):
+        staff = request.state.staff
+        subs = await state["review"].submitters(staff, "content_version", cv)
+        return await service.content_view(state["kge"], cv, subs, staff)
+
+    @app.post("/review/v0/content-versions/{cv}/submit", **_resp("POST /review/v0/content-versions/{cv}/submit"))
+    async def content_submit(cv: uuid.UUID, body: SubmitBody, request: Request):
+        at = await state["review"].submit_content_version(request.state.staff, cv, body.expected_digest)
+        return {"submitted_at": at.isoformat()}
 
     @app.post("/review/v0/content-versions/{cv}/sign", **_resp("POST /review/v0/content-versions/{cv}/sign"))
     async def content_sign(cv: uuid.UUID, body: SignBody, request: Request):
@@ -616,9 +643,10 @@ def create_app(settings: ReviewSettings | None = None, authenticate: StaffAuthen
     # ---------- KGE-06 封测周修订支持（specs/kge06-weekly-revision）：开关默认关，关着不注册 ----------
     if "revision_preflight" in enabled:
         @app.get("/review/v0/map-versions/{version_id}/preflight", **_resp("GET /review/v0/map-versions/{version_id}/preflight"))
-        async def preflight(version_id: uuid.UUID):
+        async def preflight(version_id: uuid.UUID, request: Request):
             """修订发布预检：结构性 / 非结构性、应升的版本号段、要几人签、版本号是否合发布规则。只给建议，不签字、不发布。"""
-            return await service.preflight_view(state["kge"], version_id)
+            subs = await state["review"].submitters(request.state.staff, "map_version", version_id)
+            return await service.preflight_view(state["kge"], version_id, subs)
 
     if "tag_worklist" in enabled:
         @app.get("/review/v0/tag-candidates", **_resp("GET /review/v0/tag-candidates"))

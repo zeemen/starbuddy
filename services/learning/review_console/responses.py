@@ -174,10 +174,24 @@ class DiffView(_M):
     unattached_issues: list[Issue]
     change_requests: list[ChangeRequest]
     signoffs: list[Signoff]
+    submission: Submission
 
 
-class DigestOut(_M):
+class Submission(_M):
+    """当前内容的提交审核状态（迁移 0084）。enabled=false：0084 未执行，签字与发布照旧"""
+    enabled: bool
+    submitted: bool
+    by_me: bool
+    submitters: int
+
+
+class NodeEditOut(_M):
     digest: str
+    submitted_at: str = None   # 改稿人自动提交改后内容；提交没成（间隙里又被改过、0084 未执行）时不给
+
+
+class SubmittedOut(_M):
+    submitted_at: str
 
 
 class PreflightIssue(_M):
@@ -429,6 +443,7 @@ class ContentView(_M):
     items: list[ContentItem]
     records: list[ReleaseRecord]
     pending_admissions: list[ReleaseRecord]
+    submission: Submission
 
 
 class AdmissionApplyOut(_M):
@@ -866,7 +881,8 @@ ROUTES: dict[str, type[_M]] = {
     "GET /review/v0/auth/me": MeOut,
     "GET /review/v0/map-versions": MapVersionList,
     "GET /review/v0/map-versions/{version_id}/diff": DiffView,
-    "PATCH /review/v0/map-versions/{version_id}/nodes/{node_id}": DigestOut,
+    "PATCH /review/v0/map-versions/{version_id}/nodes/{node_id}": NodeEditOut,
+    "POST /review/v0/map-versions/{version_id}/submit": SubmittedOut,
     "POST /review/v0/map-versions/{version_id}/sign": ReviewIdOut,
     "POST /review/v0/map-changes/{change_id}/sign": StatusOut,
     "POST /review/v0/map-versions/{version_id}/publish": PublishedOut,
@@ -886,6 +902,7 @@ ROUTES: dict[str, type[_M]] = {
     "POST /review/v0/spot-checks/sign": ReviewIdOut,
     "GET /review/v0/content-versions": ContentVersionList,
     "GET /review/v0/content-versions/{cv}/diff": ContentView,
+    "POST /review/v0/content-versions/{cv}/submit": SubmittedOut,
     "POST /review/v0/content-versions/{cv}/sign": ReviewIdOut,
     "POST /review/v0/content-versions/{cv}/publish": PublishedOut,
     "POST /review/v0/content-versions/{cv}/retire": StatusOut,

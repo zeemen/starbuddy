@@ -19,6 +19,8 @@ async function hydrated(page: Page): Promise<void> {
 interface Staff { login: string; password: string; secret: Buffer }
 const T1: Staff = { login: 'teacher.t1', password: 'synthetic-teacher-t1', secret: Buffer.from('11'.repeat(20), 'hex') };
 const T2: Staff = { login: 'teacher.t2', password: 'synthetic-teacher-t2', secret: Buffer.from('22'.repeat(20), 'hex') };
+// 迁移 0084：在审核台改稿后，改稿人自动成为改后内容的提交人
+const SAVED_SUBMITTED = '已保存，并以你的名义提交了改后的内容（你不能再签这份内容）';
 const S1 = '5a000000-0000-4000-8000-0000000000b1';
 const V101 = '5f0e0000-0000-4000-8000-0000000001a2';
 
@@ -105,7 +107,7 @@ test('登录失败统一提示；退出后回登录页，旧会话失效', async
   await expect(page).toHaveURL(/\/review\/login$/);
 });
 
-test('教研改“不包含” → 差异与校验 → 签字 → 发布，旧版本撤下，版本记录有这一行', async ({ page, browser }) => {
+test('教研改“不包含”（自动提交）→ 差异与校验 → 另一名教研签字 → 发布，旧版本撤下，版本记录有这一行', async ({ page, browser }) => {
   // 多步流程（两名教研各自会话、十余次导航、三次 axe 扫描），默认 30 秒只够空载本机；
   // 严格检查满载时两次超时在最后一次 axe 扫描上（断言本身都已通过），与复核队列用例同样放宽总时限，断言不变
   test.setTimeout(90_000);
@@ -129,7 +131,7 @@ test('教研改“不包含” → 差异与校验 → 签字 → 发布，旧�
   await editor.locator('summary').click();
   await editor.getByLabel('不包含（一行一条）').fill('整篇主旨\n合成：段落之间的过渡');
   await editor.getByRole('button', { name: '保存修改' }).click();
-  await expect(editor.getByRole('status')).toHaveText('已保存');
+  await expect(editor.getByRole('status')).toHaveText(SAVED_SUBMITTED);
 
   // 差异：一条中风险（阶段 0 按高审），不是结构性，一人签字即可
   const change = page.getByTestId('changes').locator('tbody tr');
@@ -149,36 +151,42 @@ test('教研改“不包含” → 差异与校验 → 签字 → 发布，旧�
   expect(await page.getByTestId('digest').textContent()).not.toBe(digest0);
   await axe(page);
 
-  // 看到的内容过期：T2 在另一个会话里又改了一次，T1 用旧页面签字被拒
+  // 两人审核（迁移 0084）：改稿人自动成为改后内容的提交人，不能签自己的改动
+  await expect(page.getByTestId('submission')).toHaveAttribute('data-by-me', 'true');
+  await expect(page.getByTestId('sign').getByRole('button', { name: '批准' })).toBeDisabled();
+
+  // 看到的内容过期：T2 打开页面后，T1 又改了一次，T2 用旧页面签字被拒
   const other = await browser.newContext();
   const p2 = await other.newPage();
   await asStaff(p2, T2);
   await p2.goto(`/review/map-versions/${V101}`);
-  const e2 = p2.locator('details.node-editor[data-node="CHN.RC.T.B"]');
   await hydrated(p2);
-  await e2.locator('summary').click();
-  await e2.getByLabel('典型题例（一行一条）').fill('合成例题 2\n合成例题 3');
-  await e2.getByRole('button', { name: '保存修改' }).click();
-  await expect(e2.getByRole('status')).toHaveText('已保存');
-  await other.close();
+  await expect(p2.getByTestId('submission')).toHaveAttribute('data-by-me', 'false');
+  const eB = page.locator('details.node-editor[data-node="CHN.RC.T.B"]');
+  await eB.locator('summary').click();
+  await eB.getByLabel('典型题例（一行一条）').fill('合成例题 2\n合成例题 3');
+  await eB.getByRole('button', { name: '保存修改' }).click();
+  await expect(eB.getByRole('status')).toHaveText(SAVED_SUBMITTED);
 
-  const sign = page.getByTestId('sign');
+  const sign = p2.getByTestId('sign');
   await sign.getByRole('button', { name: '批准' }).click();
   await expect(sign.getByRole('status')).toHaveAttribute('data-code', 'DIGEST_CHANGED');
 
-  // 刷新后看到两条差异，再签字、发布
-  await page.reload();
-  await expect(page.getByTestId('changes').locator('tbody tr')).toHaveCount(2);
+  // T2 刷新后看到两条差异（改后内容已由 T1 提交），签字、发布
+  await p2.reload();
+  await expect(p2.getByTestId('changes').locator('tbody tr')).toHaveCount(2);
   // 等表单水合完成再点：刷新后立即点击可能在 React 接管前发生，提交丢失（负载高时偶发超时的根因）
-  await hydrated(page);
-  await page.getByTestId('sign').getByRole('button', { name: '批准' }).click();
-  await expect(page.getByTestId('sign').getByRole('status')).toHaveText('已签字');
-  await expect(page.getByTestId('signoffs').locator('tbody tr[data-current="true"]')).toHaveCount(1);
-  await expect(page.getByTestId('summary')).toHaveAttribute('data-approvals', '1');
-  await page.getByTestId('publish').getByRole('button', { name: '发布这个版本' }).click();
+  await hydrated(p2);
+  await expect(p2.getByTestId('submission')).toHaveAttribute('data-submitted', 'true');
+  await p2.getByTestId('sign').getByRole('button', { name: '批准' }).click();
+  await expect(p2.getByTestId('sign').getByRole('status')).toHaveText('已签字');
+  await expect(p2.getByTestId('signoffs').locator('tbody tr[data-current="true"]')).toHaveCount(1);
+  await expect(p2.getByTestId('summary')).toHaveAttribute('data-approvals', '1');
+  await p2.getByTestId('publish').getByRole('button', { name: '发布这个版本' }).click();
   // 发布后页面按新状态重新渲染：发布表单消失，显示已发布说明
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('地图版本 1.0.1（已发布）');
-  await expect(page.getByTestId('status-note')).toContainText('本版本已发布');
+  await expect(p2.getByRole('heading', { level: 1 })).toHaveText('地图版本 1.0.1（已发布）');
+  await expect(p2.getByTestId('status-note')).toContainText('本版本已发布');
+  await other.close();
 
   await page.goto('/review?subject=wenli');
   await expect(page.locator('tr[data-version="1.0.0"]')).toHaveAttribute('data-status', 'retired');

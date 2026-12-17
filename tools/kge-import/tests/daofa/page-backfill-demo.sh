@@ -35,7 +35,7 @@ fill() {  # $1 = 核验单，$2 = 输出，$3 = fail 的行号（0 = 全部 pass
   awk -F, -v OFS=, -v bad="$3" 'NR == 1 { print; next }
        { $10 = (NR - 1 == bad) ? "fail" : "pass"; $11 = "syn-checker-01"; $12 = "2026-09-30"; $13 = (NR - 1 == bad) ? "（合成）页码差 1 页" : ""; print }' "$1" > "$2"
 }
-sign() { q "$(as_staff "$STAFF") SELECT kge.sign_review('map_version', '$MV', 'approved', 'high', 'daofa4k')" >/dev/null; }
+sign() { submit "$MV"; q "$(as_staff "$STAFF") SELECT kge.sign_review('map_version', '$MV', 'approved', 'high', 'daofa4k')" >/dev/null; }
 latest_digest() { q "SELECT digest FROM kge.content_review WHERE object_type = 'map_version' AND object_id = '$MV' ORDER BY decided_at DESC, id DESC LIMIT 1"; }
 
 # ---------- 2. 低于阈值 ----------

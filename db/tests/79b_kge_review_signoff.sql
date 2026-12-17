@@ -23,11 +23,17 @@ BEGIN
     VALUES (p_id, 'CHN.REV.T.A', 'bubian-2024', 2024, 'v', 'c', 1, 1);
 END $$;
 GRANT EXECUTE ON FUNCTION t.rv_version(uuid, text) TO PUBLIC;
+-- 0084 起签字前要有人提交当前摘要、提交人不能签：本文件的签字人是 sf1、sf2、sf3，提交统一由第三名合成教研 f6（10 号夹具）做，
+-- rv_sign 先以 f6 提交当前摘要（同一摘要重复提交是空操作）再签。提交规则本身的断言在 79zza。
+CREATE FUNCTION t.rv_submit(p_version uuid) RETURNS text LANGUAGE sql AS $$
+  SELECT t.as_staff('f6000000-0000-4000-8000-0000000000f6',
+                    format('SELECT kge.submit_map_version(%L, kge.map_version_digest(%L))::text', p_version, p_version)) $$;
 CREATE FUNCTION t.rv_sign(p_staff uuid, p_version uuid, p_decision text DEFAULT 'approved') RETURNS text LANGUAGE sql AS $$
+  SELECT t.rv_submit(p_version);
   SELECT t.as_staff(p_staff, format('SELECT kge.sign_review(''map_version'', %L, %L, ''high'', ''t'')::text', p_version, p_decision)) $$;
 CREATE FUNCTION t.rv_publish(p_staff uuid, p_version uuid) RETURNS text LANGUAGE sql AS $$
   SELECT t.as_staff(p_staff, format('SELECT kge.publish_map_version(%L)::text', p_version)) $$;
-GRANT EXECUTE ON FUNCTION t.rv_sign(uuid, uuid, text), t.rv_publish(uuid, uuid) TO PUBLIC;
+GRANT EXECUTE ON FUNCTION t.rv_submit(uuid), t.rv_sign(uuid, uuid, text), t.rv_publish(uuid, uuid) TO PUBLIC;
 
 SET ROLE starbuddy_kge;
 SELECT t.rv_version(:r1, '1.0.0');

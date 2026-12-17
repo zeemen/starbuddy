@@ -72,7 +72,7 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "up --dsn-env PRIMARY_DSN --target-label staging --to 0074 --confirm staging:up:<个数>:0074" in s33
     assert "一次到 0066" not in t and "最后版本 0066" not in t
     migs = sorted(p.name[:4] for p in (ROOT / "db" / "migrations").glob("*.up.sql"))
-    assert migs[-1] == "0083", "新增迁移后同步手册 3.2、3.3、第 4 节第 7 步与核对清单 D2、4-12a"
+    assert migs[-1] == "0084", "新增迁移后同步手册 3.2、3.3、第 4 节第 7 / 7a 步与核对清单 D2、4-12a、4-12b"
     for v in migs[66:74]:  # 0067–0074 在 3.3 第 2 步逐个说明
         assert v in s33, v
     assert "0079" in s33 and "执行之前删除的二次确认一律出错" in s33, "0079 与当前 BFF 镜像的依赖写在 3.3 第 2 步"
@@ -86,7 +86,12 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert web < step and "--confirm staging:up:<个数>:0083" in s4[step:] and "guard_staff_account" in s4[step:]
     assert s4.index("web Service 的地址必须是 VPC 内网地址") < step, "第 6 步的说明留在第 6 步"
     s32 = t[t.index("\n### 3.2 "):t.index("\n### 3.3 ")]
-    assert "--confirm staging-replica:up:<个数>:0083" in s32
+    assert "--confirm staging-replica:up:<个数>:0083" in s32 and "--confirm staging-replica:up:<个数>:0084" in s32
+    # 0084（B12 两人审核）不随 0075–0083：审核台新镜像上线、在职 staff 至少两名之后单独执行（第 7a 步，2026-12-17）
+    assert "0084（审核台两人审核" in s33 and "不随这一批" in s33
+    assert "--to 0083 --confirm staging:up:<个数>:0083" in s4[step:]
+    step84 = s4.index("**迁移 0084")
+    assert step < step84 and "--confirm staging:up:<个数>:0084" in s4[step84:] and "至少两名" in s4[step84:]
     assert "这一题的答案家长能看到，也能删掉。" in s4[step:]
     page = (ROOT / "apps" / "web" / "src" / "app" / "onboarding" / "[studentId]" / "page.tsx").read_text(encoding="utf-8")
     assert "这一题的答案家长能看到，也能删掉。" in page, "手册核对的页面提示要与前端一致"
@@ -95,7 +100,9 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "--to 0074" in row311 and "最后版本 0074" in row311, "核对清单 3-11 与手册 3.3 一致"
     row = re.search(r"^\| 4-12a \|([^\n]*)$", cl, re.M)
     assert row and "0075" in row.group(1) and "0076" in row.group(1) and "0077" in row.group(1) and "0078" in row.group(1) and "0079" in row.group(1) and "0080" in row.group(1) and "0081" in row.group(1) and "0082" in row.group(1) and "0083" in row.group(1) and "这一题的答案家长能看到，也能删掉。" in row.group(1)
-    assert cl.index("| 4-12 |") < cl.index("| 4-12a |") < cl.index("| 4-13 |")
+    assert cl.index("| 4-12 |") < cl.index("| 4-12a |") < cl.index("| 4-12b |") < cl.index("| 4-13 |")
+    row84 = re.search(r"^\| 4-12b \|([^\n]*)$", cl, re.M).group(1)
+    assert "0084" in row84 and "至少两名" in row84 and "staging:up:<个数>:0084" in row84
 
 
 def test_rehearsal_targets_replica_with_tls():

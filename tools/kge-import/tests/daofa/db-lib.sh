@@ -8,6 +8,7 @@ REPO="$(cd "$TOOL/../.." && pwd)"
 SAMPLES="$TOOL/samples/daofa"
 PACK="$REPO/adapters/zhixing/content/pack.json"
 STAFF=5f000000-0000-4000-8000-0000000004a1; STAFF2=5f000000-0000-4000-8000-0000000004a2
+STAFF3=5f000000-0000-4000-8000-0000000004a3   # 0084：提交审核的第三名合成 staff（提交人不能签）
 # shellcheck source=/dev/null
 source "$REPO/db/tests/pg-ephemeral.sh"
 
@@ -21,7 +22,7 @@ daofa_db_start() {  # 成功 0；没有 Postgres 返回 3；其余失败返回 1
   apply "$ROOT/db/tests/partition-window.sql" || return 1
   (cd "$REPO/adapters/zhixing" && node --no-warnings ../../tools/content-register/zhixing.ts) | psql_run >/dev/null || return 1
   psql_run -1 >/dev/null <<SQL || return 1
-INSERT INTO platform.account (id, kind) VALUES ('$STAFF', 'staff'), ('$STAFF2', 'staff');
+INSERT INTO platform.account (id, kind) VALUES ('$STAFF', 'staff'), ('$STAFF2', 'staff'), ('$STAFF3', 'staff');
 INSERT INTO policy.source_domain (host, issuer, added_by) VALUES
   ('news.synthetic-source.example', '（合成）虚构来源甲', 'syn-staff-01'),
   ('gov.synthetic-source.example', '（合成）虚构来源乙', 'syn-staff-01');
@@ -33,8 +34,11 @@ q() { as_pg "$PGBIN/psql" -h "$WORK" -U postgres -d starbuddy_test -X -At -v ON_
 run_syn() { { echo "SET starbuddy.allow_synthetic = on;"; cat "$1"; } | psql_run >/dev/null; }
 daofa() { (cd "$TOOL" && node --no-warnings src/daofa/main.ts "$@"); }
 as_staff() { echo "SELECT set_config('app.account_id', '$1', false); SET ROLE starbuddy_review;"; }
-# 首次发布算结构性变更：两名 staff 对当前内容签字（0019），再发布
+# 0084：签字前由 STAFF3 提交当前内容（重复提交同一份内容是空操作）
+submit() { q "$(as_staff "$STAFF3") SELECT kge.submit_map_version('$1', kge.map_version_digest('$1'))" >/dev/null; }
+# 首次发布算结构性变更：两名非提交人 staff 对当前内容签字（0019、0084），再发布
 sign_publish() {
+  submit "$1"
   q "$(as_staff "$STAFF2") SELECT kge.sign_review('map_version', '$1', 'approved', 'high', 'daofa4k')" >/dev/null
   q "$(as_staff "$STAFF") SELECT kge.sign_review('map_version', '$1', 'approved', 'high', 'daofa4k'); SELECT kge.publish_map_version('$1')" >/dev/null
 }

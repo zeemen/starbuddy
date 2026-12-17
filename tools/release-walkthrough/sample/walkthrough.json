@@ -6,7 +6,8 @@
   {
    "staff": [
     "5f7a0000-0000-4000-8000-0000000000a1",
-    "5f7a0000-0000-4000-8000-0000000000a2"
+    "5f7a0000-0000-4000-8000-0000000000a2",
+    "5f7a0000-0000-4000-8000-0000000000a3"
    ],
    "step": "staff_login"
   },
@@ -15,6 +16,7 @@
    "published": true,
    "required_signers": 2,
    "step": "map_publish",
+   "submitter": "5f7a0000-0000-4000-8000-0000000000a3",
    "validation": [
     [
      "few_items",
@@ -41,7 +43,8 @@
    "publisher": "5f7a0000-0000-4000-8000-0000000000a2",
    "signer": "5f7a0000-0000-4000-8000-0000000000a1",
    "six_segment": "nanjing/2027/9/suke-2024/aya/0.1.0",
-   "step": "content_publish"
+   "step": "content_publish",
+   "submitter": "5f7a0000-0000-4000-8000-0000000000a3"
   },
   {
    "applied": 1,

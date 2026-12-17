@@ -32,7 +32,17 @@ def attach_issues(changes: list[dict[str, Any]], issues: list[dict[str, Any]], d
     return loose
 
 
-async def diff_view(kge: KgeStore, version_id: uuid.UUID) -> dict[str, Any]:
+def submission_view(submitters: list[str] | None, me: uuid.UUID | None) -> dict[str, Any]:
+    """当前内容的提交审核状态（迁移 0084）。submitters 为 None：0084 未执行，界面不显示提交，签字与发布照旧。
+    只给是否已提交、是不是本人提交、几人提交，不列别人的账号。"""
+    subs = set(submitters or [])
+    return {"enabled": submitters is not None, "submitted": bool(subs), "by_me": me is not None and str(me) in subs,
+            "submitters": len(subs)}
+
+
+async def diff_view(kge: KgeStore, version_id: uuid.UUID, submitters: list[str] | None = None,
+                    me: uuid.UUID | None = None) -> dict[str, Any]:
+    """submitters：当前摘要的提交人（ReviewStore.submitters，迁移 0084；None = 未执行）。批准人数不算提交人，与发布函数同一口径。"""
     v = await kge.version(version_id)
     base_id = await kge.published_base(v["subject"], version_id)
     draft = await kge.snapshot(version_id)
@@ -53,8 +63,9 @@ async def diff_view(kge: KgeStore, version_id: uuid.UUID) -> dict[str, Any]:
     signoffs = await kge.records(v["subject"], version_id)
     reviews = [s for s in signoffs if s["action"] == "review"]
     last_reject = max((s["decided_at"] for s in reviews if s["decision"] == "rejected"), default=None)
+    excluded = set(submitters or [])   # 0084：提交人的批准不计数
     approvers = {s["signer"] for s in reviews if s["decision"] == "approved" and s["digest"] == draft.digest
-                 and (last_reject is None or s["decided_at"] > last_reject)}
+                 and (last_reject is None or s["decided_at"] > last_reject) and str(s["signer"]) not in excluded}
     latest = max(reviews, key=lambda s: s["decided_at"], default=None)
     summary.update(approvals=len(approvers), latest_decision=latest["decision"] if latest else None,
                    latest_matches=bool(latest and latest["digest"] == draft.digest))
@@ -77,12 +88,13 @@ async def diff_view(kge: KgeStore, version_id: uuid.UUID) -> dict[str, Any]:
         "unattached_issues": loose,
         "change_requests": [{**r, "risk": classify_change_type(r["change_type"]).as_dict()} for r in requests],
         "signoffs": signoffs,
+        "submission": submission_view(submitters, me),
     })
 
 
-async def preflight_view(kge: KgeStore, version_id: uuid.UUID) -> dict[str, Any]:
+async def preflight_view(kge: KgeStore, version_id: uuid.UUID, submitters: list[str] | None = None) -> dict[str, Any]:
     """修订发布预检（KGE-06 范围 2）：复用差异视图（diff、结构性判定、影响分析、签字进度），加版本号段建议与版本号核对。只给建议。"""
-    view = await diff_view(kge, version_id)
+    view = await diff_view(kge, version_id, submitters)
     v, s = view["version"], view["summary"]
     others = [x["version"] for x in await kge.list_versions(v["subject"])
               if str(x["id"]) != str(version_id) and x["status"] in ("published", "retired")]
@@ -101,7 +113,8 @@ async def preflight_view(kge: KgeStore, version_id: uuid.UUID) -> dict[str, Any]
         # 签字进度（与发布函数同一口径，diff_view 已算好）：最近一条结论批准且摘要与当前一致、批准人数够
         "signoff": {"approvals": s["approvals"], "required": pf["required_signers"], "latest_decision": s["latest_decision"],
                     "latest_matches": s["latest_matches"],
-                    "enough": bool(s["latest_decision"] == "approved" and s["latest_matches"] and s["approvals"] >= pf["required_signers"])},
+                    "enough": bool(s["latest_decision"] == "approved" and s["latest_matches"] and s["approvals"] >= pf["required_signers"]
+                                   and (submitters is None or bool(submitters)))},
     })
 
 
@@ -178,7 +191,8 @@ async def content_versions_view(kge: KgeStore, subject: str) -> dict[str, Any]:
     return norm({"items": [{**v, "six_segment": six_segment(v)} for v in await kge.content_versions(subject)]})
 
 
-async def content_view(kge: KgeStore, cv_id: uuid.UUID) -> dict[str, Any]:
+async def content_view(kge: KgeStore, cv_id: uuid.UUID, submitters: list[str] | None = None,
+                       viewer: uuid.UUID | None = None) -> dict[str, Any]:
     """内容版本差异视图（spec 第 7 节）：与上一已发布版本比（能力视图、题目登记、准入）；签字进度与发布口径一致
     （最近一条审核结论、摘要是否与当前一致）；发布前的前提（所指地图版本已发布、（地区, 届别）有已发布考情方案）逐条列出。"""
     draft = await kge.content_snapshot(cv_id)
@@ -192,9 +206,15 @@ async def content_view(kge: KgeStore, cv_id: uuid.UUID) -> dict[str, Any]:
     records = [r for r in await kge.release_records(v["subject"]) if str(r["curriculum_version_id"]) == str(cv_id)]
     reviews = [r for r in records if r["line"] == "content_version" and r["action"] == "review"]
     latest = max(reviews, key=lambda r: (r["decided_at"], str(r["id"])), default=None)
+    # 0084：迁移执行后，发布还要求当前内容有人提交、最近一次驳回之后至少一名不是提交人的批准（与发布函数同一口径）
+    excluded = set(submitters or [])
+    last_reject = max((r["decided_at"] for r in reviews if r["decision"] == "rejected"), default=None)
+    approvers = {str(r["signer"]) for r in reviews if r["decision"] == "approved" and r["digest"] == draft["digest"]
+                 and (last_reject is None or r["decided_at"] > last_reject) and str(r["signer"]) not in excluded}
     summary.update(latest_decision=latest["decision"] if latest else None,
                    latest_matches=bool(latest and latest["digest"] == draft["digest"]),
-                   ready=bool(latest and latest["decision"] == "approved" and latest["digest"] == draft["digest"]))
+                   ready=bool(latest and latest["decision"] == "approved" and latest["digest"] == draft["digest"]
+                              and (submitters is None or (excluded and approvers))))
     checks = []
     map_brief = await kge.map_version_brief(uuid.UUID(v["map_version_id"])) if v.get("map_version_id") else None
     if v.get("map_version_id") is None:
@@ -226,6 +246,7 @@ async def content_view(kge: KgeStore, cv_id: uuid.UUID) -> dict[str, Any]:
         "items": draft["items"],
         "records": records,
         "pending_admissions": pending,
+        "submission": submission_view(submitters, viewer),
     })
 
 

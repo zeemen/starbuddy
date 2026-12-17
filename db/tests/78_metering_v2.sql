@@ -342,6 +342,10 @@ BEGIN
   INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version, map_version_id)
   VALUES ('e7000000-0000-4000-8000-0000000000e7', 'nanjing', 2027, 9, 'bubian-2024', 'zhixing', '0.1.0', 'cf700000-0000-4000-8000-0000000000c7');
   SET LOCAL ROLE starbuddy_review;
+  PERFORM set_config('app.account_id', 'f6000000-0000-4000-8000-0000000000f6', true);  -- 0084：第三名 staff 提交审核
+  PERFORM kge.submit_map_version('cf700000-0000-4000-8000-0000000000c7', kge.map_version_digest('cf700000-0000-4000-8000-0000000000c7'));
+  PERFORM platform.submit_content_version('e7000000-0000-4000-8000-0000000000e7',
+                                          platform.content_version_digest('e7000000-0000-4000-8000-0000000000e7'));
   PERFORM set_config('app.account_id', 'f5000000-0000-4000-8000-0000000000f5', true);
   PERFORM kge.sign_review('map_version', 'cf700000-0000-4000-8000-0000000000c7', 'approved', 'high', 'fixture');
   PERFORM set_config('app.account_id', '5f000000-0000-4000-8000-00000000005f', true);

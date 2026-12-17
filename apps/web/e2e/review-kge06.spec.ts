@@ -11,6 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const K6 = '6b06e2e0-0000-4000-8000-0000000000e1';
 const K6B = '6b06e2e0-0000-4000-8000-0000000000e2';
+const K6C = '6b06e2e0-0000-4000-8000-0000000000e3';   // 只做提交人（迁移 0084：提交人不能签）
 const VP = '6b06e2e0-0000-4000-8000-0000000001a0';
 const VD = '6b06e2e0-0000-4000-8000-0000000001a1';
 const CV = '6b06e2e0-0000-4000-8000-0000000002a0';
@@ -44,7 +45,7 @@ function cand(id: string, item: string, node: string, conf: string): string {
 
 function seed(): void {
   psql(`
-    INSERT INTO platform.account (id, kind) VALUES ('${K6}', 'staff'), ('${K6B}', 'staff');
+    INSERT INTO platform.account (id, kind) VALUES ('${K6}', 'staff'), ('${K6B}', 'staff'), ('${K6C}', 'staff');
     SELECT platform.staff_enroll('${K6}', 'teacher.k6', '${PASSWORD}', '\\x${SECRET.toString('hex')}'::bytea);
     INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version)
       VALUES ('${CV}', 'synth-k6e2e', 2031, 8, 'syn-k6', 'zhixing', '0.1.0');
@@ -55,6 +56,8 @@ function seed(): void {
     ${nodes(VP, false)}
     RESET ROLE;
     SET ROLE starbuddy_review;
+    SELECT set_config('app.account_id', '${K6C}', true);
+    SELECT kge.submit_map_version('${VP}', kge.map_version_digest('${VP}'));
     SELECT set_config('app.account_id', '${K6}', true);
     SELECT kge.sign_review('map_version', '${VP}', 'approved', 'high', 'seed');
     SELECT set_config('app.account_id', '${K6B}', true);

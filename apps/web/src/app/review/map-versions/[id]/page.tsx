@@ -5,10 +5,10 @@ import { currentSession } from '../../../../lib/review-session.ts';
 import { reviewFeatureEnabled } from '../../../../lib/review-features.ts';
 import {
   ACTION_LABEL, CHANGE_STATUS_LABEL, DECISION_LABEL, LEVEL_LABEL, OBJECT_LABEL, OP_LABEL, REASON_LABEL, RESULT_LABEL, RETIRE_BASIS,
-  STATUS_LABEL, getDiff, isVersionId, signerTail, type Change, type NodeRow,
+  STATUS_LABEL, canSignSubmission, getDiff, isVersionId, signerTail, submissionNote, type Change, type NodeRow,
 } from '../../../../lib/review.ts';
 import { ActionForm } from '../../ActionForm.tsx';
-import { editNodeAction, publishAction, retireAction, signChangeAction, signVersionAction } from '../../actions.ts';
+import { editNodeAction, publishAction, retireAction, signChangeAction, signVersionAction, submitVersionAction } from '../../actions.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,7 +97,7 @@ export default async function MapVersionPage({ params }: { params: Promise<{ id:
         <ul>
           <li>最高风险：<RiskBadge level={d.summary.level} structural={d.summary.structural} />
             {d.summary.level !== d.summary.review_level ? `（阶段 0 按${LEVEL_LABEL[d.summary.review_level]}风险审）` : ''}</li>
-          <li>需要签字：{d.summary.required_signers} 名不同教研；最近一次驳回之后对当前内容批准的已有 {d.summary.approvals} 名
+          <li>需要签字：{d.summary.required_signers} 名不同教研{d.submission.enabled ? '（都不能是提交人）' : ''}；最近一次驳回之后对当前内容批准的已有 {d.summary.approvals} 名
             {d.summary.latest_decision === 'rejected' ? '（最近一条结论是驳回，需重新批准）' : ''}
             {d.summary.latest_decision === 'approved' && !d.summary.latest_matches ? '（最近的批准针对的是修改前的内容）' : ''}</li>
           <li>差异 {d.changes.length} 条：高 {d.summary.counts['high'] ?? 0}，中 {d.summary.counts['medium'] ?? 0}，低 {d.summary.counts['low'] ?? 0}</li>
@@ -169,6 +169,20 @@ export default async function MapVersionPage({ params }: { params: Promise<{ id:
 
       <section aria-labelledby="h-sign">
         <h2 id="h-sign">签字与发布</h2>
+        {isDraft && d.submission.enabled ? (
+          // 两人审核（迁移 0084）：先提交当前内容，再由不是提交人的教研签字；在本页改稿会自动以你的名义提交改后内容
+          <div data-testid="submission" data-submitted={String(d.submission.submitted)} data-by-me={String(d.submission.by_me)}>
+            <p>{submissionNote(d.submission)}</p>
+            {!d.submission.by_me ? (
+              <ActionForm action={submitVersionAction} labels={RESULT_LABEL} testId="submit">
+                <input type="hidden" name="version" value={v.id} />
+                <input type="hidden" name="expected_digest" value={d.digest} />
+                <p>提交后你就不能再签这份内容（摘要 <code>{d.digest.slice(0, 12)}</code>）。</p>
+                <button type="submit">提交审核</button>
+              </ActionForm>
+            ) : null}
+          </div>
+        ) : null}
         {isDraft ? (
           <>
             <ActionForm action={signVersionAction} labels={RESULT_LABEL} testId="sign">
@@ -179,8 +193,8 @@ export default async function MapVersionPage({ params }: { params: Promise<{ id:
                 <input id="basis" name="basis_code" pattern="[a-z0-9_]{1,48}" />
               </p>
               <p>我已核对上面列出的全部差异与校验结果（摘要 <code>{d.digest.slice(0, 12)}</code>）。</p>
-              <button type="submit" name="decision" value="approved">批准</button>{' '}
-              <button type="submit" name="decision" value="rejected">驳回</button>
+              <button type="submit" name="decision" value="approved" disabled={!canSignSubmission(d.submission)}>批准</button>{' '}
+              <button type="submit" name="decision" value="rejected" disabled={!canSignSubmission(d.submission)}>驳回</button>
             </ActionForm>
             <ActionForm action={publishAction} labels={RESULT_LABEL} testId="publish">
               <input type="hidden" name="version" value={v.id} />

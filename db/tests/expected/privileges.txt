@@ -743,6 +743,8 @@ func|kge.structural_diff(uuid)|starbuddy_kge|EXECUTE|SUPERUSER
 func|kge.subject_prefix(platform.subject)|starbuddy_authz|EXECUTE|SUPERUSER
 func|kge.subject_prefix(platform.subject)|starbuddy_kge|EXECUTE|SUPERUSER
 func|kge.subject_prefix(platform.subject)|starbuddy_learning|EXECUTE|SUPERUSER
+func|kge.submit_map_version(uuid,text)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|kge.submit_map_version(uuid,text)|starbuddy_review|EXECUTE|starbuddy_authz
 func|kge.validate_map_version(uuid)|starbuddy_authz|EXECUTE|SUPERUSER
 func|kge.validate_map_version(uuid)|starbuddy_kge|EXECUTE|SUPERUSER
 func|kge.validate_map_version(uuid)|starbuddy_learning|EXECUTE|SUPERUSER
@@ -792,6 +794,7 @@ func|platform.cancel_erasure(uuid)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|platform.change_admission(uuid[])|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.change_admission(uuid[])|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.check_admission_target(platform.subject,platform.admission,text,text,text,text)|starbuddy_authz|EXECUTE|SUPERUSER
+func|platform.check_draft_signer(text,uuid,text,uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.check_supersede_target()|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.confirm_erasure(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.confirm_erasure(uuid)|starbuddy_bff|EXECUTE|starbuddy_authz
@@ -824,6 +827,9 @@ func|platform.diagnosis_grade_changed(uuid,timestamp with time zone,smallint)|st
 func|platform.diagnosis_grade_changed(uuid,timestamp with time zone,smallint)|starbuddy_learning|EXECUTE|SUPERUSER
 func|platform.diagnosis_session_guard()|PUBLIC|EXECUTE|SUPERUSER
 func|platform.diagnosis_step_guard()|PUBLIC|EXECUTE|SUPERUSER
+func|platform.draft_digest(text,uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.draft_submitters(text,uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.draft_submitters(text,uuid)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.enqueue_claim_dispute(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.enqueue_claim_dispute(uuid)|starbuddy_insight|EXECUTE|starbuddy_authz
 func|platform.enroll_subject(uuid,platform.subject)|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1010,6 +1016,8 @@ func|platform.student_processing_allowed(uuid)|starbuddy_authz|EXECUTE|starbuddy
 func|platform.student_processing_allowed(uuid)|starbuddy_insight|EXECUTE|starbuddy_authz
 func|platform.student_processing_allowed(uuid)|starbuddy_learning|EXECUTE|starbuddy_authz
 func|platform.student_processing_allowed(uuid)|starbuddy_scheduler|EXECUTE|starbuddy_authz
+func|platform.submit_content_version(uuid,text)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.submit_content_version(uuid,text)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.take_review_task(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.take_review_task(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.today_plan_item_guard()|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1102,6 +1110,7 @@ owner|kge.retire_map_version(uuid,text)|starbuddy_authz
 owner|kge.sign_map_change(uuid,text,text)|starbuddy_authz
 owner|kge.sign_page_review(text,text,text,text,text)|starbuddy_authz
 owner|kge.sign_review(text,text,text,text,text)|starbuddy_authz
+owner|kge.submit_map_version(uuid,text)|starbuddy_authz
 owner|kge.version_record(platform.subject)|starbuddy_authz
 owner|platform.admission_change_log(timestamp with time zone)|starbuddy_authz
 owner|platform.auth_issue_student_session(uuid,text,integer,integer)|starbuddy_authz
@@ -1118,6 +1127,7 @@ owner|platform.can_read_household(uuid)|starbuddy_authz
 owner|platform.can_read_student(uuid)|starbuddy_authz
 owner|platform.cancel_erasure(uuid)|starbuddy_authz
 owner|platform.change_admission(uuid[])|starbuddy_authz
+owner|platform.check_draft_signer(text,uuid,text,uuid)|starbuddy_authz
 owner|platform.check_supersede_target()|starbuddy_authz
 owner|platform.confirm_erasure(uuid)|starbuddy_authz
 owner|platform.content_version_digest(uuid)|starbuddy_authz
@@ -1126,6 +1136,8 @@ owner|platform.content_version_snapshot(uuid)|starbuddy_authz
 owner|platform.correct_exam_cohort(uuid,smallint)|starbuddy_authz
 owner|platform.create_guardian_invite(uuid,interval)|starbuddy_authz
 owner|platform.create_student(uuid,smallint,text,text,date)|starbuddy_authz
+owner|platform.draft_digest(text,uuid)|starbuddy_authz
+owner|platform.draft_submitters(text,uuid)|starbuddy_authz
 owner|platform.enqueue_claim_dispute(uuid)|starbuddy_authz
 owner|platform.enroll_subject(uuid,platform.subject)|starbuddy_authz
 owner|platform.erasure_fence()|starbuddy_authz
@@ -1217,6 +1229,7 @@ owner|platform.staff_login(text,text,text)|starbuddy_authz
 owner|platform.staff_logout(text)|starbuddy_authz
 owner|platform.staff_session_resolve(text)|starbuddy_authz
 owner|platform.student_processing_allowed(uuid)|starbuddy_authz
+owner|platform.submit_content_version(uuid,text)|starbuddy_authz
 owner|platform.take_review_task(uuid)|starbuddy_authz
 owner|platform.today_plan_item_guard()|starbuddy_authz
 owner|policy.add_source_domain(text,text)|starbuddy_authz
@@ -1434,6 +1447,8 @@ rel|platform.diagnosis_step|starbuddy_authz|SELECT|SUPERUSER
 rel|platform.diagnosis_step|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.diagnosis_step|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.diagnosis_step|starbuddy_learning|SELECT|SUPERUSER
+rel|platform.draft_submission|starbuddy_authz|INSERT|SUPERUSER
+rel|platform.draft_submission|starbuddy_authz|SELECT|SUPERUSER
 rel|platform.entitlement_balance|starbuddy_bff|SELECT|SUPERUSER
 rel|platform.entitlement|starbuddy_authz|INSERT|SUPERUSER
 rel|platform.entitlement|starbuddy_authz|SELECT|SUPERUSER
@@ -1748,6 +1763,7 @@ secdef|kge.retire_map_version(uuid,text)
 secdef|kge.sign_map_change(uuid,text,text)
 secdef|kge.sign_page_review(text,text,text,text,text)
 secdef|kge.sign_review(text,text,text,text,text)
+secdef|kge.submit_map_version(uuid,text)
 secdef|kge.version_record(platform.subject)
 secdef|platform.admission_change_log(timestamp with time zone)
 secdef|platform.auth_issue_student_session(uuid,text,integer,integer)
@@ -1764,6 +1780,7 @@ secdef|platform.can_read_household(uuid)
 secdef|platform.can_read_student(uuid)
 secdef|platform.cancel_erasure(uuid)
 secdef|platform.change_admission(uuid[])
+secdef|platform.check_draft_signer(text,uuid,text,uuid)
 secdef|platform.check_supersede_target()
 secdef|platform.confirm_erasure(uuid)
 secdef|platform.content_version_digest(uuid)
@@ -1772,6 +1789,8 @@ secdef|platform.content_version_snapshot(uuid)
 secdef|platform.correct_exam_cohort(uuid,smallint)
 secdef|platform.create_guardian_invite(uuid,interval)
 secdef|platform.create_student(uuid,smallint,text,text,date)
+secdef|platform.draft_digest(text,uuid)
+secdef|platform.draft_submitters(text,uuid)
 secdef|platform.enqueue_claim_dispute(uuid)
 secdef|platform.enroll_subject(uuid,platform.subject)
 secdef|platform.ensure_partitions_ahead(timestamp with time zone)
@@ -1863,6 +1882,7 @@ secdef|platform.staff_login(text,text,text)
 secdef|platform.staff_logout(text)
 secdef|platform.staff_session_resolve(text)
 secdef|platform.student_processing_allowed(uuid)
+secdef|platform.submit_content_version(uuid,text)
 secdef|platform.take_review_task(uuid)
 secdef|platform.today_plan_item_guard()
 secdef|policy.add_source_domain(text,text)

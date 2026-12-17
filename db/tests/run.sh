@@ -108,8 +108,11 @@ kge_fixture "$KC" 7.0.0 && kge_fixture "$KD" 7.0.1 || { echo "db-test: 失败（
 # 0019 起发布由 staff 经 starbuddy_review 执行，且要先签字（10 号夹具的 staff 账号）
 AS_STAFF="SELECT set_config('app.account_id', '5f000000-0000-4000-8000-00000000005f', false); SET ROLE starbuddy_review;"
 AS_STAFF2="SELECT set_config('app.account_id', '5e000000-0000-4000-8000-00000000005e', false); SET ROLE starbuddy_review;"
-for v in "$KC" "$KD"; do  # 首次发布算结构性变更：两名 staff 签字（0019）
-  printf '%s\n' "$AS_STAFF2 SELECT kge.sign_review('map_version', '$v', 'approved', 'high', 'race'); RESET ROLE;
+# 0084：签字前要由不签字的第三名合成教研（10 号夹具的 f6）提交当前摘要
+AS_SUBMITTER="SELECT set_config('app.account_id', 'f6000000-0000-4000-8000-0000000000f6', false); SET ROLE starbuddy_review;"
+for v in "$KC" "$KD"; do  # 首次发布算结构性变更：两名 staff 签字（0019），都不是提交人（0084）
+  printf '%s\n' "$AS_SUBMITTER SELECT kge.submit_map_version('$v', kge.map_version_digest('$v')); RESET ROLE;
+                  $AS_STAFF2 SELECT kge.sign_review('map_version', '$v', 'approved', 'high', 'race'); RESET ROLE;
                   $AS_STAFF SELECT kge.sign_review('map_version', '$v', 'approved', 'high', 'race');" | psql_run >/dev/null \
     || { echo "db-test: 失败（并发测试签字）"; exit 1; }
 done
@@ -204,7 +207,7 @@ echo "ok - 登录角色间接同时继承 bff 与 learning 时迁移拒绝执行
 as_pg "$PGBIN/createdb" -h "$WORK" -U postgres kge_role_check
 psql_kge() { as_pg "$PGBIN/psql" -h "$WORK" -U postgres -d kge_role_check -X -q -v ON_ERROR_STOP=1 "$@"; }
 for f in "${UPS[@]}"; do
-  case "$(basename "$f")" in 0011_*|0012_*|0017_*|0018_*|0019_*|0024_*|0026_*|0028_*|0038_*|0039_*|0040_*|0041_*|0042_*|0043_*|0047_*|0048_*|0049_*|0050_*|0052_*|0077_*|0083_*) continue ;; esac  # 0012、0017–0019、0024、0026、0028、0038、0043、0077 依赖 0011 的 kge 表；0039、0040 依赖 0018（0039 还依赖 0012）；0041 依赖 0040；0042 依赖 0039；0047 依赖 0041；0048 依赖 0018 的只追加函数；0049、0050、0052 依赖 0048；0083 给 0018、0024、0039、0040、0048 的表加守卫
+  case "$(basename "$f")" in 0011_*|0012_*|0017_*|0018_*|0019_*|0024_*|0026_*|0028_*|0038_*|0039_*|0040_*|0041_*|0042_*|0043_*|0047_*|0048_*|0049_*|0050_*|0052_*|0077_*|0083_*|0084_*) continue ;; esac  # 0012、0017–0019、0024、0026、0028、0038、0043、0077 依赖 0011 的 kge 表；0039、0040 依赖 0018（0039 还依赖 0012）；0041 依赖 0040；0042 依赖 0039；0047 依赖 0041；0048 依赖 0018 的只追加函数；0049、0050、0052 依赖 0048；0083 给 0018、0024、0039、0040、0048 的表加守卫；0084 改 0019、0039 的签字与发布函数
   psql_kge -1 < "$f" >/dev/null 2>&1 || { echo "db-test: 失败（角色断言测试库执行 $(basename "$f") 出错）"; exit 1; }
 done
 kge_must_refuse() {  # $1 = 布置 SQL，$2 = 撤销 SQL，$3 = 说明
@@ -400,6 +403,8 @@ CVX=e7b00000-0000-4000-8000-0000000000f1; CVY=e7b00000-0000-4000-8000-0000000000
 printf '%s\n' "INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version) VALUES
     ('$CVX', 'nanjing', 2027, 9, 'syn-race', 'wenli', '0.2.0'), ('$CVY', 'nanjing', 2027, 9, 'syn-race', 'wenli', '0.1.0'),
     ('$CVZ', 'nanjing', 2027, 8, 'syn-race', 'wenli', '0.1.0');
+  $AS_SUBMITTER SELECT platform.submit_content_version(v, platform.content_version_digest(v))
+    FROM unnest(ARRAY['$CVX', '$CVY', '$CVZ']::uuid[]) v; RESET ROLE;
   $AS_STAFF SELECT platform.sign_content_version(v, 'approved', platform.content_version_digest(v), 'race')
     FROM unnest(ARRAY['$CVX', '$CVY', '$CVZ']::uuid[]) v;" | psql_run >/dev/null || { echo "db-test: 失败（0039 并发测试夹具）"; exit 1; }
 # 场景 4：会话 A 发布 0.2.0 后事务未提交；会话 B 此时发布同前五段的 0.1.0。咨询锁让 B 等 A 提交，再按版本号递增拒绝

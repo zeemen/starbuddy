@@ -697,6 +697,38 @@
      "required": true,
      "type": "array"
     },
+    "submission": {
+     "enum": null,
+     "fields": {
+      "by_me": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "boolean"
+      },
+      "enabled": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "boolean"
+      },
+      "submitted": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "boolean"
+      },
+      "submitters": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "integer"
+      }
+     },
+     "nullable": false,
+     "required": true,
+     "type": "object"
+    },
     "summary": {
      "enum": null,
      "fields": {
@@ -1546,6 +1578,38 @@
      "nullable": false,
      "required": true,
      "type": "array"
+    },
+    "submission": {
+     "enum": null,
+     "fields": {
+      "by_me": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "boolean"
+      },
+      "enabled": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "boolean"
+      },
+      "submitted": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "boolean"
+      },
+      "submitters": {
+       "enum": null,
+       "nullable": false,
+       "required": true,
+       "type": "integer"
+      }
+     },
+     "nullable": false,
+     "required": true,
+     "type": "object"
     },
     "summary": {
      "enum": null,
@@ -4701,6 +4765,12 @@
      "nullable": false,
      "required": true,
      "type": "string"
+    },
+    "submitted_at": {
+     "enum": null,
+     "nullable": false,
+     "required": false,
+     "type": "string"
     }
    },
    "nullable": false,
@@ -4811,6 +4881,19 @@
    "nullable": false,
    "type": "object"
   },
+  "POST /review/v0/content-versions/{cv}/submit": {
+   "enum": null,
+   "fields": {
+    "submitted_at": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
   "POST /review/v0/feedback/{feedback_id}/status": {
    "enum": null,
    "fields": {
@@ -4871,6 +4954,19 @@
    "enum": null,
    "fields": {
     "review_id": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
+  "POST /review/v0/map-versions/{version_id}/submit": {
+   "enum": null,
+   "fields": {
+    "submitted_at": {
      "enum": null,
      "nullable": false,
      "required": true,

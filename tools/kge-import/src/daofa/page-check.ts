@@ -4,7 +4,7 @@
 //   2. 教研对照纸质教材核对后回填（backfill）：每行填 result（pass / fail）、checker（工号）、checked_on（日期），可写简短备注；
 //   3. 判定（gate）：逐版次算通过率；低于阈值的版次**整体不能标 verified**（本文件的纯函数判定，生成 SQL 时再拦一次）；
 //   4. 写回：只由知识服务（starbuddy_kge，审核台后端）在草稿版本上写 mapping_state / verified_by / verified_at，
-//      再由 active staff 对整个地图版本签字（kge.sign_review，摘要含投影，签字后再改要重签），不新增写入方。
+//      再由 active staff 提交审核（迁移 0084 起），由不是提交人的 active staff 对整个地图版本签字（kge.sign_review，摘要含投影，签字后再改要重新提交、重签），不新增写入方。
 // 已知限制：0011 的约束 projection_verified_by 要求 verified 的投影 quote_text 非空，而原句在法务确认前不入库（decisions #5），
 //   所以现有表上“verified”写不进去；见 specs/kge-daofa-slice-sprint4/lessons.md 待人确认（迁移草稿需求）。
 import { createHash } from "node:crypto";
@@ -188,7 +188,7 @@ export function renderBackfillSql(opts: {
   const lines = [
     "-- 冲刺 4-K 教材投影页码核验回填（生成文件，勿手改）。只写映射状态、核验人工号与核验时间，不写任何原文。",
     `-- 判定：${opts.decisions.map((d) => `${d.edition} ${d.passed}/${d.sampled}（${d.can_verify ? "可标 verified" : "不能标 verified"}）`).join("；")}`,
-    "-- 以知识服务角色（审核台后端）在草稿地图版本上执行；写完由 active staff 对整个地图版本签字（kge.sign_review，摘要含投影）。",
+    "-- 以知识服务角色（审核台后端）在草稿地图版本上执行；写完由 active staff 提交审核（0084 起），再由不是提交人的 active staff 对整个地图版本签字（kge.sign_review，摘要含投影）。",
     "BEGIN;",
     "SET LOCAL standard_conforming_strings = on;",
     "SET LOCAL ROLE starbuddy_kge;",

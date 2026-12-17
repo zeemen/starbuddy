@@ -27,9 +27,11 @@ BEGIN
   RETURN v_out;
 END $$;
 -- 签字批准并发布（审核台 v0 的正常流程）
--- 两名 staff 各签一次（结构性变更两人确认，0019），再由第一名发布
+-- 第三名 staff（10 号夹具 f6）先提交审核（0084：提交人不能签），两名 staff 各签一次（结构性变更两人确认，0019），再由第一名发布
 CREATE FUNCTION t.kge_sign_publish(p_version uuid) RETURNS text LANGUAGE sql AS $$
-  SELECT t.as_staff('5e000000-0000-4000-8000-00000000005e',
+  SELECT t.as_staff('f6000000-0000-4000-8000-0000000000f6',
+                    format('SELECT kge.submit_map_version(%L, kge.map_version_digest(%L))::text', p_version, p_version))
+      || t.as_staff('5e000000-0000-4000-8000-00000000005e',
                     format('SELECT kge.sign_review(''map_version'', %L, ''approved'', ''high'', ''test'')::text', p_version))
       || t.as_staff('5f000000-0000-4000-8000-00000000005f',
                     format('SELECT kge.sign_review(''map_version'', %L, ''approved'', ''high'', ''test'')::text || kge.publish_map_version(%L)::text',
@@ -230,7 +232,7 @@ SELECT t.ok(t.kge_issues(:k1, 'warning') = '{few_items:MATH.FUNC.QUAD.GRAPH,few_
 SELECT t.throws($$SELECT kge.publish_map_version('ca100000-0000-4000-8000-00000000ca01')$$, '42501', '知识服务不能发布（0019 改由签字身份发布）');
 SELECT t.ok(t.kge_sign_publish(:k1) IS NOT NULL, '没有阻断问题、签字批准后可以发布');
 SELECT t.ok((SELECT status = 'published' AND published_at IS NOT NULL FROM kge.map_version WHERE id = :k1), '发布后状态与发布时间由发布函数写入');
-SELECT t.throws_like($$SELECT t.kge_sign_publish('ca100000-0000-4000-8000-00000000ca01')$$, '23514', '只能对草稿', '已发布的版本不能再签字发布');
+SELECT t.throws_like($$SELECT t.kge_sign_publish('ca100000-0000-4000-8000-00000000ca01')$$, '23514', '只能提交草稿', '已发布的版本不能再提交审核、签字发布（0084 起第一步是提交；签字的草稿检查见 79b）');
 
 -- 骨架冻结：已发布版本的节点、边、投影、挂接、旧编码迁移不能新增或修改
 SELECT t.throws_like($$SELECT t.kge_node('MATH.FUNC.QUAD.ROOTS', 'node', 'MATH.FUNC.QUAD', 'kp')$$, '23514', '已发布或已撤下', '已发布版本不能加节点');
