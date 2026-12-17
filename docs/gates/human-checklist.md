@@ -10,7 +10,7 @@
 下面第 0–10 步是 10-08 写的路线，没有逐条重新核对；哪些已经完成，以各 `specs/*/lessons.md` 与部署记录为准。
 
 ### P0 · 内测前必须
-- [ ] **迁移演练与执行**：`db/migrations` 各迁移文件头都标为草稿（最新到 0083），先在副本演练 up / down，再执行。
+- [ ] **迁移演练与执行**：`db/migrations` 各迁移文件头都标为草稿（最新到 0084），先在副本演练 up / down，再执行。
   - 按 `deploy/runbooks/staging-first-deploy.md` 与核对表 `deploy/runbooks/staging-first-deploy-checklist.md`。
   - 执行后，再提 PR 解除开关矩阵里待迁移的 pending 项（核对表第 5 节）。
 - [ ] **文案定稿**：`specs/launch-test-2026/copy-placeholders.csv` 共 535 条，“定稿文字”列全部为空。
