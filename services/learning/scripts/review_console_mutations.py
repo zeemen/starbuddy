@@ -10,6 +10,7 @@ tests/test_review_revision.py 能发现。
 响应模型两组（specs/review-console-responses）：导出过期（纯函数）与服务层、模型对不上（库上，响应校验 500）。
 查看作答原文一组（specs/review-answer-view PR 2，库上）：断言 tests/test_review_answer.py 能发现。
 改判一组（specs/review-regrade PR 3，库上）：断言 tests/test_review_regrade.py 能发现。
+两人审核一组（specs/b12-review-two-person，库上）：断言 tests/test_review_console.py 与 tests/test_review_revision.py 能发现。
 """
 from __future__ import annotations
 
@@ -92,7 +93,7 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     "翻页上限放宽": [(APP, "if not 1 <= limit <= service.WORKLIST_MAX or", "if not 1 <= limit or")],
     # 预检：结构性以库为准
     "预检不用库的结构性判定": [(SV, 'structural=bool(s["structural"]))', "structural=False)")],
-    "签字进度不看人数": [(SV, 'and s["approvals"] >= pf["required_signers"])', ")")],
+    "签字进度不看人数": [(SV, 'and s["approvals"] >= pf["required_signers"]\n', "\n")],
 }
 
 # ---------- LT-06 内部成员测试运营（specs/launch-lt06-internal-test-ops）：反馈列表、改状态、退出状态与开关 ----------
@@ -170,11 +171,12 @@ RS_PURE: dict[str, list[tuple[str, str, str]]] = {
 ER_TESTS = ["tests/test_review_errors_export.py"]
 ER_PURE: dict[str, list[tuple[str, str, str]]] = {
     "新增错误码不导出": [(APP, 'raise ReviewError(413, "TOO_LARGE")', 'raise ReviewError(413, "PAYLOAD_TOO_LARGE")')],
-    "库错误映射加码不导出": [(ST, '"55P03": (409, "BUSY")}', '"55P03": (409, "BUSY"), "40001": (409, "RETRY")}')],
+    "库错误映射加码不导出": [(ST, '"SB12S": (409, "SUBMITTER_SIGN")}', '"SB12S": (409, "SUBMITTER_SIGN"), "40001": (409, "RETRY")}')],
 }
 RS_DB_TESTS = ["tests/test_review_console.py", "tests/test_review_responses_enums.py", "tests/test_review_queue.py"]  # test_review_pages.py 有一条要读知识服务代码，临时副本里没有
 RS_DB: dict[str, list[tuple[str, str, str]]] = {
-    "服务层多拼一个键": [(SV, '        "signoffs": signoffs,\n    })', '        "signoffs": signoffs,\n        "debug": True,\n    })')],
+    "服务层多拼一个键": [(SV, '        "submission": submission_view(submitters, me),\n    })',
+                     '        "submission": submission_view(submitters, me),\n        "debug": True,\n    })')],
     "有时不给的字段改必填": [(RS, "    rubric_version: str = None", "    rubric_version: str")],
     "响应枚举漏掉库里的取值": [(RS, ', "diagnosis_step", "weekly_report"]', ', "diagnosis_step"]')],
     "来源种类与模型对错": [(RS, '"claim": ClaimSource,', '"claim": GradeSource,')],
@@ -186,7 +188,8 @@ RS_DB: dict[str, list[tuple[str, str, str]]] = {
 AV_DB_TESTS = ["tests/test_review_answer.py"]
 AV_DB: dict[str, list[tuple[str, str, str]]] = {
     "原文不设 no-store": [(APP, '        response.headers["Cache-Control"] = "no-store"\n', "")],
-    "函数缺失不回 503": [(ST, "except asyncpg.UndefinedFunctionError:", "except asyncpg.InvalidCatalogNameError:")],
+    "函数缺失不回 503": [(ST, 'except asyncpg.UndefinedFunctionError:\n                raise ReviewError(503, "ANSWER_VIEW_UNAVAILABLE"',
+                     'except asyncpg.InvalidCatalogNameError:\n                raise ReviewError(503, "ANSWER_VIEW_UNAVAILABLE"')],
     "原文写进日志": [(APP, 'return await state["review"].task_answer(request.state.staff, task_id)',
                   'out = await state["review"].task_answer(request.state.staff, task_id)\n        log.info("answer %s", out)\n        return out')],
     "不经教研身份调库": [(ST, "return json.loads(await self._as_staff(staff, run))",
@@ -213,6 +216,25 @@ RG_DB: dict[str, list[tuple[str, str, str]]] = {
     "详情不带改判记录": [(ST, 'return {**detail, "regrade": regrade}', 'return {**detail, "regrade": None}')],
     "详情不先查改判函数在不在": [(ST, """ and await c.fetchval(
                     "SELECT to_regprocedure('platform.review_task_regrade(uuid)') IS NOT NULL")""", "")],
+}
+
+
+# 两人审核（迁移 0085，specs/b12-review-two-person）：提交接口经教研身份、错误码映射、改稿自动提交、视图里批准人不算提交人；
+# tests/test_review_console.py 与 tests/test_review_revision.py 必须发现
+B12_DB_TESTS = ["tests/test_review_console.py", "tests/test_review_revision.py"]
+B12_DB: dict[str, list[tuple[str, str, str]]] = {
+    "提交人自签映射成规则错误": [(ST, '"SB12S": (409, "SUBMITTER_SIGN")', '"SB12S": (409, "RULE_VIOLATION")')],
+    "未提交映射成规则错误": [(ST, '"SB12N": (409, "NOT_SUBMITTED")', '"SB12N": (409, "RULE_VIOLATION")')],
+    "提交不经教研身份": [(ST, '                raise ReviewError(503, "SUBMIT_UNAVAILABLE", SUBMIT_UNAVAILABLE_DETAIL) from None\n        return await self._as_staff(staff, run)',
+                    '                raise ReviewError(503, "SUBMIT_UNAVAILABLE", SUBMIT_UNAVAILABLE_DETAIL) from None\n'
+                    '        async with self.pool.acquire() as c:\n            return await run(c)')],
+    "内容提交走地图函数": [(ST, "SELECT platform.submit_content_version($1, $2)", "SELECT kge.submit_map_version($1, $2)")],
+    "改稿不自动提交": [(APP, 'out["submitted_at"] = (await state["review"].submit_version(request.state.staff, version_id, digest)).isoformat()', "pass")],
+    "本人提交恒为否": [(SV, '"by_me": me is not None and str(me) in subs', '"by_me": False')],
+    "地图批准人算上提交人": [(SV, ' and str(s["signer"]) not in excluded}', "}")],
+    "内容就绪算上提交人的批准": [(SV, ' and str(r["signer"]) not in excluded}', "}")],
+    "差异视图不传提交人": [(APP, 'return await service.diff_view(state["kge"], version_id, subs, staff)',
+                      'return await service.diff_view(state["kge"], version_id, None, staff)')],
 }
 
 
@@ -250,7 +272,7 @@ def main() -> int:
         return 3
     return (group("库上", DB, DB_TESTS, 4) or group("内测库上", LT6_DB, LT6_DB_TESTS, 4)
             or group("响应模型库上", RS_DB, RS_DB_TESTS, 2) or group("查看原文库上", AV_DB, AV_DB_TESTS, 3)
-            or group("改判库上", RG_DB, RG_DB_TESTS, 4))
+            or group("改判库上", RG_DB, RG_DB_TESTS, 4) or group("两人审核库上", B12_DB, B12_DB_TESTS, 4))
 
 
 if __name__ == "__main__":

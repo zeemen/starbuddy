@@ -23,6 +23,7 @@ from review_console.store import check_roles
 SF1 = uuid.UUID("5f100000-0000-4000-8000-00000000005f")
 SF2 = uuid.UUID("5f200000-0000-4000-8000-00000000005f")
 PARENT = uuid.UUID("5f300000-0000-4000-8000-00000000005f")
+SF3 = uuid.UUID("5f400000-0000-4000-8000-00000000005f")   # 第三名合成教研：提交审核（迁移 0085：提交人不能签）
 V1 = uuid.UUID("c0100000-0000-4000-8000-0000000000c1")
 V2 = uuid.UUID("c0200000-0000-4000-8000-0000000000c2")
 ZERO = "0" * 64
@@ -30,7 +31,7 @@ ZERO = "0" * 64
 SEED = f"""
 CREATE ROLE review_kge_app LOGIN IN ROLE starbuddy_kge;
 CREATE ROLE review_sign_app LOGIN IN ROLE starbuddy_review;
-INSERT INTO platform.account (id, kind) VALUES ('{SF1}', 'staff'), ('{SF2}', 'staff'), ('{PARENT}', 'guardian');
+INSERT INTO platform.account (id, kind) VALUES ('{SF1}', 'staff'), ('{SF2}', 'staff'), ('{SF3}', 'staff'), ('{PARENT}', 'guardian');
 """
 
 
@@ -158,9 +159,24 @@ async def test_first_publish_flow(rc):
     node_a = [x for x in d["changes"] if x["object"] == "node" and x["key"] == "CHN.RC.T.A"][0]
     assert [i["check_name"] for i in node_a["issues"]] == ["few_items"]
     dg = d["digest"]
+    assert d["submission"] == {"enabled": True, "submitted": False, "by_me": False, "submitters": 0}
     # 看到的就是签的：摘要不符拒签
     r = await c.post(f"/review/v0/map-versions/{V1}/sign", json={"decision": "approved", "expected_digest": ZERO}, headers=H(SF1))
     assert r.status_code == 409 and r.json()["code"] == "DIGEST_CHANGED"
+    # 两人审核（迁移 0085）：没人提交时不能签；提交时带的摘要不符被拒；提交人不能签
+    r = await c.post(f"/review/v0/map-versions/{V1}/sign", json={"decision": "approved", "expected_digest": dg}, headers=H(SF1))
+    assert r.status_code == 409 and r.json()["code"] == "NOT_SUBMITTED" and "先提交" in r.json()["detail"]
+    r = await c.post(f"/review/v0/map-versions/{V1}/submit", json={"expected_digest": ZERO}, headers=H(SF3))
+    assert r.status_code == 409 and r.json()["code"] == "RULE_VIOLATION" and "摘要不符" in r.json()["detail"]
+    r = await c.post(f"/review/v0/map-versions/{V1}/submit", json={"expected_digest": dg}, headers=H(PARENT))
+    assert r.status_code == 403
+    r = await c.post(f"/review/v0/map-versions/{V1}/submit", json={"expected_digest": dg}, headers=H(SF3))
+    assert r.status_code == 200 and r.json()["submitted_at"]
+    assert (await c.get(f"/review/v0/map-versions/{V1}/diff", headers=H(SF3))).json()["submission"] == {
+        "enabled": True, "submitted": True, "by_me": True, "submitters": 1}
+    assert (await c.get(f"/review/v0/map-versions/{V1}/diff", headers=H(SF1))).json()["submission"]["by_me"] is False
+    r = await c.post(f"/review/v0/map-versions/{V1}/sign", json={"decision": "approved", "expected_digest": dg}, headers=H(SF3))
+    assert r.status_code == 409 and r.json()["code"] == "SUBMITTER_SIGN"
     r = await c.post(f"/review/v0/map-versions/{V1}/sign", json={"decision": "approved", "expected_digest": dg}, headers=H(SF1))
     assert r.status_code == 200
     r = await c.post(f"/review/v0/map-versions/{V1}/publish", json={"expected_digest": dg}, headers=H(SF1))
@@ -186,10 +202,10 @@ async def test_edit_boundary_then_single_signer_publish(pg, rc):
     assert r.status_code == 409 and r.json()["code"] == "DIGEST_CHANGED"
     r = await c.patch(f"/review/v0/map-versions/{V2}/nodes/CHN.RC.T.A",
                       json={"excludes": ["b", "新不包含"], "expected_digest": d["digest"]}, headers=H(SF1))
-    assert r.status_code == 200
+    assert r.status_code == 200 and r.json()["submitted_at"]   # 0085：改稿人自动成为改后内容的提交人
     dg = r.json()["digest"]
     d = (await c.get(f"/review/v0/map-versions/{V2}/diff", headers=H(SF1))).json()
-    assert d["digest"] == dg
+    assert d["digest"] == dg and d["submission"] == {"enabled": True, "submitted": True, "by_me": True, "submitters": 1}
     assert [(x["key"], x["field"], x["old"], x["new"], x["risk"]["level"]) for x in d["changes"]] == [
         ("CHN.RC.T.A", "excludes", ["b"], ["b", "新不包含"], "medium")]
     assert d["summary"]["required_signers"] == 1 and not d["summary"]["structural"]
@@ -201,8 +217,12 @@ async def test_edit_boundary_then_single_signer_publish(pg, rc):
         assert r.status_code == 422, body
     r = await c.patch(f"/review/v0/map-versions/{V2}/nodes/CHN.RC.T.Z", json={"excludes": ["x"], "expected_digest": dg}, headers=H(SF1))
     assert r.status_code == 404
+    # 改稿人不能签自己的改动；另一名教研签字后（非结构性一人即可），改稿人可以发布
     r = await c.post(f"/review/v0/map-versions/{V2}/sign", json={"decision": "approved", "expected_digest": dg}, headers=H(SF1))
+    assert r.status_code == 409 and r.json()["code"] == "SUBMITTER_SIGN"
+    r = await c.post(f"/review/v0/map-versions/{V2}/sign", json={"decision": "approved", "expected_digest": dg}, headers=H(SF2))
     assert r.status_code == 200
+    assert (await c.get(f"/review/v0/map-versions/{V2}/diff", headers=H(SF1))).json()["summary"]["approvals"] == 1
     r = await c.post(f"/review/v0/map-versions/{V2}/publish", json={"expected_digest": dg}, headers=H(SF1))
     assert r.status_code == 200, r.json()
     vs = {v["id"]: v["status"] for v in (await c.get("/review/v0/map-versions", params={"subject": "wenli"}, headers=H(SF1))).json()["items"]}
@@ -488,10 +508,30 @@ async def test_content_version_review_flow(pg, rc):
     assert r.status_code == 409 and "摘要不符" in r.json()["detail"]
     r = await c.post(f"/review/v0/content-versions/{CV1}/publish", json={"expected_digest": d["digest"]}, headers=H(SF1))
     assert r.status_code == 409 and "没有批准" in r.json()["detail"]
+    # 两人审核（迁移 0085）：没人提交时不能签；提交人不能签
+    r = await c.post(f"/review/v0/content-versions/{CV1}/sign", json={"decision": "approved", "expected_digest": d["digest"]}, headers=H(SF1))
+    assert r.status_code == 409 and r.json()["code"] == "NOT_SUBMITTED"
+    r = await c.post(f"/review/v0/content-versions/{CV1}/submit", json={"expected_digest": ZERO}, headers=H(SF3))
+    assert r.status_code == 409 and "摘要不符" in r.json()["detail"]
+    assert (await c.post(f"/review/v0/content-versions/{CV1}/submit", json={"expected_digest": d["digest"]}, headers=H(SF3))).status_code == 200
+    assert (await c.get(f"/review/v0/content-versions/{CV1}/diff", headers=H(SF3))).json()["submission"] == {
+        "enabled": True, "submitted": True, "by_me": True, "submitters": 1}
+    r = await c.post(f"/review/v0/content-versions/{CV1}/sign", json={"decision": "approved", "expected_digest": d["digest"]}, headers=H(SF3))
+    assert r.status_code == 409 and r.json()["code"] == "SUBMITTER_SIGN"
     assert (await c.post(f"/review/v0/content-versions/{CV1}/sign", json={"decision": "approved", "expected_digest": d["digest"]},
                          headers=H(SF1))).status_code == 200
     d = (await c.get(f"/review/v0/content-versions/{CV1}/diff", headers=H(SF1))).json()
     assert d["summary"]["ready"] and d["summary"]["latest_decision"] == "approved"
+    # 批准人 SF1 又提交同一份内容：它的批准不再计数，视图不再“可发布”（与发布函数同一口径），发布被拒
+    assert (await c.post(f"/review/v0/content-versions/{CV1}/submit", json={"expected_digest": d["digest"]}, headers=H(SF1))).status_code == 200
+    d = (await c.get(f"/review/v0/content-versions/{CV1}/diff", headers=H(SF1))).json()
+    assert not d["summary"]["ready"] and d["submission"]["submitters"] == 2
+    r = await c.post(f"/review/v0/content-versions/{CV1}/publish", json={"expected_digest": d["digest"]}, headers=H(SF1))
+    assert r.status_code == 409 and "不是提交人" in r.json()["detail"]
+    assert (await c.post(f"/review/v0/content-versions/{CV1}/sign", json={"decision": "approved", "expected_digest": d["digest"]},
+                         headers=H(SF2))).status_code == 200
+    d = (await c.get(f"/review/v0/content-versions/{CV1}/diff", headers=H(SF1))).json()
+    assert d["summary"]["ready"]
     r = await c.post(f"/review/v0/content-versions/{CV1}/publish", json={"expected_digest": d["digest"]}, headers=H(PARENT))
     assert r.status_code == 403
     assert (await c.post(f"/review/v0/content-versions/{CV1}/publish", json={"expected_digest": d["digest"]}, headers=H(SF1))).status_code == 200
@@ -517,6 +557,7 @@ async def test_content_version_review_flow(pg, rc):
     got = {(ch["object"], ch["key"], ch["op"]) for ch in d2["changes"]}
     assert {("item", "SYN-RC-I1", "removed"), ("item", "SYN-RC-I11", "added"), ("skill_node", "SYN-RC-11", "added")} <= got
     assert all(ch["risk"]["level"] == "high" for ch in d2["changes"])
+    await c.post(f"/review/v0/content-versions/{CV2}/submit", json={"expected_digest": d2["digest"]}, headers=H(SF3))
     await c.post(f"/review/v0/content-versions/{CV2}/sign", json={"decision": "approved", "expected_digest": d2["digest"]}, headers=H(SF2))
     assert (await c.post(f"/review/v0/content-versions/{CV2}/publish", json={"expected_digest": d2["digest"]}, headers=H(SF2))).status_code == 200
     r = await c.post(f"/review/v0/content-versions/{CV1}/retire", json={"basis_code": "withdrawn"}, headers=H(SF1))
@@ -531,10 +572,11 @@ async def test_content_version_review_flow(pg, rc):
     items = (await c.get("/review/v0/records", params={"subject": "wenli"}, headers=H(SF1))).json()["items"]
     cv_rows = [i for i in items if i["line"] in CONTENT_LINES and i["six_segment"].startswith("synth-rc/")]
     assert [(i["line"], i["action"], i["six_segment"].rsplit("/", 1)[1]) for i in cv_rows] == [
-        ("content_version", "review", "1.0.0"), ("content_version", "publish", "1.0.0"), ("admission", "review", "1.0.0"),
+        ("content_version", "review", "1.0.0"), ("content_version", "review", "1.0.0"),   # SF1 批准后成了提交人，SF2 再批准（0085）
+        ("content_version", "publish", "1.0.0"), ("admission", "review", "1.0.0"),
         ("admission", "apply", "1.0.0"), ("content_version", "review", "1.1.0"), ("content_version", "publish", "1.1.0"),
         ("content_version", "retire", "1.0.0")]
-    apply_row = cv_rows[3]
+    apply_row = cv_rows[4]
     assert (apply_row["item_id"], apply_row["from_admission"], apply_row["to_admission"], apply_row["admission_review_level"], apply_row["signer"]) == \
         ("SYN-RC-I1", "pending_review", "admitted", "Q3", str(SF1))
     assert all(i["map_version_id"] is None and i["version"] is None and i["risk_level"] == "high" for i in cv_rows)
@@ -977,3 +1019,35 @@ async def test_source_domain_client_timeout(pg, rc, monkeypatch):
         await kp.release(conn)
     r = await c.post("/review/v0/policy/sources/retire", json={"host": host}, headers=H(SF1))
     assert r.status_code == 200 and r.json() == {"host": host, "status": "retired"}, r.text
+
+
+V4 = uuid.UUID("c0b00000-0000-4000-8000-0000000000c4")
+MIG_0085 = __import__("pathlib").Path(__file__).resolve().parents[3] / "db" / "migrations"
+
+
+async def test_before_migration_0085_old_rules(pg, rc):
+    """0085 执行前（B12 验收第 2 条）：用 0085 的 down 回到执行前，审核台按旧规则工作——不显示提交、改稿不自动提交、
+    提交接口 503 SUBMIT_UNAVAILABLE、改稿人可以签自己的改动；结构性仍要两名不同 staff。测完再执行 up，恢复新规则。
+    放在本文件最后：down 会删掉提交记录表，本文件前面用例的提交记录随之清空。"""
+    c, _, _ = rc
+    pg.psql_file(MIG_0085 / "0085_platform__review_two_person.down.sql")
+    try:
+        pg.psql("SET ROLE starbuddy_kge;" + version_sql(V4, "1.2.0"))
+        d = (await c.get(f"/review/v0/map-versions/{V4}/diff", headers=H(SF1))).json()
+        assert d["submission"] == {"enabled": False, "submitted": False, "by_me": False, "submitters": 0}
+        r = await c.patch(f"/review/v0/map-versions/{V4}/nodes/CHN.RC.T.A",
+                          json={"excludes": ["b", "旧规则"], "expected_digest": d["digest"]}, headers=H(SF1))
+        assert r.status_code == 200 and "submitted_at" not in r.json(), r.text   # 执行前改稿不自动提交
+        dg = r.json()["digest"]
+        r = await c.post(f"/review/v0/map-versions/{V4}/submit", json={"expected_digest": dg}, headers=H(SF3))
+        assert r.status_code == 503 and r.json()["code"] == "SUBMIT_UNAVAILABLE", r.text
+        for who in (SF1, SF2):          # 改稿人可以签自己的改动（旧规则）
+            r = await c.post(f"/review/v0/map-versions/{V4}/sign", json={"decision": "approved", "expected_digest": dg}, headers=H(who))
+            assert r.status_code == 200, r.text
+        d = (await c.get(f"/review/v0/map-versions/{V4}/diff", headers=H(SF1))).json()
+        assert d["summary"]["structural"] and d["summary"]["approvals"] == 2
+        r = await c.post(f"/review/v0/map-versions/{V4}/publish", json={"expected_digest": dg}, headers=H(SF1))
+        assert r.status_code == 200, r.text
+    finally:
+        pg.psql_file(MIG_0085 / "0085_platform__review_two_person.up.sql")
+    assert pg.psql("SELECT to_regclass('platform.draft_submission') IS NOT NULL").strip() == "t"

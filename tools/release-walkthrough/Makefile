@@ -1,6 +1,6 @@
 # 数学“内容版本 + 地图版本”合成发布走查（specs/release-gate-sprint4 冲刺 4 段；第二部分 PR E）。
 # 在仓库根目录：make -C tools/release-walkthrough walkthrough [OUT=<产物目录>]（或根目标 make release-walkthrough，已纳入 make check）
-#   一次性本地 Postgres（Unix socket、不监听 TCP，结束即删除）上，两名合成教研经审核台后端走完：地图版本签字发布 → 内容版本登记 →
+#   一次性本地 Postgres（Unix socket、不监听 TCP，结束即删除）上，三名合成教研（一名提交审核、两名签字，迁移 0085）经审核台后端走完：地图版本签字发布 → 内容版本登记 →
 #   签字发布 → 准入变更 → 版本记录导出 → 阿鸦准入决定文件导出 → 离线重建内容包 → 逐题核对不比平台宽（verify）；规范化产物与 sample/ 逐字节比对。
 #   只连本机一次性实例（规则 9），只用合成 staff、合成地图与合成来源编号（规则 8）。约 1 分钟。
 #   OUT 须是新目录或空目录（已存在且非空即退出码 2）；不给时新建临时目录，跑完保留（路径打印在输出里）。

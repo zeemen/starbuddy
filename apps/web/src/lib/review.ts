@@ -116,6 +116,25 @@ export interface DiffView {
   unattached_issues: Issue[];
   change_requests: ChangeRequest[];
   signoffs: Signoff[];
+  submission: Submission;
+}
+
+/** 当前内容的提交审核状态（迁移 0085，specs/b12-review-two-person）。enabled=false：0085 未执行，不显示提交，签字与发布照旧 */
+export interface Submission {
+  enabled: boolean;
+  submitted: boolean;
+  /** 当前登录的教研是不是提交人之一（提交人不能签） */
+  by_me: boolean;
+  submitters: number;
+}
+/** 签字按钮是否可用：0085 未执行时照旧；执行后要已有人提交、且自己不是提交人 */
+export const canSignSubmission = (s: Submission): boolean => !s.enabled || (s.submitted && !s.by_me);
+/** 提交状态的一句话提示（不列别人的账号） */
+export function submissionNote(s: Submission): string {
+  if (!s.enabled) return '';
+  if (!s.submitted) return '当前内容还没有人提交审核：先提交，再由不是提交人的教研签字';
+  if (s.by_me) return `你已提交当前内容（共 ${s.submitters} 人提交）：提交人不能签，请另一名教研签字`;
+  return `已有 ${s.submitters} 人提交当前内容，你可以签字`;
 }
 
 export interface RecordRow extends Omit<Signoff, 'map_version_id' | 'version' | 'action'> {
@@ -234,11 +253,14 @@ export interface ContentView {
   records: ReleaseRecord[];
   /** 最近一条是批准、还没执行的准入审核 */
   pending_admissions: ReleaseRecord[];
+  submission: Submission;
 }
 
 export const listContentVersions = (staff: string, subject: SubjectCode) =>
   fetchRoute(staff, 'GET /review/v0/content-versions', `/review/v0/content-versions?subject=${subject}`);
 export const getContentView = (staff: string, id: string) => fetchRoute(staff, 'GET /review/v0/content-versions/{cv}/diff', `/review/v0/content-versions/${id}/diff`);
+export const submitContentVersion = (staff: string, id: string, body: ReviewRequests['POST /review/v0/content-versions/{cv}/submit']) =>
+  send(staff, 'POST /review/v0/content-versions/{cv}/submit', `/review/v0/content-versions/${id}/submit`, body);
 export const signContentVersion = (staff: string, id: string, body: ReviewRequests['POST /review/v0/content-versions/{cv}/sign']) =>
   send(staff, 'POST /review/v0/content-versions/{cv}/sign', `/review/v0/content-versions/${id}/sign`, body);
 export const publishContentVersion = (staff: string, id: string, body: ReviewRequests['POST /review/v0/content-versions/{cv}/publish']) =>
@@ -544,6 +566,8 @@ export const getRecords = (staff: string, subject: SubjectCode) =>
   fetchRoute(staff, 'GET /review/v0/records', `/review/v0/records?subject=${subject}`);
 export const editNode = (staff: string, id: string, node: string, body: NodeEditReq) =>
   send(staff, 'PATCH /review/v0/map-versions/{version_id}/nodes/{node_id}', `/review/v0/map-versions/${id}/nodes/${node}`, body);
+export const submitVersion = (staff: string, id: string, body: ReviewRequests['POST /review/v0/map-versions/{version_id}/submit']) =>
+  send(staff, 'POST /review/v0/map-versions/{version_id}/submit', `/review/v0/map-versions/${id}/submit`, body);
 export const signVersion = (staff: string, id: string, body: ReviewRequests['POST /review/v0/map-versions/{version_id}/sign']) =>
   send(staff, 'POST /review/v0/map-versions/{version_id}/sign', `/review/v0/map-versions/${id}/sign`, body);
 export const signChange = (staff: string, change: string, body: ReviewRequests['POST /review/v0/map-changes/{change_id}/sign']) =>
@@ -607,6 +631,11 @@ export const RESULT_LABEL: Record<string, string> = {
   ANSWER_VIEW_UNAVAILABLE: '查看作答原文还没有开通（数据库迁移 0065 未执行），请联系技术负责人',
   // 改判（specs/review-regrade）：数据库还没执行迁移 0066
   REGRADE_UNAVAILABLE: '改判还没有开通（数据库迁移 0066 未执行），请联系技术负责人',
+  // 两人审核（specs/b12-review-two-person，迁移 0085）
+  submitted: '已提交审核：请另一名教研签字', saved_submitted: '已保存，并以你的名义提交了改后的内容（你不能再签这份内容）',
+  NOT_SUBMITTED: '当前内容还没有人提交审核：先提交，再由不是提交人的教研签字',
+  SUBMITTER_SIGN: '提交人不能给自己提交的内容签字，请另一名教研签字',
+  SUBMIT_UNAVAILABLE: '提交审核还没有开通（数据库迁移 0085 未执行），请联系技术负责人',
 };
 // ---------- KGE-06 封测周修订支持（specs/kge06-weekly-revision）：低置信打标候选工作单、修订发布预检（开关见 review-features.ts） ----------
 export interface TagCandidateAlt {
@@ -921,10 +950,12 @@ export interface NodeEditReq {
 export interface ReviewRequests {
   'POST /review/v0/auth/login': { login_name: string; password: string; code: string };
   'PATCH /review/v0/map-versions/{version_id}/nodes/{node_id}': NodeEditReq;
+  'POST /review/v0/map-versions/{version_id}/submit': DigestReq;
   'POST /review/v0/map-versions/{version_id}/sign': SignReq;
   'POST /review/v0/map-changes/{change_id}/sign': DecisionDigestReq;
   'POST /review/v0/map-versions/{version_id}/publish': DigestReq;
   'POST /review/v0/map-versions/{version_id}/retire': BasisReq;
+  'POST /review/v0/content-versions/{cv}/submit': DigestReq;
   'POST /review/v0/content-versions/{cv}/sign': SignReq;
   'POST /review/v0/content-versions/{cv}/publish': DigestReq;
   'POST /review/v0/content-versions/{cv}/retire': BasisReq;
@@ -965,13 +996,16 @@ export const ANSWER_KIND_LABEL: Record<AnswerKind, string> = {
 };
 interface ReviewIdOut { review_id: string }
 interface PublishedOut { published_at: string }
+interface SubmittedOut { submitted_at: string }
 export interface ReviewResponses {
   'POST /review/v0/auth/login': { token: string };
   'POST /review/v0/auth/logout': { status: 'logged_out' };
   'GET /review/v0/auth/me': { account_id: string; login_name: string | null };
   'GET /review/v0/map-versions': { items: MapVersion[] };
   'GET /review/v0/map-versions/{version_id}/diff': DiffView;
-  'PATCH /review/v0/map-versions/{version_id}/nodes/{node_id}': { digest: string };
+  /** submitted_at：改稿人自动提交了改后内容（0085）；提交没成时不给 */
+  'PATCH /review/v0/map-versions/{version_id}/nodes/{node_id}': { digest: string; submitted_at?: string };
+  'POST /review/v0/map-versions/{version_id}/submit': SubmittedOut;
   'POST /review/v0/map-versions/{version_id}/sign': ReviewIdOut;
   'POST /review/v0/map-changes/{change_id}/sign': StatusOut;
   'POST /review/v0/map-versions/{version_id}/publish': PublishedOut;
@@ -982,6 +1016,7 @@ export interface ReviewResponses {
   'POST /review/v0/tag-candidates/{candidate_id}/decide': { status: 'written' | 'recorded'; decision: TagDecision; decided_by: string };
   'GET /review/v0/content-versions': { items: ContentVersionRow[] };
   'GET /review/v0/content-versions/{cv}/diff': ContentView;
+  'POST /review/v0/content-versions/{cv}/submit': SubmittedOut;
   'POST /review/v0/content-versions/{cv}/sign': ReviewIdOut;
   'POST /review/v0/content-versions/{cv}/publish': PublishedOut;
   'POST /review/v0/content-versions/{cv}/retire': StatusOut;

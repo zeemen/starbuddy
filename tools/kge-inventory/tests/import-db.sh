@@ -23,9 +23,11 @@ fail() { echo "kge-import-db: 失败：$*"; exit 1; }
 q() { as_pg "$PGBIN/psql" -h "$WORK" -U postgres -d starbuddy_test -X -At -v ON_ERROR_STOP=1 -c "$1"; }
 # 0019 起发布要先由 active staff 签字，再以 starbuddy_review 身份发布（合成 staff 账号）
 STAFF=5f000000-0000-4000-8000-0000000000aa; STAFF2=5f000000-0000-4000-8000-0000000000ab
+STAFF3=5f000000-0000-4000-8000-0000000000ac   # 0085：提交审核的第三名合成 staff（提交人不能签）
 as_staff() { echo "SELECT set_config('app.account_id', '$1', false); SET ROLE starbuddy_review;"; }
-# 首次发布算结构性变更：两名 staff 签字（0019），再发布
+# 首次发布算结构性变更：STAFF3 提交当前内容（0085），两名非提交人 staff 签字（0019），再发布
 sign_publish() {
+  q "$(as_staff "$STAFF3") SELECT kge.submit_map_version('$1', kge.map_version_digest('$1'))" >/dev/null
   q "$(as_staff "$STAFF2") SELECT kge.sign_review('map_version', '$1', 'approved', 'high', 'kge01')" >/dev/null
   q "$(as_staff "$STAFF") SELECT kge.sign_review('map_version', '$1', 'approved', 'high', 'kge01'); SELECT kge.publish_map_version('$1')"
 }
@@ -37,7 +39,7 @@ report() { node -e 'const r=require(process.argv[1]);const v=r[process.argv[2]];
   node -e 'const p=require(process.argv[1]);console.log(p.nodes.map(n=>n.id).filter(i=>i.includes("-FUN-")).join("\n"))' "$REPO/adapters/aya/content/pack.json" \
     | grep -E "$LEGACY_ID" \
     | while read -r id; do echo "INSERT INTO platform.skill_node (subject, local_id, curriculum_version_id, label_code) VALUES ('aya', '$id', 'e0000000-0000-4000-8000-0000000000f1', '$id');"; done
-  echo "INSERT INTO platform.account (id, kind) VALUES ('$STAFF', 'staff'), ('$STAFF2', 'staff');"
+  echo "INSERT INTO platform.account (id, kind) VALUES ('$STAFF', 'staff'), ('$STAFF2', 'staff'), ('$STAFF3', 'staff');"
 } | psql_run -1
 
 # ---------- 第一段：仓库里的种子 ----------

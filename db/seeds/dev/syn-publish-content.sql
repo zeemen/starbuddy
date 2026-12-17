@@ -4,17 +4,18 @@
 --   psql -X -v ON_ERROR_STOP=1 -f db/seeds/dev/syn-publish-content.sql -f db/seeds/dev/star-map-synthetic.sql
 --   （BFF 集成测试、e2e-cohort 联调栈在同一条连接上先执行本文件，再执行种子或调用）
 -- 函数做的事（以迁移执行者身份调用，内部切换到签字身份 starbuddy_review）：
---   1. 两名合成教研（固定 ID，见下）置为有效；
+--   1. 三名合成教研（固定 ID，见下）置为有效；s3 只做提交人（0085：提交人不能签）；
 --   2. 有知识地图骨架的学科（数学、道法）且内容版本没指地图版本时：库里有已发布地图就用它；没有就建一个空的合成占位地图
---      （ID 由内容版本 ID 确定、版本号取该学科已有最大版本的下一个次版本），两名合成教研签字发布；
---   3. 一名合成教研对内容版本签字，再发布；
+--      （ID 由内容版本 ID 确定、版本号取该学科已有最大版本的下一个次版本），s3 提交、两名合成教研签字发布；
+--   3. s3 提交内容版本，一名合成教研签字，再发布；
 --   4. 建了占位地图的，内容版本发布后立即撤下占位地图（库里不留已发布的合成地图）；
---   5. 两名合成教研置为停用（不留可用的合成签字账号）。
+--   5. 三名合成教研置为停用（不留可用的合成签字账号）。
 -- 副作用：被发布的学科在该库里“已上线”（选科不再返回 not_launched），BFF 能读到这些版本下的能力视图。
 CREATE OR REPLACE FUNCTION pg_temp.syn_publish_content(p_cv uuid) RETURNS void LANGUAGE plpgsql AS $syn$
 DECLARE
   s1 constant uuid := '5f5e0000-0000-4000-8000-0000000005f1';
   s2 constant uuid := '5f5e0000-0000-4000-8000-0000000005f2';
+  s3 constant uuid := '5f5e0000-0000-4000-8000-0000000005f3';   -- 提交人（0085）
   c platform.curriculum_version;
   v_map uuid;
   v_ver integer[];
@@ -29,7 +30,7 @@ BEGIN
   END IF;
   SELECT * INTO c FROM platform.curriculum_version WHERE id = p_cv;
   IF NOT FOUND OR c.status <> 'draft' THEN RETURN; END IF;
-  INSERT INTO platform.account (id, kind) VALUES (s1, 'staff'), (s2, 'staff')
+  INSERT INTO platform.account (id, kind) VALUES (s1, 'staff'), (s2, 'staff'), (s3, 'staff')
   ON CONFLICT (id) DO UPDATE SET status = 'active';
   IF c.map_version_id IS NULL AND platform.content_requires_map(c.subject) THEN
     SELECT id INTO v_map FROM kge.map_version WHERE subject = c.subject AND status = 'published';
@@ -40,6 +41,8 @@ BEGIN
       INSERT INTO kge.map_version (id, subject, standard_year, version)
       VALUES (v_map, c.subject, 2022, coalesce(v_ver[1], 0) || '.' || (coalesce(v_ver[2], 0) + 1) || '.0');
       SET LOCAL ROLE starbuddy_review;
+      PERFORM set_config('app.account_id', s3::text, true);
+      PERFORM kge.submit_map_version(v_map, kge.map_version_digest(v_map));
       PERFORM set_config('app.account_id', s2::text, true);
       PERFORM kge.sign_review('map_version', v_map::text, 'approved', 'high', 'synthetic_seed');
       PERFORM set_config('app.account_id', s1::text, true);
@@ -50,6 +53,8 @@ BEGIN
     UPDATE platform.curriculum_version SET map_version_id = v_map WHERE id = p_cv;
   END IF;
   SET LOCAL ROLE starbuddy_review;
+  PERFORM set_config('app.account_id', s3::text, true);
+  PERFORM platform.submit_content_version(p_cv, platform.content_version_digest(p_cv));
   PERFORM set_config('app.account_id', s1::text, true);
   PERFORM platform.sign_content_version(p_cv, 'approved', platform.content_version_digest(p_cv), 'synthetic_seed');
   PERFORM platform.publish_content_version(p_cv);
@@ -58,5 +63,5 @@ BEGIN
   END IF;
   PERFORM set_config('app.account_id', '', true);
   RESET ROLE;
-  UPDATE platform.account SET status = 'disabled' WHERE id IN (s1, s2);
+  UPDATE platform.account SET status = 'disabled' WHERE id IN (s1, s2, s3);
 END $syn$;

@@ -229,6 +229,14 @@
     "type": "string"
    }
   },
+  "POST /review/v0/content-versions/{cv}/submit": {
+   "expected_digest": {
+    "enum": null,
+    "nullable": false,
+    "required": true,
+    "type": "string"
+   }
+  },
   "POST /review/v0/feedback/{feedback_id}/status": {
    "status": {
     "enum": [
@@ -290,6 +298,14 @@
     "required": true,
     "type": "string"
    },
+   "expected_digest": {
+    "enum": null,
+    "nullable": false,
+    "required": true,
+    "type": "string"
+   }
+  },
+  "POST /review/v0/map-versions/{version_id}/submit": {
    "expected_digest": {
     "enum": null,
     "nullable": false,

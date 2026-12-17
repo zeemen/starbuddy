@@ -37,6 +37,9 @@
   "NOT_FOUND": [
    404
   ],
+  "NOT_SUBMITTED": [
+   409
+  ],
   "PAGES_EXPORT_UNAVAILABLE": [
    503
   ],
@@ -56,6 +59,12 @@
    403
   ],
   "SPOT_CHECK_UNCONFIGURED": [
+   503
+  ],
+  "SUBMITTER_SIGN": [
+   409
+  ],
+  "SUBMIT_UNAVAILABLE": [
    503
   ],
   "TOO_LARGE": [

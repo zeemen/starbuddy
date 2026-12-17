@@ -33,6 +33,8 @@ INSERT INTO platform.guardian_student_link (guardian_account_id, student_id, gra
 --   再经准入审核（签字人显式写明授权 cleared、学科审核等级 Q2）与 change_admission 升为 admitted。
 --   本文件也被渗透测试环境单独加载（db/pentest/up.sh，不带 00_helpers），所以这里只用 DO 块，不用 t.* 辅助函数。
 INSERT INTO platform.account (id, kind) VALUES ('f5000000-0000-4000-8000-0000000000f5', 'staff');  -- 第二名合成教研（结构性发布两人签字）
+-- 第三名合成教研：0085 起草稿要先提交审核，提交人不能签；结构性发布要两名非提交人批准，所以由第三人提交
+INSERT INTO platform.account (id, kind) VALUES ('f6000000-0000-4000-8000-0000000000f6', 'staff');
 INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version)
 VALUES ('e0000000-0000-4000-8000-0000000000e0', 'nanjing', 2027, 9, 'bubian-2024', 'aya', '0.1.0');
 INSERT INTO platform.skill_node (subject, local_id, curriculum_version_id, label_code) VALUES
@@ -49,6 +51,10 @@ UPDATE platform.curriculum_version SET map_version_id = 'cf000000-0000-4000-8000
 DO $fx$
 BEGIN
   SET LOCAL ROLE starbuddy_review;
+  PERFORM set_config('app.account_id', 'f6000000-0000-4000-8000-0000000000f6', true);
+  PERFORM kge.submit_map_version('cf000000-0000-4000-8000-0000000000cf', kge.map_version_digest('cf000000-0000-4000-8000-0000000000cf'));
+  PERFORM platform.submit_content_version(v, platform.content_version_digest(v))
+     FROM unnest(ARRAY['e0000000-0000-4000-8000-0000000000e0', 'e9000000-0000-4000-8000-0000000000e9']::uuid[]) v;
   PERFORM set_config('app.account_id', 'f5000000-0000-4000-8000-0000000000f5', true);
   PERFORM kge.sign_review('map_version', 'cf000000-0000-4000-8000-0000000000cf', 'approved', 'high', 'fixture');
   PERFORM set_config('app.account_id', '5f000000-0000-4000-8000-00000000005f', true);

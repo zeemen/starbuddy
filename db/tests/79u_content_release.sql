@@ -20,7 +20,10 @@ RESET ROLE;
 SELECT t.as_account(NULL);
 
 -- ---------- 辅助：以 staff 身份签字、发布、撤下、准入 ----------
+-- 0085 起签字前要有人提交当前摘要、提交人不能签：提交统一由第三名合成教研 f6（10 号夹具）做，cr_sign 先提交再签（重复提交是空操作）。
 CREATE FUNCTION t.cr_sign(p_staff uuid, p_cv uuid, p_decision text DEFAULT 'approved') RETURNS text LANGUAGE sql AS $$
+  SELECT t.as_staff('f6000000-0000-4000-8000-0000000000f6',
+                    format('SELECT platform.submit_content_version(%L, platform.content_version_digest(%L))::text', p_cv, p_cv));
   SELECT t.as_staff(p_staff, format('SELECT platform.sign_content_version(%L, %L, platform.content_version_digest(%L), ''test'')::text',
                                     p_cv, p_decision, p_cv)) $$;
 CREATE FUNCTION t.cr_publish(p_staff uuid, p_cv uuid) RETURNS text LANGUAGE sql AS $$
@@ -34,9 +37,10 @@ CREATE FUNCTION t.cr_adm(p_staff uuid, p_subject text, p_item text, p_to text, p
                                     p_subject, p_item, p_to, p_decision, p_level, p_ref, p_type, p_license, p_subject, p_item))::uuid $$;
 CREATE FUNCTION t.cr_apply(p_staff uuid, p_reviews uuid[]) RETURNS integer LANGUAGE sql AS $$
   SELECT t.as_staff(p_staff, format('SELECT platform.change_admission(%L::uuid[])::text', p_reviews))::integer $$;
--- 空的合成道法地图：草稿 → 两名 staff 签字 → 发布（首次发布算结构性）
+-- 空的合成道法地图：草稿 → f6 提交 → 两名 staff 签字 → 发布（首次发布算结构性）
 CREATE FUNCTION t.cr_map(p_id uuid, p_version text) RETURNS void LANGUAGE sql AS $$
   INSERT INTO kge.map_version (id, subject, standard_year, version) VALUES (p_id, 'zhixing', 2022, p_version);
+  SELECT t.as_staff('f6000000-0000-4000-8000-0000000000f6', format('SELECT kge.submit_map_version(%L, kge.map_version_digest(%L))::text', p_id, p_id));
   SELECT t.as_staff('f5000000-0000-4000-8000-0000000000f5', format('SELECT kge.sign_review(''map_version'', %L, ''approved'', ''high'', ''test'')::text', p_id));
   SELECT t.as_staff('5f000000-0000-4000-8000-00000000005f',
                     format('SELECT kge.sign_review(''map_version'', %L, ''approved'', ''high'', ''test'')::text || kge.publish_map_version(%L)::text', p_id, p_id)) $$;
@@ -191,7 +195,8 @@ SELECT t.throws_like(format('UPDATE platform.curriculum_version SET content_vers
                      '内容版本：超级用户改已发布版本的其他字段也被拒');
 SELECT t.throws_like(format('DELETE FROM platform.curriculum_version WHERE id = %L', :c1), '23514', '不能删除', '内容版本：已发布版本不能删除');
 SELECT t.throws_like($$DELETE FROM platform.item WHERE item_id = 'SYN-GATE-I3'$$, '23514', '只能在草稿内容版本上', '内容版本：已发布版本下的题目登记不能删除');
-SELECT t.throws_like(format('SELECT t.cr_sign(%L, %L)', :sf1, :c1), '23514', '只能对草稿', '内容版本：已发布版本不能再签字');
+SELECT t.throws_like(format('SELECT t.as_staff(%L, %L)', :sf1, format('SELECT platform.sign_content_version(%L, ''approved'', platform.content_version_digest(%L), ''t'')::text', :c1, :c1)),
+                     '23514', '只能对草稿', '内容版本：已发布版本不能再签字（直接调签字函数；cr_sign 会先提交，已发布的提交另在 79zza 拒绝）');
 SELECT t.throws_like(format('SELECT t.cr_publish(%L, %L)', :sf1, :c1), '23514', '只能发布草稿', '内容版本：已发布版本不能再发布');
 SELECT t.throws(format('TRUNCATE platform.release_record'), '42501', '内容版本：审核与发布记录不能清空');
 SELECT t.throws(format('UPDATE platform.release_record SET basis_code = ''x'' WHERE curriculum_version_id = %L', :c1), '42501',

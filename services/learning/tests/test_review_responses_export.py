@@ -21,7 +21,11 @@ def test_committed_export_matches_backend_response_models():
 
 def test_export_shape():
     routes = X.export()["routes"]
-    assert len(routes) == 45
+    assert len(routes) == 47
+    # 两人审核（迁移 0085）：两个提交接口只回提交时间；差异视图带提交状态（不列别人的账号）
+    assert set(routes["POST /review/v0/map-versions/{version_id}/submit"]["fields"]) == {"submitted_at"}
+    for r in ("GET /review/v0/map-versions/{version_id}/diff", "GET /review/v0/content-versions/{cv}/diff"):
+        assert set(routes[r]["fields"]["submission"]["fields"]) == {"enabled", "submitted", "by_me", "submitters"}
     # 改判（specs/review-regrade PR 3）：详情带改判记录（可空，不给改判人账号），原因码白名单只给码与标签
     rg = routes["GET /review/v0/queue/{task_id}"]["fields"]["regrade"]
     assert rg["nullable"] and set(rg["fields"]) == {"verdict", "score_total", "max_total", "reason_code", "created_at", "by_me", "applied"}

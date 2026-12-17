@@ -23,6 +23,7 @@ from review_console.store import ReviewStore
 
 S1 = uuid.UUID("6b060000-0000-4000-8000-0000000000a1")
 S2 = uuid.UUID("6b060000-0000-4000-8000-0000000000a2")
+S3 = uuid.UUID("6b060000-0000-4000-8000-0000000000a3")   # 第三名合成教研：提交审核（迁移 0085：提交人不能签）
 GUARD = uuid.UUID("6b060000-0000-4000-8000-0000000000b1")
 VP = uuid.UUID("6b060000-0000-4000-8000-0000000001c0")    # 1.0.0 已发布
 VD = uuid.UUID("6b060000-0000-4000-8000-0000000001c1")    # 1.0.1 草稿：只改边界（非结构性）
@@ -122,7 +123,7 @@ def test_feature_switch_parsing():
 SEED = f"""
 CREATE ROLE k6_kge_app LOGIN IN ROLE starbuddy_kge;
 CREATE ROLE k6_sign_app LOGIN IN ROLE starbuddy_review;
-INSERT INTO platform.account (id, kind) VALUES ('{S1}', 'staff'), ('{S2}', 'staff'), ('{GUARD}', 'guardian');
+INSERT INTO platform.account (id, kind) VALUES ('{S1}', 'staff'), ('{S2}', 'staff'), ('{S3}', 'staff'), ('{GUARD}', 'guardian');
 SET ROLE starbuddy_learning;
 INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version)
   VALUES ('{CV}', 'synth-k6', 2031, 8, 'syn-k6', 'zhixing', '0.1.0');
@@ -179,8 +180,10 @@ async def k6(pg):
     app = create_app(authenticate=_auth(), pools=(kp, rp), features=frozenset({"tag_worklist", "revision_preflight"}))
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
-            # 1.0.0：两名 staff 签字后发布（首次发布整张图都是新增，结构性）
+            # 1.0.0：S3 提交，两名非提交人签字后发布（首次发布整张图都是新增，结构性）
             d = (await client.get(f"/review/v0/map-versions/{VP}/diff", headers=H(S1))).json()
+            r = await client.post(f"/review/v0/map-versions/{VP}/submit", json={"expected_digest": d["digest"]}, headers=H(S3))
+            assert r.status_code == 200, r.text
             for s in (S1, S2):
                 r = await client.post(f"/review/v0/map-versions/{VP}/sign", json={"decision": "approved", "expected_digest": d["digest"]},
                                       headers=H(s))
@@ -227,12 +230,17 @@ async def test_preflight_structural_and_non_structural(pg, k6):
     assert [(x["object"], x["key"], x["op"]) for x in p["structural_reasons"]] == [("node", "MORAL.KR.T.C", "added")]
     p = (await c.get(f"/review/v0/map-versions/{VM}/preflight", headers=H(S1))).json()
     assert p["structural"] and p["version_ok"] and p["problems"] == [] and p["advice"] == []
-    # 签字进度与发布口径一致：一人批准不够，两人够
+    # 签字进度与发布口径一致：没有提交不够（0085）；提交后一人批准不够，两人够；提交人的批准不计数
+    assert (await c.post(f"/review/v0/map-versions/{VM}/submit", json={"expected_digest": p["digest"]}, headers=H(S3))).status_code == 200
     for who, enough in ((S1, False), (S2, True)):
         r = await c.post(f"/review/v0/map-versions/{VM}/sign", json={"decision": "approved", "expected_digest": p["digest"]}, headers=H(who))
         assert r.status_code == 200
         q = (await c.get(f"/review/v0/map-versions/{VM}/preflight", headers=H(S1))).json()
         assert q["signoff"]["enough"] is enough
+    # S2 签字后又提交同一份内容：成了提交人，它的批准不再计数（与发布函数同一口径）
+    assert (await c.post(f"/review/v0/map-versions/{VM}/submit", json={"expected_digest": p["digest"]}, headers=H(S2))).status_code == 200
+    q = (await c.get(f"/review/v0/map-versions/{VM}/preflight", headers=H(S1))).json()
+    assert q["signoff"]["approvals"] == 1 and q["signoff"]["enough"] is False
     # 已发布版本：不是草稿
     p = (await c.get(f"/review/v0/map-versions/{VP}/preflight", headers=H(S1))).json()
     assert [x["code"] for x in p["problems"]][:1] == ["not_draft"]

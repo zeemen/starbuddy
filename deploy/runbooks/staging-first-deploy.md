@@ -310,16 +310,17 @@ psql "$REPLICA_DSN" -X -c "SELECT name, default_version, installed_version FROM 
 
 ```
 python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica
-# 首次应列出全部迁移（0001–0084；副本演练覆盖到 0084，主实例首次到 0074、0075–0084 在第 4 节前端上线后执行，见 3.3 第 2 步），复制打印出的“副本演练确认串”
+# 首次应列出全部迁移（0001–0085；副本演练覆盖到 0085，主实例首次到 0074、0075–0084 在第 4 节前端上线后执行、0085 在审核台新镜像上线且至少两名在职教研后另行执行，见 3.3 第 2 步），复制打印出的“副本演练确认串”
 python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --with-bootstrap --confirm staging-replica:rehearse:<个数>:<最后版本>
 ```
-- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0084 的 up / down / up）；
-- 再单独演练只回滚草稿段（0010–0084）再分两批升回（与主实例的顺序一致：先 `--to 0074`，再执行余下的 0075–0084）：
+- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0085 的 up / down / up）；
+- 再单独演练只回滚草稿段（0010–0085）再分三批升回（与主实例的顺序一致：先 `--to 0074`，再 `--to 0084`，最后 0085）：
   ```
   python3 deploy/migrate/migrate.py down --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0009 --confirm staging-replica:down:<个数>:0009
   python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica --to 0074
   python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0074 --confirm staging-replica:up:<个数>:0074
-  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:0084
+  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0084 --confirm staging-replica:up:<个数>:0084
+  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:0085
   ```
 - 演练后核对：
   ```
@@ -360,6 +361,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    0082（收回 BFF 对证据、作答、能力观测、错因、判分、判分维度 6 张表的读权限，删掉对应的 6 条读策略，specs/b17-guardian-evidence-scope）只收权限、不动数据；当前 BFF 镜像本来就不读这几张表，执行前后行为不变，**不受部署先后约束**。同样随第 4 节第 7 步一起执行。
    0083（删除覆盖的已知缺口，specs/b16-erasure-coverage-gaps）：staff 七张表（审核台会话、五张签字与发布记录、来源清单操作记录）加库层守卫，只收 staff 账号；删除执行函数在停用账号前把 `platform.trial_claim` 的学生键置空（行按家庭保留）；验证码表 `platform.auth_otp_challenge` 进个人层表清单，删除执行时按被删学生账号的手机号摘要删掉。不改应用代码，**不受部署先后约束**。迁移开头核对七张表里没有非 staff 账号的行，有就中止并报出表名，由人处理后再执行。同样随第 4 节第 7 步一起执行。
    0084（档案页阻断记录守卫关 JIT，specs/kge-profile-check-jit）：只给 0037 的 `platform.profile_page_check_guard` 加函数级设置 `jit = off`（守卫查询估算成本超过 `jit_above_cost`，原来每写一条阻断记录都要 JIT 编译，约 25–30 ms，新后端第一次还要加载 libLLVM，会占掉档案页编译的时间预算）；不改函数体、授权与数据，不改应用代码，**不受部署先后约束**。同样随第 4 节第 7 步一起执行。
+   0085（审核台两人审核，specs/b12-review-two-person）**不随这一批**：草稿要先有人“提交审核”，提交人不能签自己提交的内容；非结构性变更需要一名不是提交人的 staff 批准，结构性需要两名（都不是提交人）。执行之前审核台照旧（不显示提交按钮、改稿人可以签）；执行之后旧审核台镜像没有提交按钮，草稿就签不了、发不了，所以**必须先上线带提交按钮的审核台镜像**，且在职 staff 至少两名（结构性变更要三名）才执行，见第 4 节第 7a 步。v0 走查只有一名教研期间不执行（执行时间就是开关，2026-12-17 用户确认）。
    0059 执行后立即生效、不挂开关：学习服务的写入与模型处理入口、掌握对账、判分抽检只处理**档案存在、未删除、未退出测试、有有效同意**的学生（`platform.student_processing_allowed`），其余一律按“学生不存在”处理。第 6 节走查用的合成账号须先经家长端签好隐私政策（不满 14 周岁另签监护人同意书，版本即 4.2 登记的版本），否则学习服务接口回 404（与“学生不存在”同一个问题码）。0059、0060、0064、0065、0066 的数据库对象随这一批建好（0065 建好后审核台的“查看作答原文”即可用，0066 建好后改判即可用，都不挂开关）；内部测试入口（`STARBUDDY_INTERNAL_TEST`）与模型调用记录（`LEARNING_MODEL_CALL_LOG`）仍是第 5 节由人决定的开关。
    分区水位（0062，PLT-23）：四张按月分区表都要建到“当月 + 6 个月”以后，否则先以调度器身份跑一次 `python -m insight.scheduled partition-ensure`
    （或签字时间表里的 `partition-ensure` 任务）再核对；0062 的续建函数属主是本次执行迁移的高权限账号，迁移只能由同一个账号执行；
@@ -577,10 +579,10 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
 7. **迁移 0075–0084：孩子 5 项回答对家长生效；家长观察五项可写；考试范围核对知识地图；考试详情页读范围；删除确认查会话签发时间；休息提醒计时落库；导出包暂存落库；收回 BFF 对证据的读权限；删除覆盖补缺口；阻断记录守卫关 JIT**（须人批准、复核人在场；第 6 步前端上线并核对页面提示之后才执行，2026-12-12 用户确认）：
    - 先核对页面提示（合成学生账号登录，打开建档页）：建档首页写明“你填的‘最想先提高哪一科’‘最近的目标’‘每周学习时间’这几题，从现在起新填或改过的答案家长能看到，也能删掉……”；
      第 1–3 步这几题下面有“这一题的答案家长能看到，也能删掉。”。提示不在（旧镜像或缓存），**停下**，不执行 0075–0084。
-   - 执行（副本演练已覆盖到 0084；`plan` 只应列出 0075、0076、0077、0078、0079、0080、0081、0082、0083、0084 十个）：
+   - 执行（副本演练已覆盖到 0085；带 `--to 0084`，`plan` 只应列出 0075、0076、0077、0078、0079、0080、0081、0082、0083、0084 十个；0085 在第 7a 步单独执行）：
      ```
-     python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging
-     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0084
+     python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging --to 0084
+     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --to 0084 --confirm staging:up:<个数>:0084
      psql "$PRIMARY_DSN" -X -c "SELECT max(version), count(*) FROM deploy_meta.schema_migrations; SELECT count(*) FILTER (WHERE visible_since IS NULL) AS not_enabled, count(*) AS total FROM insight.guardian_visible_self_field"
      psql "$PRIMARY_DSN" -X -c "SELECT count(*) FROM insight.report_field WHERE respondent = 'guardian' AND field_id LIKE 'outer.g8.%'; SELECT has_table_privilege('starbuddy_bff', 'platform.guardian_report', 'INSERT')"
      psql "$PRIMARY_DSN" -X -c "SELECT has_function_privilege('starbuddy_bff', 'insight.exam_scope_on_map(platform.subject, text[])', 'EXECUTE'); SELECT subject, version FROM kge.map_version WHERE status = 'published' ORDER BY subject"
@@ -604,8 +606,23 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
      ```
      python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0074 --confirm staging:down:<个数>:0074
      ```
-     回滚 0075 把生效时间清空，家长端“孩子填的”一栏回到空，已删的回答不恢复。
-7. **服务间 readyz 一并核对**（从前端容器经 Service 的 clusterIP 访问，同时验证 `*_EXTRA_HOST` 的 Host 放行；每条应打印 200）。
+     回滚 0075 把生效时间清空，家长端“孩子填的”一栏回到空，已删的回答不恢复。已执行 0085 时，`down --to 0074` 会先回滚 0085（见第 7a 步）。
+7a. **迁移 0085：审核台两人审核**（specs/b12-review-two-person；须人批准、复核人在场；第 7 步之后，且同时满足下面两条前提才执行，2026-12-17 用户确认“迁移由人执行时生效”；规格里写作 0084，0084 已被 #185 占用，改为 0085）：
+   - 前提 1：第 6 步上线的审核台镜像带“提交审核”（地图版本与内容版本草稿页有“提交审核”按钮；签字区显示“提交人”一行）。旧镜像没有这个按钮，执行 0085 后草稿签不了、也发不了。审核台对 0085 是否已执行自己判断：没执行时提交接口回 503（“提交审核还没有开通”），签字与发布照旧。
+   - 前提 2：在职（active）staff 至少两名；要发结构性变更（新增或删除节点、前置 / 从属边，或含须两人的变更单）时至少三名（一名提交、两名批准，都不能是提交人）。只有一名教研时**不执行**。
+     ```
+     psql "$PRIMARY_DSN" -X -c "SELECT count(*) FROM platform.account WHERE kind = 'staff' AND status = 'active'"
+     python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging
+     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0085
+     psql "$PRIMARY_DSN" -X -c "SELECT max(version), count(*) FROM deploy_meta.schema_migrations; SELECT has_function_privilege('starbuddy_review', 'kge.submit_map_version(uuid, text)', 'EXECUTE'), has_function_privilege('starbuddy_review', 'platform.submit_content_version(uuid, text)', 'EXECUTE'), has_function_privilege('starbuddy_kge', 'kge.submit_map_version(uuid, text)', 'EXECUTE'), has_table_privilege('starbuddy_review', 'platform.draft_submission', 'SELECT')"
+     psql "$PRIMARY_DSN" -X -c "SELECT count(*) FROM pg_trigger WHERE tgname = 'guard_staff_account' AND NOT tgisinternal; SELECT strategy FROM platform.personal_table_registry WHERE relname = 'draft_submission'"
+     ```
+     `plan` 只列 0085 一个；最后版本 0085、条数 85；审核台签字角色对两个提交函数的执行权为 t，知识服务写入角色为 f，审核台签字角色直接读提交记录表为 f（只经函数）；staff 守卫触发器 8 个（0083 的 7 个加提交记录表）；提交记录表在清单里是 `exempt`（staff 操作记录，不是学生数据）。
+   - 执行后核对（合成草稿，两名或三名 staff 账号）：教研甲打开一份合成地图版本草稿，点“提交审核”；教研甲的“批准”按钮置灰，提示“你已提交当前内容（共 1 人提交）：提交人不能签，请另一名教研签字”；教研乙批准后（非结构性）即可发布。教研甲改一处“不包含”后，页面提示“已保存，并以你的名义提交了改后的内容（你不能再签这份内容）”，乙此前的批准不再计数，要乙重新批准。已发布过的版本照常可看，审核记录照常导出。
+   - 回滚（只在执行后发现问题时，须人批准）：`down --to 0084`。回滚恢复“一名批准即可发布（结构性两名）”的旧规则，删掉提交记录表（提交记录随之删除，签字与发布记录不动）；审核台不用换镜像，回到不显示提交、签字照旧。
+     ```
+     python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0084 --confirm staging:down:<个数>:0084
+     ```7. **服务间 readyz 一并核对**（从前端容器经 Service 的 clusterIP 访问，同时验证 `*_EXTRA_HOST` 的 Host 放行；每条应打印 200）。
    首次部署不含知识服务（D3），循环里没有它；补部署后把 `http://10.96.100.12:8790/readyz` 加回循环：
    ```
    for u in http://10.96.100.10:8788/readyz http://10.96.100.14:8791/readyz http://10.96.100.13:8792/readyz http://10.96.100.30:8787/readyz; do
