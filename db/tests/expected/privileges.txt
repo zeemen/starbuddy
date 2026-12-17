@@ -991,6 +991,8 @@ func|platform.review_task_detail(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.review_task_detail(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.review_task_regrade(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.review_task_regrade(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
+func|platform.route_meter_check(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.route_meter_check(uuid)|starbuddy_learning|EXECUTE|starbuddy_authz
 func|platform.set_subject_textbook(uuid,platform.subject,text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.set_subject_textbook(uuid,platform.subject,text)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|platform.set_time_guard(uuid,integer,time without time zone,time without time zone)|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1220,6 +1222,7 @@ owner|platform.review_sample_weekly_reports(date,numeric,integer)|starbuddy_auth
 owner|platform.review_task_answer(uuid)|starbuddy_authz
 owner|platform.review_task_detail(uuid)|starbuddy_authz
 owner|platform.review_task_regrade(uuid)|starbuddy_authz
+owner|platform.route_meter_check(uuid)|starbuddy_authz
 owner|platform.set_subject_textbook(uuid,platform.subject,text)|starbuddy_authz
 owner|platform.set_time_guard(uuid,integer,time without time zone,time without time zone)|starbuddy_authz
 owner|platform.sign_admission(platform.subject,text,platform.admission,text,text,text,text,text,text,text)|starbuddy_authz
@@ -1873,6 +1876,7 @@ secdef|platform.review_sample_weekly_reports(date,numeric,integer)
 secdef|platform.review_task_answer(uuid)
 secdef|platform.review_task_detail(uuid)
 secdef|platform.review_task_regrade(uuid)
+secdef|platform.route_meter_check(uuid)
 secdef|platform.set_subject_textbook(uuid,platform.subject,text)
 secdef|platform.set_time_guard(uuid,integer,time without time zone,time without time zone)
 secdef|platform.sign_admission(platform.subject,text,platform.admission,text,text,text,text,text,text,text)
