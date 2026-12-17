@@ -80,10 +80,11 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "0081" in s33 and "执行之前导出一律出错" in s33 and "retention-purge" in s33, "0081 与当前 BFF、调度器镜像的依赖写在 3.3 第 2 步"
     assert "0082" in s33 and "不受部署先后约束" in s33, "0082 与镜像无先后依赖，写在 3.3 第 2 步"
     assert "0083（删除覆盖的已知缺口" in s33 and "不受部署先后约束" in s33, "0083 与镜像无先后依赖，写在 3.3 第 2 步"
+    assert "0084（档案页阻断记录守卫关 JIT" in s33 and "不受部署先后约束" in s33, "0084 与镜像无先后依赖，写在 3.3 第 2 步"
     s4 = t[t.index("\n## 4. "):t.index("\n## 5. ")]
     web = s4.index("50-web.yaml")
-    step = s4.index("**迁移 0075–0083")
-    assert web < step and "--confirm staging:up:<个数>:0083" in s4[step:] and "guard_staff_account" in s4[step:]
+    step = s4.index("**迁移 0075–0084")
+    assert web < step and "--confirm staging:up:<个数>:0084" in s4[step:] and "guard_staff_account" in s4[step:] and "profile_page_check_guard" in s4[step:]
     assert s4.index("web Service 的地址必须是 VPC 内网地址") < step, "第 6 步的说明留在第 6 步"
     s32 = t[t.index("\n### 3.2 "):t.index("\n### 3.3 ")]
     assert "--confirm staging-replica:up:<个数>:0083" in s32 and "--confirm staging-replica:up:<个数>:0084" in s32

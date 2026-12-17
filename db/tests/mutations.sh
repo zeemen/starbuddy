@@ -1999,6 +1999,11 @@ M+=(
   ["删除覆盖：验证码不在清单"]="DELETE FROM platform.personal_table_registry WHERE nspname = 'platform' AND relname = 'auth_otp_challenge';"
 )
 
+# 阻断记录守卫关 JIT（0084，specs/kge-profile-check-jit）：由 79zzb 发现。DBMUT_FILTER=阻断守卫 只跑这一组
+M+=(
+  ["阻断守卫：重新允许 JIT"]="ALTER FUNCTION platform.profile_page_check_guard() RESET jit;"
+)
+
 # 并行执行（每个变异各起一个一次性 Postgres，互不影响）；DBMUT_JOBS 控制并发数，默认等于 CPU 核数
 JOBS="${DBMUT_JOBS:-$(nproc 2>/dev/null || echo 2)}"
 RES="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-dbmut.XXXXXX")"

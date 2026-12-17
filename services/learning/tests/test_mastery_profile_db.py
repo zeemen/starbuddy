@@ -6,7 +6,7 @@
 - 拦截程度升级：阻断后页为纯模板版本（库里 check_status = blocked_fallback、没有衔接语）并有一条阻断记录；
 - 惰性编译（作答与重算不触发编译由 test_mastery_profile.py 静态检查）：判断未变 → 不重编；判断变化后 → 重编一次；周报调用 → 编一次；超出时间预算 → template_only、不写库；
 - 边界：默认不调模型（model_version 为空）；学习服务对 insight.claim 的 INSERT / UPDATE 被拒；已执行删除的学生不写档案页；
-  超时取消后连接池仍可用；
+  超时取消后连接池仍可用；阻断记录守卫不用 JIT（0084）；
 - 接口（learning-internal 1.1.0 草稿内追加）：ensure 只认编排层（会话开始）与洞察服务（周报），read 只认编排层，响应符合契约。
 全部合成数据（规则 8）。
 """
@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import os
 import uuid
 from datetime import timedelta
 
@@ -293,6 +294,45 @@ async def test_unconfigured_subject_is_unavailable(pages, student):
         await pages.ensure(student, "wenli", "session_start")
     with pytest.raises(PF.ProfileUnavailable):
         await pages.read(student, "wenli")
+
+
+async def test_block_record_guard_never_uses_jit(mpools, student):
+    """0084（specs/kge-profile-check-jit）：阻断记录守卫函数级 jit = off。在强制 JIT 的会话里（jit_above_cost = 0）以学习服务身份
+    写一条阻断记录，auto_explain 把嵌套语句的计划以 NOTICE 发回：外层 INSERT 用了 JIT（本机能 JIT、探测有效），守卫里的查询没用。"""
+    _, admin = mpools
+    notices: list[str] = []
+    async with admin.acquire() as c:
+        if not await c.fetchval("SELECT pg_jit_available()"):
+            if os.environ.get("LEARNING_TEST_STRICT") == "1":
+                pytest.fail("本机 Postgres 没有 JIT（llvmjit），核对不了守卫不用 JIT")
+            pytest.skip("本机 Postgres 没有 JIT（llvmjit）：守卫不可能用 JIT")
+
+        def listen(_conn, msg) -> None:
+            notices.append(msg.message)
+
+        c.add_log_listener(listen)
+        tr = c.transaction()
+        await tr.start()
+        try:
+            await c.execute("LOAD 'auto_explain'")                                              # 只在这个测试库后端
+            for setting in ("auto_explain.log_min_duration = 0", "auto_explain.log_nested_statements = on",
+                            "auto_explain.log_level = notice", "jit = on", "jit_above_cost = 0"):
+                await c.execute(f"SET LOCAL {setting}")
+            await c.execute("SET LOCAL ROLE starbuddy_learning")
+            await c.execute(
+                """INSERT INTO platform.profile_page_check (student_id, subject, profile_page_id, compiler_version, violations)
+                   VALUES ($1::uuid, 'aya', NULL, $2, $3::text::jsonb)""", student, PF.COMPILER_VERSION,
+                json.dumps([{"code": "no_claim", "section": "working_on", "claim_ids": [], "fragment": ""}]))
+            for _ in range(3):                                                                  # 日志回调经事件循环送达
+                await asyncio.sleep(0)
+        finally:
+            await tr.rollback()
+            c.remove_log_listener(listen)
+    guard = [m for m in notices if "jsonb_array_elements(NEW.violations)" in m]
+    outer = [m for m in notices if "INSERT INTO platform.profile_page_check" in m]
+    assert len(guard) == 1 and len(outer) == 1, notices
+    assert "JIT:" in outer[0], outer[0]
+    assert "JIT:" not in guard[0], guard[0]
 
 
 # ---------- 接口（learning-internal 1.1.0 草稿内追加） ----------

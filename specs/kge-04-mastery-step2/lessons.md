@@ -258,4 +258,5 @@ contract-test 通过；contract-mutation 194 个全部被发现；learning-test 
   本机冷缓存约 0.1 秒，慢磁盘或高负载机器上更久）。会话开始的预算是 800 ms（合成配置），冷后端上的阻断编译可能因此超时退回纯模板。
   测试侧已改为不计时（只有超时用例显式计时）；库侧是否给该函数加 `SET jit = off`（或给函数扫描写行数估算）、或在连接 / 角色上关 JIT，
   要改迁移（必停项），由人决定。
+  → 2026-12-17 用户指定函数级关 JIT：迁移 0084 草稿（`specs/kge-profile-check-jit`），待人在副本演练后执行。
 - 陈述—判断一致性测试没有单独的 make 目标，随 `learning-test` 与 `insight-test` 进入 `make check`。
