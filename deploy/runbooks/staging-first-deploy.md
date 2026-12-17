@@ -310,16 +310,16 @@ psql "$REPLICA_DSN" -X -c "SELECT name, default_version, installed_version FROM 
 
 ```
 python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica
-# 首次应列出全部迁移（0001–0083；副本演练覆盖到 0083，主实例首次到 0074、0075–0083 在第 4 节前端上线后执行，见 3.3 第 2 步），复制打印出的“副本演练确认串”
+# 首次应列出全部迁移（0001–0084；副本演练覆盖到 0084，主实例首次到 0074、0075–0084 在第 4 节前端上线后执行，见 3.3 第 2 步），复制打印出的“副本演练确认串”
 python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --with-bootstrap --confirm staging-replica:rehearse:<个数>:<最后版本>
 ```
-- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0083 的 up / down / up）；
-- 再单独演练只回滚草稿段（0010–0083）再分两批升回（与主实例的顺序一致：先 `--to 0074`，再执行余下的 0075–0083）：
+- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0084 的 up / down / up）；
+- 再单独演练只回滚草稿段（0010–0084）再分两批升回（与主实例的顺序一致：先 `--to 0074`，再执行余下的 0075–0084）：
   ```
   python3 deploy/migrate/migrate.py down --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0009 --confirm staging-replica:down:<个数>:0009
   python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica --to 0074
   python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0074 --confirm staging-replica:up:<个数>:0074
-  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:0083
+  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:0084
   ```
 - 演练后核对：
   ```
@@ -339,7 +339,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    export PRIMARY_DSN='postgresql://<高权限账号>@<主实例内网主机名>:5432/<库名>?sslmode=verify-full&sslrootcert=<CA 路径>'
    psql "$PRIMARY_DSN" -X -v ON_ERROR_STOP=1 -1 -f db/bootstrap/roles.sql
    ```
-2. 迁移（**首次执行到 0074**，带 `--to 0074`（2026-12-03 定为一次到 0064，12-04、12-05 随 0065、0066 顺延，12-12 改为到 0074、0075 留到前端上线后，0076–0083 随 0075 一起，见第 4 节第 7 步）；0058 在这一批里，**必须在第 4 节部署学习服务之前完成**；缺 0058 或学习服务角色没有执行权时学习服务拒绝启动；清单已接线讲评课票据密钥，缺 0064 时学习服务同样拒绝启动）：
+2. 迁移（**首次执行到 0074**，带 `--to 0074`（2026-12-03 定为一次到 0064，12-04、12-05 随 0065、0066 顺延，12-12 改为到 0074、0075 留到前端上线后，0076–0084 随 0075 一起，见第 4 节第 7 步）；0058 在这一批里，**必须在第 4 节部署学习服务之前完成**；缺 0058 或学习服务角色没有执行权时学习服务拒绝启动；清单已接线讲评课票据密钥，缺 0064 时学习服务同样拒绝启动）：
    ```
    python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging --to 0074
    python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --to 0074 --confirm staging:up:<个数>:0074
@@ -359,6 +359,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    0081（导出包暂存落库：新表 `platform.export_package`，`platform.export_package_put` / `_claim` / `_finish` 三个函数只授 BFF，保留期清理 `platform.retention_purge_export_package` 只授调度器，删除确认与解除绑定时由触发器清掉暂存，specs/b22-in-process-state PR 3）不改已有函数、不动已有数据；当前 BFF 镜像的家长导出靠它暂存整包，**执行之前导出一律出错（500）**（库里的导出任务照样建好留作审计），其余接口照常。执行后多副本之间都能兑换下载凭据，重启不再作废。调度器镜像的 `retention-purge` 同时清理这张表，**执行之前该任务报函数不存在、退出码非 0**；首次部署时调度器排在第 7 步之后（核对清单 4-15），不受影响，以后单独换调度器镜像时同样要先有 0081。同样随第 4 节第 7 步一起执行。
    0082（收回 BFF 对证据、作答、能力观测、错因、判分、判分维度 6 张表的读权限，删掉对应的 6 条读策略，specs/b17-guardian-evidence-scope）只收权限、不动数据；当前 BFF 镜像本来就不读这几张表，执行前后行为不变，**不受部署先后约束**。同样随第 4 节第 7 步一起执行。
    0083（删除覆盖的已知缺口，specs/b16-erasure-coverage-gaps）：staff 七张表（审核台会话、五张签字与发布记录、来源清单操作记录）加库层守卫，只收 staff 账号；删除执行函数在停用账号前把 `platform.trial_claim` 的学生键置空（行按家庭保留）；验证码表 `platform.auth_otp_challenge` 进个人层表清单，删除执行时按被删学生账号的手机号摘要删掉。不改应用代码，**不受部署先后约束**。迁移开头核对七张表里没有非 staff 账号的行，有就中止并报出表名，由人处理后再执行。同样随第 4 节第 7 步一起执行。
+   0084（档案页阻断记录守卫关 JIT，specs/kge-profile-check-jit）：只给 0037 的 `platform.profile_page_check_guard` 加函数级设置 `jit = off`（守卫查询估算成本超过 `jit_above_cost`，原来每写一条阻断记录都要 JIT 编译，约 25–30 ms，新后端第一次还要加载 libLLVM，会占掉档案页编译的时间预算）；不改函数体、授权与数据，不改应用代码，**不受部署先后约束**。同样随第 4 节第 7 步一起执行。
    0059 执行后立即生效、不挂开关：学习服务的写入与模型处理入口、掌握对账、判分抽检只处理**档案存在、未删除、未退出测试、有有效同意**的学生（`platform.student_processing_allowed`），其余一律按“学生不存在”处理。第 6 节走查用的合成账号须先经家长端签好隐私政策（不满 14 周岁另签监护人同意书，版本即 4.2 登记的版本），否则学习服务接口回 404（与“学生不存在”同一个问题码）。0059、0060、0064、0065、0066 的数据库对象随这一批建好（0065 建好后审核台的“查看作答原文”即可用，0066 建好后改判即可用，都不挂开关）；内部测试入口（`STARBUDDY_INTERNAL_TEST`）与模型调用记录（`LEARNING_MODEL_CALL_LOG`）仍是第 5 节由人决定的开关。
    分区水位（0062，PLT-23）：四张按月分区表都要建到“当月 + 6 个月”以后，否则先以调度器身份跑一次 `python -m insight.scheduled partition-ensure`
    （或签字时间表里的 `partition-ensure` 任务）再核对；0062 的续建函数属主是本次执行迁移的高权限账号，迁移只能由同一个账号执行；
@@ -573,13 +574,13 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
    kubectl -n starbuddy-staging get svc web
    ```
    web Service 的地址必须是 VPC 内网地址（没有公网地址）。
-7. **迁移 0075–0083：孩子 5 项回答对家长生效；家长观察五项可写；考试范围核对知识地图；考试详情页读范围；删除确认查会话签发时间；休息提醒计时落库；导出包暂存落库；收回 BFF 对证据的读权限；删除覆盖补缺口**（须人批准、复核人在场；第 6 步前端上线并核对页面提示之后才执行，2026-12-12 用户确认）：
+7. **迁移 0075–0084：孩子 5 项回答对家长生效；家长观察五项可写；考试范围核对知识地图；考试详情页读范围；删除确认查会话签发时间；休息提醒计时落库；导出包暂存落库；收回 BFF 对证据的读权限；删除覆盖补缺口；阻断记录守卫关 JIT**（须人批准、复核人在场；第 6 步前端上线并核对页面提示之后才执行，2026-12-12 用户确认）：
    - 先核对页面提示（合成学生账号登录，打开建档页）：建档首页写明“你填的‘最想先提高哪一科’‘最近的目标’‘每周学习时间’这几题，从现在起新填或改过的答案家长能看到，也能删掉……”；
-     第 1–3 步这几题下面有“这一题的答案家长能看到，也能删掉。”。提示不在（旧镜像或缓存），**停下**，不执行 0075–0083。
-   - 执行（副本演练已覆盖到 0083；`plan` 只应列出 0075、0076、0077、0078、0079、0080、0081、0082、0083 九个）：
+     第 1–3 步这几题下面有“这一题的答案家长能看到，也能删掉。”。提示不在（旧镜像或缓存），**停下**，不执行 0075–0084。
+   - 执行（副本演练已覆盖到 0084；`plan` 只应列出 0075、0076、0077、0078、0079、0080、0081、0082、0083、0084 十个）：
      ```
      python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging
-     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0083
+     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0084
      psql "$PRIMARY_DSN" -X -c "SELECT max(version), count(*) FROM deploy_meta.schema_migrations; SELECT count(*) FILTER (WHERE visible_since IS NULL) AS not_enabled, count(*) AS total FROM insight.guardian_visible_self_field"
      psql "$PRIMARY_DSN" -X -c "SELECT count(*) FROM insight.report_field WHERE respondent = 'guardian' AND field_id LIKE 'outer.g8.%'; SELECT has_table_privilege('starbuddy_bff', 'platform.guardian_report', 'INSERT')"
      psql "$PRIMARY_DSN" -X -c "SELECT has_function_privilege('starbuddy_bff', 'insight.exam_scope_on_map(platform.subject, text[])', 'EXECUTE'); SELECT subject, version FROM kge.map_version WHERE status = 'published' ORDER BY subject"
@@ -589,8 +590,9 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
      psql "$PRIMARY_DSN" -X -c "SELECT has_function_privilege('starbuddy_bff', 'platform.export_package_claim(text, uuid, uuid)', 'EXECUTE'), has_table_privilege('starbuddy_bff', 'platform.export_package', 'SELECT'), has_function_privilege('starbuddy_bff', 'platform.export_package_purge(uuid, uuid)', 'EXECUTE'), has_function_privilege('starbuddy_scheduler', 'platform.retention_purge_export_package(timestamptz, integer)', 'EXECUTE')"
      psql "$PRIMARY_DSN" -X -c "SELECT has_table_privilege('starbuddy_bff', 'platform.evidence_event', 'SELECT'), has_any_column_privilege('starbuddy_bff', 'platform.evidence_event', 'SELECT'), has_table_privilege('starbuddy_bff', 'platform.grade_result', 'SELECT'), has_table_privilege('starbuddy_learning', 'platform.evidence_event', 'SELECT')"
      psql "$PRIMARY_DSN" -X -c "SELECT count(*) FROM pg_trigger WHERE tgname = 'guard_staff_account' AND NOT tgisinternal; SELECT strategy, delete_order FROM platform.personal_table_registry WHERE relname = 'auth_otp_challenge'; SELECT exempt_reason FROM platform.personal_table_registry WHERE relname = 'trial_claim'"
+     psql "$PRIMARY_DSN" -X -c "SELECT proconfig FROM pg_proc WHERE oid = 'platform.profile_page_check_guard()'::regprocedure"
      ```
-     `plan` 打印的个数应为 9；最后版本 0083、条数 83；`not_enabled = 0`、`total = 5`；`outer.g8` 家长一侧 6 项（可配合程度 + 0076 的五项）；BFF 对旧表的 INSERT 为 f；BFF 对 `insight.exam_scope_on_map` 的执行权为 f（只经 `insight.submit_exam_plan` 调用）；已发布地图列出的学科才录得了考试安排；`insight.exam_plan_scope` 的执行权 BFF 为 t、洞察服务为 f；`platform.auth_session_recent_login` 的执行权 BFF 为 t、学习服务为 f；提醒计时两个函数的执行权 BFF 为 t，BFF 对 `rest_since` 列的 UPDATE 为 f（只经函数写）；导出包占用函数的执行权 BFF 为 t、BFF 读导出包表为 f、BFF 调按学生清理为 f，保留期清理的执行权调度器为 t；BFF 读证据表、证据表任一列、读判分表都为 f，学习服务读证据表为 t；staff 守卫触发器 7 个，验证码表在清单里是 `delete`、顺序 69，试用领取的豁免理由写“删除执行时学生键置空（0083）”。
+     `plan` 打印的个数应为 10；最后版本 0084、条数 84；`not_enabled = 0`、`total = 5`；`outer.g8` 家长一侧 6 项（可配合程度 + 0076 的五项）；BFF 对旧表的 INSERT 为 f；BFF 对 `insight.exam_scope_on_map` 的执行权为 f（只经 `insight.submit_exam_plan` 调用）；已发布地图列出的学科才录得了考试安排；`insight.exam_plan_scope` 的执行权 BFF 为 t、洞察服务为 f；`platform.auth_session_recent_login` 的执行权 BFF 为 t、学习服务为 f；提醒计时两个函数的执行权 BFF 为 t，BFF 对 `rest_since` 列的 UPDATE 为 f（只经函数写）；导出包占用函数的执行权 BFF 为 t、BFF 读导出包表为 f、BFF 调按学生清理为 f，保留期清理的执行权调度器为 t；BFF 读证据表、证据表任一列、读判分表都为 f，学习服务读证据表为 t；staff 守卫触发器 7 个，验证码表在清单里是 `delete`、顺序 69，试用领取的豁免理由写“删除执行时学生键置空（0083）”；阻断记录守卫的 `proconfig` 含 `jit=off` 与 `search_path=pg_catalog, platform, pg_temp`。
    - 执行后核对：合成学生改填其中一题，合成家长打开建档页，“孩子填的”一栏出现这一条并可删；删后孩子还能重填。执行之前孩子填的回答不会出现（只认生效时间之后的回答）。
      合成学生在考试页录一场数学考试：范围填已发布数学地图里的一个知识点编号能保存；填主题编号或地图里没有的编号，提示“填写的内容不符合要求”，不保存。
      保存后进这场考试的页面，“考试范围”一栏按名称列出刚勾的知识点，不出现编号；合成家长打开同一场考试看到同样的名称。
@@ -598,7 +600,7 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
      合成学生账号在学生壳里连续操作：`GET /bff/v0/students/<id>/rest-reminder` 返回 `enabled: true`，`continuous_minutes` 随时间累计（BFF 有多个副本时也不回到 0）；点“知道了”后回到 0。
      合成家长导出一次并下载：成功（BFF 有多个副本时重复导出、下载几次都不应出现“找不到”）；同一凭据再下载 404；之后以调度器身份跑一次 `retention-purge`，输出里有 `export_package`、退出码 0。
      合成学生做一次诊断、一题再练并打开星图，合成家长打开星图与周报：都照常（BFF 本来就不读证据与判分表，0082 不应影响任何页面）。审核台 staff 账号登录、领取一条复核任务、签一次字：照常（0083 的守卫只拦非 staff 账号）。
-   - 回滚（只在执行后发现问题时，须人批准）：迁移按倒序回滚，回滚 0075 要先回滚 0083、0082、0081、0080、0079、0078、0077、0076（回滚 0083 删掉七张表的守卫、删除执行不再置空试用领取、验证码表移出清单，不动数据；回滚 0082 只恢复 BFF 对 6 张表的读权限与读策略，功能不变，但 B17 的问题回来；回滚 0081 删掉导出包表与函数，未兑换的导出包作废，之后导出出错、调度器的 `retention-purge` 报函数不存在，要先把 BFF 退回进程内暂存的镜像、调度器退回不清这张表的镜像；回滚 0080 删掉两个函数与两列，之后提醒接口出错（前端不显示提醒条），要先把 BFF 退回进程内计时的镜像；回滚 0079 只删读函数，之后删除的二次确认一律出错，要先把 BFF 退回进程内记录近期登录的镜像；回滚 0078 只删读函数，详情页范围一栏回到“暂时无法获取”；回滚 0077 只把考试安排的核对恢复到只查格式，不动数据）。0076 回滚在已有家长填写的五项观察或新步骤进度时中止（不替家长删数据），这时停下另议，不手工删数据。
+   - 回滚（只在执行后发现问题时，须人批准）：迁移按倒序回滚，回滚 0075 要先回滚 0084、0083、0082、0081、0080、0079、0078、0077、0076（回滚 0084 只去掉守卫的 jit 设置，功能不变，阻断记录又要 JIT 编译；回滚 0083 删掉七张表的守卫、删除执行不再置空试用领取、验证码表移出清单，不动数据；回滚 0082 只恢复 BFF 对 6 张表的读权限与读策略，功能不变，但 B17 的问题回来；回滚 0081 删掉导出包表与函数，未兑换的导出包作废，之后导出出错、调度器的 `retention-purge` 报函数不存在，要先把 BFF 退回进程内暂存的镜像、调度器退回不清这张表的镜像；回滚 0080 删掉两个函数与两列，之后提醒接口出错（前端不显示提醒条），要先把 BFF 退回进程内计时的镜像；回滚 0079 只删读函数，之后删除的二次确认一律出错，要先把 BFF 退回进程内记录近期登录的镜像；回滚 0078 只删读函数，详情页范围一栏回到“暂时无法获取”；回滚 0077 只把考试安排的核对恢复到只查格式，不动数据）。0076 回滚在已有家长填写的五项观察或新步骤进度时中止（不替家长删数据），这时停下另议，不手工删数据。
      ```
      python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0074 --confirm staging:down:<个数>:0074
      ```
