@@ -20,7 +20,7 @@ RESET ROLE;
 SELECT t.as_account(NULL);
 
 -- ---------- 辅助：以 staff 身份签字、发布、撤下、准入 ----------
--- 0084 起签字前要有人提交当前摘要、提交人不能签：提交统一由第三名合成教研 f6（10 号夹具）做，cr_sign 先提交再签（重复提交是空操作）。
+-- 0085 起签字前要有人提交当前摘要、提交人不能签：提交统一由第三名合成教研 f6（10 号夹具）做，cr_sign 先提交再签（重复提交是空操作）。
 CREATE FUNCTION t.cr_sign(p_staff uuid, p_cv uuid, p_decision text DEFAULT 'approved') RETURNS text LANGUAGE sql AS $$
   SELECT t.as_staff('f6000000-0000-4000-8000-0000000000f6',
                     format('SELECT platform.submit_content_version(%L, platform.content_version_digest(%L))::text', p_cv, p_cv));

@@ -23,7 +23,7 @@ from review_console.store import check_roles
 SF1 = uuid.UUID("5f100000-0000-4000-8000-00000000005f")
 SF2 = uuid.UUID("5f200000-0000-4000-8000-00000000005f")
 PARENT = uuid.UUID("5f300000-0000-4000-8000-00000000005f")
-SF3 = uuid.UUID("5f400000-0000-4000-8000-00000000005f")   # 第三名合成教研：提交审核（迁移 0084：提交人不能签）
+SF3 = uuid.UUID("5f400000-0000-4000-8000-00000000005f")   # 第三名合成教研：提交审核（迁移 0085：提交人不能签）
 V1 = uuid.UUID("c0100000-0000-4000-8000-0000000000c1")
 V2 = uuid.UUID("c0200000-0000-4000-8000-0000000000c2")
 ZERO = "0" * 64
@@ -163,7 +163,7 @@ async def test_first_publish_flow(rc):
     # 看到的就是签的：摘要不符拒签
     r = await c.post(f"/review/v0/map-versions/{V1}/sign", json={"decision": "approved", "expected_digest": ZERO}, headers=H(SF1))
     assert r.status_code == 409 and r.json()["code"] == "DIGEST_CHANGED"
-    # 两人审核（迁移 0084）：没人提交时不能签；提交时带的摘要不符被拒；提交人不能签
+    # 两人审核（迁移 0085）：没人提交时不能签；提交时带的摘要不符被拒；提交人不能签
     r = await c.post(f"/review/v0/map-versions/{V1}/sign", json={"decision": "approved", "expected_digest": dg}, headers=H(SF1))
     assert r.status_code == 409 and r.json()["code"] == "NOT_SUBMITTED" and "先提交" in r.json()["detail"]
     r = await c.post(f"/review/v0/map-versions/{V1}/submit", json={"expected_digest": ZERO}, headers=H(SF3))
@@ -202,7 +202,7 @@ async def test_edit_boundary_then_single_signer_publish(pg, rc):
     assert r.status_code == 409 and r.json()["code"] == "DIGEST_CHANGED"
     r = await c.patch(f"/review/v0/map-versions/{V2}/nodes/CHN.RC.T.A",
                       json={"excludes": ["b", "新不包含"], "expected_digest": d["digest"]}, headers=H(SF1))
-    assert r.status_code == 200 and r.json()["submitted_at"]   # 0084：改稿人自动成为改后内容的提交人
+    assert r.status_code == 200 and r.json()["submitted_at"]   # 0085：改稿人自动成为改后内容的提交人
     dg = r.json()["digest"]
     d = (await c.get(f"/review/v0/map-versions/{V2}/diff", headers=H(SF1))).json()
     assert d["digest"] == dg and d["submission"] == {"enabled": True, "submitted": True, "by_me": True, "submitters": 1}
@@ -508,7 +508,7 @@ async def test_content_version_review_flow(pg, rc):
     assert r.status_code == 409 and "摘要不符" in r.json()["detail"]
     r = await c.post(f"/review/v0/content-versions/{CV1}/publish", json={"expected_digest": d["digest"]}, headers=H(SF1))
     assert r.status_code == 409 and "没有批准" in r.json()["detail"]
-    # 两人审核（迁移 0084）：没人提交时不能签；提交人不能签
+    # 两人审核（迁移 0085）：没人提交时不能签；提交人不能签
     r = await c.post(f"/review/v0/content-versions/{CV1}/sign", json={"decision": "approved", "expected_digest": d["digest"]}, headers=H(SF1))
     assert r.status_code == 409 and r.json()["code"] == "NOT_SUBMITTED"
     r = await c.post(f"/review/v0/content-versions/{CV1}/submit", json={"expected_digest": ZERO}, headers=H(SF3))
@@ -572,7 +572,7 @@ async def test_content_version_review_flow(pg, rc):
     items = (await c.get("/review/v0/records", params={"subject": "wenli"}, headers=H(SF1))).json()["items"]
     cv_rows = [i for i in items if i["line"] in CONTENT_LINES and i["six_segment"].startswith("synth-rc/")]
     assert [(i["line"], i["action"], i["six_segment"].rsplit("/", 1)[1]) for i in cv_rows] == [
-        ("content_version", "review", "1.0.0"), ("content_version", "review", "1.0.0"),   # SF1 批准后成了提交人，SF2 再批准（0084）
+        ("content_version", "review", "1.0.0"), ("content_version", "review", "1.0.0"),   # SF1 批准后成了提交人，SF2 再批准（0085）
         ("content_version", "publish", "1.0.0"), ("admission", "review", "1.0.0"),
         ("admission", "apply", "1.0.0"), ("content_version", "review", "1.1.0"), ("content_version", "publish", "1.1.0"),
         ("content_version", "retire", "1.0.0")]
@@ -1022,15 +1022,15 @@ async def test_source_domain_client_timeout(pg, rc, monkeypatch):
 
 
 V4 = uuid.UUID("c0b00000-0000-4000-8000-0000000000c4")
-MIG_0084 = __import__("pathlib").Path(__file__).resolve().parents[3] / "db" / "migrations"
+MIG_0085 = __import__("pathlib").Path(__file__).resolve().parents[3] / "db" / "migrations"
 
 
-async def test_before_migration_0084_old_rules(pg, rc):
-    """0084 执行前（B12 验收第 2 条）：用 0084 的 down 回到执行前，审核台按旧规则工作——不显示提交、改稿不自动提交、
+async def test_before_migration_0085_old_rules(pg, rc):
+    """0085 执行前（B12 验收第 2 条）：用 0085 的 down 回到执行前，审核台按旧规则工作——不显示提交、改稿不自动提交、
     提交接口 503 SUBMIT_UNAVAILABLE、改稿人可以签自己的改动；结构性仍要两名不同 staff。测完再执行 up，恢复新规则。
     放在本文件最后：down 会删掉提交记录表，本文件前面用例的提交记录随之清空。"""
     c, _, _ = rc
-    pg.psql_file(MIG_0084 / "0084_platform__review_two_person.down.sql")
+    pg.psql_file(MIG_0085 / "0085_platform__review_two_person.down.sql")
     try:
         pg.psql("SET ROLE starbuddy_kge;" + version_sql(V4, "1.2.0"))
         d = (await c.get(f"/review/v0/map-versions/{V4}/diff", headers=H(SF1))).json()
@@ -1049,5 +1049,5 @@ async def test_before_migration_0084_old_rules(pg, rc):
         r = await c.post(f"/review/v0/map-versions/{V4}/publish", json={"expected_digest": dg}, headers=H(SF1))
         assert r.status_code == 200, r.text
     finally:
-        pg.psql_file(MIG_0084 / "0084_platform__review_two_person.up.sql")
+        pg.psql_file(MIG_0085 / "0085_platform__review_two_person.up.sql")
     assert pg.psql("SELECT to_regclass('platform.draft_submission') IS NOT NULL").strip() == "t"

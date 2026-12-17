@@ -4,7 +4,7 @@
 --   psql -X -v ON_ERROR_STOP=1 -f db/seeds/dev/syn-publish-content.sql -f db/seeds/dev/star-map-synthetic.sql
 --   （BFF 集成测试、e2e-cohort 联调栈在同一条连接上先执行本文件，再执行种子或调用）
 -- 函数做的事（以迁移执行者身份调用，内部切换到签字身份 starbuddy_review）：
---   1. 三名合成教研（固定 ID，见下）置为有效；s3 只做提交人（0084：提交人不能签）；
+--   1. 三名合成教研（固定 ID，见下）置为有效；s3 只做提交人（0085：提交人不能签）；
 --   2. 有知识地图骨架的学科（数学、道法）且内容版本没指地图版本时：库里有已发布地图就用它；没有就建一个空的合成占位地图
 --      （ID 由内容版本 ID 确定、版本号取该学科已有最大版本的下一个次版本），s3 提交、两名合成教研签字发布；
 --   3. s3 提交内容版本，一名合成教研签字，再发布；
@@ -15,7 +15,7 @@ CREATE OR REPLACE FUNCTION pg_temp.syn_publish_content(p_cv uuid) RETURNS void L
 DECLARE
   s1 constant uuid := '5f5e0000-0000-4000-8000-0000000005f1';
   s2 constant uuid := '5f5e0000-0000-4000-8000-0000000005f2';
-  s3 constant uuid := '5f5e0000-0000-4000-8000-0000000005f3';   -- 提交人（0084）
+  s3 constant uuid := '5f5e0000-0000-4000-8000-0000000005f3';   -- 提交人（0085）
   c platform.curriculum_version;
   v_map uuid;
   v_ver integer[];

@@ -33,7 +33,7 @@ def attach_issues(changes: list[dict[str, Any]], issues: list[dict[str, Any]], d
 
 
 def submission_view(submitters: list[str] | None, me: uuid.UUID | None) -> dict[str, Any]:
-    """当前内容的提交审核状态（迁移 0084）。submitters 为 None：0084 未执行，界面不显示提交，签字与发布照旧。
+    """当前内容的提交审核状态（迁移 0085）。submitters 为 None：0085 未执行，界面不显示提交，签字与发布照旧。
     只给是否已提交、是不是本人提交、几人提交，不列别人的账号。"""
     subs = set(submitters or [])
     return {"enabled": submitters is not None, "submitted": bool(subs), "by_me": me is not None and str(me) in subs,
@@ -42,7 +42,7 @@ def submission_view(submitters: list[str] | None, me: uuid.UUID | None) -> dict[
 
 async def diff_view(kge: KgeStore, version_id: uuid.UUID, submitters: list[str] | None = None,
                     me: uuid.UUID | None = None) -> dict[str, Any]:
-    """submitters：当前摘要的提交人（ReviewStore.submitters，迁移 0084；None = 未执行）。批准人数不算提交人，与发布函数同一口径。"""
+    """submitters：当前摘要的提交人（ReviewStore.submitters，迁移 0085；None = 未执行）。批准人数不算提交人，与发布函数同一口径。"""
     v = await kge.version(version_id)
     base_id = await kge.published_base(v["subject"], version_id)
     draft = await kge.snapshot(version_id)
@@ -63,7 +63,7 @@ async def diff_view(kge: KgeStore, version_id: uuid.UUID, submitters: list[str] 
     signoffs = await kge.records(v["subject"], version_id)
     reviews = [s for s in signoffs if s["action"] == "review"]
     last_reject = max((s["decided_at"] for s in reviews if s["decision"] == "rejected"), default=None)
-    excluded = set(submitters or [])   # 0084：提交人的批准不计数
+    excluded = set(submitters or [])   # 0085：提交人的批准不计数
     approvers = {s["signer"] for s in reviews if s["decision"] == "approved" and s["digest"] == draft.digest
                  and (last_reject is None or s["decided_at"] > last_reject) and str(s["signer"]) not in excluded}
     latest = max(reviews, key=lambda s: s["decided_at"], default=None)
@@ -206,7 +206,7 @@ async def content_view(kge: KgeStore, cv_id: uuid.UUID, submitters: list[str] | 
     records = [r for r in await kge.release_records(v["subject"]) if str(r["curriculum_version_id"]) == str(cv_id)]
     reviews = [r for r in records if r["line"] == "content_version" and r["action"] == "review"]
     latest = max(reviews, key=lambda r: (r["decided_at"], str(r["id"])), default=None)
-    # 0084：迁移执行后，发布还要求当前内容有人提交、最近一次驳回之后至少一名不是提交人的批准（与发布函数同一口径）
+    # 0085：迁移执行后，发布还要求当前内容有人提交、最近一次驳回之后至少一名不是提交人的批准（与发布函数同一口径）
     excluded = set(submitters or [])
     last_reject = max((r["decided_at"] for r in reviews if r["decision"] == "rejected"), default=None)
     approvers = {str(r["signer"]) for r in reviews if r["decision"] == "approved" and r["digest"] == draft["digest"]

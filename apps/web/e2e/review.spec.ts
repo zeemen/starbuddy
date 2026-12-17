@@ -19,7 +19,7 @@ async function hydrated(page: Page): Promise<void> {
 interface Staff { login: string; password: string; secret: Buffer }
 const T1: Staff = { login: 'teacher.t1', password: 'synthetic-teacher-t1', secret: Buffer.from('11'.repeat(20), 'hex') };
 const T2: Staff = { login: 'teacher.t2', password: 'synthetic-teacher-t2', secret: Buffer.from('22'.repeat(20), 'hex') };
-// 迁移 0084：在审核台改稿后，改稿人自动成为改后内容的提交人
+// 迁移 0085：在审核台改稿后，改稿人自动成为改后内容的提交人
 const SAVED_SUBMITTED = '已保存，并以你的名义提交了改后的内容（你不能再签这份内容）';
 const S1 = '5a000000-0000-4000-8000-0000000000b1';
 const V101 = '5f0e0000-0000-4000-8000-0000000001a2';
@@ -151,7 +151,7 @@ test('教研改“不包含”（自动提交）→ 差异与校验 → 另一�
   expect(await page.getByTestId('digest').textContent()).not.toBe(digest0);
   await axe(page);
 
-  // 两人审核（迁移 0084）：改稿人自动成为改后内容的提交人，不能签自己的改动
+  // 两人审核（迁移 0085）：改稿人自动成为改后内容的提交人，不能签自己的改动
   await expect(page.getByTestId('submission')).toHaveAttribute('data-by-me', 'true');
   await expect(page.getByTestId('sign').getByRole('button', { name: '批准' })).toBeDisabled();
 

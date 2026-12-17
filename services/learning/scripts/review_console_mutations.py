@@ -219,7 +219,7 @@ RG_DB: dict[str, list[tuple[str, str, str]]] = {
 }
 
 
-# 两人审核（迁移 0084，specs/b12-review-two-person）：提交接口经教研身份、错误码映射、改稿自动提交、视图里批准人不算提交人；
+# 两人审核（迁移 0085，specs/b12-review-two-person）：提交接口经教研身份、错误码映射、改稿自动提交、视图里批准人不算提交人；
 # tests/test_review_console.py 与 tests/test_review_revision.py 必须发现
 B12_DB_TESTS = ["tests/test_review_console.py", "tests/test_review_revision.py"]
 B12_DB: dict[str, list[tuple[str, str, str]]] = {

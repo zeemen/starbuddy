@@ -74,7 +74,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 | B09 | 未变 | 没有承接表 | `services/knowledge/knowledge/m1.py` |
 | B10 | 未变 | 0037–0064 里没有对应迁移 | `specs/kge-daofa-slice-sprint4/lessons.md` |
 | B11 | 未变 | — | `services/knowledge/knowledge/m2.py` |
-| B12 | 部分完成 | 迁移草稿 0084：草稿先提交审核，提交人不能签；非结构性一名、结构性两名不是提交人的 staff 批准；审核台加“提交审核”、改稿自动提交、自签置灰。剩余：0084 由人执行（审核台新镜像上线、在职 staff 至少两名之后） | `db/migrations/0084_platform__review_two_person.up.sql`；`specs/b12-review-two-person` |
+| B12 | 部分完成 | 迁移草稿 0085：草稿先提交审核，提交人不能签；非结构性一名、结构性两名不是提交人的 staff 批准；审核台加“提交审核”、改稿自动提交、自签置灰。剩余：0085 由人执行（审核台新镜像上线、在职 staff 至少两名之后） | `db/migrations/0085_platform__review_two_person.up.sql`；`specs/b12-review-two-person` |
 | B13 | 未变（签字） | 词表仍是草稿；“粗心”单独出现仍不命中；`learning style` 已有词条，anxiety 只有 `anxiety disorder`；“名次与录取概率”在另一份草稿词表 | `docs/design/sie/forbidden-inference.v0.yaml`；`docs/design/sie/no-promise.v0.draft.yaml` |
 | B14 | 未变 | 只有 `syn.*` 模板，`external_claim_templates` 为空；`TODO_COPY` 占位随新功能增加 | `services/bff/config/shell.json`；`services/insight/config/claims.synthetic.json` |
 | B15 | 部分完成 | 授权再核对已接线（缺省 `DbActorVerifier` 调 0044 草稿 `insight.verify_actor`，不可用时一律不通过）。导出、删除定为 BFF 直连 0035，两个工具移出洞察服务契约草稿（B15 规格）。剩余：0044 由人执行 | `db/migrations/0044_insight__verify_actor.up.sql`；`services/insight/insight/service/app.py`；`specs/b15-export-erase-wiring/spec.md` |
@@ -96,7 +96,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 - **B17**（2026-12-16，`specs/b17-guardian-evidence-scope`）：核对发现 BFF 代码不读证据、作答、能力观测、错因、判分、判分维度 6 张表，导出也不含它们；迁移草稿 0082 收回 BFF 对这 6 张表的 SELECT 并删掉 6 条读策略（家长会话与学生本人会话同一库角色，一并收回）。学习服务、洞察服务（列级）、审核台专用函数不动。剩余：0082 由人执行（不受部署先后约束）；以后要给家长或学生看证据，另起引用判断账本的库函数。
 - **B15**（2026-12-16，`specs/b15-export-erase-wiring`）：导出、删除接线定为方案 A——家长端由 BFF 按家长会话直连 0035 的库函数（现状不变），`insight.export` / `insight.erase` 从洞察服务契约草稿（仍是 0.9.0）、实现与测试里移除，按未知工具回 404；契约包检查加防回归断言（加回来即报错）。删除范围编码只以 0035 清单的 `erase_scope` 为准。剩余：0044 由人执行。
 - **B16**（2026-12-16，`specs/b16-erasure-coverage-gaps`）：迁移草稿 0083 关掉三项——staff 七表（原登记“四表”，后来又加了三张）加库层守卫，只收 staff 账号；删除执行在停用账号前把 `trial_claim.student_id` 置空（行按家庭保留，豁免理由随之改写）；`auth_otp_challenge` 进删除清单（按被删学生账号手机号的 sha256 删，排在 `account_contact` 之前）。`auth_rate_counter` 的键是 BFF 侧 HMAC，库里算不出，不进清单，靠 0063 的留存清理兜底（最长 2 天）。79p 谓词漏检已由 T20 补上。剩余（只登记）：库外存储（对象存储、备份、日志）、计量流水与删除权、14 周岁以上本人入口、导出不含原始作答；0083 由人执行（不受部署先后约束）。
-- **B12**（2026-12-17，`specs/b12-review-two-person`）：迁移草稿 0084 新增提交记录表 `platform.draft_submission`（按对象与摘要记提交人，只经函数写，staff 守卫）与两个提交函数（只授审核台签字身份）；地图版本、内容版本的签字函数拒绝“当前摘要没人提交”（SB12N）与“签字人是提交人”（SB12S），发布函数只数最近一次驳回之后、不是提交人的批准（结构性两名，非结构性一名）。改稿后旧提交与旧批准随摘要失效。审核台加提交接口与按钮，改稿人自动成为改后内容的提交人；0084 未执行时审核台照旧。范围只到地图版本与内容版本（页面已有自签检查，考情政策已是两人）。剩余：0084 由人执行（手册 4.4 第 7a 步：审核台新镜像上线、在职 staff 至少两名，结构性三名；v0 只有一名教研期间不执行）。
+- **B12**（2026-12-17，`specs/b12-review-two-person`）：迁移草稿 0085 新增提交记录表 `platform.draft_submission`（按对象与摘要记提交人，只经函数写，staff 守卫）与两个提交函数（只授审核台签字身份）；地图版本、内容版本的签字函数拒绝“当前摘要没人提交”（SB12N）与“签字人是提交人”（SB12S），发布函数只数最近一次驳回之后、不是提交人的批准（结构性两名，非结构性一名）。改稿后旧提交与旧批准随摘要失效。审核台加提交接口与按钮，改稿人自动成为改后内容的提交人；0085 未执行时审核台照旧。范围只到地图版本与内容版本（页面已有自签检查，考情政策已是两人）。剩余：0085 由人执行（手册 4.4 第 7a 步：审核台新镜像上线、在职 staff 至少两名，结构性三名；v0 只有一名教研期间不执行）。
 
 ---
 

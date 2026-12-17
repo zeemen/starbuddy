@@ -1,5 +1,5 @@
 """走查本体：一次性本地 Postgres（services/learning/tests/pgharness.EphemeralPG：Unix socket、不监听 TCP、结束即删除）上，
-三名合成教研（一名提交审核、两名签字，迁移 0084）经审核台后端（进程内，默认的 staff 登录会话认证，真实口令 + TOTP 登录）走完：
+三名合成教研（一名提交审核、两名签字，迁移 0085）经审核台后端（进程内，默认的 staff 登录会话认证，真实口令 + TOTP 登录）走完：
 
   1. 地图版本：合成数学地图 1.0.0（知识服务身份 starbuddy_kge 建草稿）→ 两名 staff 看差异、签字 → 发布；
   2. 内容版本登记：阿鸦内容包的登记 SQL（tools/content-register/aya.ts，以学习服务身份 starbuddy_learning 执行，只增不改），
@@ -38,7 +38,7 @@ VENV_PY = LEARNING / ".venv/bin/python"
 # 固定的合成 ID（规则 8）：三名合成教研、合成数学地图版本
 T1 = uuid.UUID("5f7a0000-0000-4000-8000-0000000000a1")
 T2 = uuid.UUID("5f7a0000-0000-4000-8000-0000000000a2")
-T3 = uuid.UUID("5f7a0000-0000-4000-8000-0000000000a3")   # 提交审核（迁移 0084：提交人不能签）
+T3 = uuid.UUID("5f7a0000-0000-4000-8000-0000000000a3")   # 提交审核（迁移 0085：提交人不能签）
 MAP_ID = uuid.UUID("c0a70000-0000-4000-8000-0000000000a7")
 STAFF = {T1: ("syn.walk.t1", "synthetic-walk-password-t1", bytes(range(31, 51))),
          T2: ("syn.walk.t2", "synthetic-walk-password-t2", bytes(range(61, 81))),
@@ -156,7 +156,7 @@ async def _review_flow(pg, w: Walk) -> dict[str, Any]:
                 w.tokens[acc] = tok["token"]
             w.step("staff_login", staff=[str(a) for a in STAFF])
 
-            # 1. 地图版本：差异 → 第三名教研提交审核 → 两人签字（首次发布是结构性，需两名不是提交人的 staff，0084）→ 发布
+            # 1. 地图版本：差异 → 第三名教研提交审核 → 两人签字（首次发布是结构性，需两名不是提交人的 staff，0085）→ 发布
             pg.psql(MAP_SQL)
             d = await w.call(c, "GET", f"/review/v0/map-versions/{MAP_ID}/diff", T1)
             await w.call(c, "POST", f"/review/v0/map-versions/{MAP_ID}/submit", T3, json={"expected_digest": d["digest"]})
@@ -175,7 +175,7 @@ async def _review_flow(pg, w: Walk) -> dict[str, Any]:
             w.step("content_register", six_segment=cv["six_segment"], skill_nodes=cv["skill_nodes"], items=cv["items"],
                    map_version_id=str(cv["map_version_id"]))
 
-            # 3. 内容版本提交审核、签字与发布（提交人不签，0084；签字人回传看到的摘要；发布人与签字人不同）
+            # 3. 内容版本提交审核、签字与发布（提交人不签，0085；签字人回传看到的摘要；发布人与签字人不同）
             cd = await w.call(c, "GET", f"/review/v0/content-versions/{cv['id']}/diff", T1)
             blocking = [x["check_name"] for x in cd["checks"] if x["severity"] == "error"]
             if blocking:

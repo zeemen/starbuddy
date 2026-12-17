@@ -1945,7 +1945,7 @@ M+=(
   ["攻击面：分区续建属主换成别的角色"]="ALTER FUNCTION platform.ensure_partitions_ahead(timestamp with time zone) OWNER TO starbuddy_kge;"
 )
 
-# 两人审核（0084，specs/b12-review-two-person）：提交审核、提交人不能签、批准人只数非提交人。
+# 两人审核（0085，specs/b12-review-two-person）：提交审核、提交人不能签、批准人只数非提交人。
 # 由 79zza_review_two_person 发现（守卫与表权限另由 79q）。DBMUT_FILTER=两人审核 只跑这一组
 SRV='kge.sign_review(text, text, text, text, text)'
 PMV='kge.publish_map_version(uuid)'

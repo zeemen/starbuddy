@@ -8,7 +8,7 @@ REPO="$(cd "$TOOL/../.." && pwd)"
 SAMPLES="$TOOL/samples/daofa"
 PACK="$REPO/adapters/zhixing/content/pack.json"
 STAFF=5f000000-0000-4000-8000-0000000004a1; STAFF2=5f000000-0000-4000-8000-0000000004a2
-STAFF3=5f000000-0000-4000-8000-0000000004a3   # 0084：提交审核的第三名合成 staff（提交人不能签）
+STAFF3=5f000000-0000-4000-8000-0000000004a3   # 0085：提交审核的第三名合成 staff（提交人不能签）
 # shellcheck source=/dev/null
 source "$REPO/db/tests/pg-ephemeral.sh"
 
@@ -34,9 +34,9 @@ q() { as_pg "$PGBIN/psql" -h "$WORK" -U postgres -d starbuddy_test -X -At -v ON_
 run_syn() { { echo "SET starbuddy.allow_synthetic = on;"; cat "$1"; } | psql_run >/dev/null; }
 daofa() { (cd "$TOOL" && node --no-warnings src/daofa/main.ts "$@"); }
 as_staff() { echo "SELECT set_config('app.account_id', '$1', false); SET ROLE starbuddy_review;"; }
-# 0084：签字前由 STAFF3 提交当前内容（重复提交同一份内容是空操作）
+# 0085：签字前由 STAFF3 提交当前内容（重复提交同一份内容是空操作）
 submit() { q "$(as_staff "$STAFF3") SELECT kge.submit_map_version('$1', kge.map_version_digest('$1'))" >/dev/null; }
-# 首次发布算结构性变更：两名非提交人 staff 对当前内容签字（0019、0084），再发布
+# 首次发布算结构性变更：两名非提交人 staff 对当前内容签字（0019、0085），再发布
 sign_publish() {
   submit "$1"
   q "$(as_staff "$STAFF2") SELECT kge.sign_review('map_version', '$1', 'approved', 'high', 'daofa4k')" >/dev/null

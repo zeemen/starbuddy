@@ -1,4 +1,4 @@
--- 0084 审核台两人审核（specs/b12-review-two-person/spec.md 第六节验收“库”）：提交审核、提交人不能签、批准人只数非提交人。
+-- 0085 审核台两人审核（specs/b12-review-two-person/spec.md 第六节验收“库”）：提交审核、提交人不能签、批准人只数非提交人。
 -- 合成数据（规则 8）：语文（wenli）的合成地图版本 9.x（接在 79b 已发布的 1.2.0 之后）、合成语文内容版本（前五段 syn-b12）。
 -- staff：f6（10 号夹具，第三名合成教研）、sf1 = 5f（10 号夹具）、sf2 = 5e（76 号）、sf3 = 5c（79b）；已停用的 5d（79b）；家长 gA（10 号夹具）。
 -- 用 76 号的 t.as_staff(账号, SQL)、79b 号的 t.rv_version(版本, 版本号)。
@@ -89,7 +89,7 @@ SELECT t.ok(t.b12_sign(:sf2, :v2) IS NOT NULL AND t.b12_publish(:sf1, :v2) IS NO
             '非结构性变更：一名非提交人批准即可发布（发布人可以是提交人）');
 SELECT t.ok((SELECT status FROM kge.map_version WHERE id = :v2) = 'published', '9.0.1 已发布');
 
--- ================= 五、0084 之前的批准（没有提交记录）：要补提交才能发布 =================
+-- ================= 五、0085 之前的批准（没有提交记录）：要补提交才能发布 =================
 SET ROLE starbuddy_kge;
 SELECT t.rv_version(:v3, '9.0.2');
 RESET ROLE;
@@ -116,7 +116,7 @@ SELECT t.throws_like(format('SELECT t.b12_cpublish(%L, %L)', :sf2, :c1), '23514'
 SELECT t.ok(t.b12_csign(:sf2, :c1) IS NOT NULL AND t.b12_cpublish(:f6, :c1) IS NOT NULL, '内容版本：一名非提交人批准后可以发布');
 SELECT t.ok((SELECT status FROM platform.curriculum_version WHERE id = :c1) = 'published', '内容版本 0.1.0 已发布');
 SELECT t.throws_like(format('SELECT t.b12_csubmit(%L, %L)', :f6, :c1), '23514', '只能提交草稿', '内容版本：已发布的不能再提交');
--- 0084 之前的批准（没有提交记录）
+-- 0085 之前的批准（没有提交记录）
 INSERT INTO platform.release_record (line, action, curriculum_version_id, subject, decision, digest, basis_code, signer, decided_at)
 VALUES ('content_version', 'review', :c2, 'wenli', 'approved', platform.content_version_digest(:c2), 't', :sf1, clock_timestamp());
 SELECT t.throws_like(format('SELECT t.b12_cpublish(%L, %L)', :sf2, :c2), 'SB12N', '还没有人提交审核', '内容版本：有批准但没有提交记录时拒绝发布');

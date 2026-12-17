@@ -102,7 +102,7 @@ def test_seed_sql_goes_through_gates_and_guards():
         assert f"'{item_id}', '{node}', '{{}}', '{W.LEVEL}', '{W.family_id(fam)}'" in m
     p = sqls["publish"]
     assert p.count("kge.sign_review('map_version'") == 2 and W.STAFF[0] in p and W.STAFF[1] in p
-    # 0084：第三名 staff 先提交（提交人不能签），提交在两次签字之前
+    # 0085：第三名 staff 先提交（提交人不能签），提交在两次签字之前
     assert p.count("kge.submit_map_version(") == 1 and p.index("kge.submit_map_version(") < p.index("kge.sign_review(")
     assert p.index(W.STAFF[2]) < p.index("kge.submit_map_version(")
     assert "kge.publish_map_version" in p and f"textbook_version = '{cur['textbook_version']}'" in p and "status = 'draft'" in p

@@ -33,7 +33,7 @@ INSERT INTO platform.guardian_student_link (guardian_account_id, student_id, gra
 --   再经准入审核（签字人显式写明授权 cleared、学科审核等级 Q2）与 change_admission 升为 admitted。
 --   本文件也被渗透测试环境单独加载（db/pentest/up.sh，不带 00_helpers），所以这里只用 DO 块，不用 t.* 辅助函数。
 INSERT INTO platform.account (id, kind) VALUES ('f5000000-0000-4000-8000-0000000000f5', 'staff');  -- 第二名合成教研（结构性发布两人签字）
--- 第三名合成教研：0084 起草稿要先提交审核，提交人不能签；结构性发布要两名非提交人批准，所以由第三人提交
+-- 第三名合成教研：0085 起草稿要先提交审核，提交人不能签；结构性发布要两名非提交人批准，所以由第三人提交
 INSERT INTO platform.account (id, kind) VALUES ('f6000000-0000-4000-8000-0000000000f6', 'staff');
 INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version)
 VALUES ('e0000000-0000-4000-8000-0000000000e0', 'nanjing', 2027, 9, 'bubian-2024', 'aya', '0.1.0');

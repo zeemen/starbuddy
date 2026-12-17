@@ -45,13 +45,13 @@ _PG_MAP = {"42501": (403, "FORBIDDEN"), "23514": (409, "RULE_VIOLATION"), "22023
            "P0002": (404, "NOT_FOUND"), "23505": (409, "CONFLICT"), "23503": (422, "INVALID_REFERENCE"),
            "22P02": (422, "INVALID_PARAMETER"), "23502": (422, "INVALID_PARAMETER"), "22001": (422, "INVALID_PARAMETER"),
            "55P03": (409, "BUSY"),
-           # 两人审核（迁移 0084，specs/b12-review-two-person）：当前内容没人提交审核；提交人给自己提交的内容签字
+           # 两人审核（迁移 0085，specs/b12-review-two-person）：当前内容没人提交审核；提交人给自己提交的内容签字
            "SB12N": (409, "NOT_SUBMITTED"), "SB12S": (409, "SUBMITTER_SIGN")}
 BUSY_DETAIL = "正被占用，请稍后重试"
 # 两人审核的两类拒绝只给固定说明（库里的消息同义，不回显）
 FIXED_DETAIL = {"NOT_SUBMITTED": "当前内容还没有人提交审核：先提交，再由不是提交人的教研签字",
                 "SUBMITTER_SIGN": "提交人不能给自己提交的内容签字，请另一名教研签字"}
-SUBMIT_UNAVAILABLE_DETAIL = "提交审核还没有开通（迁移 0084 未执行）"
+SUBMIT_UNAVAILABLE_DETAIL = "提交审核还没有开通（迁移 0085 未执行）"
 REGRADE_UNAVAILABLE_DETAIL = "改判还没有开通（迁移 0066 未执行）"
 SOURCE_BUSY_DETAIL = "官方来源清单的这一行正被占用（可能有来源文件正在登记），请稍后重试"
 
@@ -406,7 +406,7 @@ class ReviewStore:
             return at
         return await self._as_staff(staff, run)
 
-    # ---------- 提交审核（迁移 0084，specs/b12-review-two-person）：提交人不能签，批准人只数非提交人 ----------
+    # ---------- 提交审核（迁移 0085，specs/b12-review-two-person）：提交人不能签，批准人只数非提交人 ----------
     async def _submit(self, staff: uuid.UUID, sql: str, object_id: uuid.UUID, expected: str):
         async def run(c):
             try:
@@ -423,7 +423,7 @@ class ReviewStore:
         return await self._submit(staff, "SELECT platform.submit_content_version($1, $2)", cv, expected)
 
     async def submitters(self, staff: uuid.UUID, line: str, object_id: uuid.UUID) -> list[str] | None:
-        """当前内容（当前摘要）的提交人账号；迁移 0084 未执行时 None（界面不显示提交，签字与发布照旧）。"""
+        """当前内容（当前摘要）的提交人账号；迁移 0085 未执行时 None（界面不显示提交，签字与发布照旧）。"""
         async def run(c):
             try:
                 async with c.transaction():  # 子事务：函数不存在时只回滚这一步

@@ -23,7 +23,7 @@ from review_console.store import ReviewStore
 
 S1 = uuid.UUID("6b060000-0000-4000-8000-0000000000a1")
 S2 = uuid.UUID("6b060000-0000-4000-8000-0000000000a2")
-S3 = uuid.UUID("6b060000-0000-4000-8000-0000000000a3")   # 第三名合成教研：提交审核（迁移 0084：提交人不能签）
+S3 = uuid.UUID("6b060000-0000-4000-8000-0000000000a3")   # 第三名合成教研：提交审核（迁移 0085：提交人不能签）
 GUARD = uuid.UUID("6b060000-0000-4000-8000-0000000000b1")
 VP = uuid.UUID("6b060000-0000-4000-8000-0000000001c0")    # 1.0.0 已发布
 VD = uuid.UUID("6b060000-0000-4000-8000-0000000001c1")    # 1.0.1 草稿：只改边界（非结构性）
@@ -230,7 +230,7 @@ async def test_preflight_structural_and_non_structural(pg, k6):
     assert [(x["object"], x["key"], x["op"]) for x in p["structural_reasons"]] == [("node", "MORAL.KR.T.C", "added")]
     p = (await c.get(f"/review/v0/map-versions/{VM}/preflight", headers=H(S1))).json()
     assert p["structural"] and p["version_ok"] and p["problems"] == [] and p["advice"] == []
-    # 签字进度与发布口径一致：没有提交不够（0084）；提交后一人批准不够，两人够；提交人的批准不计数
+    # 签字进度与发布口径一致：没有提交不够（0085）；提交后一人批准不够，两人够；提交人的批准不计数
     assert (await c.post(f"/review/v0/map-versions/{VM}/submit", json={"expected_digest": p["digest"]}, headers=H(S3))).status_code == 200
     for who, enough in ((S1, False), (S2, True)):
         r = await c.post(f"/review/v0/map-versions/{VM}/sign", json={"decision": "approved", "expected_digest": p["digest"]}, headers=H(who))

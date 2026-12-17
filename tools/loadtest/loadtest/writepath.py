@@ -62,7 +62,7 @@ NS = uuid.UUID("2b7f6c1e-8d3a-4e59-9a0c-5e1f2d3c4b21")
 MAP_ID = "5c1e0000-0000-4000-8000-00000000e021"
 MAP_VERSION = "1.0.0"
 STAFF = ("5c1e0000-0000-4000-8000-0000000005a1", "5c1e0000-0000-4000-8000-0000000005a2",
-         "5c1e0000-0000-4000-8000-0000000005a3")   # 第三名只做地图的提交人（迁移 0084：提交人不能签）
+         "5c1e0000-0000-4000-8000-0000000005a3")   # 第三名只做地图的提交人（迁移 0085：提交人不能签）
 KNOWLEDGE_ROLE = "loadtest_knowledge"      # 只继承 starbuddy_kge_read（知识服务启动时自己再断言一遍）
 KNOWLEDGE_CREDENTIAL = "synthetic-learning-to-knowledge-loadtest-01"  # 合成常量，不是真实凭据（≥ 32 字符、与其他令牌各不相同）
 LEVEL = "apply"
@@ -278,7 +278,7 @@ COMMIT;
 
 
 def publish_sql(curriculum: Mapping) -> str:
-    """第三名合成 staff 提交地图草稿（0084），两名非提交人签字、发布（结构性变更要两名），以学习服务角色（内容登记方，不用管理员绕 RLS）
+    """第三名合成 staff 提交地图草稿（0085），两名非提交人签字、发布（结构性变更要两名），以学习服务角色（内容登记方，不用管理员绕 RLS）
     把阿鸦内容包的草稿内容版本绑到这份地图，最后停用三名 staff（管理员在一次性库里收尾）。绑定是否生效由 VERIFY_SQL 的 cv_bound 核对"""
     c = curriculum
     return (GUARD_SQL + f"""SET ROLE starbuddy_review;

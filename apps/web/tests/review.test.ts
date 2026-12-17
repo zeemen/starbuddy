@@ -256,7 +256,7 @@ test('复核队列页面不取、不显示学生 id 与作答原文（只用 stu
   }
 });
 
-// 两人审核（specs/b12-review-two-person，迁移 0084）：0084 未执行时照旧能签；执行后要有人提交、且自己不是提交人
+// 两人审核（specs/b12-review-two-person，迁移 0085）：0085 未执行时照旧能签；执行后要有人提交、且自己不是提交人
 test('两人审核：签字按钮与提交状态提示', async () => {
   const { canSignSubmission, submissionNote } = await import('../src/lib/review.ts');
   const off = { enabled: false, submitted: false, by_me: false, submitters: 0 };

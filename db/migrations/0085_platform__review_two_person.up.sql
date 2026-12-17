@@ -1,4 +1,4 @@
--- 0084 platform · 审核台两人审核：提交人不能自签（specs/b12-review-two-person，w13 B12）
+-- 0085 platform · 审核台两人审核：提交人不能自签（specs/b12-review-two-person，w13 B12）
 -- 状态：草稿。只写文件，由人先在副本演练再执行（CLAUDE.md 必停项：迁移、权限）。请以单事务执行（psql -1）。
 -- 依赖 0018（签字人表与只追加触发器函数）、0019（地图版本签字与发布）、0023（platform.review_current_staff）、
 -- 0035（个人层表清单）、0039（内容版本签字与发布）、0083（staff 守卫触发器函数）。
@@ -26,7 +26,7 @@ CREATE TABLE platform.draft_submission (
   submitted_at  timestamptz NOT NULL DEFAULT clock_timestamp(),
   UNIQUE (line, object_id, digest, account_id)   -- 同一人对同一份内容只记一次
 );
-COMMENT ON TABLE platform.draft_submission IS '草稿提交审核记录：只由 kge.submit_map_version / platform.submit_content_version 写入（0084）；提交人不能给同一份内容签字';
+COMMENT ON TABLE platform.draft_submission IS '草稿提交审核记录：只由 kge.submit_map_version / platform.submit_content_version 写入（0085）；提交人不能给同一份内容签字';
 CREATE INDEX draft_submission_object ON platform.draft_submission (line, object_id, digest);
 
 CREATE TRIGGER reject_signoff_change BEFORE UPDATE OR DELETE ON platform.draft_submission
@@ -172,7 +172,7 @@ BEGIN
       RAISE EXCEPTION '只能对草稿地图版本签字' USING ERRCODE = 'check_violation';
     END IF;
     v_digest := kge.map_version_digest(p_object_id::uuid);
-    -- 0084（B12）：当前内容必须有人提交审核，提交人不能签
+    -- 0085（B12）：当前内容必须有人提交审核，提交人不能签
     PERFORM platform.check_draft_signer('map_version', p_object_id::uuid, v_digest, v_staff);
   ELSIF p_object_type = 'item_tag' THEN
     v_parts := string_to_array(p_object_id, ':');
@@ -254,7 +254,7 @@ BEGIN
       RAISE EXCEPTION '含结构性变更时次版本号或主版本号必须增加' USING ERRCODE = 'check_violation';
     END IF;
   END IF;
-  -- 0084（B12）：当前内容必须有人提交审核；批准人只数不是提交人的 staff（结构性两名，其余一名），且在最近一次驳回之后
+  -- 0085（B12）：当前内容必须有人提交审核；批准人只数不是提交人的 staff（结构性两名，其余一名），且在最近一次驳回之后
   IF NOT EXISTS (SELECT 1 FROM platform.draft_submission d WHERE d.line = 'map_version' AND d.object_id = p_version AND d.digest = v_digest) THEN
     RAISE EXCEPTION '草稿当前内容还没有人提交审核，不能发布' USING ERRCODE = 'SB12N';
   END IF;
@@ -309,7 +309,7 @@ BEGIN
   IF p_expected_digest IS DISTINCT FROM v_digest THEN
     RAISE EXCEPTION '你看到的内容版本与当前不一致（摘要不符），请刷新后再签' USING ERRCODE = 'check_violation';
   END IF;
-  -- 0084（B12）：当前内容必须有人提交审核，提交人不能签
+  -- 0085（B12）：当前内容必须有人提交审核，提交人不能签
   PERFORM platform.check_draft_signer('content_version', p_cv, v_digest, v_staff);
   INSERT INTO platform.release_record (line, action, curriculum_version_id, subject, decision, digest, basis_code, signer, decided_at)
   VALUES ('content_version', 'review', p_cv, v_subject, p_decision, v_digest, p_basis_code, v_staff, clock_timestamp())
@@ -368,7 +368,7 @@ BEGIN
   IF r.digest IS DISTINCT FROM v_digest THEN
     RAISE EXCEPTION '签字后内容版本又被修改（摘要不符），请重新审核签字' USING ERRCODE = 'check_violation';
   END IF;
-  -- 0084（B12）：当前内容必须有人提交审核；至少一名不是提交人的 staff 在最近一次驳回之后对当前内容批准
+  -- 0085（B12）：当前内容必须有人提交审核；至少一名不是提交人的 staff 在最近一次驳回之后对当前内容批准
   IF NOT EXISTS (SELECT 1 FROM platform.draft_submission d WHERE d.line = 'content_version' AND d.object_id = p_cv AND d.digest = v_digest) THEN
     RAISE EXCEPTION '内容版本当前内容还没有人提交审核，不能发布' USING ERRCODE = 'SB12N';
   END IF;
@@ -392,16 +392,16 @@ END $$;
 DO $$
 BEGIN
   IF (SELECT count(*) FROM pg_trigger WHERE tgname = 'guard_staff_account' AND NOT tgisinternal) <> 8 THEN
-    RAISE EXCEPTION '0084 自检：staff 守卫触发器不是 8 个';
+    RAISE EXCEPTION '0085 自检：staff 守卫触发器不是 8 个';
   END IF;
   IF position('check_draft_signer' IN (SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'kge.sign_review(text, text, text, text, text)'::regprocedure)) = 0
      OR position('check_draft_signer' IN (SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'platform.sign_content_version(uuid, text, text, text)'::regprocedure)) = 0
      OR position('draft_submission' IN (SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'kge.publish_map_version(uuid)'::regprocedure)) = 0
      OR position('draft_submission' IN (SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'platform.publish_content_version(uuid)'::regprocedure)) = 0 THEN
-    RAISE EXCEPTION '0084 自检：签字或发布函数没有接上提交检查';
+    RAISE EXCEPTION '0085 自检：签字或发布函数没有接上提交检查';
   END IF;
   IF has_table_privilege('starbuddy_review', 'platform.draft_submission', 'INSERT')
      OR has_table_privilege('starbuddy_kge', 'platform.draft_submission', 'INSERT') THEN
-    RAISE EXCEPTION '0084 自检：提交记录只能经提交函数写入';
+    RAISE EXCEPTION '0085 自检：提交记录只能经提交函数写入';
   END IF;
 END $$;

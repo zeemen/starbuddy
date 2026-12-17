@@ -178,7 +178,7 @@ class DiffView(_M):
 
 
 class Submission(_M):
-    """当前内容的提交审核状态（迁移 0084）。enabled=false：0084 未执行，签字与发布照旧"""
+    """当前内容的提交审核状态（迁移 0085）。enabled=false：0085 未执行，签字与发布照旧"""
     enabled: bool
     submitted: bool
     by_me: bool
@@ -187,7 +187,7 @@ class Submission(_M):
 
 class NodeEditOut(_M):
     digest: str
-    submitted_at: str = None   # 改稿人自动提交改后内容；提交没成（间隙里又被改过、0084 未执行）时不给
+    submitted_at: str = None   # 改稿人自动提交改后内容；提交没成（间隙里又被改过、0085 未执行）时不给
 
 
 class SubmittedOut(_M):

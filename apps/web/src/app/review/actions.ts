@@ -77,11 +77,11 @@ export async function editNodeAction(_: ActionState | null, f: FormData): Promis
     examples: lines(text(f, 'examples')),
   };
   const r = await editNode(who, version, node, body);
-  // 迁移 0084 起改稿人自动成为改后内容的提交人（后端给 submitted_at），提示里说清楚“你不能再签这份内容”
+  // 迁移 0085 起改稿人自动成为改后内容的提交人（后端给 submitted_at），提示里说清楚“你不能再签这份内容”
   return done(r, r.ok && r.value.submitted_at ? 'saved_submitted' : 'saved', version);
 }
 
-/** 提交审核（迁移 0084）：带上看到的摘要；提交人不能签，由另一名教研签字 */
+/** 提交审核（迁移 0085）：带上看到的摘要；提交人不能签，由另一名教研签字 */
 export async function submitVersionAction(_: ActionState | null, f: FormData): Promise<ActionState> {
   const who = await staff();
   if (!who) return { code: 'UNAUTHENTICATED' };

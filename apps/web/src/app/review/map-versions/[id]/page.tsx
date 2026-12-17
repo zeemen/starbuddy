@@ -170,7 +170,7 @@ export default async function MapVersionPage({ params }: { params: Promise<{ id:
       <section aria-labelledby="h-sign">
         <h2 id="h-sign">签字与发布</h2>
         {isDraft && d.submission.enabled ? (
-          // 两人审核（迁移 0084）：先提交当前内容，再由不是提交人的教研签字；在本页改稿会自动以你的名义提交改后内容
+          // 两人审核（迁移 0085）：先提交当前内容，再由不是提交人的教研签字；在本页改稿会自动以你的名义提交改后内容
           <div data-testid="submission" data-submitted={String(d.submission.submitted)} data-by-me={String(d.submission.by_me)}>
             <p>{submissionNote(d.submission)}</p>
             {!d.submission.by_me ? (

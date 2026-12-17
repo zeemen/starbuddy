@@ -23,9 +23,9 @@ fail() { echo "kge-import-db: 失败：$*"; exit 1; }
 q() { as_pg "$PGBIN/psql" -h "$WORK" -U postgres -d starbuddy_test -X -At -v ON_ERROR_STOP=1 -c "$1"; }
 # 0019 起发布要先由 active staff 签字，再以 starbuddy_review 身份发布（合成 staff 账号）
 STAFF=5f000000-0000-4000-8000-0000000000aa; STAFF2=5f000000-0000-4000-8000-0000000000ab
-STAFF3=5f000000-0000-4000-8000-0000000000ac   # 0084：提交审核的第三名合成 staff（提交人不能签）
+STAFF3=5f000000-0000-4000-8000-0000000000ac   # 0085：提交审核的第三名合成 staff（提交人不能签）
 as_staff() { echo "SELECT set_config('app.account_id', '$1', false); SET ROLE starbuddy_review;"; }
-# 首次发布算结构性变更：STAFF3 提交当前内容（0084），两名非提交人 staff 签字（0019），再发布
+# 首次发布算结构性变更：STAFF3 提交当前内容（0085），两名非提交人 staff 签字（0019），再发布
 sign_publish() {
   q "$(as_staff "$STAFF3") SELECT kge.submit_map_version('$1', kge.map_version_digest('$1'))" >/dev/null
   q "$(as_staff "$STAFF2") SELECT kge.sign_review('map_version', '$1', 'approved', 'high', 'kge01')" >/dev/null

@@ -119,7 +119,7 @@ export interface DiffView {
   submission: Submission;
 }
 
-/** 当前内容的提交审核状态（迁移 0084，specs/b12-review-two-person）。enabled=false：0084 未执行，不显示提交，签字与发布照旧 */
+/** 当前内容的提交审核状态（迁移 0085，specs/b12-review-two-person）。enabled=false：0085 未执行，不显示提交，签字与发布照旧 */
 export interface Submission {
   enabled: boolean;
   submitted: boolean;
@@ -127,7 +127,7 @@ export interface Submission {
   by_me: boolean;
   submitters: number;
 }
-/** 签字按钮是否可用：0084 未执行时照旧；执行后要已有人提交、且自己不是提交人 */
+/** 签字按钮是否可用：0085 未执行时照旧；执行后要已有人提交、且自己不是提交人 */
 export const canSignSubmission = (s: Submission): boolean => !s.enabled || (s.submitted && !s.by_me);
 /** 提交状态的一句话提示（不列别人的账号） */
 export function submissionNote(s: Submission): string {
@@ -631,11 +631,11 @@ export const RESULT_LABEL: Record<string, string> = {
   ANSWER_VIEW_UNAVAILABLE: '查看作答原文还没有开通（数据库迁移 0065 未执行），请联系技术负责人',
   // 改判（specs/review-regrade）：数据库还没执行迁移 0066
   REGRADE_UNAVAILABLE: '改判还没有开通（数据库迁移 0066 未执行），请联系技术负责人',
-  // 两人审核（specs/b12-review-two-person，迁移 0084）
+  // 两人审核（specs/b12-review-two-person，迁移 0085）
   submitted: '已提交审核：请另一名教研签字', saved_submitted: '已保存，并以你的名义提交了改后的内容（你不能再签这份内容）',
   NOT_SUBMITTED: '当前内容还没有人提交审核：先提交，再由不是提交人的教研签字',
   SUBMITTER_SIGN: '提交人不能给自己提交的内容签字，请另一名教研签字',
-  SUBMIT_UNAVAILABLE: '提交审核还没有开通（数据库迁移 0084 未执行），请联系技术负责人',
+  SUBMIT_UNAVAILABLE: '提交审核还没有开通（数据库迁移 0085 未执行），请联系技术负责人',
 };
 // ---------- KGE-06 封测周修订支持（specs/kge06-weekly-revision）：低置信打标候选工作单、修订发布预检（开关见 review-features.ts） ----------
 export interface TagCandidateAlt {
@@ -1003,7 +1003,7 @@ export interface ReviewResponses {
   'GET /review/v0/auth/me': { account_id: string; login_name: string | null };
   'GET /review/v0/map-versions': { items: MapVersion[] };
   'GET /review/v0/map-versions/{version_id}/diff': DiffView;
-  /** submitted_at：改稿人自动提交了改后内容（0084）；提交没成时不给 */
+  /** submitted_at：改稿人自动提交了改后内容（0085）；提交没成时不给 */
   'PATCH /review/v0/map-versions/{version_id}/nodes/{node_id}': { digest: string; submitted_at?: string };
   'POST /review/v0/map-versions/{version_id}/submit': SubmittedOut;
   'POST /review/v0/map-versions/{version_id}/sign': ReviewIdOut;

@@ -115,7 +115,7 @@ class PublishBody(_Strict):
 
 
 class SubmitBody(_Strict):
-    """提交审核（迁移 0084）：带上看到的摘要，与当前不符就拒绝"""
+    """提交审核（迁移 0085）：带上看到的摘要，与当前不符就拒绝"""
     expected_digest: str = Field(pattern=DIGEST)
 
 
@@ -415,8 +415,8 @@ def create_app(settings: ReviewSettings | None = None, authenticate: StaffAuthen
         if not NODE_ID.match(node_id):
             raise ReviewError(422, "INVALID_PARAMETER", "节点 ID 格式不对")
         digest = await state["kge"].edit_node(version_id, node_id, body.fields(), body.expected_digest)
-        # 0084（specs/b12-review-two-person lessons 偏差 1）：在审核台改稿的人自动成为改后内容的提交人，不能再签自己的改动。
-        # 改稿与提交是两笔事务：提交失败（间隙里又被改过、0084 未执行）不撤销已保存的修改，只是不带提交时间
+        # 0085（specs/b12-review-two-person lessons 偏差 1）：在审核台改稿的人自动成为改后内容的提交人，不能再签自己的改动。
+        # 改稿与提交是两笔事务：提交失败（间隙里又被改过、0085 未执行）不撤销已保存的修改，只是不带提交时间
         out: dict[str, Any] = {"digest": digest}
         try:
             out["submitted_at"] = (await state["review"].submit_version(request.state.staff, version_id, digest)).isoformat()
