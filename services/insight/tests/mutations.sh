@@ -253,7 +253,7 @@ M=(
   $'抽检不用调用方给的比例\tinsight/scheduled.py\tlookback_hours, ratio))\tlookback_hours, 0.5))\ttests/test_scheduled_cli.py'
   $'抽检回看小时数不限范围\tinsight/scheduled.py\t            if a.lookback_hours is not None and not 1 <= a.lookback_hours <= MAX_LOOKBACK_HOURS:\t            if False:\ttests/test_scheduled_cli.py'
   $'周报命令缺省不是上一周\tinsight/jobs_cli.py\t        week = week_of(today)[0] - timedelta(days=7)  # 上一个已结束的周\t        week = week_of(today)[0]\ttests/test_scheduled_cli.py'
-  $'周报命令有拒收也退出 0\tinsight/jobs_cli.py\t    return 1 if out["job"] == "weekly" and out["outcomes"]["failed"] else 0\t    return 0\ttests/test_scheduled_cli.py'
+  $'周报命令有拒收也退出 0\tinsight/jobs_cli.py\t        return 1 if out["outcomes"]["failed"] else 0\t        return 0\ttests/test_scheduled_cli.py'
   $'周报命令不限周一\tinsight/jobs_cli.py\t    if d.isoweekday() != 1:\t    if False:\ttests/test_scheduled_cli.py'
   $'抽检只处理第一个学科\tinsight/scheduled.py\t        for s in dict.fromkeys(a.subject):\t        for s in list(dict.fromkeys(a.subject))[:1]:\ttests/test_scheduled_cli.py'
   # PLT 模型调用记录落库（specs/plt-model-call-log，迁移 0060）：调用记录留存删除 model-call-purge
@@ -374,7 +374,7 @@ M=(
   $'对账任务阻断不按编码分项\tinsight/jobs.py\t            blocked[code] = blocked.get(code, 0) + 1\t            blocked["blocked"] = blocked.get("blocked", 0) + 1\ttests/test_sie03_db.py'
   $'对账任务截断标记少报\tinsight/jobs.py\t"truncated": len(plans) >= limit, "outcomes": counts, "blocked"\t"truncated": len(plans) > limit, "outcomes": counts, "blocked"\ttests/test_sie03_db.py'
   $'对账命令行不先核对模板与读者\tinsight/jobs_cli.py\t        await jobs.check_reconcile_ready(ops, sie03)\t        pass\ttests/test_jobs_cli.py'
-  $'对账命令行 --all 取预测的候选学生\tinsight/jobs_cli.py\t"reconcile": SCORED_STUDENTS_SQL}\t"reconcile": PLAN_STUDENTS_SQL}\ttests/test_jobs_cli.py'
+  $'对账命令行 --all 取预测的候选学生\tinsight/jobs_cli.py\t"reconcile": SCORED_STUDENTS_SQL,\t"reconcile": PLAN_STUDENTS_SQL,\ttests/test_jobs_cli.py'
   $'对账命令行 --limit 不核对范围\tinsight/jobs_cli.py\t        if a.cmd in ("sweep", *_ALL_SQL) and not 1 <= a.limit <= 100_000:\t        if a.cmd in ("sweep", "predict") and not 1 <= a.limit <= 100_000:\ttests/test_jobs_cli.py'
   # 触发规则定时评估（specs/sie-triggers-evaluate-job）
   $'触发任务不按 limit 截断\tinsight/jobs.py\t    batch = list(students)[:limit]\t    batch = list(students)\ttests/test_sie03_db.py'
