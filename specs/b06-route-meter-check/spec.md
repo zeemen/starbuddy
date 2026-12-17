@@ -1,6 +1,6 @@
 # B06① 模型路由接口核对计量预留与去重 · spec
 
-- 状态：**草稿，待人确认**（第五节六条）。确认后做实现 PR，首行 `[NEEDS-HUMAN]`（计量、迁移、权限）。
+- 状态：**已确认（2026-12-17，第五节六条按默认）**。下一步做实现 PR，首行 `[NEEDS-HUMAN]`（计量、迁移、权限）。
 - 来源：w13 B06 第①条（`docs/gates/w13-debt-and-decisions.md`）；`specs/model-router-sprint1/lessons.md` 待人确认 7；
   `specs/adapter-zhixing-sprint2/lessons.md`“计量缺口按默认写成已接受风险（待人签字）”。
 
