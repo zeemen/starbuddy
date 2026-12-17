@@ -325,7 +325,12 @@ def create_app(
         # 0086 执行后不用重启即生效
         if settings.route_clients and not await route_guard.available(p):
             log.warning(json.dumps({"event": "route_meter_check_unavailable", "reason": "migration_0086_missing"}, ensure_ascii=False))
-        state["service"] = IngestService(settings, p, client, mastery=engine, processing=state["processing"])
+        # 能力观察与错因的证据等级（B18，迁移 0087）：缺列时按旧语句写并告警一次，执行 0087 后重启生效（spec 第五节 #5）
+        inference_level = await store.inference_level_available(p)
+        if not inference_level:
+            log.warning(json.dumps({"event": "inference_level_unavailable", "reason": "migration_0087_missing"}, ensure_ascii=False))
+        state["service"] = IngestService(settings, p, client, mastery=engine, processing=state["processing"],
+                                         inference_level=inference_level)
         state["plan"] = (p, client)
         if settings.diagnosis_presenter == "synthetic":
             try:

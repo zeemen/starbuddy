@@ -1675,6 +1675,23 @@ M+=(
   ["路由计量：返回预留时间"]="$(afr "$RMC" "'RETURN CASE WHEN v_at > v_since THEN ''live'' ELSE ''stale'' END;'" "'RETURN CASE WHEN v_at > v_since THEN ''live'' ELSE ''stale:'' || v_at::text END;'")"
 )
 
+# B18 能力观测与错因带证据等级（0087，specs/b18-observation-evidence-level 第三节第 1 条）：
+# 由 79zzd 发现（授权类的同时由 80 的快照发现）。DBMUT_FILTER=推断等级 只跑这一组
+M+=(
+  ["推断等级：观测允许 C 级"]="ALTER TABLE platform.skill_observation DROP CONSTRAINT skill_observation_evidence_level, ADD CONSTRAINT skill_observation_evidence_level CHECK (evidence_level IN ('A', 'B', 'C'));"
+  ["推断等级：错因不设约束"]="ALTER TABLE platform.error_attribution DROP CONSTRAINT error_attribution_evidence_level;"
+  ["推断等级：观测不分大小写"]="ALTER TABLE platform.skill_observation DROP CONSTRAINT skill_observation_evidence_level, ADD CONSTRAINT skill_observation_evidence_level CHECK (upper(evidence_level) IN ('A', 'B'));"
+  ["推断等级：错因允许空串"]="ALTER TABLE platform.error_attribution DROP CONSTRAINT error_attribution_evidence_level, ADD CONSTRAINT error_attribution_evidence_level CHECK (evidence_level IN ('A', 'B', ''));"
+  ["推断等级：观测列不可空"]="UPDATE platform.skill_observation SET evidence_level = 'B' WHERE evidence_level IS NULL; ALTER TABLE platform.skill_observation ALTER COLUMN evidence_level SET NOT NULL;"
+  ["推断等级：学习服务可改观测等级"]="GRANT UPDATE (evidence_level) ON platform.skill_observation TO starbuddy_learning; CREATE POLICY t_iel_upd ON platform.skill_observation FOR UPDATE TO starbuddy_learning USING (true) WITH CHECK (true);"
+  ["推断等级：学习服务可改错因等级"]="GRANT UPDATE (evidence_level) ON platform.error_attribution TO starbuddy_learning;"
+  ["推断等级：洞察服务读不到观测等级"]="REVOKE SELECT (evidence_level) ON platform.skill_observation FROM starbuddy_insight;"
+  ["推断等级：洞察服务读不到错因等级"]="REVOKE SELECT (evidence_level) ON platform.error_attribution FROM starbuddy_insight;"
+  ["推断等级：洞察服务可改等级"]="GRANT UPDATE (evidence_level) ON platform.skill_observation TO starbuddy_insight;"
+  ["推断等级：BFF 可读观测等级"]="GRANT SELECT (evidence_level) ON platform.skill_observation TO starbuddy_bff;"
+  ["推断等级：复核角色可读错因等级"]="GRANT SELECT (evidence_level) ON platform.error_attribution TO starbuddy_review;"
+)
+
 # LT-06 内部成员测试运营（0059 问题反馈与退出测试，specs/launch-lt06-internal-test-ops）：由 79zg 发现（授权类的同时由 80 的快照发现，
 # 清单类的同时由 79p 发现）。DBMUT_FILTER=内测 只跑这一组
 FB_CHECK="submitter_account_id = platform.current_account_id() AND status = 'new' AND status_changed_at IS NULL AND status_changed_by IS NULL"

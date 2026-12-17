@@ -72,7 +72,7 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "up --dsn-env PRIMARY_DSN --target-label staging --to 0074 --confirm staging:up:<个数>:0074" in s33
     assert "一次到 0066" not in t and "最后版本 0066" not in t
     migs = sorted(p.name[:4] for p in (ROOT / "db" / "migrations").glob("*.up.sql"))
-    assert migs[-1] == "0086", "新增迁移后同步手册 3.2、3.3、第 4 节第 7 / 7a / 7b 步与核对清单 D2、4-12a、4-12b、4-12c"
+    assert migs[-1] == "0087", "新增迁移后同步手册 3.2、3.3、第 4 节第 7 / 7a / 7b / 7c 步与核对清单 D2、4-12a、4-12b、4-12c、4-12d"
     for v in migs[66:74]:  # 0067–0074 在 3.3 第 2 步逐个说明
         assert v in s33, v
     assert "0079" in s33 and "执行之前删除的二次确认一律出错" in s33, "0079 与当前 BFF 镜像的依赖写在 3.3 第 2 步"
@@ -88,7 +88,8 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert s4.index("web Service 的地址必须是 VPC 内网地址") < step, "第 6 步的说明留在第 6 步"
     s32 = t[t.index("\n### 3.2 "):t.index("\n### 3.3 ")]
     assert "--confirm staging-replica:up:<个数>:0084" in s32 and "--to 0085 --confirm staging-replica:up:<个数>:0085" in s32
-    assert "--confirm staging-replica:up:<个数>:0086" in s32 and "platform.route_meter_check(uuid)" in s32
+    assert "--to 0086 --confirm staging-replica:up:<个数>:0086" in s32 and "platform.route_meter_check(uuid)" in s32
+    assert "--confirm staging-replica:up:<个数>:0087" in s32 and "分五批" in s32 and "'evidence_level', 'SELECT'" in s32
     # 0085（B12 两人审核）不随 0075–0084：审核台新镜像上线、在职 staff 至少两名之后单独执行（第 7a 步，2026-12-17）
     assert "0085（审核台两人审核" in s33 and "不随这一批" in s33
     assert "--to 0084 --confirm staging:up:<个数>:0084" in s4[step:]
@@ -97,7 +98,13 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     # 0086（B06① 路由核对计量）排在 0085 之后：0085 执行之后单独执行（第 7b 步），学习服务镜像不用换
     assert "0086（模型路由接口核对计量" in s33 and "也不随这一批" in s33
     step86 = s4.index("**迁移 0086")
-    assert step85 < step86 and "--confirm staging:up:<个数>:0086" in s4[step86:] and "down --dsn-env PRIMARY_DSN --target-label staging --to 0085" in s4[step86:]
+    assert step85 < step86 and "--to 0086 --confirm staging:up:<个数>:0086" in s4[step86:] and "down --dsn-env PRIMARY_DSN --target-label staging --to 0085" in s4[step86:]
+    # 0087（B18 观测与错因带等级）排在 0086 之后：0086 执行之后单独执行（第 7c 步），执行后重启学习服务
+    assert "0087（能力观测与错因带证据等级" in s33 and "同样不随这一批" in s33 and "执行之后要重启学习服务" in s33
+    step87 = s4.index("**迁移 0087")
+    tail87 = s4[step87:s4.index("7. **服务间 readyz", step87)]
+    assert step86 < step87 and "--confirm staging:up:<个数>:0087" in tail87 and "--to 0086 --confirm staging:down:<个数>:0086" in tail87
+    assert tail87.count("rollout restart deployment/learning") == 2, "执行后、回滚后都重启学习服务"
     assert "这一题的答案家长能看到，也能删掉。" in s4[step:]
     page = (ROOT / "apps" / "web" / "src" / "app" / "onboarding" / "[studentId]" / "page.tsx").read_text(encoding="utf-8")
     assert "这一题的答案家长能看到，也能删掉。" in page, "手册核对的页面提示要与前端一致"
@@ -106,11 +113,13 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "--to 0074" in row311 and "最后版本 0074" in row311, "核对清单 3-11 与手册 3.3 一致"
     row = re.search(r"^\| 4-12a \|([^\n]*)$", cl, re.M)
     assert row and "0075" in row.group(1) and "0076" in row.group(1) and "0077" in row.group(1) and "0078" in row.group(1) and "0079" in row.group(1) and "0080" in row.group(1) and "0081" in row.group(1) and "0082" in row.group(1) and "0083" in row.group(1) and "0084" in row.group(1) and "这一题的答案家长能看到，也能删掉。" in row.group(1)
-    assert cl.index("| 4-12 |") < cl.index("| 4-12a |") < cl.index("| 4-12b |") < cl.index("| 4-12c |") < cl.index("| 4-13 |")
+    assert cl.index("| 4-12 |") < cl.index("| 4-12a |") < cl.index("| 4-12b |") < cl.index("| 4-12c |") < cl.index("| 4-12d |") < cl.index("| 4-13 |")
     row85 = re.search(r"^\| 4-12b \|([^\n]*)$", cl, re.M).group(1)
     assert "0085" in row85 and "至少两名" in row85 and "--to 0085 --confirm staging:up:<个数>:0085" in row85
     row86 = re.search(r"^\| 4-12c \|([^\n]*)$", cl, re.M).group(1)
-    assert "0086" in row86 and "0085 已执行" in row86 and "staging:up:<个数>:0086" in row86
+    assert "0086" in row86 and "0085 已执行" in row86 and "--to 0086 --confirm staging:up:<个数>:0086" in row86
+    row87 = re.search(r"^\| 4-12d \|([^\n]*)$", cl, re.M).group(1)
+    assert "0087" in row87 and "0086 已执行" in row87 and "staging:up:<个数>:0087" in row87 and "重启学习服务" in row87
 
 
 def test_rehearsal_targets_replica_with_tls():

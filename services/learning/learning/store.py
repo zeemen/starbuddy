@@ -351,24 +351,40 @@ async def _insert_attempt(conn, a: dict, attempt_id: str, response_evidence_id: 
     )
 
 
-async def _insert_attribution(conn, a: dict, *, student_id, subject, ctx) -> None:
+# ---------- 能力观测与错因的证据等级（迁移 0087，specs/b18-observation-evidence-level） ----------
+# 0087 加的列：两张表都有才写等级；启动时查一次（app.py），缺列时按旧语句写（spec 第五节 #5），执行 0087 后重启生效
+INFERENCE_LEVEL_SQL = ("SELECT count(*) = 2 FROM pg_attribute WHERE attname = 'evidence_level' AND NOT attisdropped"
+                       " AND attrelid IN ('platform.skill_observation'::regclass, 'platform.error_attribution'::regclass)")
+
+
+async def inference_level_available(pool) -> bool:
+    return bool(await pool.fetchval(INFERENCE_LEVEL_SQL))
+
+
+async def _insert_attribution(conn, a: dict, *, student_id, subject, ctx, level: str | None, with_level: bool) -> None:
+    """level：本次请求推导的证据等级（A / B；v0 路径为空）。with_level 为假（0087 未执行）时不写这一列。"""
+    args = [student_id, subject, local_id(a["skill_node"]) if "skill_node" in a else None, a["subject_category"],
+            a["cross_subject_category"], _num(a["confidence"]), a["algorithm_version"], a["evidence_ids"], ctx["request_id"]]
+    col, val = (", evidence_level", ", $10") if with_level else ("", "")
     await conn.execute(
-        """INSERT INTO platform.error_attribution (student_id, subject, skill_local_id, subject_category, cross_subject_category,
-             confidence, algorithm_version, evidence_ids, source_request_id)
+        f"""INSERT INTO platform.error_attribution (student_id, subject, skill_local_id, subject_category, cross_subject_category,
+             confidence, algorithm_version, evidence_ids, source_request_id{col})
            VALUES ($1::uuid, $2::platform.subject, $3, $4, $5::platform.cross_subject_error, $6::text::numeric, $7,
-                   $8::text[]::uuid[], $9::uuid)""",
-        student_id, subject, local_id(a["skill_node"]) if "skill_node" in a else None, a["subject_category"],
-        a["cross_subject_category"], _num(a["confidence"]), a["algorithm_version"], a["evidence_ids"], ctx["request_id"],
+                   $8::text[]::uuid[], $9::uuid{val})""",
+        *args, *([level] if with_level else []),
     )
 
 
-async def _insert_observation(conn, o: dict, *, student_id, subject, ctx) -> None:
+async def _insert_observation(conn, o: dict, *, student_id, subject, ctx, level: str | None, with_level: bool) -> None:
+    """level、with_level 同 _insert_attribution。"""
+    args = [student_id, subject, local_id(o["skill_node"]), o["outcome"], o.get("local_level"), _num(o["confidence"]),
+            o["algorithm_version"], o["evidence_ids"], ctx["request_id"]]
+    col, val = (", evidence_level", ", $10") if with_level else ("", "")
     await conn.execute(
-        """INSERT INTO platform.skill_observation (student_id, subject, skill_local_id, outcome, local_level, confidence,
-             algorithm_version, evidence_ids, source_request_id)
-           VALUES ($1::uuid, $2::platform.subject, $3, $4, $5, $6::text::numeric, $7, $8::text[]::uuid[], $9::uuid)""",
-        student_id, subject, local_id(o["skill_node"]), o["outcome"], o.get("local_level"), _num(o["confidence"]),
-        o["algorithm_version"], o["evidence_ids"], ctx["request_id"],
+        f"""INSERT INTO platform.skill_observation (student_id, subject, skill_local_id, outcome, local_level, confidence,
+             algorithm_version, evidence_ids, source_request_id{col})
+           VALUES ($1::uuid, $2::platform.subject, $3, $4, $5, $6::text::numeric, $7, $8::text[]::uuid[], $9::uuid{val})""",
+        *args, *([level] if with_level else []),
     )
 
 
@@ -443,9 +459,10 @@ async def published_map_versions(pool, subject: str) -> list[str]:
 
 
 async def persist(pool, *, method, key, lease_token, request, response, verified, attempt_ids, summary_base,
-                  attrs: Attributes = V0, new_attempts: bool = True) -> dict:
+                  attrs: Attributes = V0, new_attempts: bool = True, inference_level: bool = False) -> dict:
     """一个事务写完全部行，并把幂等记录推进到 succeeded。返回结果摘要。
     C 级证据（迁移 0017、ADR 15）照常写证据、作答、判分结果，不写能力观察与错因。
+    inference_level：0087 已执行（启动时查），能力观察与错因带上本次请求的证据等级（A / B）。
     new_attempts = False：过程诊断引用的是已落库的作答（specs/zhixing-process-diagnose），不写作答行；
     作答证据与判分时那条相同，按“同一证据重试”跳过，只写观察与错因。"""
     ctx = request["context"]
@@ -495,9 +512,11 @@ async def persist(pool, *, method, key, lease_token, request, response, verified
                 )
             if attrs.learner_model_updated:
                 for o in response["result"].get("observations", []):
-                    await _insert_observation(conn, o, student_id=student_id, subject=subject, ctx=ctx)
+                    await _insert_observation(conn, o, student_id=student_id, subject=subject, ctx=ctx,
+                                              level=attrs.evidence_level, with_level=inference_level)
                 for a in response["result"].get("error_attributions", []):
-                    await _insert_attribution(conn, a, student_id=student_id, subject=subject, ctx=ctx)
+                    await _insert_attribution(conn, a, student_id=student_id, subject=subject, ctx=ctx,
+                                              level=attrs.evidence_level, with_level=inference_level)
             await conn.execute(
                 """UPDATE platform.ingest_request
                       SET status = 'succeeded', summary = $3::jsonb, lease_token = NULL, lease_until = NULL
