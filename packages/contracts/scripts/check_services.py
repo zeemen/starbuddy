@@ -64,15 +64,16 @@ TOOLS = {
         "insight.predict": ("InsightPredictRequest", "InsightPredictResponse"),
         "insight.reconcile": ("InsightReconcileRequest", "InsightReconcileResponse"),
         "insight.record": ("InsightRecordRequest", "InsightRecordResponse"),
-        "insight.export": ("InsightExportRequest", "InsightExportResponse"),
-        "insight.erase": ("InsightEraseRequest", "InsightEraseResponse"),
         "insight.report": ("InsightReportRequest", "InsightReportResponse"),  # SIE-02b 第二步追加（首份画像报告）
     },
 }
 WRITE_TOOLS = {
     "knowledge": {"evidence.write"},
-    "insight": {"insight.dispute", "insight.dispute_withdraw", "insight.predict", "insight.record", "insight.export", "insight.erase"},
+    "insight": {"insight.dispute", "insight.dispute_withdraw", "insight.predict", "insight.record"},
 }
+# 数据权利（导出、删除）不经洞察服务：BFF 按家长会话直连 0035 的库函数（specs/b15-export-erase-wiring，2026-12-16 用户确认）。
+# 这两个工具名与路径不得回到洞察服务契约里
+DATA_RIGHTS_TOOLS = {"insight.export", "insight.erase"}
 PUBLIC_TOOLS = {"node.resolve", "node.get", "node.path", "page.get", "item.search", "item.similar", "rubric.get"}
 # 响应里允许的自由文本：(owner, prop)。公共层是教研审核过的内容；洞察服务只允许模板渲染的陈述。
 FREE_TEXT_ALLOW = {
@@ -305,6 +306,11 @@ def check_structure(docs: dict, errors: list[str]) -> None:
         extra = op_ids - {t.replace(".", "_") for t in tools}
         if extra:
             errors.append(f"{svc}：有不在 KGE / SIE 工具清单里的操作 {sorted(extra)}")
+        if svc == "insight":
+            back = sorted(t for t in DATA_RIGHTS_TOOLS
+                          if t in tools or f"/v0/{t}" in doc.get("paths", {}) or t.replace(".", "_") in op_ids)
+            if back:
+                errors.append(f"insight：导出与删除不经洞察服务（B15，BFF 直连 0035），契约里不得再有 {back}")
         for tool, (req_name, resp_name) in tools.items():
             path = f"/v0/{tool}"
             op = doc.get("paths", {}).get(path, {}).get("post")

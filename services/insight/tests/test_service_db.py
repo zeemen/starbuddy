@@ -159,15 +159,14 @@ async def test_http_layer_guards(insightdb):
         r = await client.post("/v0/insight.claims", json={"context": agent_ctx(S1)}, headers={"host": "evil.example",
                               "authorization": "Bearer synthetic-orchestrator-to-insight-cred-01"})
         assert r.status_code == 400
-        # 导出与删除：0035 的库函数只授 BFF 会话，缺省不接线 → 501（fail closed）；编排层调不了（准入 403）
+        # 导出与删除不经洞察服务（B15，BFF 直连 0035）：契约里没有这两条路径，服务不注册路由，哪个调用方都 404（ToolCore 层见 test_service_unit）
+        guardian_body = copy.deepcopy(C.doc["components"]["examples"]["InsightReportRequest"]["value"])  # 借一份带家长 actor 的请求体
         for tool in ("insight.export", "insight.erase"):
-            name = C.tools[tool].request_schema.removesuffix("Request")
-            body = copy.deepcopy(C.doc["components"]["examples"][f"{name}Request"]["value"])
-            r = await call(client, tool, body, "bff")
-            assert r.status_code == 501 and r.json()["code"] == "METHOD_NOT_IMPLEMENTED" and C.problem_errors(r.json()) == []
-            r = await call(client, tool, {"context": agent_ctx(S1)}, "orchestrator")
-            assert r.status_code == 403
-
+            assert tool not in C.tools
+            for caller, body in (("bff", guardian_body), ("orchestrator", {"context": agent_ctx(S1)})):
+                r = await call(client, tool, body, caller)
+                assert r.status_code == 404
+            assert f"/v0/{tool}" not in {getattr(rt, "path", None) for rt in client.app.routes}
 
 async def test_response_contract_violation_is_500(insightdb):
     await seed(insightdb)
