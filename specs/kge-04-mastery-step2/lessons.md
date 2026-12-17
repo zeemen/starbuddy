@@ -252,4 +252,10 @@ contract-test 通过；contract-mutation 194 个全部被发现；learning-test 
 - **AC**：归节配置与衔接短语都是合成值，待教研与产品负责人审（第一步 #20，必停）。
 - **AD**：周报对每个学生、每个可见学科串行调 ensure（每次最多约 5 秒），学生多时总耗时线性增长；分批或并发随调度器（ADR 03 / 10）一起定。
 - **AE**：0037 修订后需在副本重新演练。
+- **AF**（2026-12-17，查 `test_blocked_compile_falls_back_and_records` 偶发超时时发现）：0037 的 `profile_page_check_guard` 触发器查询里
+  两个 `jsonb_array_elements` 函数扫描按默认行数估算（100 × 50），估算成本约 33 万，超过 Postgres 默认 `jit_above_cost`（10 万），
+  所以每写一条阻断记录都要 JIT 编译约 80 个函数（实测约 25–30 ms，查询本身不到 1 ms），每个新后端第一次还要加载 libLLVM（约 118 MB；
+  本机冷缓存约 0.1 秒，慢磁盘或高负载机器上更久）。会话开始的预算是 800 ms（合成配置），冷后端上的阻断编译可能因此超时退回纯模板。
+  测试侧已改为不计时（只有超时用例显式计时）；库侧是否给该函数加 `SET jit = off`（或给函数扫描写行数估算）、或在连接 / 角色上关 JIT，
+  要改迁移（必停项），由人决定。
 - 陈述—判断一致性测试没有单独的 make 目标，随 `learning-test` 与 `insight-test` 进入 `make check`。
