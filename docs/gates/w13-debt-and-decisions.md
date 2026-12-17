@@ -79,12 +79,12 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 | B14 | 未变 | 只有 `syn.*` 模板，`external_claim_templates` 为空；`TODO_COPY` 占位随新功能增加 | `services/bff/config/shell.json`；`services/insight/config/claims.synthetic.json` |
 | B15 | 部分完成 | 授权再核对已接线（缺省 `DbActorVerifier` 调 0044 草稿 `insight.verify_actor`，不可用时一律不通过）。导出、删除定为 BFF 直连 0035，两个工具移出洞察服务契约草稿（B15 规格）。剩余：0044 由人执行 | `db/migrations/0044_insight__verify_actor.up.sql`；`services/insight/insight/service/app.py`；`specs/b15-export-erase-wiring/spec.md` |
 | B16 | 部分完成 | 档案页已有表并进删除清单（0037）；迁移草稿 0083：staff 七表守卫、`trial_claim` 学生键置空、验证码表进删除清单，限流表靠 0063 留存兜底（2 天）。剩余：库外存储、计量流水、14 周岁以上本人入口、导出不含原始作答；0083 待人执行 | `db/migrations/0037_platform__mastery_node_keys.up.sql`；`db/migrations/0063_platform__retention_purge.up.sql`；`db/migrations/0083_platform__erasure_coverage_gaps.up.sql` |
-| B17 | 未变 | `evidence_read` 仍按 `can_read_student` 放行 | `db/migrations/0004_platform__evidence.up.sql` |
+| B17 | 部分完成 | 迁移草稿 0082 收回 BFF 对证据、作答、能力观测、错因、判分、判分维度 6 张表的读权限与读策略。剩余：0082 由人执行 | `db/migrations/0082_platform__bff_evidence_revoke.up.sql`；`specs/b17-guardian-evidence-scope` |
 | B18 | 部分完成 | KGE 掌握计算排除 C 级、B 级封顶；洞察服务 11-29 补齐（C 级不进判断、“成立”要 A 级、等级未知按 B）；申诉期间原证据不降级 11-22 已定；非键盘通道一律 400（LT-04），现在只有 A（键盘）与 C（申诉）。剩余：`skill_observation` 等级标记（要迁移）；输入通道服务上线后的定级口径（人） | `services/learning/learning/mastery/evidence.py`；`specs/sie-evidence-level-claims`；`services/learning/learning/attributes.py`；`specs/appeal-original-evidence` |
 | B19 | 未变 | 生产标识仍是占位；密钥备份、连接器、分支保护没有核验记录 | `.claude/hooks/guard.py` |
 | B20 | 部分完成 | ADR 09、10 已于 10-09 采纳；阿里云华北 2，staging 阶段 A / B 已建，阶段 C 暂缓。剩余：ICP、等保；没有已批准的供应商 | `specs/launch-lt03-cloud-staging/`；`specs/launch-test-2026/spec.md` |
 | B21 | 部分完成 | staging 用“白名单固定码 + 不投递”的发送方，可以启动；pilot、生产仍没有短信供应商；删除二次确认的短信复核未变 | `services/bff/src/http/sms.ts` |
-| B22 | 未变 | 四项仍在进程内 | `services/bff/src/main.ts`；`services/bff/src/trust/exports.ts`；`services/bff/src/trust/proof.ts`；`services/insight/insight/service/tools.py` |
+| B22 | 部分完成 | 四项代码侧全部完成（异议幂等 0070；近期登录 0079；提醒计时 0080；导出包 0081）。剩余：0079–0081 由人执行，执行前对应接口出错 | `services/bff/src/main.ts`；`services/bff/src/trust/exports.ts`；`services/bff/src/trust/proof.ts`；`services/insight/insight/service/tools.py` |
 | B23 | 未变（工程侧有辅助） | staging 由人登记同意文本版本（`BFF_CONSENT_VERSIONS`），拒收合成版本；真实同意书、按年龄区分、`purpose_grant` 都没有 | `services/bff/src/http/routes.ts` |
 | B24 | 未变（范围扩大） | 迁移已到 0064；0010–0064 除 0016 外都是草稿，没有执行或演练记录；staging 有 RDS 但没有数据；新增上线顺序约束（0058 先于学习服务；0045–0050 与考情库代码同一窗口） | `db/migrations/`；`specs/launch-lt03-cloud-staging/lessons.md`；`specs/launch-test-2026/todo-by-owner.md` |
 
