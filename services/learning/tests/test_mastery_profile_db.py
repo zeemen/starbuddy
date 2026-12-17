@@ -50,10 +50,13 @@ async def templates(mpools):
 @pytest.fixture
 async def pages(mpools, templates):
     app_pool, _ = mpools
-    # 这些用例测编译、一致性检查与读取，不测计时：默认预算放宽到 10 秒，免得慢机器（CI）上超时退回纯模板。
-    # 超时行为由 test_budget_exceeded_returns_template_only_without_writing 显式传 budget 单独测。
+    # 这些用例测编译、一致性检查、阻断记录与读取，不测计时：触发点预算一律置空（asyncio.wait_for 的 timeout=None 即不限时），
+    # 结果只由编译本身决定，与机器快慢无关。只放宽预算不够：0037 的 profile_page_check_guard 触发器查询估算成本超过 jit_above_cost，
+    # 每个新后端第一次写阻断记录都要加载 libLLVM（约 118 MB）并 JIT 编译，慢机器上耗时没有上限（PR #183 的 CI 上第一例等满 10 秒）；
+    # 在夹具里预热也只能热一个后端，连接池里其余后端第一次照样要付这笔开销。
+    # 计时行为只由 test_budget_exceeded_returns_template_only_without_writing 显式传 budget 测；生产预算与配置不变。
     cfg = PF.synthetic_profile_config()
-    return PF.ProfilePages(app_pool, dataclasses.replace(cfg, budgets={k: 10.0 for k in cfg.budgets}))
+    return PF.ProfilePages(app_pool, dataclasses.replace(cfg, budgets={k: None for k in cfg.budgets}))
 
 
 async def put_claim(admin, student: str, key: str = "syn.mastery.stable", status: str = "established", *, gate: str = "stable",
