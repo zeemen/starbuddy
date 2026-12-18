@@ -11,6 +11,7 @@ name: check
 #   事件                     跑什么                                    计费分钟（实测基数见下）
 #   ───────────────────────  ────────────────────────────────────────  ──────────────────
 #   pull_request             各组 -light（去掉全部 *-mutation）+ cjk-path  ≈ 76 + 5
+#     且改了 db/tests/**       另加 db-mutation（12 片）                  另加 ≈ 264（每推一次）
 #   push 到 main             各组 -light（同上）+ cjk-path               ≈ 76 + 5
 #   workflow_dispatch        默认只跑 *-mutation + db-mutation          ≈ 478
 #     （scope=light / full 可手动选别的）                               （full ≈ 554）
@@ -20,8 +21,9 @@ name: check
 # 所以两份合起来仍是全量，没有任何检查掉出去。
 #
 # ★ 代价（明说，不藏）：变异测试不再守护每一次推送与合并。
-#   main 上的每个提交只有 -light 把关；*-mutation（28 个目标）与 db-mutation（1251 个变异）
-#   要靠手动触发（Actions → check → Run workflow）。
+#   main 上的每个提交只有 -light 把关；*-mutation（28 个目标）要靠手动触发（Actions → check → Run workflow）；
+#   db-mutation（1251 个变异）除手动触发外，只在 PR 改了 db/tests/** 时自动跑（2026-12-18 用户决定：
+#   PR #193 之前“守卫认函数属主 authz”这条变异在 main 上存活过，改测试的 PR 没人手动跑变异就没发现）。
 #   风险：判分、掌握计算、计量加锁、RLS 这些只由变异测试发现的回归，可能在 main 上躺到下一次手动跑才暴露。
 #   因此约定：改动 db/migrations、判分与掌握计算、计量与权益、RLS 与权限策略时，
 #   合并前必须手动跑一次 scope=mutation（另见 CLAUDE.md“必须停下来请人确认的变更”）。
@@ -215,17 +217,50 @@ jobs:
       - name: make cjk-path-test（检出目录含中文，严格模式）
         run: make cjk-path-test CONTRACT_STRICT=1 PYTHON=.venv-contracts/bin/python PGBIN=/usr/lib/postgresql/16/bin
 
-  # 数据库变异测试（db/tests/mutations.sh，1251 个变异）：只在手动触发且 scope 为 mutation / full 时跑。
+  # PR 是否改了 db/tests/**（决定 PR 上跑不跑 db-mutation）。pull_request 事件检出的是合并提交，
+  # 第一个父提交是目标分支当前的提交，所以 HEAD^1..HEAD 恰好是这个 PR 合进去会带来的改动。
+  # 不用第三方的路径过滤 Action（少一个要固定哈希的依赖），也不用 paths 过滤整个工作流（被跳过的 PR 不上报必需检查）。
+  db-tests-changed:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2               # 合并提交与它的两个父提交
+
+      - name: 比较合并提交与目标分支的 db/tests/
+        id: diff
+        run: |
+          # git diff --quiet：0 = 没改，1 = 改了，其他 = 出错（出错就让这一步失败，不当成“没改”）
+          rc=0
+          git diff --quiet HEAD^1 HEAD -- db/tests/ || rc=$?
+          case "$rc" in
+            0) changed=false ;;
+            1) changed=true ;;
+            *) echo "git diff 失败（退出码 $rc）"; exit "$rc" ;;
+          esac
+          echo "db/tests/ 有改动：$changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+  # 数据库变异测试（db/tests/mutations.sh，1251 个变异）：手动触发且 scope 为 mutation / full 时跑；
+  # PR 改了 db/tests/** 时也跑（每推一次约 264 计费分钟；同一 PR 的新推送会取消旧运行，PR 上一片失败即早停）。
   # 这个脚本自己已经按 nproc 并行（DBMUT_JOBS，见 mutations.sh），所以 12 个分片买到的是墙上时间
   # （21 分钟 vs 单机 229 分钟），计费分钟并不因为分片而减少（12×21.6≈259，单机≈229；分片多花约 30 分钟的
-  # 启动开销）。分片保留 12 个：这一份现在只在发布前手动跑，那时等 21 分钟比等 3.8 小时值得。
+  # 启动开销）。分片保留 12 个：等 21 分钟比等 3.8 小时值得。
   # 分片按变异名排序后取模，12 个分片合起来正好覆盖全部，一个都不跳过；任何一片失败整个检查就失败。
   db-mutation:
-    if: github.event_name == 'workflow_dispatch' && (inputs.scope == 'mutation' || inputs.scope == 'full')
+    needs: db-tests-changed
+    # 手动触发时 db-tests-changed 被跳过；!cancelled() 让这里不因依赖被跳过而跟着跳过
+    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && (inputs.scope == 'mutation' || inputs.scope == 'full')) || (github.event_name == 'pull_request' && needs.db-tests-changed.outputs.changed == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
-      fail-fast: false
+      # 与 make-check 同：PR 上一片失败即早停（省计费分钟），手动触发要一次看全
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
