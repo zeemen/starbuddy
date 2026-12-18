@@ -68,6 +68,9 @@
    （接口定义里抽成 `CancelReason`）。家长确认、撤回孩子本人的请求：库函数只认发起人，404；家长拿的确认凭据不是本会话对这条请求签发的，
    先在凭据核对处得到 403 `CONFIRMATION_REQUIRED`（家长本来就能在列表里看到这条，不算泄露存在性）。家长再发起回 409。
    前端白名单（`apps/web/src/trust/view.ts` 的 `CANCEL_REASONS`）仍不含两个新值，`enum-drift` 的“有意更窄”登记留到 PR 3。
+   但洞察服务的禁用推断测试（`services/insight/tests/test_forbidden_inference_sie03.py::test_every_code_has_a_placeholder_mapping`）
+   要求接口定义里的每个撤回原因在 `apps/web/src/shell/copy.ts` 的 `ERASURE_CANCEL_REASON` 都有占位键（映射缺了前端才可能去渲染原文），
+   所以本 PR 先加两个占位（`data.cancel_reason.4`、`.5`，没有文案），文案随 PR 3 人写人审。第一次推送时漏了，CI 的 insight 组发现。
 8. **日志**：本人操作记 `audit_event`（`self_export`、`self_export_download`、`self_erasure_request`、`self_erasure_confirm`、`self_erasure_cancel`）
    与账号摘要，不记凭据与账号原文。没有新增日志字段（`LOG_FIELDS` 与三个 Python 服务逐项相同，`audit_event` 已在清单里）。
 9. **一处只在兑换时拦下的情形**：学生会话看不到家长发起的删除请求（RLS），所以家长那条已确认（冷静期中）时，本人导出在 BFF 这一层
