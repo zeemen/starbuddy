@@ -9,7 +9,7 @@ CI 把 make check 拆成并行任务：check-core 按 check-group-* 分 11 组�
 - PR 与 push 到 main 只跑轻量检查（各组的 check-group-<组名>-light = 该组去掉 *-mutation）；变异测试（各组的
   check-group-<组名>-mutation 与 db-mutation）在手动触发（workflow_dispatch，scope = mutation / full）时跑
   （2026-11-03 用户决定 PR 只跑轻量；PR #27、specs/ci-compute-diet 把 push 到 main 也改为只跑轻量）；
-  例外：PR 改了 db/tests/** 时另跑 db-mutation（2026-12-18 用户决定）；
+  例外：PR 改了 db/tests/** 或 db/migrations/** 时另跑 db-mutation（2026-12-18 用户决定）；
 - 对每一组，-light 与 -mutation 两份恰好互补，合起来就是整组，没有检查掉出去。"""
 from __future__ import annotations
 
@@ -87,22 +87,23 @@ def test_triggers_and_suite_split():
     assert WORKFLOW["env"]["SUITE"] == "${{ github.event_name == 'workflow_dispatch' && inputs.scope || 'light' }}"
     assert WORKFLOW["jobs"]["db-mutation"]["if"] == (
         "${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && (inputs.scope == 'mutation' || inputs.scope == 'full'))"
-        " || (github.event_name == 'pull_request' && needs.db-tests-changed.outputs.changed == 'true')) }}")
+        " || (github.event_name == 'pull_request' && needs.db-changed.outputs.changed == 'true')) }}")
     assert "if" not in WORKFLOW["jobs"]["make-check"]
 
 
-def test_db_mutation_on_pull_requests_that_touch_db_tests():
-    """2026-12-18 用户决定：PR 改了 db/tests/** 时自动跑 db-mutation（push 到 main 仍不跑）。
-    判断在 db-tests-changed 里做：比较合并提交与目标分支（HEAD^1）的 db/tests/，git diff 出错时失败而不是当成没改。"""
-    job = WORKFLOW["jobs"]["db-tests-changed"]
+def test_db_mutation_on_pull_requests_that_touch_db_tests_or_migrations():
+    """2026-12-18 用户决定：PR 改了 db/tests/** 或 db/migrations/** 时自动跑 db-mutation（push 到 main 仍不跑）。
+    判断在 db-changed 里做：比较合并提交与目标分支（HEAD^1）的这两个目录，git diff 出错时失败而不是当成没改。"""
+    assert "db-tests-changed" not in WORKFLOW["jobs"]
+    job = WORKFLOW["jobs"]["db-changed"]
     assert job["if"] == "github.event_name == 'pull_request'"
     assert job["outputs"]["changed"] == "${{ steps.diff.outputs.changed }}"
     checkout = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
     assert checkout["with"]["persist-credentials"] is False and checkout["with"]["fetch-depth"] == 2
     step = next(s for s in job["steps"] if s.get("id") == "diff")
-    assert "git diff --quiet HEAD^1 HEAD -- db/tests/" in step["run"]
+    assert "git diff --quiet HEAD^1 HEAD -- db/tests/ db/migrations/ " in step["run"]
     assert 'exit "$rc"' in step["run"] and 'echo "changed=$changed" >> "$GITHUB_OUTPUT"' in step["run"]
-    assert WORKFLOW["jobs"]["db-mutation"]["needs"] == "db-tests-changed"
+    assert WORKFLOW["jobs"]["db-mutation"]["needs"] == "db-changed"
     # push 到 main 不跑：if 里只有手动触发与 pull_request 两种事件
     assert "'push'" not in WORKFLOW["jobs"]["db-mutation"]["if"]
 
