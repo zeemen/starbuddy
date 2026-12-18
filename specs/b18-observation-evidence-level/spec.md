@@ -1,6 +1,6 @@
 # B18 能力观测与错因带证据等级 · spec
 
-- 状态：**已确认（2026-12-17，第五节七条按默认）**。下一步做实现 PR，首行 `[NEEDS-HUMAN]`（迁移、掌握与判断依据）。
+- 状态：**已确认（2026-12-17，第五节七条按默认）**；实现见本目录 lessons.md（迁移草稿 0087 待人执行）。
 - 来源：
   - w13 B18 剩余：“`skill_observation` 等级标记（要迁移）”（`docs/gates/w13-debt-and-decisions.md`）；
   - `specs/evidence-attributes-sprint1/lessons.md` 待人确认第 8 条（2026-11-30 更正后只剩这一项）；

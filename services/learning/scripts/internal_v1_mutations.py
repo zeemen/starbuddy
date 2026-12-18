@@ -29,13 +29,27 @@ TESTS = ["tests/test_internal_v1_guard.py", "tests/test_evidence_attributes.py",
          "tests/test_retest_service.py::test_answer_runs_process_diagnose_after_grade_and_its_failure_does_not_leak",
          # 放行口径跟着判分口径走（specs/zhixing-process-diagnose-subjective-meter）：简答再练、复测的接线
          "tests/test_practice_subjective.py::test_process_diagnose_rides_on_the_text_answer_reservation",
-         "tests/test_practice_subjective.py::test_retest_process_diagnose_rides_on_the_text_answer_reservation"]
+         "tests/test_practice_subjective.py::test_retest_process_diagnose_rides_on_the_text_answer_reservation",
+         "tests/test_inference_level.py"]  # 观测与错因带证据等级（specs/b18-observation-evidence-level）
 SV, AT, LM, APP, PR = ("learning/service.py", "learning/attributes.py", "learning/meter.py", "learning/app.py", "learning/processing.py")
 MC, PL, ST = "learning/map_check.py", "learning/plan.py", "learning/store.py"
 PAF, PRA, RTS, CF = "learning/process_after.py", "learning/practice/answer.py", "learning/retest/service.py", "learning/config.py"
 
 # 名字 → [(文件, 原文, 替换为), …]
 MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
+    # 观测与错因带证据等级（specs/b18-observation-evidence-level，迁移 0087；库层约束与授权的变异在 db/tests/mutations.sh 推断等级组）
+    "观测不写等级": [(ST, "level=attrs.evidence_level, with_level=inference_level)\n                for a in",
+                "level=attrs.evidence_level, with_level=False)\n                for a in")],
+    "错因不写等级": [(ST, "level=attrs.evidence_level, with_level=inference_level)\n            await conn.execute",
+                "level=attrs.evidence_level, with_level=False)\n            await conn.execute")],
+    "错因等级写死 A": [(ST, "        *args, *([level] if with_level else []),\n    )\n\n\nasync def _insert_observation",
+                  "        *args, *([\"A\"] if with_level else []),\n    )\n\n\nasync def _insert_observation")],
+    "观测等级写死 A": [(ST, "        *args, *([level] if with_level else []),\n    )\n\n\n# 复核原因",
+                  "        *args, *([\"A\"] if with_level else []),\n    )\n\n\n# 复核原因")],
+    "C 级也写观测与错因": [(ST, "            if attrs.learner_model_updated:\n", "            if True:\n")],
+    "启动不查列（一直不写等级）": [(APP, "inference_level = await store.inference_level_available(p)", "inference_level = False")],
+    "只查一张表就当列都在": [(ST, "SELECT count(*) = 2 FROM pg_attribute", "SELECT count(*) >= 1 FROM pg_attribute")],
+    "服务不把开关传给落库": [(SV, "inference_level=self.inference_level,", "inference_level=False,")],
     # 判分后接着跑过程诊断（specs/zhixing-process-diagnose-trigger：process_after.py、meter.follows_grade、两处接线、开关）
     "再练判分后不跑过程诊断": [(PRA, "    await process_after.after_grade(svc.ingest, body, summary, grade_basis=basis)\n", "    pass\n")],
     "复测判分后不跑过程诊断": [(RTS, "        await process_after.after_grade(svc.ingest, body, summary, grade_basis=basis)\n", "        pass\n")],

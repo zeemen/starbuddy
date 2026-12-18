@@ -86,6 +86,9 @@ learning-internal v1 已于 2026-10-20 签字为 1.1.0（specs/launch-lt04-learn
 `ROUTE_METER_NOT_LIVE`）；同一个 (学科, usage_id, 幂等键) 内容不同回 400 `ROUTE_REJECTED`（detail `ROUTE_IDEMPOTENCY_CONFLICT`），
 内容相同返回进程内缓存的结果。**0086 不要求先于本版本执行**：没执行时照旧放行（启动日志 `route_meter_check_unavailable`），
 执行后不用重启即生效；不新增环境变量。
+能力观测与错因的证据等级（迁移 0087，specs/b18-observation-evidence-level）：学习服务启动时核对一次两张表的 `evidence_level` 列在不在，
+在就写本次请求推导出的等级（A / B），不在就照旧写、不带等级（启动日志 `inference_level_unavailable`）。**0087 不要求先于本版本执行**，
+但执行后要重启学习服务才生效；不新增环境变量。
 
 ## 5.2 环境变量的反向核对（契约审查 A3）
 `deploy/tests/test_env_reads.py` 扫描各服务源码里读取环境变量的调用，被读取的名字都必须在 `env-inventory.yaml` 登记；白名单例外（运行时自带、

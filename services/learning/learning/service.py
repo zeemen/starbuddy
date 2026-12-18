@@ -47,13 +47,15 @@ BUSY_MAX_POLL_SECONDS = 2.0
 
 class IngestService:
     def __init__(self, settings: Settings, pool: asyncpg.Pool, client: httpx.AsyncClient,
-                 mastery: MasteryEngine | None = None, processing: bool = False) -> None:
+                 mastery: MasteryEngine | None = None, processing: bool = False, inference_level: bool = False) -> None:
         self.settings = settings
         self.pool = pool
         self.client = client
         self.mastery = mastery  # 掌握重算（KGE-04 第二步）；None = 不写掌握记录
         # 库层处理判据（LT-06，迁移 0059）：可用时每笔写入先问库（退出、删除、没有有效同意的学生 404 STUDENT_NOT_FOUND）
         self.processing = processing
+        # 能力观察与错因带证据等级（迁移 0087，specs/b18-observation-evidence-level）：启动时查到列才写
+        self.inference_level = inference_level
 
     async def _recompute_mastery(self, ctx: dict, summary: dict) -> None:
         """落库事务已提交：另起事务同步重算这次作答涉及的单元（第一步待人确认 #6）。
@@ -284,5 +286,5 @@ class IngestService:
         return await store.persist(
             self.pool, method=method, key=key, lease_token=c.lease_token, request=forward, response=response,
             verified=verified, attempt_ids=c.attempt_ids, summary_base=base, attrs=attrs,
-            new_attempts=recorded is None,
+            new_attempts=recorded is None, inference_level=self.inference_level,
         )

@@ -235,6 +235,7 @@ col|platform.error_attribution.confidence|starbuddy_insight|SELECT|SUPERUSER
 col|platform.error_attribution.created_at|starbuddy_insight|SELECT|SUPERUSER
 col|platform.error_attribution.cross_subject_category|starbuddy_insight|SELECT|SUPERUSER
 col|platform.error_attribution.evidence_ids|starbuddy_insight|SELECT|SUPERUSER
+col|platform.error_attribution.evidence_level|starbuddy_insight|SELECT|SUPERUSER
 col|platform.error_attribution.id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.error_attribution.id|starbuddy_insight|SELECT|SUPERUSER
 col|platform.error_attribution.skill_local_id|starbuddy_insight|SELECT|SUPERUSER
@@ -420,6 +421,7 @@ col|platform.skill_observation.algorithm_version|starbuddy_insight|SELECT|SUPERU
 col|platform.skill_observation.confidence|starbuddy_insight|SELECT|SUPERUSER
 col|platform.skill_observation.created_at|starbuddy_insight|SELECT|SUPERUSER
 col|platform.skill_observation.evidence_ids|starbuddy_insight|SELECT|SUPERUSER
+col|platform.skill_observation.evidence_level|starbuddy_insight|SELECT|SUPERUSER
 col|platform.skill_observation.id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.skill_observation.id|starbuddy_insight|SELECT|SUPERUSER
 col|platform.skill_observation.skill_local_id|starbuddy_insight|SELECT|SUPERUSER
