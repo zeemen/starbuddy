@@ -78,20 +78,23 @@ test('信任界面开关：默认全关；只在 dev / test 可开；staging、p
   assert.deepEqual([...trustFeatures({})], []);
   assert.deepEqual([...trustFeatures({ STARBUDDY_ENV: 'test' })], []);
   assert.deepEqual([...trustFeatures({ STARBUDDY_ENV: 'test', STARBUDDY_TRUST_UI: 'why, dispute,bogus' })], ['why', 'dispute']);
-  // LT-01：staging 可开上线测试范围内的全部块
-  assert.deepEqual([...trustFeatures({ STARBUDDY_ENV: 'staging', STARBUDDY_TRUST_UI: TRUST_FEATURES.join(',') })], [...TRUST_FEATURES]);
+  // LT-01：staging 可开上线测试范围内的全部块；学生本人的数据权利（B16）除外：等法律意见后由人改规则
+  assert.deepEqual([...trustFeatures({ STARBUDDY_ENV: 'staging', STARBUDDY_TRUST_UI: TRUST_FEATURES.join(',') })],
+                   TRUST_FEATURES.filter((f) => f !== 'self_data_rights'));
+  assert.deepEqual([...trustFeatures({ STARBUDDY_ENV: 'test', STARBUDDY_TRUST_UI: 'self_data_rights' })], ['self_data_rights']);
   for (const env of ['pilot', 'production']) {
     assert.deepEqual([...trustFeatures({ STARBUDDY_ENV: env, STARBUDDY_TRUST_UI: TRUST_FEATURES.join(',') })], [], env);
   }
   assert.equal(trustEnabled('reconcile', {}), false);
-  assert.deepEqual([...TRUST_FEATURES].sort(), ['data_rights', 'dispute', 'reconcile', 'report', 'weekly', 'why']);
+  assert.deepEqual([...TRUST_FEATURES].sort(), ['data_rights', 'dispute', 'reconcile', 'report', 'self_data_rights', 'weekly', 'why']);
 });
 
 test('预留位组件：关时返回 null；不发任何请求；只经开关判断（冲刺 5-H 的真实入口与请求见 tests/trust.test.ts）', () => {
   const slot = readFileSync(join(WEB, 'src/shell/TrustSlot.tsx'), 'utf8');
   assert.match(slot, /if \(!trustEnabled\(feature\)\) return null;/);
   assert.ok(!/fetch|shell-api|bff|use client|action/.test(code(slot)));
-  for (const f of src.filter((x) => /\.(tsx?)$/.test(x.path))) {
+  // src/lib/trust-api.ts 是信任界面唯一的 BFF 客户端（每个调用先过开关，tests/trust.test.ts 核对）：本人导出的 BFF 路径就叫 /student/data/export
+  for (const f of src.filter((x) => /\.(tsx?)$/.test(x.path) && x.path !== 'src/lib/trust-api.ts')) {
     assert.ok(!/insight\.(dispute|reconcile|export|erase)|\/(dispute|reconcile|export|erase)\b/.test(code(f.text)), f.path);
   }
 });

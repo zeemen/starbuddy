@@ -90,6 +90,19 @@ export const confirmErasure = (s: BffSession, student: string, request: string, 
 export const cancelErasure = (s: BffSession, student: string, request: string) =>
   call<{ request_id: string; status: string }>('data_rights', s, 'POST', `${S(student)}/erasure/${request}/cancel`);
 
+// ---------------------------------------------------------------- 学生本人的数据权利（开关 self_data_rights，B16 本人入口）
+// 路径里没有学生 ID：BFF 与库函数只从会话认本人（满 14 周岁、学生会话）。不满 14 周岁、家长会话、开关关：与表外路径同一个 404。
+const ME = '/student/data';
+/** 本人的删除申请（只列本人发起的）：页面与入口行用它判断“有没有本人入口”——200 才显示，404 一律不显示 */
+export const fetchOwnErasures = (s: BffSession) => call<unknown>('self_data_rights', s, 'GET', `${ME}/erasure`);
+export const createOwnExport = (s: BffSession) =>
+  call<{ export_job_id: string; status: string; expires_at: string; download_ref: string }>('self_data_rights', s, 'POST', `${ME}/export`);
+export const requestOwnErasure = (s: BffSession) => call<{ request_id: string; confirm_token: string }>('self_data_rights', s, 'POST', `${ME}/erasure`);
+export const confirmOwnErasure = (s: BffSession, request: string, confirmToken: string) =>
+  call<{ request_id: string; cooling_off_until: string }>('self_data_rights', s, 'POST', `${ME}/erasure/${request}/confirm`, { confirm_token: confirmToken });
+export const cancelOwnErasure = (s: BffSession, request: string) =>
+  call<{ request_id: string; status: string }>('self_data_rights', s, 'POST', `${ME}/erasure/${request}/cancel`);
+
 /**
  * 导出包下载的时限（PR 28 合并前安全审查第 4 条）：凭据在 BFF 一兑换就作废，包大或网络慢时按通用的 10 秒（src/lib/bff.ts）可能在读响应体时超时，
  * 家长只能重新发起导出。下载单独给 60 秒
@@ -102,6 +115,18 @@ export async function downloadExport(s: BffSession, student: string, job: string
   if (!trustEnabled('data_rights')) return { ok: false, status: 404 };
   const headers: Record<string, string> = { ...(await bffHeaders(s, true)), 'content-type': 'application/json' };
   const r = await bffFetch(`${bffBaseUrl()}/bff/v0${S(student)}/exports/${job}/download`, {
+    method: 'POST', headers, body: JSON.stringify({ download_ref: downloadRef }), cache: 'no-store', redirect: 'error',
+  }, EXPORT_DOWNLOAD_TIMEOUT_MS);
+  if (r === null) return { ok: false, status: 503 };
+  return r.ok ? { ok: true, body: r.text } : { ok: false, status: r.status };
+}
+
+/** 本人导出包的兑换（同一套一次性凭据；BFF 另核满 14 周岁、发起账号是本人、没有已确认的删除） */
+export async function downloadOwnExport(s: BffSession, job: string, downloadRef: string)
+  : Promise<{ ok: true; body: string } | { ok: false; status: number }> {
+  if (!trustEnabled('self_data_rights')) return { ok: false, status: 404 };
+  const headers: Record<string, string> = { ...(await bffHeaders(s, true)), 'content-type': 'application/json' };
+  const r = await bffFetch(`${bffBaseUrl()}/bff/v0${ME}/export/${job}/download`, {
     method: 'POST', headers, body: JSON.stringify({ download_ref: downloadRef }), cache: 'no-store', redirect: 'error',
   }, EXPORT_DOWNLOAD_TIMEOUT_MS);
   if (r === null) return { ok: false, status: 503 };

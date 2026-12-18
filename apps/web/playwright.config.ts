@@ -154,7 +154,8 @@ export default defineConfig({
       env: {
         ...serverEnv,
         STARBUDDY_BFF_URL: process.env['STARBUDDY_TRUST_BFF_URL'] ?? 'http://127.0.0.1:8788',
-        STARBUDDY_TRUST_UI: 'why,dispute,reconcile,weekly,data_rights',
+        // self_data_rights：学生本人的“我的数据”（B16 本人入口 PR 3），合成学生没有出生年月时一律 404，用例里临时给 GP 设一个
+        STARBUDDY_TRUST_UI: 'why,dispute,reconcile,weekly,data_rights,self_data_rights',
       },
     },
     {

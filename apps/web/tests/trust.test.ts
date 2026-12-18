@@ -261,6 +261,19 @@ test('删除申请：待确认 / 冷静期中 / 已撤回 / 已删除；回执�
   assert.deepEqual(rows[4]!.receipt, { tables: [['insight.claim', 3], ['platform.attempt', 12]], scopes: ['facts'] });
   assert.deepEqual(coolingLeft('2026-10-08T01:00:00Z', Date.parse('2026-10-01T00:00:00Z')), { days: 7, hours: 1 });
   assert.deepEqual(coolingLeft('2026-10-01T00:00:00Z', Date.parse('2026-10-02T00:00:00Z')), { days: 0, hours: 0 });
+  assert.deepEqual(rows.map((r) => r.initiator), [null, null, null, null, null], '没给发起人类型时为 null');
+});
+
+test('删除申请（0088，B16 本人入口）：发起人类型只认 guardian / student；本人发起的撤回原因 self、account_inactive 也认', () => {
+  const base = { status: 'cancelled', request_id: P1, requested_at: '2026-10-01T00:00:00Z', confirmed_at: null, cooling_off_until: null };
+  const rows = pickErasures({ requests: [
+    { ...base, initiator: 'student', cancel_reason: 'self' },
+    { ...base, initiator: 'guardian', cancel_reason: 'account_inactive' },
+    { ...base, initiator: 'parent', cancel_reason: 'bogus' },
+    { ...base, initiator: '__proto__', cancel_reason: 'confirm_expired' },
+  ] })!;
+  assert.deepEqual(rows.map((r) => r.initiator), ['student', 'guardian', null, null]);
+  assert.deepEqual(rows.map((r) => r.cancel_reason), ['self', 'account_inactive', null, 'confirm_expired']);
 });
 
 // ---------------------------------------------------------------- 周报
@@ -317,6 +330,17 @@ test('开关关时 BFF 客户端不发任何请求（按 404 返回）；打开�
       assert.deepEqual(r, { ok: false, status: 404, code: 'NOT_FOUND' });
     }
     assert.deepEqual(await api.downloadExport(s, C2, P1, `dl_${'0'.repeat(64)}`), { ok: false, status: 404 });
+    // 学生本人的数据权利（B16 本人入口，开关 self_data_rights）：同样不发请求
+    for (const r of [await api.fetchOwnErasures(s), await api.createOwnExport(s), await api.requestOwnErasure(s),
+                     await api.confirmOwnErasure(s, P1, 'a'.repeat(64)), await api.cancelOwnErasure(s, P1)]) {
+      assert.deepEqual(r, { ok: false, status: 404, code: 'NOT_FOUND' });
+    }
+    assert.deepEqual(await api.downloadOwnExport(s, P1, `dl_${'0'.repeat(64)}`), { ok: false, status: 404 });
+    process.env['STARBUDDY_TRUST_UI'] = 'why,dispute,reconcile,weekly,data_rights,report';
+    assert.deepEqual(await api.fetchOwnErasures(s), { ok: false, status: 404, code: 'NOT_FOUND' }, '其余开关都开、self_data_rights 不开：仍不发');
+    process.env['STARBUDDY_ENV'] = 'staging';
+    process.env['STARBUDDY_TRUST_UI'] = 'self_data_rights';
+    assert.deepEqual(await api.fetchOwnErasures(s), { ok: false, status: 404, code: 'NOT_FOUND' }, 'staging 不能开 self_data_rights');
     process.env['STARBUDDY_ENV'] = 'pilot';
     process.env['STARBUDDY_TRUST_UI'] = 'why,dispute,reconcile,data_rights';
     assert.deepEqual(await api.fetchDisputes(s, C2), { ok: false, status: 404, code: 'NOT_FOUND' }, 'pilot 以上开关一律关（LT-01 起 staging 可开）');
@@ -335,7 +359,7 @@ test('开关关时 BFF 客户端不发任何请求（按 404 返回）；打开�
 test('每个信任界面页面先过开关闸门（读会话之前）；下载路由先判断开关；BFF 调用只在 trust-api 里、每个都经开关', () => {
   const pages: [string, string][] = [
     ['src/trust/WhyPage.tsx', 'why'], ['src/trust/DisputesPage.tsx', 'dispute'], ['src/trust/DataRightsPage.tsx', 'data_rights'],
-    ['src/trust/WeeklyPage.tsx', 'weekly'],
+    ['src/trust/WeeklyPage.tsx', 'weekly'], ['src/trust/SelfDataPage.tsx', 'self_data_rights'],
   ];
   for (const [p, f] of pages) {
     const body = code(read(p));
@@ -350,8 +374,11 @@ test('每个信任界面页面先过开关闸门（读会话之前）；下载�
   const api = code(read('src/lib/trust-api.ts'));
   assert.match(api, /async function call<T>\(feature: TrustFeature[^]*?\{\n\s+if \(!trustEnabled\(feature\)\) return OFF;/);
   assert.match(api, /downloadExport[^]*?\{\n\s+if \(!trustEnabled\('data_rights'\)\)/);
+  assert.match(api, /downloadOwnExport[^]*?\{\n\s+if \(!trustEnabled\('self_data_rights'\)\)/);
+  const self = code(read('src/app/s/[studentId]/data/download/route.ts'));
+  assert.ok(self.indexOf("trustEnabled('self_data_rights')") < self.indexOf('await actionSession'));
   // 请求都经 bff.ts 的 bffFetch（明确超时、断连不抛出，内测前整改 P2），不直接调 fetch
-  assert.equal(api.match(/\bbffFetch\(/g)?.length, 2, '只有 call 与 downloadExport 两处请求');
+  assert.equal(api.match(/\bbffFetch\(/g)?.length, 3, '只有 call、downloadExport 与 downloadOwnExport 三处请求');
   assert.equal(api.match(/(^|[^.\w])fetch\(/gm), null, 'trust-api 不直接调 fetch');
   // 其余源码不直连信任界面的 BFF 路由（只经 trust-api）
   for (const f of src.filter((x) => /\.(tsx?)$/.test(x.path) && x.path !== 'src/lib/trust-api.ts')) {
@@ -360,20 +387,22 @@ test('每个信任界面页面先过开关闸门（读会话之前）；下载�
   // 路由页面只挂组件（组件里过闸门）
   for (const p of ['s/[studentId]/why/[claimId]', 'family/[studentId]/why/[claimId]', 's/[studentId]/disputes', 'family/[studentId]/disputes',
                    's/[studentId]/exams', 'family/[studentId]/exams', 's/[studentId]/exams/[examId]', 'family/[studentId]/exams/[examId]',
-                   'family/[studentId]/data', 's/[studentId]/weekly', 'family/[studentId]/weekly']) {
-    assert.match(read(`src/app/${p}/page.tsx`), /return <(WhyPage|DisputesPage|ExamPlanPage|ExamPage|DataRightsPage|WeeklyPage) /, p);
+                   'family/[studentId]/data', 's/[studentId]/weekly', 'family/[studentId]/weekly', 's/[studentId]/data']) {
+    assert.match(read(`src/app/${p}/page.tsx`), /return <(WhyPage|DisputesPage|ExamPlanPage|ExamPage|DataRightsPage|WeeklyPage|SelfDataPage) /, p);
   }
   // server action 先判断开关
   const actions = code(read('src/trust/actions.ts'));
   assert.match(actions, /async function begin\(feature: TrustFeature[^]*?\{\n\s+if \(!trustEnabled\(feature\)\) return \{ code: 'NOT_FOUND' \};/);
-  // 9 = 原 7 个 + 撤回异议（sie-deletion-generation 3c）+ 删除考试安排（sie-guardian-item-deletion PR 3-3）
+  // 9 = 原 7 个 + 撤回异议（sie-deletion-generation 3c）+ 删除考试安排（sie-guardian-item-deletion PR 3-3）；另 4 个本人数据权利（B16）
   assert.equal(actions.match(/await begin\('(dispute|reconcile|data_rights)', f\)/g)?.length, 9);
+  assert.equal(actions.match(/await begin\('self_data_rights', f\)/g)?.length, 4);
+  assert.equal(actions.match(/await begin\(/g)?.length, 13, '每个 server action 都先过 begin');
 });
 
 test('开关关时入口组件返回 null；features.ts 注释写明 BFF 不注册对应路由', () => {
   const links = code(read('src/trust/links.tsx'));
   assert.match(links, /export function ClaimLinks[^]*?\{\n\s+if \(!trustEnabled\('why'\)\) return null;/);
-  assert.match(links, /export function TrustNav[^]*?if \(!anyTrustEnabled\(features\)\) return null;/);
+  assert.match(links, /export function TrustNav[^]*?const self = audience === 'student' && selfData && trustEnabled\('self_data_rights'\);\n\s+if \(!anyTrustEnabled\(features\) && !self\) return null;/);
   assert.match(read('src/shell/features.ts'), /开关关时 BFF 不注册对应路由/);
 });
 
@@ -446,10 +475,38 @@ test('下载路由：只认 POST（其他方法 404 + no-store）；开关之后
   assert.ok(i("ps.me.account_kind !== 'guardian' || !ps.me.children.some((c) => c.student_id === studentId)") < i('await downloadExport'));
 });
 
+test('本人下载路由（B16 本人入口）：只认 POST；开关之后先核 CSRF，再核会话是学生本人；兑换走本人路由', () => {
+  const route = code(read('src/app/s/[studentId]/data/download/route.ts'));
+  assert.match(route, /export \{ notHere as GET, notHere as HEAD, notHere as PUT, notHere as PATCH, notHere as DELETE, notHere as OPTIONS \};/);
+  assert.match(route, /const gone = \(status = 404\): Response => new Response\(null, \{ status, headers: NO_STORE \}\);/);
+  const i = (s: string) => { const k = route.indexOf(s); assert.ok(k > 0, s); return k; };
+  assert.ok(i("trustEnabled('self_data_rights')") < i('await actionSession') && i('await actionSession') < i('await pageSession()'));
+  assert.ok(i("ps.me.account_kind !== 'student' || ps.me.student_id !== studentId") < i('await downloadOwnExport'));
+  assert.ok(!/downloadExport\(/.test(route), '不走家长的兑换');
+});
+
+test('本人“我的数据”（B16 本人入口）：BFF 列表 404 时整页 404；入口只在布局确认 200 后出现；家长页本人申请不给撤回', () => {
+  const page = code(read('src/trust/SelfDataPage.tsx'));
+  const i = (s: string) => { const k = page.indexOf(s); assert.ok(k > 0, s); return k; };
+  assert.ok(i("requireTrust('self_data_rights')") < i('await requireOwnStudent(studentId)') && i('await requireOwnStudent(studentId)') < i('await fetchOwnErasures'));
+  assert.match(page, /if \(!r\.ok && r\.status === 404\) notFound\(\);/);
+  assert.equal(page.match(/ self \/>/g)?.length, 2, '两个面板都用本人那一组');
+  assert.match(page, /side="self"/);
+  const layout = code(read('src/app/s/[studentId]/layout.tsx'));
+  assert.match(layout, /trustEnabled\('self_data_rights'\) \? fetchOwnErasures\(ps\.session\) : Promise\.resolve\(null\)/);
+  assert.match(layout, /selfData=\{own\?\.ok === true\}/);
+  const panels = code(read('src/trust/DataPanels.tsx'));
+  assert.match(panels, /self \? `\/s\/\$\{studentId\}\/data\/download` : `\/family\/\$\{studentId\}\/data\/download`/);
+  assert.match(panels, /conf\?\.code === 'REAUTH_REQUIRED' && !self \?/, '学生没有验证码登录：不给登录链接');
+  const item = code(read('src/trust/DataRightsPage.tsx'));
+  assert.match(item, /const canCancel = \(row\.state === 'awaiting_confirm' \|\| row\.state === 'cooling_off'\) && \(side === 'self' \|\| row\.initiator !== 'student'\);/);
+  assert.match(item, /\{canCancel \? \(\n\s+<ResultForm action=\{side === 'self' \? selfErasureCancelAction : erasureCancelAction\}/);
+});
+
 test('学生侧信任页只给本人：会话里的学生不是路径里的学生时 404', () => {
   assert.match(code(read('src/shell/guard.ts')),
     /export async function requireOwnStudent[^]*?if \(ps\.me\.account_kind !== 'student' \|\| ps\.me\.student_id !== studentId\) notFound\(\);/);
-  for (const p of ['src/trust/WhyPage.tsx', 'src/trust/DisputesPage.tsx', 'src/trust/ExamPages.tsx']) {
+  for (const p of ['src/trust/WhyPage.tsx', 'src/trust/DisputesPage.tsx', 'src/trust/ExamPages.tsx', 'src/trust/SelfDataPage.tsx']) {
     const t = code(read(p));
     assert.ok(!/requireStudent\(/.test(t), p);
     assert.match(t, /requireOwnStudent\(studentId\)/, p);

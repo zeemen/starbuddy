@@ -336,10 +336,12 @@ export function pickWeekly(raw: unknown, audience: Audience): WeeklyView | null 
 export interface ErasureRow {
   request_id: string; state: 'awaiting_confirm' | 'cooling_off' | 'cancelled' | 'executed'; requested_at: string;
   cooling_off_until: string | null; cancel_reason: string | null; receipt: { tables: [string, number][]; scopes: string[] } | null;
+  /** 谁发起的（0088 requested_by_kind）：家长端的列表才带；学生本人的列表只有本人发起的，为 null */
+  initiator: 'guardian' | 'student' | null;
 }
 export const SCOPES: readonly string[] = ['claim_ledger', 'facts', 'evidence', 'inference', 'reports', 'uploads'];
 /** 撤回原因只认契约枚举（trust.v0.yaml cancel_reason），别的一律当作没有 */
-export const CANCEL_REASONS = ['guardian', 'link_revoked', 'confirm_expired'] as const;
+export const CANCEL_REASONS = ['guardian', 'link_revoked', 'confirm_expired', 'self', 'account_inactive'] as const;
 const TABLE = /^[a-z_][a-z0-9_]{0,62}(\.[a-z_][a-z0-9_]{0,62})?$/;
 
 /** 删除申请列表：pending 按是否已确认分“待确认 / 冷静期中”；回执只有“表名 → 行数”与范围编码（执行后才有） */
@@ -361,7 +363,8 @@ export function pickErasures(raw: unknown): ErasureRow[] | null {
     }
     out.push({ request_id: r['request_id'], state, requested_at: r['requested_at'],
                cooling_off_until: state === 'cooling_off' && isIso(r['cooling_off_until']) ? r['cooling_off_until'] : null,
-               cancel_reason: (CANCEL_REASONS as readonly unknown[]).includes(r['cancel_reason']) ? r['cancel_reason'] as string : null, receipt });
+               cancel_reason: (CANCEL_REASONS as readonly unknown[]).includes(r['cancel_reason']) ? r['cancel_reason'] as string : null, receipt,
+               initiator: r['initiator'] === 'guardian' || r['initiator'] === 'student' ? r['initiator'] : null });
   }
   return out;
 }

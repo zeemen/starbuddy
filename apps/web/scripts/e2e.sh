@@ -123,7 +123,7 @@ PY
   exec node --no-warnings src/main.ts ) > "$LOG" 2>&1 < /dev/null &
 BFF_PID=$!
 # 信任界面开关打开的第二套（冲刺 5-H，e2e/trust-on.spec.ts）：同一个一次性库上另起一个 BFF（STARBUDDY_TRUST_UI 打开 dispute / reconcile /
-# weekly / data_rights，只在 STARBUDDY_ENV=test 生效）与一个前端（playwright.config.ts 的第二个 webServer，STARBUDDY_TRUST_UI 另含 why）。
+# weekly / data_rights / why / self_data_rights（B16 本人入口），只在 STARBUDDY_ENV=test 生效）与一个前端（playwright.config.ts 的第二个 webServer，STARBUDDY_TRUST_UI 另含 why）。
 # 原来这一套开关全关，4-H“信任界面预留”验收与 e2e/trust-off.spec.ts 在它上面跑。
 # 洞察服务接一个合成桩（scripts/fake-insight.ts 的另一个实例，specs/why-page-e2e）：“为什么”页的单条解释与异议提交走桩
 # （GT 的六条合成判断，令牌每次随机生成、只经环境变量传）；预测与对账卡的读取 BFF 没有契约工具，仍是 503。
@@ -150,7 +150,7 @@ PY
   export BFF_DATABASE_URL="postgresql://bff_app@/starbuddy_test?host=$PGHOST" PORT="$TRUST_BFF_PORT" BFF_AUTH_CONFIG="$AUTH_CFG" \
     BFF_LEARNING_URL="http://127.0.0.1:$LEARNING_PORT" BFF_LEARNING_TOKEN="$SVC_CRED" BFF_LEARNING_SESSION_TOKEN="$SESS_CRED" \
     STARBUDDY_ENV=test BFF_SHELL_ORIGIN="http://127.0.0.1:$WEB_TRUST_PORT" BFF_SMS_CAPTURE_FILE="$SMS_INBOX" \
-    STARBUDDY_TRUST_UI=dispute,reconcile,weekly,data_rights,why BFF_SHELL_CONFIG="$TRUST_SHELL_CFG" \
+    STARBUDDY_TRUST_UI=dispute,reconcile,weekly,data_rights,why,self_data_rights BFF_SHELL_CONFIG="$TRUST_SHELL_CFG" \
     BFF_INSIGHT_URL="http://127.0.0.1:$TFI_PORT" BFF_INSIGHT_TOKEN="$TFI_CRED"
   exec node --no-warnings src/main.ts ) > "$TLOG" 2>&1 < /dev/null &
 TRUST_BFF_PID=$!
