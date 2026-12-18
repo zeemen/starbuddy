@@ -155,6 +155,9 @@ export interface Route {
   /** 只给家长、学生会话一律 404（家长诉求与月度计划家长端，PLT-14）：auth 仍是 session（学生不能从 403 得知接口存在），
    *  server.ts 在请求体错误、CSRF、限流之前对学生会话回与“不存在”逐字节相同的 404 */
   guardianOnly404?: true;
+  /** 只给学生本人、家长会话一律 404（学生本人的导出与删除，specs/b16-student-self-data-rights PR 2）：与 guardianOnly404 对称——
+   *  auth 仍是 session（家长不能从 403 得知接口存在），server.ts 在请求体错误、CSRF、限流之前对家长会话回与“不存在”逐字节相同的 404 */
+  studentOnly404?: true;
   handler: Handler;
 }
 

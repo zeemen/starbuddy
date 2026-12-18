@@ -135,6 +135,14 @@ export const SAMPLES: Record<string, Sample> = {
   'POST /students/{student_id}/erasure': none,
   'POST /students/{student_id}/erasure/{request_id}/confirm': b(() => ({ confirm_token: '0'.repeat(64) })),
   'POST /students/{student_id}/erasure/{request_id}/cancel': none,
+  // 学生本人的导出与删除（B16 PR 2，开关 self_data_rights）：路径不带学生，只给学生会话（studentOnly404，家长会话与表外同一个 404）；
+  // 阳性对照时 S 临时满 14 周岁，用本人现建的导出与删除请求
+  'POST /student/data/export': none,
+  'POST /student/data/export/{export_job_id}/download': b((ids) => ({ download_ref: ids.download_ref ?? `dl_${'0'.repeat(64)}` })),
+  'GET /student/data/erasure': none,
+  'POST /student/data/erasure': none,
+  'POST /student/data/erasure/{request_id}/confirm': b(() => ({ confirm_token: '0'.repeat(64) })),
+  'POST /student/data/erasure/{request_id}/cancel': none,
   // 错题再练（specs/practice-loop-stage1 PR 3，开关 practice）：作答的票据是格式合法的假票据（解不开，阳性对照得到 422 TICKET_INVALID）
   'GET /students/{student_id}/practice/{subject}': none,
   'POST /students/{student_id}/practice/{subject}/entries/{entry_id}/next': none,
@@ -537,15 +545,24 @@ test('H6 授权矩阵（从路由表生成）：未登录 401；账号类型不�
         }
       }
       // CSRF：本人会话（能通过 auth）缺令牌、错 Origin、没有 Origin、别的会话的令牌都同一个 403
+      // 只给学生本人的路由（studentOnly404）：家长会话与表外同一个 404，在请求体、CSRF、Origin 之前
+      if (r.studentOnly404) {
+        const outside = await call('GET', '/bff/v0/definitely-not-a-route', gF);
+        same(await call(r.method, path, gF, body), outside, `家长会话 ${k}`);
+        if (r.method !== 'GET') {
+          same(await call(r.method, path, gF, body, { csrf: null }), outside, `家长会话缺 CSRF ${k}`);
+          same(await call(r.method, path, gF, body, { origin: 'http://evil.test' }), outside, `家长会话错 Origin ${k}`);
+        }
+      }
       if (r.method !== 'GET') {
-        const me = r.auth === 'student' ? aS : gF;
+        const me = r.auth === 'student' || r.studentOnly404 ? aS : gF;
         const noCsrf = await call(r.method, path, me, body, { csrf: null });
         assert.equal(noCsrf.status, 403, `缺 CSRF ${k}`);
         assert.equal(noCsrf.text, P.CSRF, `缺 CSRF ${k}`);
         same(await call(r.method, path, me, body, { origin: 'http://evil.test' }), noCsrf, `错 Origin ${k}`);
         same(await call(r.method, path, me, body, { origin: null }), noCsrf, `没有 Origin ${k}`);
         same(await call(r.method, path, me, body, { origin: ORIGIN.replace('http:', 'https:') }), noCsrf, `Origin 协议不同 ${k}`);
-        same(await call(r.method, path, me, body, { csrf: (r.auth === 'student' ? aS2 : gO).csrf }), noCsrf, `别的会话的 CSRF ${k}`);
+        same(await call(r.method, path, me, body, { csrf: (r.auth === 'student' || r.studentOnly404 ? aS2 : gO).csrf }), noCsrf, `别的会话的 CSRF ${k}`);
       }
       if (!r.path.includes('{student_id}')) continue;
       const deny = denialOf(r);
@@ -616,55 +633,74 @@ test('H6 阳性对照：本人用真实二级 ID 的同一请求能通过授权�
   const throwaway = await account('guardian');
   await shell.sessionFor(throwaway);  // 生成号码
   shell.forget(throwaway);
-  for (const r of ALL.filter((x) => x.auth !== 'public')) {
-    const k = keyOf(r);
-    // 只给家长的路由（guardianOnly404）：学生本人按设计 404，阳性对照只用家长
-    const owners: Sess[] = r.auth === 'student' ? [aS] : r.auth === 'guardian' || r.guardianOnly404 ? [gF] : [gF, aS];
-    for (const owner of owners) {
-      let who = owner;
-      let subject = 'math';
-      if (k === 'POST /auth/logout-all') {
-        who = await login(throwaway);  // 退出所有设备：另一个家长（不能作废 gF 的会话）
-      } else if (k === 'POST /auth/logout' || k === 'POST /students/{student_id}/student-session') {
-        who = await login(A.gF);  // 会作废会话的路由：用一次性的新会话
-      } else if (k === 'POST /students') {
-        who = gU;                 // 建档：没有孩子的家长建一个（不改 F 家庭的孩子列表）
-      } else if (k.includes('/enrollments/{subject}')) {
-        subject = 'politics';     // 选科与暂停：用道法，不动 S 在读的数学（今日计划用例要它）
-      } else if (k.includes('/exams/scope-options/{subject}')) {
-        subject = 'aya';          // 考试范围可选项：学科是产品命名空间（与录考试安排同一套），学科码 404
+  // 学生本人的导出与删除（studentOnly404）要满 14 周岁：S 临时设出生年月，结束时恢复
+  const { rows: [{ birth }] } = await h.su.query(`SELECT birth_year_month::text AS birth FROM platform.student_profile WHERE id = $1`, [A.S]);
+  await h.su.query(`UPDATE platform.student_profile SET birth_year_month = '2010-01-01' WHERE id = $1`, [A.S]);
+  try {
+    for (const r of ALL.filter((x) => x.auth !== 'public')) {
+      const k = keyOf(r);
+      // 只给家长的路由（guardianOnly404）：学生本人按设计 404，阳性对照只用家长；只给学生本人的（studentOnly404）只用学生
+      const owners: Sess[] = r.auth === 'student' || r.studentOnly404 ? [aS] : r.auth === 'guardian' || r.guardianOnly404 ? [gF] : [gF, aS];
+      for (const owner of owners) {
+        let who = owner;
+        let subject = 'math';
+        if (k === 'POST /auth/logout-all') {
+          who = await login(throwaway);  // 退出所有设备：另一个家长（不能作废 gF 的会话）
+        } else if (k === 'POST /auth/logout' || k === 'POST /students/{student_id}/student-session') {
+          who = await login(A.gF);  // 会作废会话的路由：用一次性的新会话
+        } else if (k === 'POST /students') {
+          who = gU;                 // 建档：没有孩子的家长建一个（不改 F 家庭的孩子列表）
+        } else if (k.includes('/enrollments/{subject}')) {
+          subject = 'politics';     // 选科与暂停：用道法，不动 S 在读的数学（今日计划用例要它）
+        } else if (k.includes('/exams/scope-options/{subject}')) {
+          subject = 'aya';          // 考试范围可选项：学科是产品命名空间（与录考试安排同一套），学科码 404
+        }
+        let ids = SEC.S;
+        if (k === 'POST /students/{student_id}/exports/{export_job_id}/download') {
+          // 下载凭据一次性、同一学生新建导出会替换暂存：现建一份再兑换
+          const ex = await call('POST', `/students/${A.S}/exports`, gF);
+          assert.equal(ex.status, 201, ex.text);
+          ids = { ...SEC.S, export_job_id: ex.body.export_job_id, download_ref: ex.body.download_ref };
+        }
+        if (k === 'POST /student/data/export/{export_job_id}/download') {
+          const ex = await call('POST', '/student/data/export', aS);
+          assert.equal(ex.status, 201, ex.text);
+          ids = { ...SEC.S, export_job_id: ex.body.export_job_id, download_ref: ex.body.download_ref };
+        }
+        if (k === 'POST /student/data/erasure/{request_id}/confirm' || k === 'POST /student/data/erasure/{request_id}/cancel') {
+          // 本人只能确认、撤回本人发起的：用本人未结束的那条（前面的“发起”已建；家长那条已在家长撤回的阳性对照里撤回）
+          const mine = await call('GET', '/student/data/erasure', aS);
+          const open = (mine.body?.requests ?? []).find((x: { status: string }) => x.status === 'pending');
+          assert.ok(open, `本人有未结束的删除请求：${mine.text}`);
+          ids = { ...SEC.S, request_id: open.request_id };
+        }
+        if (k === 'POST /students/{student_id}/disputes/{dispute_id}/withdraw' && owner === aS) {
+          ids = { ...SEC.S, dispute_id: SEC.S.student_dispute_id };  // 撤回只认提出人：学生本人撤自己提出的那条
+        }
+        if (k === 'POST /students/{student_id}/onboarding/exams/delete') {
+          // 只能删本人录入的当前记录：现录一条成绩再删（SEC.S 的考试安排之后的用例还要用）
+          const made = await call('POST', `/students/${A.S}/onboarding/exams`, who,
+            { subject: 'aya', exam_type: 'monthly', exam_date: '2026-11-10', full_score: 100, raw_score: 80 });
+          assert.equal(made.status, 200, made.text);
+          const v = await call('GET', `/students/${A.S}/onboarding`, who);
+          ids = { ...SEC.S, exam_id: (v.body.exams as { id: string; mine: boolean }[]).find((e) => e.mine)!.id };
+        }
+        if (k === 'POST /students/{student_id}/onboarding/child-answers/delete') {
+          // 家长只能删孩子对名单内 5 项、对家长可见的回答：学生本人现填一条，家长按读到的代号删
+          const field = 'through.g9.focus_subject';
+          const mine = await call('GET', `/students/${A.S}/onboarding`, aS);
+          const put = await call('PUT', `/students/${A.S}/onboarding/answers`, aS,
+            { field_id: field, value: { subject: 'aya' }, expected_generation: mine.body.generations[field] ?? 0 });
+          assert.equal(put.status, 200, put.text);
+          const v = await call('GET', `/students/${A.S}/onboarding`, who);
+          ids = { ...SEC.S, child_generation: String(v.body.child_reports[field].generation) };
+        }
+        const x = await call(r.method, pathFor(r, A.S, ids, subject), who, bodyFor(r, ids));
+        assert.ok(x.status !== 401 && !DENIALS.has(x.text), `阳性对照 ${k}（${who === aS ? '学生本人' : '家长'}）：${x.status} ${x.text}`);
       }
-      let ids = SEC.S;
-      if (k === 'POST /students/{student_id}/exports/{export_job_id}/download') {
-        // 下载凭据一次性、同一学生新建导出会替换暂存：现建一份再兑换
-        const ex = await call('POST', `/students/${A.S}/exports`, gF);
-        assert.equal(ex.status, 201, ex.text);
-        ids = { ...SEC.S, export_job_id: ex.body.export_job_id, download_ref: ex.body.download_ref };
-      }
-      if (k === 'POST /students/{student_id}/disputes/{dispute_id}/withdraw' && owner === aS) {
-        ids = { ...SEC.S, dispute_id: SEC.S.student_dispute_id };  // 撤回只认提出人：学生本人撤自己提出的那条
-      }
-      if (k === 'POST /students/{student_id}/onboarding/exams/delete') {
-        // 只能删本人录入的当前记录：现录一条成绩再删（SEC.S 的考试安排之后的用例还要用）
-        const made = await call('POST', `/students/${A.S}/onboarding/exams`, who,
-          { subject: 'aya', exam_type: 'monthly', exam_date: '2026-11-10', full_score: 100, raw_score: 80 });
-        assert.equal(made.status, 200, made.text);
-        const v = await call('GET', `/students/${A.S}/onboarding`, who);
-        ids = { ...SEC.S, exam_id: (v.body.exams as { id: string; mine: boolean }[]).find((e) => e.mine)!.id };
-      }
-      if (k === 'POST /students/{student_id}/onboarding/child-answers/delete') {
-        // 家长只能删孩子对名单内 5 项、对家长可见的回答：学生本人现填一条，家长按读到的代号删
-        const field = 'through.g9.focus_subject';
-        const mine = await call('GET', `/students/${A.S}/onboarding`, aS);
-        const put = await call('PUT', `/students/${A.S}/onboarding/answers`, aS,
-          { field_id: field, value: { subject: 'aya' }, expected_generation: mine.body.generations[field] ?? 0 });
-        assert.equal(put.status, 200, put.text);
-        const v = await call('GET', `/students/${A.S}/onboarding`, who);
-        ids = { ...SEC.S, child_generation: String(v.body.child_reports[field].generation) };
-      }
-      const x = await call(r.method, pathFor(r, A.S, ids, subject), who, bodyFor(r, ids));
-      assert.ok(x.status !== 401 && !DENIALS.has(x.text), `阳性对照 ${k}（${who === aS ? '学生本人' : '家长'}）：${x.status} ${x.text}`);
     }
+  } finally {
+    await h.su.query(`UPDATE platform.student_profile SET birth_year_month = $2::date WHERE id = $1`, [A.S, birth]);
   }
 });
 
@@ -835,7 +871,9 @@ test('H6 限流（从路由表断言）：每个桶都在 config/auth.json、名
     for (const l of r.rateLimits) {
       const saved = shell.config.rate_limits[l.bucket]!;
       // 谁来撞桶：越权的家长（handler 会拒绝，不改任何东西）；按会话限流的今日计划用本人（只读）
-      const who = r.auth === 'public' ? null : keyOf(r) === 'GET /students/{student_id}/today' ? gF : r.auth === 'student' ? await sess(A.aS2) : gO;
+      // 只给学生本人的（studentOnly404）用不满 14 周岁的兄妹：家长会话在限流之前就 404；兄妹过了限流，handler 拒绝、不改任何东西
+      const who = r.auth === 'public' ? null : keyOf(r) === 'GET /students/{student_id}/today' ? gF
+        : r.auth === 'student' || r.studentOnly404 ? await sess(A.aS2) : gO;
       const body = keyOf(r) === 'POST /students' ? {} : bodyFor(r);  // 建档：撞桶用不合格的请求体（422，不建档）
       shell.config.rate_limits[l.bucket] = { window_seconds: saved.window_seconds, limit: 1 };
       try {
@@ -1069,7 +1107,8 @@ test('H6 会话：登出后重放、退出所有设备、登录轮换、打开�
   // 跨用户：A 的令牌配 B 的 CSRF（写路由）一律 CSRF 403；B 的令牌读不到 A 的 /me
   const mine = await login(g);
   const other = await sess(A.gO);
-  for (const r of ALL.filter((x) => x.method !== 'GET' && x.auth !== 'public' && x.auth !== 'student')) {
+  // （只给学生本人的 studentOnly404 路由：家长令牌在 CSRF 之前就 404，跨会话的 CSRF 由授权矩阵用两个学生会话核对）
+  for (const r of ALL.filter((x) => x.method !== 'GET' && x.auth !== 'public' && x.auth !== 'student' && !x.studentOnly404)) {
     const x = await call(r.method, pathFor(r, A.S), { token: mine.token, csrf: other.csrf }, bodyFor(r));
     assert.equal(x.text, P.CSRF, `跨用户 CSRF ${keyOf(r)}`);
   }

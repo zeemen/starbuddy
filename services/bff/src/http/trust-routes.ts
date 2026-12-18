@@ -10,6 +10,8 @@
 //     每个判断在库里再核。
 //   数据权利（data_rights，只给家长）：导出（0035 platform.export_student_data，BFF 暂存、一次性兑换下载）；
 //     删除申请 → 会话内二次确认 → 冷静期内撤回；查看状态与回执（回执只有表名与行数）。
+//   本人数据权利（self_data_rights，只给满 14 周岁的学生本人，specs/b16-student-self-data-rights PR 2）：同一套导出与删除，
+//     路径不带 student_id（/student/data/…），身份只取自会话，经 0088 的本人函数；家长会话、不满 14 周岁与表外同一个 404。
 // 与其他路由同一套规矩：身份只来自会话；路径里的 student_id 只作查询条件，授权在库里（RLS、SECURITY DEFINER 函数），
 // 无权与不存在同一个 404；改变状态的一律 Origin + 会话 CSRF；限流桶在 config/auth.json；响应一律 no-store（server.ts）。
 // 禁用推断（规则 11、12）：BFF 不生成任何关于学生的文字。异议类型、结论、偏差方向、调整只传编码；前端能看到的句子只来自判断
@@ -28,7 +30,7 @@ import { pickObjective, pickWeeklySentence, WEEKLY_SECTIONS, type WeeklySentence
 import {
   explainForAudience, pickExplain, pickReport, POLICY_VERSION, reportTexts, sectionMismatches, type EnvelopeNote, type ReadOutcome,
 } from '../trust/report.ts';
-import { recentLogin, trustMac } from '../trust/proof.ts';
+import { recentHandoff, recentLogin, trustMac } from '../trust/proof.ts';
 import { P } from './problems.ts';
 import type { Ctx, Handler, Query, Reply, Route, ShellDeps } from './routes.ts';
 import { logHash, safeEqual } from './secrets.ts';
@@ -659,24 +661,13 @@ const exportCreate: Handler = async (ctx) => {
   return json(201, { export_job_id: out.jobId, status: 'ready', expires_at: new Date(out.expiresAt).toISOString(), download_ref: out.ref });
 };
 
-const exportDownload: Handler = async (ctx) => {
-  const b = ctx.body;
-  if (!exactKeys(b, ['download_ref']) || typeof b['download_ref'] !== 'string' || !DOWNLOAD_REF.test(b['download_ref'])) return problem(P.INVALID);
-  const id = student(ctx);
-  const account = ctx.session!.accountId;
-  const jobId = ctx.params['export_job_id']!;
-  ctx.note('guardian_op', 'export_download');
-  ctx.note('account', logHash(ctx.deps.keys, account));
-  ctx.note('export_job', jobId);
-  // 兑换时再核一次（安全审查 M1、L2）：仍是这个孩子的有效绑定家长；学生未删除、没有已确认或已执行的删除请求；与凭据不对同一个 404。
-  // 暂存的清理在库里：解除绑定（只清这位家长发起的）与删除确认（清这个学生全部）由触发器做，占用函数也再核一次（0081）
-  const { rows } = await ctx.q<{ linked: boolean }>('SELECT platform.is_linked_guardian($1) AS linked', [id]);
-  if (rows[0]?.linked !== true) return problem(P.NOT_FOUND);
-  if (await erasureBlocked(ctx.q, id)) return problem(P.NOT_FOUND);
+/** 兑换一次性下载凭据（家长与学生本人共用；调用方已核过授权）：凭据、任务、学生、当前账号都对上才返回包 */
+async function redeem(ctx: Ctx, ref: string, match: { jobId: string; studentId: string; accountId: string }): Promise<Reply> {
+  const { jobId, accountId: account } = match;
   // 兑换留痕：库里的 export_job 对 BFF 不可读、也没有兑换记录列（迁移，必停，lessons）；访问日志记账号摘要与任务 ID
   // 只占用、不作废（specs/export-download-voucher，PR 28 增量审查 N8）：响应写完才作废，没写完（写出失败、连接中途断开、事务提交失败）
   // 解除占用，凭据在原有效期内可再用（最多 MAX_CLAIMS 次）
-  const claim = await exportStore(ctx.deps).claim(b['download_ref'], { jobId, studentId: id, accountId: account });
+  const claim = await exportStore(ctx.deps).claim(ref, match);
   if (claim === null) {
     ctx.note('export_store', 'miss');  // 凭据不对、已用过、过期、不是本人发起、正被占用、次数用完：同一个 404，日志也不细分
     return problem(P.NOT_FOUND);
@@ -704,6 +695,23 @@ const exportDownload: Handler = async (ctx) => {
     });
   }
   return { status: 200, body: claim.body, headers: { 'content-disposition': `attachment; filename="starbuddy-export-${jobId}.json"` } };
+}
+
+const exportDownload: Handler = async (ctx) => {
+  const b = ctx.body;
+  if (!exactKeys(b, ['download_ref']) || typeof b['download_ref'] !== 'string' || !DOWNLOAD_REF.test(b['download_ref'])) return problem(P.INVALID);
+  const id = student(ctx);
+  const account = ctx.session!.accountId;
+  const jobId = ctx.params['export_job_id']!;
+  ctx.note('guardian_op', 'export_download');
+  ctx.note('account', logHash(ctx.deps.keys, account));
+  ctx.note('export_job', jobId);
+  // 兑换时再核一次（安全审查 M1、L2）：仍是这个孩子的有效绑定家长；学生未删除、没有已确认或已执行的删除请求；与凭据不对同一个 404。
+  // 暂存的清理在库里：解除绑定（只清这位家长发起的）与删除确认（清这个学生全部）由触发器做，占用函数也再核一次（0081）
+  const { rows } = await ctx.q<{ linked: boolean }>('SELECT platform.is_linked_guardian($1) AS linked', [id]);
+  if (rows[0]?.linked !== true) return problem(P.NOT_FOUND);
+  if (await erasureBlocked(ctx.q, id)) return problem(P.NOT_FOUND);
+  return redeem(ctx, b['download_ref'], { jobId, studentId: id, accountId: account });
 };
 
 /** 删除的会话内二次确认凭据：绑定本次会话与这条删除请求（带密钥 HMAC）；换了会话、换了请求都对不上 */
@@ -771,25 +779,156 @@ const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 const erasureList: Handler = async (ctx) => {
   const id = student(ctx);
   if (!(await readable(ctx.q, id))) return problem(P.NOT_FOUND);
-  // 0035：BFF 只有这几列（没有发起人、撤回人）；RLS 只放行有效绑定家长。回执只有“表名 → 行数”与范围编码，不含被删内容
-  const { rows } = await ctx.q<{ id: string; requested_at: Date; confirmed_at: Date | null; cooling_off_until: Date | null; status: string;
-                                 cancelled_at: Date | null; cancel_reason: string | null; executed_at: Date | null;
-                                 receipt: Record<string, number> | null; scopes: string[] | null }>(
-    `SELECT r.id, r.requested_at, r.confirmed_at, r.cooling_off_until, r.status, r.cancelled_at, r.cancel_reason, r.executed_at, r.receipt, r.scopes
-       FROM platform.erasure_request r WHERE r.student_id = $1 ORDER BY r.requested_at DESC, r.id LIMIT 20`, [id]);
-  return json(200, {
-    student_id: id,
-    requests: rows.map((r) => ({
-      request_id: r.id, status: r.status, requested_at: iso(r.requested_at), confirmed_at: iso(r.confirmed_at),
-      cooling_off_until: iso(r.cooling_off_until), cancelled_at: iso(r.cancelled_at), cancel_reason: r.cancel_reason,
-      executed_at: iso(r.executed_at), receipt: r.status === 'executed' ? { tables: r.receipt, scopes: r.scopes } : null,
-    })),
-  });
+  // 0035：BFF 只有这几列（没有发起人、撤回人的账号）；RLS 只放行有效绑定家长。回执只有“表名 → 行数”与范围编码，不含被删内容。
+  // 0088：孩子本人发起的请求家长也看得到（spec 第六节 #4），initiator 只区分发起人类型（guardian / student），不给账号
+  const rows = await erasureRows(ctx.q, 'r.student_id = $1', [id]);
+  return json(200, { student_id: id, requests: rows.map((r) => ({ ...erasureView(r), initiator: r.requested_by_kind })) });
+};
+
+interface ErasureRow {
+  id: string; requested_at: Date; confirmed_at: Date | null; cooling_off_until: Date | null; status: string; cancelled_at: Date | null;
+  cancel_reason: string | null; executed_at: Date | null; receipt: Record<string, number> | null; scopes: string[] | null; requested_by_kind: string;
+}
+const erasureRows = async (q: Query, where: string, params: unknown[]): Promise<ErasureRow[]> => (await q<ErasureRow>(
+  `SELECT r.id, r.requested_at, r.confirmed_at, r.cooling_off_until, r.status, r.cancelled_at, r.cancel_reason, r.executed_at, r.receipt, r.scopes,
+          r.requested_by_kind FROM platform.erasure_request r WHERE ${where} ORDER BY r.requested_at DESC, r.id LIMIT 20`, params)).rows;
+const erasureView = (r: ErasureRow) => ({
+  request_id: r.id, status: r.status, requested_at: iso(r.requested_at), confirmed_at: iso(r.confirmed_at),
+  cooling_off_until: iso(r.cooling_off_until), cancelled_at: iso(r.cancelled_at), cancel_reason: r.cancel_reason,
+  executed_at: iso(r.executed_at), receipt: r.status === 'executed' ? { tables: r.receipt, scopes: r.scopes } : null,
+});
+
+// ---------------------------------------------------------------- 本人的导出与删除（self_data_rights，只给满 14 周岁的学生本人）
+// specs/b16-student-self-data-rights PR 2。路径不带 student_id：身份只取自会话，库函数（0088）也不收学生 ID。
+// 家长会话在请求体、CSRF、限流之前得到与“不存在”逐字节相同的 404（server.ts studentOnly404）；不满 14 周岁、出生年月为空、
+// 档案已删除同样 404（先问 platform.student_self_rights_eligible，库函数再核一次，42501 也是 404）。
+// 例外：撤回与查看状态不看年龄（lessons PR 1 第 3 条：资格可能在发起后失去，本人仍能撤回、查看自己的申请）。
+// 访问日志记 audit_event（self_export …）与账号摘要，不记凭据。
+
+/** 当前学生会话的档案与本人资格；不是学生账号（或账号已停用）为 null */
+async function ownStudent(q: Query): Promise<{ id: string; eligible: boolean } | null> {
+  const { rows } = await q<{ id: string; eligible: boolean | null }>(
+    `SELECT p.id, platform.student_self_rights_eligible(p.id) AS eligible FROM platform.student_profile p
+      WHERE p.account_id = platform.current_account_id()`);
+  const r = rows[0];
+  return r ? { id: r.id, eligible: r.eligible === true } : null;
+}
+
+/** 本人发起的这条删除请求：学生会话下 RLS 只有 0088 的 erasure_request_self_read 放行（本人发起、仍是本人账号）；
+ *  BFF 读不到发起人列（0035 列权限），这里再显式要求发起人类型是学生 */
+async function ownRequest(q: Query, requestId: string): Promise<boolean> {
+  const { rows } = await q(`SELECT 1 FROM platform.erasure_request r WHERE r.id = $1 AND r.requested_by_kind = 'student'`, [requestId]);
+  return rows.length > 0;
+}
+
+const selfNote = (ctx: Ctx, op: string): void => {
+  ctx.note('audit_event', op);
+  ctx.note('account', logHash(ctx.deps.keys, ctx.session!.accountId));
+};
+
+const selfExportCreate: Handler = async (ctx) => {
+  const s = ctx.session!;
+  selfNote(ctx, 'self_export');
+  let out: { studentId: string; jobId: string; ref: string; expiresAt: string; body: string } | 'not_found' | 'blocked';
+  try {
+    out = await withAccount(ctx.deps.pool, s.accountId, async (c) => {
+      const q: Query = (sql, p) => c.query(sql, p);
+      const me = await ownStudent(q);
+      if (!me?.eligible) return 'not_found' as const;
+      // 学生只看得到本人发起的删除请求（RLS）：家长发起、已确认的那条在这里看不到，由兑换时的占用函数再拦（lessons PR 2）
+      if (await erasureBlocked(q, me.id)) return 'blocked' as const;
+      // 库函数：本人、满 14 周岁；学生受众（含本人全部自述，不含三个家长主题，判断只导出对学生可见的）；与家长导出共用每个学生 24 小时 10 次
+      const { rows } = await c.query<{ r: Record<string, unknown> }>('SELECT platform.export_own_data() AS r');
+      const r = rows[0]!.r;
+      const { download_ref: _ref, ...pkg } = r;  // 凭据不进下载内容
+      return { studentId: me.id, jobId: String(r['export_job_id']), ref: String(r['download_ref']), expiresAt: String(r['expires_at']),
+               body: JSON.stringify(pkg) };
+    });
+  } catch (e) {
+    if (pgCode(e) === '42501') return problem(P.NOT_FOUND);
+    if (pgCode(e) === '54000') return problem(P.WRITE_CAP);
+    throw e;
+  }
+  if (out === 'not_found') return problem(P.NOT_FOUND);
+  if (out === 'blocked') return problem(P.STATE_CONFLICT);
+  ctx.note('export_job', out.jobId);
+  if (!(await exportStore(ctx.deps).put(out.ref, { jobId: out.jobId, studentId: out.studentId, accountId: s.accountId, body: out.body }))) {
+    ctx.note('export_store', 'full');
+    return problem(P.TRUST_UNAVAILABLE);
+  }
+  return json(201, { export_job_id: out.jobId, status: 'ready', expires_at: new Date(out.expiresAt).toISOString(), download_ref: out.ref });
+};
+
+const selfExportDownload: Handler = async (ctx) => {
+  const b = ctx.body;
+  if (!exactKeys(b, ['download_ref']) || typeof b['download_ref'] !== 'string' || !DOWNLOAD_REF.test(b['download_ref'])) return problem(P.INVALID);
+  const jobId = ctx.params['export_job_id']!;
+  selfNote(ctx, 'self_export_download');
+  ctx.note('export_job', jobId);
+  // 兑换时再核一次：仍满 14 周岁的本人；没有本人看得到的已确认或已执行的删除请求（家长那条由占用函数再核，0088）
+  const me = await ownStudent(ctx.q);
+  if (!me?.eligible) return problem(P.NOT_FOUND);
+  if (await erasureBlocked(ctx.q, me.id)) return problem(P.NOT_FOUND);
+  return redeem(ctx, b['download_ref'], { jobId, studentId: me.id, accountId: ctx.session!.accountId });
+};
+
+const selfErasureList: Handler = async (ctx) => {
+  const me = await ownStudent(ctx.q);
+  if (!me) return problem(P.NOT_FOUND);
+  // 本人发起的（RLS 0088 erasure_request_self_read；家长发起的学生看不到）
+  const rows = await erasureRows(ctx.q, `r.student_id = $1 AND r.requested_by_kind = 'student'`, [me.id]);
+  // 不满 14 周岁：没有自己发起过的请求时与表外同一个 404；有（发起后失去资格）照样列出，好让本人撤回
+  if (!me.eligible && rows.length === 0) return problem(P.NOT_FOUND);
+  return json(200, { requests: rows.map(erasureView) });
+};
+
+const selfErasureRequest: Handler = async (ctx) => {
+  selfNote(ctx, 'self_erasure_request');
+  try {
+    // 库函数：满 14 周岁的本人；本人已有未结束的返回它；家长已有未结束的请求 23514 → 409（lessons PR 1 第 2 条）
+    const { rows } = await ctx.q<{ id: string }>('SELECT platform.request_own_erasure() AS id');
+    const requestId = rows[0]!.id;
+    return json(201, { request_id: requestId, confirm_token: confirmTokenFor(ctx, requestId) });
+  } catch (e) {
+    return erasureError(e);
+  }
+};
+
+const selfErasureConfirm: Handler = async (ctx) => {
+  const b = ctx.body;
+  if (!exactKeys(b, ['confirm_token']) || typeof b['confirm_token'] !== 'string' || !CONFIRM_TOKEN.test(b['confirm_token'])) return problem(P.INVALID);
+  const requestId = ctx.params['request_id']!;
+  selfNote(ctx, 'self_erasure_confirm');
+  if (!(await ownRequest(ctx.q, requestId))) return problem(P.NOT_FOUND);
+  // 学生没有验证码登录：本会话须是 10 分钟内打开的学生模式（spec 第六节 #2；0088 auth_session_recent_handoff），否则请家长重新打开
+  if (!(await recentHandoff(ctx.q, ctx.session!.token))) return problem(P.REAUTH_REQUIRED);
+  if (!safeEqual(b['confirm_token'], confirmTokenFor(ctx, requestId))) return problem(P.CONFIRM_REQUIRED);
+  try {
+    // 库函数：只有本人、仍满 14 周岁、发起后 24 小时内；确认后冷静期 7 天，该学生未兑换的导出包由触发器清掉
+    const { rows } = await ctx.q<{ until: Date }>('SELECT platform.confirm_own_erasure($1) AS until', [requestId]);
+    return json(200, { request_id: requestId, cooling_off_until: rows[0]!.until.toISOString() });
+  } catch (e) {
+    return erasureError(e);
+  }
+};
+
+const selfErasureCancel: Handler = async (ctx) => {
+  const requestId = ctx.params['request_id']!;
+  selfNote(ctx, 'self_erasure_cancel');
+  if (!(await ownRequest(ctx.q, requestId))) return problem(P.NOT_FOUND);
+  try {
+    // 库函数：只有本人（不看年龄），执行前都能撤回；已撤回再撤回幂等；已执行 409
+    await ctx.q('SELECT platform.cancel_own_erasure($1)', [requestId]);
+    return json(200, { request_id: requestId, status: 'cancelled' });
+  } catch (e) {
+    return erasureError(e);
+  }
 };
 
 // ---------------------------------------------------------------- 路由
 
 const S = '/students/{student_id}';
+const ME = '/student/data';
 type Feature = NonNullable<Route['feature']>;
 const read = (feature: Feature, path: string, auth: Route['auth'], handler: Handler, rateLimits: Route['rateLimits'] = [], ownTx = false): Route =>
   ({ feature, method: 'GET', path, auth, csrf: 'none', body: false, handler, rateLimits, ...(ownTx ? { ownTx } : {}) });
@@ -816,4 +955,14 @@ export const TRUST_ROUTES: readonly Route[] = [
   write('data_rights', `${S}/erasure`, 'guardian', false, erasureRequest, [{ bucket: 'erasure.account.hour', dim: 'account' }]),
   write('data_rights', `${S}/erasure/{request_id}/confirm`, 'guardian', true, erasureConfirm, [{ bucket: 'erasure.account.hour', dim: 'account' }]),
   write('data_rights', `${S}/erasure/{request_id}/cancel`, 'guardian', false, erasureCancel, [{ bucket: 'erasure.account.hour', dim: 'account' }]),
+  // 本人（B16 PR 2）：限流桶与家长的同名（按账号计数，学生与家长各算各的）
+  ...[
+    write('self_data_rights', `${ME}/export`, 'session', false, selfExportCreate, [{ bucket: 'export.account.hour', dim: 'account' }], true),
+    write('self_data_rights', `${ME}/export/{export_job_id}/download`, 'session', true, selfExportDownload,
+          [{ bucket: 'export_download.account.hour', dim: 'account' }]),
+    read('self_data_rights', `${ME}/erasure`, 'session', selfErasureList, [{ bucket: 'trust_read.session.minute', dim: 'session' }]),
+    write('self_data_rights', `${ME}/erasure`, 'session', false, selfErasureRequest, [{ bucket: 'erasure.account.hour', dim: 'account' }]),
+    write('self_data_rights', `${ME}/erasure/{request_id}/confirm`, 'session', true, selfErasureConfirm, [{ bucket: 'erasure.account.hour', dim: 'account' }]),
+    write('self_data_rights', `${ME}/erasure/{request_id}/cancel`, 'session', false, selfErasureCancel, [{ bucket: 'erasure.account.hour', dim: 'account' }]),
+  ].map((r): Route => ({ ...r, studentOnly404: true })),
 ];

@@ -20,6 +20,9 @@ test('开关：缺省全关；dev / test 可开；staging 只开上线测试范�
   assert.equal(parseTrustFeatures('test', '').size, 0);
   assert.deepEqual([...parseTrustFeatures('dev', 'dispute, data_rights')].sort(), ['data_rights', 'dispute']);
   assert.deepEqual([...parseTrustFeatures('dev', 'profile')], ['profile']);
+  // 学生本人的导出与删除（B16 PR 2）：dev / test 可开；staging 不在上线测试范围（spec 第六节 #5），设了拒绝启动
+  assert.deepEqual([...parseTrustFeatures('test', 'self_data_rights')], ['self_data_rights']);
+  assert.throws(() => parseTrustFeatures('staging', 'data_rights,self_data_rights'), /self_data_rights/);
   assert.deepEqual([...parseTrustFeatures('staging', 'why,dispute,reconcile,weekly,data_rights,report')].sort(),
     ['data_rights', 'dispute', 'reconcile', 'report', 'weekly', 'why']);
   assert.throws(() => parseTrustFeatures('staging', 'dispute,profile'), /profile 不在上线测试范围/);

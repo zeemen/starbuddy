@@ -1,6 +1,7 @@
 # BFF ↔ 统一壳前端：信任界面的读写接口（SIE-03 PR③，specs/sie-03-dispute-reconcile/spec.md 范围 3；页面随冲刺 5-H）。
 # 服务内部接口，不是学科插件契约，不放 packages/contracts（与 shell.v0.yaml 同一做法）；路由在 services/bff/src/http/trust-routes.ts。
-# 每条路由挂在一个功能开关上（STARBUDDY_TRUST_UI：dispute / reconcile / weekly / data_rights / profile / report / why，只在 dev / test 可开），默认全关：
+# 每条路由挂在一个功能开关上（STARBUDDY_TRUST_UI：dispute / reconcile / weekly / data_rights / profile / report / why / self_data_rights，
+# 只在 dev / test 可开；staging 只收上线测试范围内的块，不含 profile 与 self_data_rights），默认全关：
 # 关闭时这些路径不注册，与表外路径同一个 404（4-H“信任界面预留”验收继续成立）。
 # 会话、CSRF、Origin、限流、no-store、错误体与 shell.v0.yaml 相同；限流阈值在 services/bff/config/auth.json。
 # 禁用推断：BFF 不生成任何关于学生的文字；异议类型、结论、偏差方向、调整只传编码（显示文案属 5-H 模板，必停）；
@@ -853,8 +854,9 @@ paths:
       x-sb-rate-buckets: [trust_read.session.minute]
       operationId: listErasureRequests
       description: >
-        开关 data_rights，只给家长。该孩子的删除请求与状态（0035 RLS：有效绑定家长；不含发起人、撤回人）。回执只在执行后给出：
-        表名 → 行数与范围编码，不含被删内容。最近 20 条。
+        开关 data_rights，只给家长。该孩子的删除请求与状态（0035 RLS：有效绑定家长；不含发起人、撤回人的账号）。
+        含孩子本人发起的请求（0088，spec 第六节 #4）：initiator 只区分发起人类型（guardian 家长 / student 孩子本人）；家长不能确认、撤回孩子本人的请求（404）。
+        回执只在执行后给出：表名 → 行数与范围编码，不含被删内容。最近 20 条。
       parameters:
         - $ref: '#/components/parameters/StudentId'
         - $ref: '#/components/parameters/Session'
@@ -874,15 +876,17 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [request_id, status, requested_at, confirmed_at, cooling_off_until, cancelled_at, cancel_reason, executed_at, receipt]
+                      required: [request_id, status, requested_at, confirmed_at, cooling_off_until, cancelled_at, cancel_reason, executed_at, receipt,
+                                 initiator]
                       properties:
                         request_id: { type: string, format: uuid }
+                        initiator: { enum: [guardian, student] }
                         status: { enum: [pending, cancelled, executed] }
                         requested_at: { type: string, format: date-time }
                         confirmed_at: { type: [string, 'null'], format: date-time }
                         cooling_off_until: { type: [string, 'null'], format: date-time }
                         cancelled_at: { type: [string, 'null'], format: date-time }
-                        cancel_reason: { enum: [guardian, link_revoked, confirm_expired, null] }
+                        cancel_reason: { $ref: '#/components/schemas/CancelReason' }
                         executed_at: { type: [string, 'null'], format: date-time }
                         receipt:
                           oneOf:
@@ -902,7 +906,8 @@ paths:
       x-sb-rate-buckets: [erasure.account.hour]
       operationId: requestErasure
       description: >
-        开关 data_rights，只给家长。发起删除（0035 platform.request_erasure：只认有效绑定家长；已有未结束的请求时返回它；已删除过 409）。
+        开关 data_rights，只给家长。发起删除（0035 platform.request_erasure：只认有效绑定家长；已有未结束的请求时返回它；已删除过 409；
+        孩子本人已有未结束的请求 409，0088）。
         返回会话内二次确认凭据：只有在本会话内、对这条请求提交它才能确认（短信验证码复核现有接口不支持，待人确认）。
         发起后 24 小时内须确认，确认后冷静期 7 天，冷静期内可撤回。限流：每账号每小时 10 次（与确认、撤回共用）；库里另有每个学生 24 小时 5 次。
       parameters:
@@ -1000,6 +1005,237 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+  /bff/v0/student/data/export:
+    post:
+      x-sb-auth: session
+      x-sb-rate-buckets: [export.account.hour]
+      operationId: createOwnExport
+      description: >
+        开关 self_data_rights（B16 PR 2），只给满 14 周岁的学生本人：身份只取自会话（路径不带学生 ID）。家长会话、不满 14 周岁、出生年月为空、
+        档案已删除与表外路径同一个 404（家长会话在请求体、CSRF、限流之前）。由 BFF 直连 0088 platform.export_own_data：学生受众——含本人全部
+        自述，不含家长目标、家长周报、家长留言三个主题，判断只导出对学生可见的；建导出任务（审计，记发起账号）、返回一次性下载凭据，
+        经 /student/data/export/{export_job_id}/download 兑换。本人看得到的删除请求已确认（冷静期中）或已执行：409。
+        限流：每账号每小时 5 次；库里与家长导出合计每个学生 24 小时 10 次（429 TOO_MANY）；暂存放不下 503。
+      parameters:
+        - $ref: '#/components/parameters/Session'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '201':
+          description: 导出任务与一次性下载凭据
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [export_job_id, status, expires_at, download_ref]
+                properties:
+                  export_job_id: { type: string, format: uuid }
+                  status: { const: ready }
+                  expires_at: { type: string, format: date-time }
+                  download_ref: { type: string, pattern: '^dl_[0-9a-f]{64}$' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /bff/v0/student/data/export/{export_job_id}/download:
+    post:
+      x-sb-auth: session
+      x-sb-rate-buckets: [export_download.account.hour]
+      operationId: downloadOwnExport
+      description: >
+        开关 self_data_rights，只给满 14 周岁的学生本人。兑换一次性下载凭据：凭据、导出任务、本人账号都要对上，且仍满 14 周岁；兑换后作废。
+        凭据不对、已用过、过期、不是本人发起、已不满足本人条件、学生已删除或删除请求已确认（含家长发起的）：同一个 404。
+        响应 no-store，按附件下载；内容是 0088 的导出包（starbuddy-export@1），不含下载凭据本身。
+      parameters:
+        - { name: export_job_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/Session'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [download_ref]
+              properties:
+                download_ref: { type: string, pattern: '^dl_[0-9a-f]{64}$' }
+      responses:
+        '200':
+          description: 导出包（JSON 附件）
+          headers:
+            content-disposition: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [format, export_job_id, student_id, generated_at, topics]
+                properties:
+                  format: { const: starbuddy-export@1 }
+                  export_job_id: { type: string, format: uuid }
+                  student_id: { type: string, format: uuid }
+                  generated_at: { type: string, format: date-time }
+                  topics: { type: object }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /bff/v0/student/data/erasure:
+    get:
+      x-sb-auth: session
+      x-sb-rate-buckets: [trust_read.session.minute]
+      operationId: listOwnErasureRequests
+      description: >
+        开关 self_data_rights，只给学生本人。本人发起的删除请求与状态（0088 RLS erasure_request_self_read；看不到家长发起的）。
+        不满 14 周岁且没有本人发起过的请求：与表外同一个 404；发起后失去资格的仍列出（本人可以撤回）。字段与家长端相同，
+        回执只在执行后给出。最近 20 条。
+      parameters:
+        - $ref: '#/components/parameters/Session'
+      responses:
+        '200':
+          description: 本人发起的删除请求
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [request_id, status, requested_at, confirmed_at, cooling_off_until, cancelled_at, cancel_reason, executed_at, receipt]
+                      properties:
+                        request_id: { type: string, format: uuid }
+                        status: { enum: [pending, cancelled, executed] }
+                        requested_at: { type: string, format: date-time }
+                        confirmed_at: { type: [string, 'null'], format: date-time }
+                        cooling_off_until: { type: [string, 'null'], format: date-time }
+                        cancelled_at: { type: [string, 'null'], format: date-time }
+                        cancel_reason: { $ref: '#/components/schemas/CancelReason' }
+                        executed_at: { type: [string, 'null'], format: date-time }
+                        receipt:
+                          oneOf:
+                            - type: 'null'
+                            - type: object
+                              additionalProperties: false
+                              required: [tables, scopes]
+                              properties:
+                                tables: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+                                scopes: { type: array, items: { enum: [claim_ledger, facts, evidence, inference, reports, uploads] } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+    post:
+      x-sb-auth: session
+      x-sb-rate-buckets: [erasure.account.hour]
+      operationId: requestOwnErasure
+      description: >
+        开关 self_data_rights，只给满 14 周岁的学生本人。发起删除（0088 platform.request_own_erasure）：本人已有未结束的请求时返回它；
+        家长已有未结束的请求、已删除过 409（问题码 STATE_CONFLICT，前端提示“已有一条删除申请在处理中”）。返回会话内二次确认凭据。
+        发起后 24 小时内须确认，确认后冷静期 7 天，冷静期内本人可撤回（家长不能撤回本人的请求）。
+        限流：每账号每小时 10 次（与确认、撤回共用）；库里与家长合计每个学生 24 小时 5 次。
+      parameters:
+        - $ref: '#/components/parameters/Session'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '201':
+          description: 删除请求与会话内确认凭据
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [request_id, confirm_token]
+                properties:
+                  request_id: { type: string, format: uuid }
+                  confirm_token: { type: string, pattern: '^[0-9a-f]{64}$' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /bff/v0/student/data/erasure/{request_id}/confirm:
+    post:
+      x-sb-auth: session
+      x-sb-rate-buckets: [erasure.account.hour]
+      operationId: confirmOwnErasure
+      description: >
+        开关 self_data_rights，只给满 14 周岁的学生本人。二次确认（0088 platform.confirm_own_erasure：只有本人、发起后 24 小时内）。
+        本会话须是 10 分钟内打开的学生模式（0088 platform.auth_session_recent_handoff；否则 403 REAUTH_REQUIRED，请家长重新打开学生模式后再发起）；
+        确认凭据必须来自本会话发起时的响应（换了会话、换了请求都 403 CONFIRMATION_REQUIRED）。不是本人发起的、不存在：404。
+        已结束或确认超时 409。确认后该学生未兑换的导出包作废。
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Session'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm_token]
+              properties:
+                confirm_token: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '200':
+          description: 已确认，冷静期截止时间
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [request_id, cooling_off_until]
+                properties:
+                  request_id: { type: string, format: uuid }
+                  cooling_off_until: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /bff/v0/student/data/erasure/{request_id}/cancel:
+    post:
+      x-sb-auth: session
+      x-sb-rate-buckets: [erasure.account.hour]
+      operationId: cancelOwnErasure
+      description: >
+        开关 self_data_rights，只给学生本人。撤回本人发起的删除请求（0088 platform.cancel_own_erasure：只有本人，不看年龄；执行前都能撤回；
+        已撤回再撤回幂等；已执行 409）。不是本人发起的（包括家长发起的）、不存在：404。撤回原因记为 self。
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Session'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '200':
+          description: 已撤回
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [request_id, status]
+                properties:
+                  request_id: { type: string, format: uuid }
+                  status: { const: cancelled }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
 components:
   parameters:
     StudentId: { name: student_id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1010,6 +1246,11 @@ components:
     Origin: { name: origin, in: header, required: true, description: 必须恰好等于壳的来源, schema: { type: string } }
   schemas:
     DisputeKind: { enum: [i_know, one_off_slip, data_error], description: 异议类型编码（显示文案属 5-H 模板） }
+    CancelReason:
+      enum: [guardian, link_revoked, confirm_expired, self, account_inactive, null]
+      description: >
+        删除请求的撤回原因（0035、0088）：guardian 家长撤回、link_revoked 执行时发起的家长已不再绑定、confirm_expired 24 小时内未确认；
+        self 本人撤回、account_inactive 执行时学生账号已停用或档案已删除（后两种只出现在孩子本人发起的请求上）
     Problem:
       type: object
       additionalProperties: false

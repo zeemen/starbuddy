@@ -421,6 +421,8 @@ export const ERASURE_STATUS: Record<string, string> = {
 };
 export const ERASURE_CANCEL_REASON: Record<string, string> = {
   guardian: T('data.cancel_reason.1'), link_revoked: T('data.cancel_reason.2'), confirm_expired: T('data.cancel_reason.3'),
+  // 0088：只出现在孩子本人发起的请求上（本人撤回、执行时学生账号已停用）；占位，文案随 B16 PR 3 人写人审
+  self: T('data.cancel_reason.4'), account_inactive: T('data.cancel_reason.5'),
 };
 export const ERASURE_SCOPE: Record<string, string> = {
   claim_ledger: T('data.scope.1'), facts: T('data.scope.2'), evidence: T('data.scope.3'), inference: T('data.scope.4'),

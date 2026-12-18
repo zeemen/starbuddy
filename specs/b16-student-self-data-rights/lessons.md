@@ -49,6 +49,45 @@
 - `make attack-surface-check`：scope.md 函数表 182 个与快照一致。
 - `deploy/scripts/deploy-check.sh`：手册第 7c 步改为带 `--to 0087`、新增第 7d 步，副本演练改为六批，核对清单 3-7、4-12d、新增 4-12e 与变更记录。
 
+## PR 2（BFF 路由）与 spec 的出入与说明
+1. **路径**：spec 第三节第 2 条的 `POST /student/data/export`、`/student/data/erasure`（GET / POST）、`…/{request_id}/confirm`、`…/cancel`，
+   另加 `POST /student/data/export/{export_job_id}/download`。spec 写“下载走现有一次性兑换”：兑换机制（库里暂存 0081、只占用写完才作废、
+   最多 3 次）与家长共用一段代码（`redeem`），但家长的下载路径带 `student_id`、只给家长会话，所以本人另有一条路径。
+2. **“不是学生会话”的 404**：路由 `auth = session`，加 `studentOnly404`（与家长诉求的 `guardianOnly404` 对称）：家长会话在请求体、CSRF、
+   Origin、限流之前就得到与表外逐字节相同的 404。不满 14 周岁、出生年月为空、档案已删除在 handler 里 404（先问
+   `platform.student_self_rights_eligible`，库函数再核一次，42501 也映射 404）。
+3. **冲突不另设问题码**：本人发起时家长已有未结束的请求（PR 1 第 2 条的 23514）回现有的 409 `STATE_CONFLICT`。这条路由上 409 只有这一种含义
+   （另一种是档案已删除，此时资格已失去、先 404），前端（PR 3）据此提示“已有一条删除申请在处理中”。没有新增问题码，`trust.v0.yaml` 的枚举不变。
+4. **限流桶与家长同名**（`export.account.hour`、`export_download.account.hour`、`erasure.account.hour`、`trust_read.session.minute`）：
+   按账号 / 会话计数，学生与家长各算各的，`config/auth.json` 不改。库里的每个学生 24 小时上限（导出 10 次、删除 5 次）与家长合计。
+5. **查看与撤回不看年龄**（承接 PR 1 第 3 条）：不满 14 周岁且没有本人发起过的请求时，列表与表外同一个 404；有（发起后失去资格）照样列出，
+   本人可以撤回。发起、确认、导出、下载都要求满 14 周岁。
+6. **BFF 读不到发起人列**：0035 的列权限不给 BFF `requested_by`。本人的请求靠 0088 的读策略 `erasure_request_self_read`（本人发起、仍是本人账号）
+   加显式的 `requested_by_kind = 'student'`。学生会话下没有别的读策略放行（家长的那条要求有效绑定）。
+7. **家长端**：删除状态列表每条加 `initiator`（`guardian` / `student`，只是类型，不给账号），`cancel_reason` 枚举加 `self`、`account_inactive`
+   （接口定义里抽成 `CancelReason`）。家长确认、撤回孩子本人的请求：库函数只认发起人，404；家长拿的确认凭据不是本会话对这条请求签发的，
+   先在凭据核对处得到 403 `CONFIRMATION_REQUIRED`（家长本来就能在列表里看到这条，不算泄露存在性）。家长再发起回 409。
+   前端白名单（`apps/web/src/trust/view.ts` 的 `CANCEL_REASONS`）仍不含两个新值，`enum-drift` 的“有意更窄”登记留到 PR 3。
+   但洞察服务的禁用推断测试（`services/insight/tests/test_forbidden_inference_sie03.py::test_every_code_has_a_placeholder_mapping`）
+   要求接口定义里的每个撤回原因在 `apps/web/src/shell/copy.ts` 的 `ERASURE_CANCEL_REASON` 都有占位键（映射缺了前端才可能去渲染原文），
+   所以本 PR 先加两个占位（`data.cancel_reason.4`、`.5`，没有文案），文案随 PR 3 人写人审。第一次推送时漏了，CI 的 insight 组发现。
+8. **日志**：本人操作记 `audit_event`（`self_export`、`self_export_download`、`self_erasure_request`、`self_erasure_confirm`、`self_erasure_cancel`）
+   与账号摘要，不记凭据与账号原文。没有新增日志字段（`LOG_FIELDS` 与三个 Python 服务逐项相同，`audit_event` 已在清单里）。
+9. **一处只在兑换时拦下的情形**：学生会话看不到家长发起的删除请求（RLS），所以家长那条已确认（冷静期中）时，本人导出在 BFF 这一层
+   拦不住——导出任务照建（计入每个学生 24 小时 10 次），兑换时库里的占用函数（0088）查到已确认的删除请求，回 404。数据不会出去；
+   代价是一次无用的导出任务和一个 404。要在发起时就拦，需要一个授给 BFF 的库函数回答“这个学生有没有已确认的删除请求”（迁移，必停），见待人确认第 5 条。
+
+## 验证（PR 2）
+- 全量 bff-test（`tests/*.test.ts`，一次性 Postgres）：通过。
+- `tests/self-data-rights.integration.test.ts`（新）：9 个用例全部通过（开关关、家长会话与表外同一个 404（含缺 CSRF、错 Origin、坏 JSON）、
+  不满 14 周岁与出生年月为空、本人导出与兑换（含本人自述、不含三个家长主题，家长导出口径不变）、删除全流程（幂等、错凭据、换会话、
+  学生模式超过 10 分钟、冷静期内不能导出、本人撤回、撤回原因 self、留痕）、家长先发起时的冲突与看不到、失去资格后查看与撤回、日志）。
+- `tests/route-matrix.integration.test.ts`：六条本人路由登记样例；授权矩阵加“家长会话与表外同一个 404”；阳性对照时 S 临时满 14 周岁；
+  限流用不满 14 周岁的兄妹撞桶；跨用户 CSRF 的循环排除 studentOnly404（由矩阵里两个学生会话核对）。
+- `tests/trust.integration.test.ts`（家长删除状态带 `initiator`）、`tests/trust-units.test.ts`（staging 设 `self_data_rights` 拒绝启动）、
+  `tests/shell-openapi.test.ts`、`tests/mutation-anchors.test.ts` 通过。
+- `BFFMUT_FILTER=本人权利： tests/mutations.sh`：新增 11 个变异全部被发现（多行原文要写 `\\n`，第一次写成真换行时两条被截断、变到了家长代码上，已改）；原有“诉求：去掉学生 404 守卫”的原文随 server.ts 改写。
+
 ## 待人确认
 1. **0088 跟着 0085 等**（与 B06、B18 同一个问题，第六节 #6）：0085 要等审核台新镜像上线、在职 staff 至少两名才执行，0086–0088 只能跟着等。
 2. **上面第 2 条的冲突口径**：默认按冲突做。另一种是允许本人与家长各有一条未结束的请求（改 0035 的唯一索引），先执行的那条让另一条失效。
@@ -58,3 +97,6 @@
    - `subscriptions`（家庭订阅）是家庭的付费状态（档位、来源、状态、起止日期）。
    默认都给（是关于这个学生的客观记录）。如果要把订阅排除在本人导出之外，改清单受众即可（迁移内容变更，必停）。
 4. **家长打开学生模式冒充本人**：第六节 #2 已按默认接受；PLT-01 学生独立登录上线后，`auth_session_recent_handoff` 换成近期输入 PIN。
+5. **家长那条已确认时本人导出在发起时就拦**（上面 PR 2 第 9 条）：默认不拦（兑换时库里拦下，数据不出去）。如果要在发起时拦，
+   加一个授给 BFF 的库函数（迁移，必停）。
+6. **本人路由与家长共用限流桶**（PR 2 第 4 条）：默认共用（按账号计数，互不影响）。如果要给学生单独的阈值，在 `config/auth.json` 另加桶（必停）。

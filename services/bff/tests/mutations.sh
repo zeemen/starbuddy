@@ -448,7 +448,21 @@ SM=(
   # 家长诉求（PLT-14 第 1 步，specs/family-goals-monthly-plan）：学生会话在请求体、CSRF、限流之前 404；补充说明的禁用推断词表过滤；
   # 开关关时不注册；年级不在 7–9 与写入上限的映射。这几条跑 tests/family-goals-units.test.ts、tests/family-goals.integration.test.ts、
   # tests/shell-openapi.test.ts（BFFMUT_FILTER=诉求：）
-  $'诉求：去掉学生 404 守卫\tsrc/http/server.ts\tif (guardianOnly404 && session!.kind !== \'guardian\') throw new Stop(P.NOT_FOUND);\t'
+  # B16 PR 2 学生本人的导出与删除（开关 self_data_rights）：跑 tests/trust-units.test.ts 与 tests/self-data-rights.integration.test.ts。
+  # 不登记的三处是纵深防御、与库里等价（变异后行为不变）：导出与下载前的资格核对（export_own_data 与 0088 占用函数再核本人与年龄，42501 / 不返回都是 404）、
+  # 撤回前的本人请求核对（cancel_own_erasure 42501）。多行原文写 \\n（read 只读一行，真换行会把原文截断）
+  $'本人权利：去掉家长会话 404 守卫\tsrc/http/server.ts\troute.studentOnly404 === true ? \'student\' : null\tnull'
+  $'本人权利：已确认删除仍可导出\tsrc/http/trust-routes.ts\t      if (await erasureBlocked(q, me.id)) return \'blocked\' as const;\t'
+  $'本人权利：确认不要求近期学生模式\tsrc/http/trust-routes.ts\t  if (!(await recentHandoff(ctx.q, ctx.session!.token))) return problem(P.REAUTH_REQUIRED);\t'
+  $'本人权利：确认改认家长的近期登录\tsrc/http/trust-routes.ts\tif (!(await recentHandoff(ctx.q, ctx.session!.token)))\tif (!(await recentLogin(ctx.q, ctx.session!.token)))'
+  $'本人权利：确认不核对会话内凭据\tsrc/http/trust-routes.ts\t  if (!safeEqual(b[\'confirm_token\'], confirmTokenFor(ctx, requestId))) return problem(P.CONFIRM_REQUIRED);\\n  try {\\n    // 库函数：只有本人\t  try {\\n    // 库函数：只有本人'
+  $'本人权利：确认不核对本人请求\tsrc/http/trust-routes.ts\t  if (!(await ownRequest(ctx.q, requestId))) return problem(P.NOT_FOUND);\\n  // 学生没有验证码登录\t  // 学生没有验证码登录'
+  $'本人权利：列表不满 14 周岁也给\tsrc/http/trust-routes.ts\t  if (!me.eligible && rows.length === 0) return problem(P.NOT_FOUND);\t'
+  $'本人权利：家长列表不给发起人类型\tsrc/http/trust-routes.ts\tinitiator: r.requested_by_kind\tinitiator: \'guardian\''
+  $'本人权利：近期学生模式窗口按毫秒传给库\tsrc/trust/proof.ts\t\'SELECT platform.auth_session_recent_handoff($1, make_interval(secs => $2)) AS fresh\', [sessionToken, REAUTH_WINDOW_MS / 1000]\t\'SELECT platform.auth_session_recent_handoff($1, make_interval(secs => $2)) AS fresh\', [sessionToken, REAUTH_WINDOW_MS]'
+  $'本人权利：staging 可开\tsrc/trust/features.ts\t\'weekly\', \'data_rights\', \'report\'];\t\'weekly\', \'data_rights\', \'report\', \'self_data_rights\'];'
+  $'本人权利：导出挂到家长的开关\tsrc/http/trust-routes.ts\twrite(\'self_data_rights\', `${ME}/export`,\twrite(\'data_rights\', `${ME}/export`,'
+  $'诉求：去掉学生 404 守卫\tsrc/http/server.ts\tif (only404 !== null && session!.kind !== only404) throw new Stop(P.NOT_FOUND);\t'
   $'诉求：关掉词表过滤\tsrc/family/goals.ts\tif (note !== null && forbiddenHits(note, loadLexicon()).length > 0) return { kind: \'forbidden_text\' };\t'
   $'诉求：不管开关一律注册\tsrc/http/routes.ts\t...(familyGoals ? FAMILY_GOALS_ROUTES : [])\t...FAMILY_GOALS_ROUTES'
   $'诉求：去掉年级专用问题码\tsrc/http/family-goals-routes.ts\tproblem(P.GOAL_GRADE_NOT_SUPPORTED);\tproblem(P.GRADE_OUT_OF_RANGE);'
@@ -837,6 +851,7 @@ star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑�
   [[ "${2:-}" == 认证：* ]] && tests="tests/auth.integration.test.ts"
   [[ "${2:-}" == 页面：* ]] && tests="tests/shell-pages.integration.test.ts"
   [[ "${2:-}" == 信任：* ]] && tests="tests/trust-units.test.ts tests/export-delivery.test.ts tests/trust.integration.test.ts"
+  [[ "${2:-}" == 本人权利：* ]] && tests="tests/trust-units.test.ts tests/self-data-rights.integration.test.ts"
   [[ "${2:-}" == H6：* ]] && tests="tests/route-matrix.integration.test.ts"
   [[ "${2:-}" == 星图v1：* ]] && tests="tests/star-map-v1.test.ts tests/star-map-v1.integration.test.ts"
   [[ "${2:-}" == 语音：* ]] && tests="tests/voice-minutes.test.ts tests/voice-minutes.integration.test.ts"
