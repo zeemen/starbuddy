@@ -376,7 +376,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 | T26 | 部分完成 | 词表检查并入 `sie-dictionary-check`、删去多余构建；403 / 404 口径 2026-11-22 已统一为 404（`specs/not-self-404/`，安全负责人过目）；探针关联窗口在 0025〔停〕 | `Makefile` |
 | T34 | 部分完成 | 判分转写脚本已写；采分点挂观点的约束〔停〕；道法打标并入 item_tag〔人〕 | `evals/daofa-grading/transcribe.py` |
 | T52 | 部分完成 | 模板已补“输入契约”“禁止修改的范围”；错因映射签字〔人〕 | `specs/_template/spec.md` |
-| T53 | 2026-11-24 / 11-25 首次核对并修复 | Node：`apps/web` 的 `next` 16.3.6 → 16.4.6、`source-map-js` 1.2.1 → 1.2.2，三个适配器 `fast-uri` 3.1.8 → 3.1.9；Python：学习、洞察、知识服务 `certifi` 2026.7.22 → 2026.10.23，知识服务 `opentelemetry-api` 1.45.0 → 1.45.2；之后 `make dep-audit` 全部为 0；下次 2026-12 | `specs/npm-audit-fixes/`、`specs/py-audit-fixes/` |
+| T53 | 2026-11-24 / 11-25 首次核对并修复 | Node：`apps/web` 的 `next` 16.3.6 → 16.4.6、`source-map-js` 1.2.1 → 1.2.2，三个适配器 `fast-uri` 3.1.8 → 3.1.9；Python：学习、洞察、知识服务 `certifi` 2026.7.22 → 2026.10.23，知识服务 `opentelemetry-api` 1.45.0 → 1.45.2；之后 `make dep-audit` 全部为 0。2026-12-18 第二次核对：7 个 npm 锁文件（与仓库里的 `package-lock.json` 一一对应）均 0 个漏洞，Python 依赖锁文件 55 个包与版本、0 条未撤回通告、0 个查询失败，不需要升级；下次 2027-01 | `specs/npm-audit-fixes/`、`specs/py-audit-fixes/` |
 | T24、T27、T30、T33、T38 | 部分完成 | 均卡在签字或人（ADR 11 / 13、契约 1.1.0、指标频率、留出集执行人、通过线） | 各自来源 lessons |
 | T02、T03、T14、T16、T23、T25、T28、T29、T31、T32、T36、T37、T39、T40、T42–T45、T48、T50、T51 | 未做 | 均卡在人或必停 | `specs/tech-debt-batch3/spec.md` 第二节 |
 
