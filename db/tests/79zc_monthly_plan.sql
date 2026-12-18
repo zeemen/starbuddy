@@ -359,7 +359,13 @@ SELECT t.ok((:'gv1'::jsonb #> '{review,score_gaps}') = jsonb_build_array(jsonb_b
               'claim_id', :KE, 'template_key', 'test.monthly.exam', 'template_version', 1, 'copy_key', 'monthly_plan.review.score_gap'))
             AND (:'gv2'::jsonb #> '{review,score_gaps,0,gap_band}') = '{"reached": false, "low": 15, "high": 20}'::jsonb
             AND jsonb_array_length(:'gv2'::jsonb #> '{review,score_gaps}') = 1
-            AND position('goal_id' IN :'gv1') = 0 AND position('92.5' IN :'gv1') = 0 AND position('105' IN :'gv1') = 0,
+            AND position('goal_id' IN :'gv1') = 0
+            -- 成绩 92.5 与目标分 105 按值查，不在整段文本里找子串：生成时间（微秒）与判断 ID（随机 UUID）里会偶然出现“105”。
+            -- 数值：任何一层等于 92.5 或 105 都算泄露；文字：除去生成时间与 UUID 形状的 ID 后，含“92.5”或“105”也算泄露
+            AND NOT jsonb_path_exists(:'gv1'::jsonb - 'generated_at',
+                  'lax $.** ? ((@.type() == "number" && (@ == 92.5 || @ == 105))
+                               || (@.type() == "string" && @ like_regex "92\\.5|105"
+                                   && !(@ like_regex "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")))'),
             '分差读时现算、5 分一档的区间，只给本人诉求对应的项（两位家长互相看不到对方的目标）；不给成绩、目标分与诉求 ID');
 SELECT t.ok(insight.monthly_gap_band(0) = '{"reached": true}' AND insight.monthly_gap_band(-3) = '{"reached": true}'
             AND insight.monthly_gap_band(5) = '{"reached": false, "low": 0, "high": 5}' AND insight.monthly_gap_band(0.5) = '{"reached": false, "low": 0, "high": 5}'
