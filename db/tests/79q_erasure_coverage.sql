@@ -577,7 +577,8 @@ SELECT t.ok(:'scopes'::text[] <@ ARRAY['claim_ledger', 'facts', 'evidence', 'inf
             AND :'scopes'::text[] = (SELECT array_agg(DISTINCT erase_scope ORDER BY erase_scope) FROM platform.personal_table_registry WHERE strategy = 'delete'),
             '回执范围只用契约的范围编码');
 SELECT t.ok((SELECT jsonb_object_keys(to_jsonb(r) - ARRAY['id', 'student_id', 'requested_by', 'requested_at', 'confirmed_at', 'cooling_off_until',
-                                                          'status', 'cancelled_at', 'cancelled_by', 'cancel_reason', 'executed_at', 'receipt', 'scopes'])
+                                                          'status', 'cancelled_at', 'cancelled_by', 'cancel_reason', 'executed_at', 'receipt', 'scopes',
+                                                          'requested_by_kind'])
                FROM platform.erasure_request r WHERE r.id = :'req') IS NULL,
             '删除请求行没有回执、范围之外的内容列');
 

@@ -715,7 +715,7 @@ M+=(
   ["导出暂存：占用不核对账号"]="$(afr "$EC" "' OR e.account_id IS DISTINCT FROM platform.current_account_id()'" "''")"
   ["导出暂存：占用不核对任务"]="$(afr "$EC" "'NOT FOUND OR e.export_job_id <> p_job OR '" "'NOT FOUND OR '")"
   ["导出暂存：占用不核对学生"]="$(afr "$EC" "' OR e.student_id <> p_student'" "''")"
-  ["导出暂存：占用不再核绑定"]="$(afr "$EC" "'IF NOT platform.is_linked_guardian(p_student)'" "'IF false'")"
+  ["导出暂存：占用不再核绑定"]="$(afr "$EC" "'IF NOT (platform.is_linked_guardian(p_student) OR coalesce(platform.student_self_rights_eligible(p_student), false))'" "'IF false'")"
   ["导出暂存：占用不查删除请求"]="$(afr "$EC" "'(r.status = ''executed'' OR (r.status = ''pending'' AND r.confirmed_at IS NOT NULL))'" "'r.status = ''executed'''")"
   ["导出暂存：过期仍可占用"]="$(afr "$EC" "'IF e.expires_at <= now() THEN'" "'IF false THEN'")"
   ["导出暂存：占用不排他"]="$(afr "$EC" "'IF e.claim_until IS NOT NULL AND e.claim_until > now() THEN'" "'IF false THEN'")"
@@ -830,7 +830,7 @@ M+=(
   ["SIE-03 删除：探针谓词指向别的学生"]="UPDATE platform.personal_table_registry SET student_predicate = 'student_id <> \$1' WHERE nspname = 'insight' AND relname = 'confidence_probe';"
   ["SIE-03 删除：冷静期可提前"]="$(afr "$EX" "' AND x.cooling_off_until <= p_now'" "''")"
   ["SIE-03 删除：可传将来时间"]="$(afr "$EX" "'p_now > now() OR '" "''")"
-  ["SIE-03 删除：不核对发起人绑定"]="$(afr "$EX" "'IF NOT EXISTS (SELECT 1 FROM platform.guardian_student_link l JOIN platform.account a ON a.id = l.guardian_account_id'" "'IF false AND NOT EXISTS (SELECT 1 FROM platform.guardian_student_link l JOIN platform.account a ON a.id = l.guardian_account_id'")"
+  ["SIE-03 删除：不核对发起人绑定"]="$(afr "$EX" "'IF r.requested_by_kind = ''guardian'' AND NOT EXISTS ('" "'IF false AND NOT EXISTS ('")"
   ["SIE-03 删除：不停用学生账号"]="$(afr "$EX" "'UPDATE platform.account SET status = ''disabled'' WHERE id = v_account;'" "''")"
   ["SIE-03 删除：函数属主 authz 可删个人层表"]="GRANT DELETE ON insight.claim TO starbuddy_authz;"
   ["SIE-03 删除：守卫不核对角色"]="$(afr "$EI" "'current_user = ''starbuddy_eraser'' AND '" "''")"
@@ -841,7 +841,7 @@ M+=(
   ["SIE-03 删除：确认不限时"]="$(afr "$EC" "'IF r.requested_at < now() - interval ''24 hours'' THEN'" "'IF false THEN'")"
   ["SIE-03 删除：冷静期 1 天"]="$(afr "$EC" "'cooling_off_until = now() + interval ''7 days'''" "'cooling_off_until = now() + interval ''1 days'''")"
   ["SIE-03 删除：已执行可撤回"]="$(afr "$EK" "'IF r.status = ''executed'' THEN'" "'IF false THEN'")"
-  ["SIE-03 删除：撤回不限绑定"]="$(afr "$EK" "'IF NOT FOUND OR NOT platform.is_linked_guardian(r.student_id) THEN'" "'IF NOT FOUND THEN'")"
+  ["SIE-03 删除：撤回不限绑定"]="$(afr "$EK" "'IF NOT FOUND OR r.requested_by_kind <> ''guardian'' OR NOT platform.is_linked_guardian(r.student_id) THEN'" "'IF NOT FOUND OR r.requested_by_kind <> ''guardian'' THEN'")"
   ["SIE-03 删除：学生本人可发起"]="$(afr "$ER" "'NOT platform.is_linked_guardian(p_student)'" "'NOT platform.can_read_student(p_student)'")"
   ["SIE-03 删除：已删除的档案可再发起"]="$(afr "$ER" "'IF EXISTS (SELECT 1 FROM platform.student_profile s WHERE s.id = p_student AND s.erased_at IS NOT NULL) THEN'" "'IF false THEN'")"
   ["SIE-03 删除：学生可读删除请求"]="DROP POLICY erasure_request_guardian_read ON platform.erasure_request; CREATE POLICY erasure_request_guardian_read ON platform.erasure_request FOR SELECT TO starbuddy_bff USING (platform.can_read_student(student_id));"
@@ -850,7 +850,7 @@ M+=(
   ["SIE-03 导出：导出字典外的推断参数"]="UPDATE platform.personal_table_registry SET export_columns = export_columns || ARRAY['p_mastery'] WHERE nspname = 'platform' AND relname = 'mastery_estimate';"
   ["SIE-03 导出：导出预测区间"]="UPDATE platform.personal_table_registry SET export_topic = 'predictions', export_columns = ARRAY['interval_low', 'interval_high'] WHERE nspname = 'insight' AND relname = 'exam_prediction';"
   ["SIE-03 导出：学生本人可导出"]="$(afr "$EE" "'NOT platform.is_linked_guardian(p_student)'" "'NOT platform.can_read_student(p_student)'")"
-  ["SIE-03 导出：下载凭据原文入库"]="$(afr "$EE" "'sha256(convert_to(v_ref, ''UTF8''))'" "'sha256(convert_to(''fixed'', ''UTF8''))'")"
+  ["SIE-03 导出：下载凭据原文入库"]="$(afr 'platform.export_build(uuid, text)' "'sha256(convert_to(v_ref, ''UTF8''))'" "'sha256(convert_to(''fixed'', ''UTF8''))'")"
   ["攻击面：新函数删除个人层表"]="CREATE FUNCTION platform.t_evil_purge(p uuid) RETURNS void LANGUAGE sql SET search_path = pg_catalog AS \$f\$ DELETE FROM insight.claim WHERE student_id = p \$f\$; REVOKE EXECUTE ON FUNCTION platform.t_evil_purge(uuid) FROM PUBLIC;"
   ["攻击面：删除执行身份有成员"]="CREATE ROLE t_eraser_member IN ROLE starbuddy_eraser;"
 )
@@ -1690,6 +1690,68 @@ M+=(
   ["推断等级：洞察服务可改等级"]="GRANT UPDATE (evidence_level) ON platform.skill_observation TO starbuddy_insight;"
   ["推断等级：BFF 可读观测等级"]="GRANT SELECT (evidence_level) ON platform.skill_observation TO starbuddy_bff;"
   ["推断等级：复核角色可读错因等级"]="GRANT SELECT (evidence_level) ON platform.error_attribution TO starbuddy_review;"
+)
+
+# B16 14 周岁以上学生本人的导出与删除（0088，specs/b16-student-self-data-rights 第三节第 1 条）：
+# 由 79zze 发现（授权类的同时由 80 的快照发现）。DBMUT_FILTER=本人权利 只跑这一组
+SRE='platform.student_self_rights_eligible(uuid)'
+SRH='platform.auth_session_recent_handoff(text, interval)'
+SXB='platform.export_build(uuid, text)'
+SXO='platform.export_own_data()'
+SXG='platform.export_student_data(uuid)'
+SRQ='platform.request_own_erasure()'
+SCF='platform.confirm_own_erasure(uuid)'
+SCN='platform.cancel_own_erasure(uuid)'
+GRQ='platform.request_erasure(uuid)'
+GCN='platform.cancel_erasure(uuid)'
+EXE='platform.execute_due_erasures(timestamp with time zone)'
+ERG='platform.erasure_request_guard()'
+EPC='platform.export_package_claim(text, uuid, uuid)'
+M+=(
+  ["本人权利：满 13 周岁就算"]="$(afr "$SRE" "'+ interval ''14 years'''" "'+ interval ''13 years'''")"
+  ["本人权利：出生月按 1 日算"]="$(afr "$SRE" "'+ interval ''1 month'' - interval ''1 day'' '" "' '")"
+  ["本人权利：按 UTC 日期算年龄"]="$(afr "$SRE" "'AT TIME ZONE ''Asia/Shanghai'''" "'AT TIME ZONE ''UTC'''")"
+  ["本人权利：不核对本人"]="$(afr "$SRE" "'p_student IS NOT NULL AND platform.is_self_student(p_student)'" "'p_student IS NOT NULL'")"
+  ["本人权利：资格函数改为调用者权限"]="ALTER FUNCTION $SRE SECURITY INVOKER;"
+  ["本人权利：导出构建授给 BFF"]="GRANT EXECUTE ON FUNCTION $SXB TO starbuddy_bff;"
+  ["本人权利：本人导出对 PUBLIC 开放"]="GRANT EXECUTE ON FUNCTION $SXO TO PUBLIC;"
+  ["本人权利：近期学生模式认验证码会话"]="$(afr "$SRH" "'AND s.origin = ''guardian_handoff'' AND a.kind = ''student'''" "'AND a.kind = ''student'''")"
+  ["本人权利：近期学生模式不看窗口"]="$(afr "$SRH" "'AND s.created_at > v_now - p_window'" "'AND true'")"
+  ["本人权利：近期学生模式不看作废"]="$(afr "$SRH" "'s.revoked_at IS NULL AND '" "''")"
+  ["本人权利：近期学生模式窗口上限放宽"]="$(afr "$SRH" "'p_window > interval ''1 hour'''" "'p_window > interval ''1 day'''")"
+  ["本人权利：受众列默认 both"]="ALTER TABLE platform.personal_table_registry ALTER COLUMN export_audience SET DEFAULT 'both';"
+  ["本人权利：家长目标给学生导出"]="UPDATE platform.personal_table_registry SET export_audience = 'both' WHERE nspname = 'insight' AND relname = 'guardian_goal';"
+  ["本人权利：家长留言给学生导出"]="UPDATE platform.personal_table_registry SET export_audience = 'both' WHERE nspname = 'platform' AND relname = 'guardian_report';"
+  ["本人权利：学生自述对本人也只导家长可见"]="UPDATE platform.personal_table_registry SET export_filter = replace(export_filter, '= ''student''', '= ''nobody''') WHERE nspname = 'insight' AND relname = 'self_report';"
+  ["本人权利：判断不分受众（按家长）"]="UPDATE platform.personal_table_registry SET export_filter = replace(export_filter, 'current_setting(''starbuddy.export_audience'', true) = ANY (visibility)', '''guardian'' = ANY (visibility)') WHERE nspname = 'insight' AND relname = 'claim';"
+  ["本人权利：导出后不清受众变量"]="$(afr "$SXB" "'PERFORM set_config(''starbuddy.export_audience'', '''', true);'" "'NULL;'")"
+  ["本人权利：本人导出按家长受众"]="$(afr "$SXO" "'platform.export_build(v_student, ''student'')'" "'platform.export_build(v_student, ''guardian'')'")"
+  ["本人权利：家长导出按学生受众"]="$(afr "$SXG" "'platform.export_build(p_student, ''guardian'')'" "'platform.export_build(p_student, ''student'')'")"
+  ["本人权利：本人导出不看年龄"]="$(afr "$SXO" "'IF NOT coalesce(platform.student_self_rights_eligible(v_student), false) THEN'" "'IF v_student IS NULL THEN'")"
+  ["本人权利：家长借用本人的请求"]="$(afr "$GRQ" "'IF r.requested_by_kind = ''student'' THEN'" "'IF false THEN'")"
+  ["本人权利：家长能撤回本人的请求"]="$(afr "$GCN" "'OR r.requested_by_kind <> ''guardian'' '" "''")"
+  ["本人权利：本人借用家长的请求"]="$(afr "$SRQ" "'IF r.requested_by_kind = ''student'' AND r.requested_by = platform.current_account_id() THEN'" "'IF true THEN'")"
+  ["本人权利：本人发起不看年龄"]="$(afr "$SRQ" "'IF NOT coalesce(platform.student_self_rights_eligible(v_student), false) THEN'" "'IF v_student IS NULL THEN'")"
+  ["本人权利：本人发起不限次数"]="$(afr "$SRQ" "'>= 5 THEN'" "'>= 50 THEN'")"
+  ["本人权利：本人发起只数本人的次数"]="$(afr "$SRQ" "'WHERE x.student_id = v_student AND x.requested_at'" "'WHERE x.student_id = v_student AND x.requested_by_kind = ''student'' AND x.requested_at'")"
+  ["本人权利：确认不核对发起人与类型"]="$(afr "$SCF" "'OR r.requested_by_kind <> ''student'' OR r.requested_by IS DISTINCT FROM platform.current_account_id()'" "'OR false'")"
+  ["本人权利：确认不看年龄"]="$(afr "$SCF" "'OR NOT coalesce(platform.student_self_rights_eligible(r.student_id), false)'" "'OR NOT platform.is_self_student(r.student_id)'")"
+  ["本人权利：确认不看超时"]="$(afr "$SCF" "'IF r.requested_at < now() - interval ''24 hours'' THEN'" "'IF false THEN'")"
+  ["本人权利：冷静期缩到 1 天"]="$(afr "$SCF" "'now() + interval ''7 days'''" "'now() + interval ''1 day'''")"
+  ["本人权利：撤回不核对发起人与类型"]="$(afr "$SCN" "'OR r.requested_by_kind <> ''student'' OR r.requested_by IS DISTINCT FROM platform.current_account_id()'" "'OR false'")"
+  ["本人权利：撤回要求满 14 周岁"]="$(afr "$SCN" "'OR NOT platform.is_self_student(r.student_id)'" "'OR NOT coalesce(platform.student_self_rights_eligible(r.student_id), false)'")"
+  ["本人权利：执行时本人请求也核对家长绑定"]="$(afr "$EXE" "'IF r.requested_by_kind = ''guardian'' AND NOT EXISTS ('" "'IF NOT EXISTS ('")"
+  ["本人权利：执行不看学生账号"]="$(afr "$EXE" "'IF r.requested_by_kind = ''student'' AND NOT EXISTS ('" "'IF false AND NOT EXISTS ('")"
+  ["本人权利：发起人类型可改"]="$(afr "$ERG" "'NEW.requested_at, NEW.requested_by_kind)'" "'NEW.requested_at, OLD.requested_by_kind)'")"
+  ["本人权利：守卫不核对学生发起人"]="$(afr "$ERG" "'AND sp.account_id = NEW.requested_by'" "''")"
+  ["本人权利：守卫不核对家长发起人"]="$(afr "$ERG" "'AND a.kind = ''guardian'''" "''")"
+  ["本人权利：本人撤回的撤回人不必是发起人"]="ALTER TABLE platform.erasure_request DROP CONSTRAINT erasure_cancelled; ALTER TABLE platform.erasure_request ADD CONSTRAINT erasure_cancelled CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL) AND ((cancelled_by IS NOT NULL) = (cancel_reason IS NOT NULL AND cancel_reason IN ('guardian', 'self'))) AND (cancel_reason IS NULL OR cancel_reason NOT IN ('guardian', 'link_revoked') OR requested_by_kind = 'guardian') AND (cancel_reason IS NULL OR cancel_reason NOT IN ('self', 'account_inactive') OR requested_by_kind = 'student'));"
+  ["本人权利：本人请求可按解绑作废"]="ALTER TABLE platform.erasure_request DROP CONSTRAINT erasure_cancelled; ALTER TABLE platform.erasure_request ADD CONSTRAINT erasure_cancelled CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL) AND ((cancelled_by IS NOT NULL) = (cancel_reason IS NOT NULL AND cancel_reason IN ('guardian', 'self'))) AND (cancel_reason IS NULL OR cancel_reason NOT IN ('self', 'account_inactive') OR requested_by_kind = 'student') AND (cancel_reason IS DISTINCT FROM 'self' OR cancelled_by = requested_by));"
+  ["本人权利：家长请求可按本人撤回作废"]="ALTER TABLE platform.erasure_request DROP CONSTRAINT erasure_cancelled; ALTER TABLE platform.erasure_request ADD CONSTRAINT erasure_cancelled CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL) AND ((cancelled_by IS NOT NULL) = (cancel_reason IS NOT NULL AND cancel_reason IN ('guardian', 'self'))) AND (cancel_reason IS NULL OR cancel_reason NOT IN ('guardian', 'link_revoked') OR requested_by_kind = 'guardian'));"
+  ["本人权利：学生读到家长发起的请求"]="DROP POLICY erasure_request_self_read ON platform.erasure_request; CREATE POLICY erasure_request_self_read ON platform.erasure_request FOR SELECT TO starbuddy_bff USING (platform.is_self_student(student_id));"
+  ["本人权利：本人读策略不看本人"]="DROP POLICY erasure_request_self_read ON platform.erasure_request; CREATE POLICY erasure_request_self_read ON platform.erasure_request FOR SELECT TO starbuddy_bff USING (requested_by_kind = 'student');"
+  ["本人权利：BFF 读不到发起人类型"]="REVOKE SELECT (requested_by_kind) ON platform.erasure_request FROM starbuddy_bff;"
+  ["本人权利：导出包只认家长"]="$(afr "$EPC" "'IF NOT (platform.is_linked_guardian(p_student) OR coalesce(platform.student_self_rights_eligible(p_student), false))'" "'IF NOT platform.is_linked_guardian(p_student)'")"
 )
 
 # LT-06 内部成员测试运营（0059 问题反馈与退出测试，specs/launch-lt06-internal-test-ops）：由 79zg 发现（授权类的同时由 80 的快照发现，

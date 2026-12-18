@@ -1023,6 +1023,9 @@ async def test_source_domain_client_timeout(pg, rc, monkeypatch):
 
 V4 = uuid.UUID("c0b00000-0000-4000-8000-0000000000c4")
 MIG_0085 = __import__("pathlib").Path(__file__).resolve().parents[3] / "db" / "migrations"
+# 0085 之后的迁移：回到 0085 执行前要先按倒序回滚它们，测完按顺序再执行（真实环境里它们不可能先于 0085 存在；
+# 例如 0088 去掉了清单导出受众列的默认值，0085 的 up 在 0088 之上重放会插不进清单）
+LATER_0085 = sorted(p.name[:-len(".up.sql")] for p in MIG_0085.glob("*.up.sql") if p.name[:4] > "0085")
 
 
 async def test_before_migration_0085_old_rules(pg, rc):
@@ -1030,6 +1033,8 @@ async def test_before_migration_0085_old_rules(pg, rc):
     提交接口 503 SUBMIT_UNAVAILABLE、改稿人可以签自己的改动；结构性仍要两名不同 staff。测完再执行 up，恢复新规则。
     放在本文件最后：down 会删掉提交记录表，本文件前面用例的提交记录随之清空。"""
     c, _, _ = rc
+    for name in reversed(LATER_0085):
+        pg.psql_file(MIG_0085 / f"{name}.down.sql")
     pg.psql_file(MIG_0085 / "0085_platform__review_two_person.down.sql")
     try:
         pg.psql("SET ROLE starbuddy_kge;" + version_sql(V4, "1.2.0"))
@@ -1050,4 +1055,7 @@ async def test_before_migration_0085_old_rules(pg, rc):
         assert r.status_code == 200, r.text
     finally:
         pg.psql_file(MIG_0085 / "0085_platform__review_two_person.up.sql")
+        for name in LATER_0085:
+            pg.psql_file(MIG_0085 / f"{name}.up.sql")
     assert pg.psql("SELECT to_regclass('platform.draft_submission') IS NOT NULL").strip() == "t"
+    assert pg.psql("SELECT to_regprocedure('platform.export_own_data()') IS NOT NULL").strip() == "t"   # 之后的迁移已恢复
