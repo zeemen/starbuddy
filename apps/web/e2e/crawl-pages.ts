@@ -43,6 +43,10 @@ export const CRAWL: Record<string, CrawlPage | Excluded> = {
   's/[studentId]/exams/page.tsx': { who: 'student', path: (s) => `/s/${s}/exams`, trustOn: true },
   's/[studentId]/exams/[examId]/page.tsx': { who: 'student', path: (s) => `/s/${s}/exams/${NO_ID}`, trustOn: true },
   's/[studentId]/weekly/page.tsx': { who: 'student', path: (s) => `/s/${s}/weekly`, trustOn: true },
+  // 学生本人的“我的数据”（B16 本人入口 PR 3，开关 self_data_rights）：爬取用的 GT、S1 都没有出生年月（按不满 14 周岁），
+  // 两套里同一地址一律是 404 页（安全头照样核对）；满 14 周岁时的页面与安全头由 e2e/trust-on.spec.ts 的本人数据权利用例核对
+  's/[studentId]/data/page.tsx': { who: 'student', path: (s) => `/s/${s}/data`, status: 404 },
+  's/[studentId]/data/download/route.ts': { excluded: '只认 POST 的本人下载路由：no-store、附件、nosniff 由 e2e/trust-on.spec.ts 的本人数据权利用例与 tests/trust.test.ts 核对' },
   'family/page.tsx': { who: 'guardian', path: () => '/family' },
   'family/[studentId]/page.tsx': { who: 'guardian', path: (s) => `/family/${s}` },
   'family/[studentId]/star-map/page.tsx': { who: 'guardian', path: (s) => `/family/${s}/star-map` },

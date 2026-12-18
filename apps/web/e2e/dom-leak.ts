@@ -50,7 +50,8 @@ const FORBIDDEN_SET = new Set(FORBIDDEN_CODES);
 /** 已登记的 data-* 属性（不含前缀 data-）及其允许的取值 */
 export const ATTRS: Record<string, Rule> = {
   testid: KEBAB,                                                       // 测试定位用：只许 kebab-case（下划线编码进不来）
-  'trust-root': ['why', 'disputes', 'exam-plan', 'exam', 'data', 'weekly', 'first-report'],
+  'trust-root': ['why', 'disputes', 'exam-plan', 'exam', 'data', 'self-data', 'weekly', 'first-report'],
+  initiator: ['guardian', 'student'],                                  // 家长页删除申请的发起人类型（0088 requested_by_kind；B16 本人入口）
   'trust-nav': ['student', 'guardian'],
   audience: ['student', 'guardian'],
   'trust-link': TRUST_FEATURES,

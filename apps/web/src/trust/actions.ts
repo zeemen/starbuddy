@@ -1,12 +1,16 @@
 'use server';
-// 信任界面（冲刺 5-H）的写操作：提出与撤回异议、录入考试安排与成绩、家长导出与删除（申请、二次确认、撤回）。
+// 信任界面（冲刺 5-H）的写操作：提出与撤回异议、录入考试安排与成绩、家长导出与删除（申请、二次确认、撤回）、
+// 满 14 周岁学生本人的导出与删除（B16 本人入口，开关 self_data_rights）。
 // 每个操作先过前端开关（关时直接按“没有找到”返回，不发请求），再做双重提交核对（表单 CSRF = cookie，actionSession），
 // 然后连同浏览器的 Origin 转交 BFF；授权在 BFF 与数据库。结果只回编码，页面按 copy.ts 的占位显示。
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { FormResult } from '../auth/ResultForm.tsx';
 import { actionSession } from '../lib/session.ts';
-import { cancelErasure, confirmErasure, createExport, deleteExamRecord, fetchExamScopeOptions, raiseDispute, requestErasure, submitExamPlan, submitExamScore, withdrawDispute } from '../lib/trust-api.ts';
+import {
+  cancelErasure, cancelOwnErasure, confirmErasure, confirmOwnErasure, createExport, createOwnExport, deleteExamRecord, fetchExamScopeOptions,
+  raiseDispute, requestErasure, requestOwnErasure, submitExamPlan, submitExamScore, withdrawDispute,
+} from '../lib/trust-api.ts';
 import { trustEnabled, type TrustFeature } from '../shell/features.ts';
 import { CONFIRM_TOKEN, DISPUTE_KINDS, expandScope, IDEMPOTENCY_KEY, NEXT_STEPS, parseExamPlan, parseScore, pickScopeOptions, UUID, verifyByDay } from './view.ts';
 
@@ -115,8 +119,7 @@ export async function exportAction(_: ExportResult | null, f: FormData): Promise
   const r = await createExport(b.s, b.student);
   if (!r.ok) return fail(r.code);
   // 一次性下载凭据只交给本页的下载表单（页面 no-store）；兑换时 BFF 再核对凭据、任务、学生、发起账号与绑定
-  if (!UUID.test(r.value.export_job_id) || !/^dl_[0-9a-f]{64}$/.test(r.value.download_ref)) return { code: 'INTERNAL' };
-  return { code: 'ready', job: r.value.export_job_id, ref: r.value.download_ref };
+  return exportResult(r.value);
 }
 
 export interface ErasureResult extends FormResult { request?: string; token?: string }
@@ -152,5 +155,54 @@ export async function erasureCancelAction(_: FormResult | null, f: FormData): Pr
   const r = await cancelErasure(b.s, b.student, request);
   if (!r.ok) return fail(r.code);
   revalidatePath(`/family/${b.student}/data`);
+  return { code: 'cancelled' };
+}
+
+// ---------------------------------------------------------------- 学生本人的数据权利（开关 self_data_rights；B16 本人入口 PR 3）
+// 表单里的 student 只用来刷新本页（/s/{student}/data）：BFF 的本人路由不收学生 ID，只从会话认本人（满 14 周岁、学生会话；
+// 家长会话、不满 14 周岁、别的学生一律 404）。返回值与家长那一组同一个形状，面板共用。
+
+/** BFF 给的凭据形状不对一律按出错处理（与家长那一组同一口径） */
+const exportResult = (v: { export_job_id: string; download_ref: string }): ExportResult =>
+  !UUID.test(v.export_job_id) || !/^dl_[0-9a-f]{64}$/.test(v.download_ref) ? { code: 'INTERNAL' } : { code: 'ready', job: v.export_job_id, ref: v.download_ref };
+
+export async function selfExportAction(_: ExportResult | null, f: FormData): Promise<ExportResult> {
+  const b = await begin('self_data_rights', f);
+  if ('code' in b) return b;
+  const r = await createOwnExport(b.s);
+  if (!r.ok) return fail(r.code);
+  return exportResult(r.value);
+}
+
+export async function selfErasureRequestAction(_: ErasureResult | null, f: FormData): Promise<ErasureResult> {
+  const b = await begin('self_data_rights', f);
+  if ('code' in b) return b;
+  const r = await requestOwnErasure(b.s);
+  if (!r.ok) return fail(r.code);
+  revalidatePath(`/s/${b.student}/data`);
+  if (!UUID.test(r.value.request_id) || !CONFIRM_TOKEN.test(r.value.confirm_token)) return { code: 'INTERNAL' };
+  return { code: 'requested', request: r.value.request_id, token: r.value.confirm_token };
+}
+
+export async function selfErasureConfirmAction(_: ErasureResult | null, f: FormData): Promise<ErasureResult> {
+  const b = await begin('self_data_rights', f);
+  if ('code' in b) return b;
+  const request = text(f, 'request');
+  const token = text(f, 'confirm_token');
+  if (!UUID.test(request) || !CONFIRM_TOKEN.test(token) || text(f, 'understood') !== 'yes') return { code: 'INVALID' };
+  const r = await confirmOwnErasure(b.s, request, token);
+  if (!r.ok) return fail(r.code);
+  revalidatePath(`/s/${b.student}/data`);
+  return { code: 'confirmed' };
+}
+
+export async function selfErasureCancelAction(_: FormResult | null, f: FormData): Promise<FormResult> {
+  const b = await begin('self_data_rights', f);
+  if ('code' in b) return b;
+  const request = text(f, 'request');
+  if (!UUID.test(request)) return { code: 'NOT_FOUND' };
+  const r = await cancelOwnErasure(b.s, request);
+  if (!r.ok) return fail(r.code);
+  revalidatePath(`/s/${b.student}/data`);
   return { code: 'cancelled' };
 }

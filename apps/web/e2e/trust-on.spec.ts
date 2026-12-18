@@ -23,7 +23,7 @@ const GT = '5d000000-0000-4000-8000-0000000000c1';
 const GR = '5d000000-0000-4000-8000-0000000000c2';
 const GP = '5d000000-0000-4000-8000-0000000000c3';
 const CLAIM = '00000000-0000-4000-8000-00000000f001';
-/** 以迁移执行者身份核对库里的结果（只读查询；一次性测试库） */
+/** 以迁移执行者身份核对库里的结果（只读查询；一次性测试库）。唯一的写：本人数据权利用例临时给 GP 设出生年月、结束时恢复 */
 const sql = (q: string): string => execFileSync('psql', ['-X', '-At', '-c', q], { encoding: 'utf8' }).trim();
 /** 原来在这里单列的异议类型、偏差方向、下一步编码：现由 dom-leak.ts 的 FORBIDDEN_CODES 从文案映射的键推出，探针用例核对仍然覆盖 */
 const CODES = ['one_off_slip', 'i_know', 'data_error', 'item_type_transfer', 'time_shortage', 'calculation_slip', 'diagnosis_optimistic',
@@ -346,6 +346,119 @@ test('没有 JS 时：导出与删除按钮不可用、不整页提交，页面 
     expect(html).not.toMatch(/confirm_token/);
   } finally {
     await ctx.close();
+  }
+});
+
+test('学生本人“我的数据”（B16 本人入口，开关 self_data_rights）：不满 14 周岁没有入口、页面 404；满 14 周岁后导出（一次性下载）→ 申请删除 → 二次确认 → 家长看到“孩子本人申请”、不能撤回 → 本人撤回 @data-rights', async ({ page, browser }) => {
+  const off = watchOrigin(page);
+  // 合成种子里的孩子都没有出生年月（按不满 14 周岁）：先核对没有入口、页面与下载路由 404
+  await loginStudent(page, GP);
+  await expect(page.locator('[data-trust-link="self_data_rights"]')).toHaveCount(0);
+  expect((await page.goto(`/s/${GP}/data`))?.status()).toBe(404);
+  // 本用例临时给 GP 一个满 14 周岁的出生年月（一次性测试库，结束时恢复为空）
+  const before = sql(`SELECT coalesce(birth_year_month::text, '') FROM platform.student_profile WHERE id = '${GP}'`);
+  sql(`UPDATE platform.student_profile SET birth_year_month = '2010-01-01' WHERE id = '${GP}'`);
+  try {
+    await page.goto(`/s/${GP}/today`);
+    const link = page.locator('[data-trust-nav="student"] [data-trust-link="self_data_rights"]');
+    await expect(link).toHaveCount(1);
+    // 别的孩子（同一户的 GT，不满 14 周岁）打不开；本人的页能打开
+    expect((await page.goto(`/s/${GT}/data`))?.status()).toBe(404);
+    await page.goto(`/s/${GP}/today`);
+    await link.click();
+    await expect(page).toHaveURL(`/s/${GP}/data`);
+    await expect(page.locator('li[data-state="cooling_off"], li[data-state="awaiting_confirm"]')).toHaveCount(0);
+    await onlyCopyOrClaims(page);
+    await axe(page);
+
+    // 导出：生成 → 下载一次（附件、no-store、nosniff）→ 同一凭据再下载 404，提示重新生成
+    const exp = page.getByTestId('export-form');
+    await expect(exp).toHaveAttribute('data-hydrated', 'true');
+    await exp.getByRole('button').click();
+    await expect(exp.getByRole('status')).toHaveAttribute('data-code', 'ready');
+    const [download, response] = await Promise.all([
+      page.waitForEvent('download'),
+      page.waitForResponse((r) => r.url().endsWith(`/s/${GP}/data/download`)),
+      page.getByTestId('download').click(),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toBe('no-store');
+    expect(response.headers()['x-content-type-options']).toBe('nosniff');
+    expect(response.headers()['content-disposition']).toMatch(/^attachment; filename="starbuddy-export-[0-9a-f-]{36}\.json"$/);
+    const pkg = JSON.parse(Buffer.concat(await (await download.createReadStream()).toArray()).toString('utf8')) as Record<string, unknown>;
+    expect(pkg['format']).toBe('starbuddy-export@1');
+    expect(pkg['student_id']).toBe(GP);
+    expect(JSON.stringify(pkg)).not.toMatch(/dl_[0-9a-f]{64}/);
+    expect(await page.content()).not.toMatch(/dl_[0-9a-f]{64}/);
+    const [again] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`/s/${GP}/data/download`)),
+      page.getByTestId('download').click(),
+    ]);
+    expect(again.status()).toBe(404);
+    await expect(page.getByTestId('export-gone')).toBeVisible();
+    for (const m of ['GET', 'PUT', 'DELETE'] as const) {
+      const r = await page.request.fetch(`/s/${GP}/data/download`, { method: m });
+      expect(r.status(), m).toBe(404);
+      expect(r.headers()['cache-control'], m).toBe('no-store');
+    }
+
+    // 删除：申请 → 二次确认（勾选“已了解”；学生模式是刚由家长打开的，满足“近期”）→ 冷静期
+    const req = page.getByTestId('erasure-request-form');
+    await expect(req).toHaveAttribute('data-hydrated', 'true');
+    await req.getByRole('button').click();
+    await expect(req.getByRole('status')).toHaveAttribute('data-code', 'requested');
+    const confirm = page.getByTestId('erasure-confirm-form');
+    await expect(confirm.getByRole('button')).toBeDisabled();
+    await expect(page.locator('input[name="confirm_token"], input[name="download_ref"]')).toHaveCount(0);
+    await confirm.getByRole('checkbox').check();
+    await confirm.getByRole('button').click();
+    await expect(page.locator('[data-code="confirmed"]')).toBeVisible();
+    await expect(page.getByTestId('relogin')).toHaveCount(0);  // 学生一侧没有“重新登录”链接
+    await page.reload();
+    const item = page.locator('[data-testid="erasure-requests"] li[data-state="cooling_off"]');
+    await expect(item).toHaveCount(1);
+    await expect(item.locator('[data-value="days"]')).toHaveText(/^[67]$/);
+    expect(await item.getAttribute('data-initiator')).toBeNull();  // 本人页不标发起人
+    await onlyCopyOrClaims(page);
+    await axe(page);
+
+    // 家长一侧（另一个浏览器上下文）：看到“孩子本人申请”与状态，没有撤回按钮；再申请删除冲突
+    const ctx = await browser.newContext({ baseURL: TRUST_BASE });
+    try {
+      const g = await ctx.newPage();
+      const goff = watchOrigin(g);
+      await loginGuardian(g, 'gH');
+      await g.goto(`/family/${GP}/data`);
+      const mine = g.locator('[data-testid="erasure-requests"] li[data-state="cooling_off"][data-initiator="student"]');
+      await expect(mine).toHaveCount(1);
+      await expect(mine.getByTestId('erasure-by-student')).toBeVisible();
+      await expect(mine.locator('form')).toHaveCount(0);
+      const greq = g.getByTestId('erasure-request-form');
+      await expect(greq).toHaveAttribute('data-hydrated', 'true');
+      await greq.getByRole('button').click();
+      await expect(greq.getByRole('status')).toHaveAttribute('data-code', 'STATE_CONFLICT');
+      await onlyCopyOrClaims(g);
+      await axe(g);
+      expect(goff).toEqual([]);
+    } finally {
+      await ctx.close();
+    }
+
+    // 冷静期中本人也不能再导出（BFF 409）；本人撤回
+    const exp2 = page.getByTestId('export-form');
+    await expect(exp2).toHaveAttribute('data-hydrated', 'true');
+    await exp2.getByRole('button').click();
+    await expect(exp2.getByRole('status')).toHaveAttribute('data-code', 'STATE_CONFLICT');
+    const cancel = item.locator('form');
+    await expect(cancel).toHaveAttribute('data-hydrated', 'true');
+    await cancel.getByRole('button').click();
+    await expect(page.locator('[data-testid="erasure-requests"] li[data-state="cooling_off"]')).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('[data-testid="erasure-requests"] li[data-state="cancelled"]')).not.toHaveCount(0);
+    await onlyCopyOrClaims(page);
+    expect(off).toEqual([]);
+  } finally {
+    sql(`UPDATE platform.student_profile SET birth_year_month = ${before === '' ? 'NULL' : `'${before}'`} WHERE id = '${GP}'`);
   }
 });
 

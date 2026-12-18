@@ -20,8 +20,9 @@ import { entryIntentEnabled } from '../entry/features.ts';
 
 export type ShellTab = 'today' | 'star-map' | 'learn';
 
-export function StudentShell({ studentId, csrf, balance, rest, path, children }: {
-  studentId: string; csrf: string; balance: Balance | null; rest: RestView | null; path: string; children: ReactNode;
+/** selfData：本人的“我的数据”入口要不要出现（B16 本人入口，开关 self_data_rights；布局按 BFF 的本人列表 200 / 404 定，缺省不出现） */
+export function StudentShell({ studentId, csrf, balance, rest, path, selfData = false, children }: {
+  studentId: string; csrf: string; balance: Balance | null; rest: RestView | null; path: string; selfData?: boolean; children: ReactNode;
 }) {
   const base = `/s/${studentId}`;
   return (
@@ -42,7 +43,7 @@ export function StudentShell({ studentId, csrf, balance, rest, path, children }:
           <button type="submit" aria-describedby="exit-note">{NAV.exit}</button>
         </ResultForm>
       </header>
-      <TrustNav studentId={studentId} audience="student" />
+      <TrustNav studentId={studentId} audience="student" selfData={selfData} />
       {balance ? <StatusBar balance={balance} audience="student" /> : null}
       {rest?.show ? (
         <div className="rest-bar" role="status" data-testid="rest-reminder">

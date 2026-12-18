@@ -13,7 +13,10 @@
 // LT-01 决定记录第 1、5 条：staging 可开上线测试范围内的块（STAGING_TRUST_FEATURES，与 BFF 一致）；pilot、生产仍一律关闭。
 import { launchTier } from '../lib/launch-env.ts';
 
-export const TRUST_FEATURES = ['why', 'dispute', 'reconcile', 'weekly', 'data_rights', 'report'] as const;
+// self_data_rights（B16 本人入口 PR 3）：满 14 周岁的学生本人在学生模式里导出自己的数据、申请删除自己的档案（/s/{id}/data）。
+// BFF 侧同名开关（services/bff/src/trust/features.ts）；两边都不在 STAGING_TRUST_FEATURES 里：staging 也关，
+// 等年龄口径、本人身份核对与家长知情方式有法律意见后由人改这里的规则（specs/b16-student-self-data-rights 第六节 #5）。
+export const TRUST_FEATURES = ['why', 'dispute', 'reconcile', 'weekly', 'data_rights', 'report', 'self_data_rights'] as const;
 export type TrustFeature = (typeof TRUST_FEATURES)[number];
 export const STAGING_TRUST_FEATURES: readonly TrustFeature[] = ['why', 'dispute', 'reconcile', 'weekly', 'data_rights', 'report'];
 

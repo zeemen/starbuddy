@@ -5,6 +5,8 @@ import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { pageSession } from '../../../lib/session.ts';
 import { fetchBalance, fetchRest } from '../../../lib/shell-api.ts';
+import { fetchOwnErasures } from '../../../lib/trust-api.ts';
+import { trustEnabled } from '../../../shell/features.ts';
 import { isUuid } from '../../../lib/star-map.ts';
 import { StudentShell } from '../../../shell/StudentShell.tsx';
 
@@ -15,11 +17,16 @@ export default async function StudentLayout({ children, params }: { children: Re
   if (!isUuid(studentId)) return <>{children}</>;
   const ps = await pageSession();
   if (!ps || ps.me.account_kind !== 'student' || ps.me.student_id !== studentId) return <>{children}</>;
-  const [balance, rest] = await Promise.all([fetchBalance(ps.session, studentId), fetchRest(ps.session, studentId)]);
+  // 本人“我的数据”入口（B16 本人入口，开关 self_data_rights）：开关关时不发这条请求；开时 BFF 的本人删除申请列表 200 才出现入口
+  // （不满 14 周岁、出生年月为空一律 404）。前端不推断年龄
+  const [balance, rest, own] = await Promise.all([
+    fetchBalance(ps.session, studentId), fetchRest(ps.session, studentId),
+    trustEnabled('self_data_rights') ? fetchOwnErasures(ps.session) : Promise.resolve(null),
+  ]);
   const path = (await headers()).get('x-sb-path') ?? '';
   return (
     <StudentShell studentId={studentId} csrf={ps.session.csrf} balance={balance.ok ? balance.value : null} rest={rest.ok ? rest.value : null}
-                  path={path}>
+                  path={path} selfData={own?.ok === true}>
       {children}
     </StudentShell>
   );

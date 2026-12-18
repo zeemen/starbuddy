@@ -414,6 +414,21 @@ export const DATA_RIGHTS = {
   receiptTable: T('data.receipt.table', '数据表'),
   receiptRows: T('data.receipt.rows', '删除行数'),
   receiptScopes: T('data.receipt.scopes', '范围'),
+  // 0088：家长端列表里孩子本人发起的删除申请（家长能看到状态，不能撤回）
+  initiatorStudent: T('data.initiator.student', '孩子本人申请'),
+} as const;
+/**
+ * 学生本人的“我的数据”（B16 本人入口 PR 3，开关 self_data_rights）：满 14 周岁才有入口。面向学生的说明一律人写人审（必停），
+ * 这里全是占位；表头、天、小时、撤回等中性标签与家长页共用 DATA_RIGHTS。
+ */
+export const SELF_DATA = {
+  entry: T('self_data.entry', '我的数据'),
+  heading: T('self_data.heading', '我的数据：导出与删除'),
+  exportNote: T('self_data.export.note', '导出文件只能下载一次，过一段时间会失效'),
+  erasureNote: T('self_data.erasure.note', '申请后需要再确认一次；确认后有冷静期，冷静期内只有你自己可以撤回'),
+  guardianNotice: T('self_data.erasure.guardian', '家长能看到删除申请和状态'),
+  reauth: T('self_data.erasure.reauth', '为了安全，请家长重新打开学生模式，再重新申请并确认'),
+  requestsHeading: T('self_data.erasure.requests', '我的删除申请'),
 } as const;
 /** 删除申请状态（pending 按是否已确认分两种显示） */
 export const ERASURE_STATUS: Record<string, string> = {
@@ -421,7 +436,7 @@ export const ERASURE_STATUS: Record<string, string> = {
 };
 export const ERASURE_CANCEL_REASON: Record<string, string> = {
   guardian: T('data.cancel_reason.1'), link_revoked: T('data.cancel_reason.2'), confirm_expired: T('data.cancel_reason.3'),
-  // 0088：只出现在孩子本人发起的请求上（本人撤回、执行时学生账号已停用）；占位，文案随 B16 PR 3 人写人审
+  // 0088：只出现在孩子本人发起的请求上（本人撤回、执行时学生账号已停用）；占位，人写人审
   self: T('data.cancel_reason.4'), account_inactive: T('data.cancel_reason.5'),
 };
 export const ERASURE_SCOPE: Record<string, string> = {
@@ -814,7 +829,7 @@ export const ALL_TRUST_COPY: string[] = [
   ...Object.values(DISPUTE_WITHDRAW_RESULT),
   ...Object.values(DISPUTE_STATUS), ...Object.values(EXAM), ...Object.values(EXAM_SUBJECT), ...Object.values(EXAM_TYPE),
   ...Object.values(EXAM_RESULT), ...Object.values(EXAM_DELETE_RESULT), ...Object.values(PREDICTION), ...Object.values(RECONCILE), ...Object.values(DEVIATION_DIRECTION),
-  ...Object.values(ADJUSTMENT), ...Object.values(DATA_RIGHTS), ...Object.values(ERASURE_STATUS), ...Object.values(ERASURE_CANCEL_REASON),
+  ...Object.values(ADJUSTMENT), ...Object.values(DATA_RIGHTS), ...Object.values(SELF_DATA), ...Object.values(ERASURE_STATUS), ...Object.values(ERASURE_CANCEL_REASON),
   ...Object.values(ERASURE_SCOPE), ...Object.values(DATA_RESULT), ...Object.values(CONFIDENCE_BAND), ...Object.values(TRUST_SLOT),
   ...Object.values(WEEKLY), ...Object.values(WEEKLY_SECTION), ...Object.values(WEEKLY_SOURCE),
   ...Object.values(FIRST_REPORT), ...Object.values(FIRST_REPORT_SECTION),
