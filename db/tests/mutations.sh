@@ -834,6 +834,8 @@ M+=(
   ["SIE-03 删除：不停用学生账号"]="$(afr "$EX" "'UPDATE platform.account SET status = ''disabled'' WHERE id = v_account;'" "''")"
   ["SIE-03 删除：函数属主 authz 可删个人层表"]="GRANT DELETE ON insight.claim TO starbuddy_authz;"
   ["SIE-03 删除：守卫不核对角色"]="$(afr "$EI" "'current_user = ''starbuddy_eraser'' AND '" "''")"
+  # 0069 起 guard_fact_update 对 authz 不再调用判定函数，79p 第四节原有断言碰不到它，这条曾存活（2026-12-18 核对）；
+  # 现由 79p 第四节在保存点里误授 authz 判定函数执行权与建档进度 DELETE 后的两条断言发现
   ["SIE-03 删除：守卫认函数属主 authz"]="$(afr "$EI" "'current_user = ''starbuddy_eraser'''" "'current_user IN (''starbuddy_eraser'', ''starbuddy_authz'')'")"
   ["SIE-03 删除：守卫不核对学生"]="$(afr "$EI" "' AND coalesce(current_setting(''starbuddy.erasure_student'', true), '''') = p_student::text'" "''")"
   ["SIE-03 删除：建档事实守卫不放行"]="$(afr 'insight.guard_fact_update()' "'IF platform.erasure_in_progress(OLD.student_id) THEN'" "'IF false THEN'")"

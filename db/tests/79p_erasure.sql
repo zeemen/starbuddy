@@ -379,6 +379,22 @@ SELECT t.throws_like(format('DELETE FROM insight.self_report WHERE student_id = 
                      '即使 authz 被误授 DELETE，守卫也只认删除执行身份 eraser');
 RESET ROLE;
 ROLLBACK TO SAVEPOINT authz_misgrant;
+-- 判定函数本身也只认 eraser。0069 起 guard_fact_update 对 authz 先走逐条删除的分支、不再调用 platform.erasure_in_progress，
+-- 上面那条断言因此碰不到判定函数；其余守卫所在的表 authz 没有 DELETE，判定函数 authz 也没有执行权（只授 eraser，见 privileges 快照）。
+-- 所以这里在保存点里把执行权与建档进度的 DELETE 一起误授给 authz，直接核对判定函数与只经判定函数放行的守卫（reject_progress_change）。
+SELECT t.ok(NOT has_function_privilege('starbuddy_authz', 'platform.erasure_in_progress(uuid)', 'EXECUTE'),
+            '函数属主 authz 没有删除判定函数的执行权');
+SELECT t.ok(EXISTS (SELECT 1 FROM insight.onboarding_progress WHERE student_id = :S1), '前置：该学生有建档进度行（下面的 DELETE 会触发守卫）');
+SAVEPOINT authz_misgrant_fn;
+GRANT EXECUTE ON FUNCTION platform.erasure_in_progress(uuid) TO starbuddy_authz;
+GRANT DELETE, SELECT (student_id) ON insight.onboarding_progress TO starbuddy_authz;
+SET LOCAL ROLE starbuddy_authz;
+SELECT set_config('starbuddy.erasure_student', :S1, true);
+SELECT t.ok(NOT platform.erasure_in_progress(:S1), '即使 authz 被误授判定函数的执行权、设了删除变量，以 authz 身份判定也不算删除进行中');
+SELECT t.throws_like(format('DELETE FROM insight.onboarding_progress WHERE student_id = %L', :S1), '42501', '只追加',
+                     '即使 authz 被误授建档进度的 DELETE 与判定函数的执行权，守卫也只认删除执行身份 eraser');
+RESET ROLE;
+ROLLBACK TO SAVEPOINT authz_misgrant_fn;
 -- 下面以删除执行身份直接执行 DELETE（模拟删除函数内部），检查守卫的判定
 SET LOCAL ROLE starbuddy_eraser;
 SELECT set_config('starbuddy.erasure_student', :S2, true);
