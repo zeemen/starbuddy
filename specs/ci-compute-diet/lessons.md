@@ -131,3 +131,20 @@ Postgres + 跑一遍集成测试，最多重试 3 次）。标准 runner 是 4 �
 
 另一个方向：**按改动路径决定跑哪些组**（只改 services/knowledge 就只跑 knowledge 那几个），
 默认回退成全跑以保证不漏。省得多，但映射写错就会静默漏检，同样需要 spec 与人确认。
+
+## 七、2026-12-18 改动：PR 改了 db/tests/** 时自动跑 db-mutation（用户决定）
+
+起因：`SIE-03 删除：守卫认函数属主 authz` 这条变异在 main 上存活（0069 改了守卫后 79p 的断言碰不到判定函数），
+因为 PR 只跑 `-light`、db-mutation 只在手动触发时跑，没人发现；PR #193 补了断言。
+
+做法（.github/workflows/check.yml）：
+- 新 job `db-tests-changed`（只在 pull_request 上跑）：检出合并提交（fetch-depth 2），`git diff --quiet HEAD^1 HEAD -- db/tests/`
+  判断 PR 是否改了 db/tests/；git diff 出错时这一步失败，不当成“没改”。不用第三方路径过滤 Action，也不用工作流级 `paths`
+  （被跳过的 PR 不上报必需检查，见第六节）。
+- `db-mutation` 依赖它：手动触发（scope = mutation / full）照旧跑；PR 上只在它输出 changed=true 时跑。push 到 main 仍不跑。
+- PR 上 db-mutation 也 `fail-fast`（一片失败即取消其余），与 make-check 同。
+
+代价：改 db/tests 的 PR **每推一次约 264 计费分钟**（12 片 × 约 22 分钟；同一 PR 的新推送会取消旧运行）。
+按第三节的额度账（每月 2000 分钟、轻量每次约 65），一个月大约只够 5–6 次这样的推送；
+近期合并的 PR 里改 db/tests 的不少（如 #192、#193），额度可能比原来更快用完。没有经过 CI 实测。
+没有把 db/migrations/** 也纳入：用户只要求 db/tests；改迁移仍按约定合并前手动跑 scope=mutation。
