@@ -1,6 +1,6 @@
 # B16 14 周岁以上学生本人的导出与删除入口 · spec
 
-- 状态：**草稿（2026-12-18），待人确认第六节**。确认后分三个实现 PR，前两个首行 `[NEEDS-HUMAN]`。
+- 状态：**已确认（2026-12-18，第六节六条按默认）**。下一步分三个实现 PR，前两个首行 `[NEEDS-HUMAN]`。
 - 来源：
   - w13 B16 剩余“14 周岁以上本人入口”（`docs/gates/w13-debt-and-decisions.md`）；
   - `specs/b16-erasure-coverage-gaps/spec.md` 第 7 条定为“不做，另起任务”；
