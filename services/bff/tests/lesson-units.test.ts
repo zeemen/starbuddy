@@ -32,7 +32,7 @@ test('票据：往返一致；换学生、换密钥、篡改、再练票据、�
   const sealed = sealLessonTicket(key, S, content);
   assert.ok(sealed.startsWith(LESSON_SEALED_PREFIX) && sealed.length <= MAX_SEALED);
   assert.deepEqual(openLessonTicket(key, S, sealed), content);
-  assert.ok(!sealed.includes('lt1') && !sealed.includes(content.sessionId), '不透明');
+  assert.ok(!sealed.includes(content.ticket) && !sealed.includes(content.sessionId), '不透明');
   assert.equal(openLessonTicket(key, randomUUID(), sealed), null);
   assert.equal(openLessonTicket(randomBytes(32), S, sealed), null);
   assert.equal(openLessonTicket(key, S, sealed.slice(0, -2) + (sealed.endsWith('A') ? 'BB' : 'AA')), null);
