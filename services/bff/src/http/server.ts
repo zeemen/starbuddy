@@ -151,7 +151,8 @@ export function createShellHandler(deps: ShellDeps): (req: IncomingMessage, res:
 
       // 请求体
       // 家长诉求与月度计划家长端（PLT-14）：学生会话要在任何其他检查之前得到与“不存在”逐字节相同的 404，所以请求体的错误先记下，核对完会话类型再抛
-      const guardianOnly404 = route.guardianOnly404 === true;
+      // 学生本人的导出与删除（B16 PR 2，studentOnly404）对家长会话同理
+      const only404: 'guardian' | 'student' | null = route.guardianOnly404 === true ? 'guardian' : route.studentOnly404 === true ? 'student' : null;
       let body: Record<string, unknown> | null = null;
       let bodyError: unknown = null;
       if (route.body) {
@@ -162,7 +163,7 @@ export function createShellHandler(deps: ShellDeps): (req: IncomingMessage, res:
             res.setHeader('Connection', 'close');
             res.once('finish', () => req.destroy());
           }
-          if (!guardianOnly404) throw e;
+          if (only404 === null) throw e;
           bodyError = e;
         }
       }
@@ -189,8 +190,9 @@ export function createShellHandler(deps: ShellDeps): (req: IncomingMessage, res:
           throw new Stop(P.FORBIDDEN);
         }
       }
-      // 家长诉求：学生会话一律 404（在请求体错误、CSRF、限流之前；与“不存在”的响应逐字节相同，学生端不知道有这个接口）
-      if (guardianOnly404 && session!.kind !== 'guardian') throw new Stop(P.NOT_FOUND);
+      // 家长诉求：学生会话一律 404（在请求体错误、CSRF、限流之前；与“不存在”的响应逐字节相同，学生端不知道有这个接口）；
+      // 学生本人的导出与删除：家长会话同理
+      if (only404 !== null && session!.kind !== only404) throw new Stop(P.NOT_FOUND);
       if (bodyError !== null) throw bodyError;
 
       // CSRF：改变状态的请求 Origin 必须恰好是壳的来源；有会话的还要带与会话绑定的令牌（双重提交，apps/web 从表单转交）

@@ -929,7 +929,8 @@ test('删除：发起 → 会话内二次确认（换会话、错凭据 403）�
   assert.equal(row.status, 'pending');
   assert.equal(row.cooling_off_until, ok.body.cooling_off_until);
   assert.equal(row.receipt, null);
-  assert.ok(!/requested_by|cancelled_by|[+]999/.test(list.text), '不含发起人、撤回人');
+  assert.equal(row.initiator, 'guardian', '发起人类型（0088：孩子本人发起的是 student）');
+  assert.ok(!/requested_by|cancelled_by|[+]999/.test(list.text) && !list.text.includes(F.guardian), '不含发起人、撤回人的账号');
   // 冷静期内撤回：同一孩子的另一位有效绑定家长也能撤回；再撤回幂等
   const cancel = `/students/${F.kid.id}/erasure/${r.body.request_id}/cancel`;
   assert.equal((await post(O.guardian, cancel)).status, 404);

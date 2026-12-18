@@ -43,6 +43,8 @@
   考试安排与成绩（`insight.submit_exam_plan` / `submit_exam_score`）、预测与对账卡读取（句子只来自可见判断，契约没有 BFF 读取通道，缺省 503）、
   家长导出（直连 0035 `export_student_data`，BFF 暂存、一次性兑换）与删除（申请、会话内二次确认、撤回、状态与回执）。每块挂在功能开关上
   （`STARBUDDY_TRUST_UI=dispute,reconcile,data_rights`，只在 dev / test），缺省全关、路由不注册；见 `specs/sie-03-dispute-reconcile/lessons.md` PR③。
+  满 14 周岁的学生本人的导出与删除挂在 `self_data_rights` 上（`/student/data/…`，只给学生会话，staging 也不开；
+  `specs/b16-student-self-data-rights` PR 2）。
   冲刺 5-H 加周报读取（开关 `weekly`，`GET …/weekly-report`）：直读 0036 `insight.weekly_report`（按受众 RLS），每句在库里再核判断并过对外模板白名单，
   纯函数在 `src/trust/weekly.ts`；见 `specs/trust-ui-sprint5/lessons.md` 周报小节。
   SIE-02b 第二步 PR 2 加首份报告（开关 `report`，`GET …/first-report` → `insight.report`）与单条解释（开关 `why`，
