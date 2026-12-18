@@ -310,11 +310,11 @@ psql "$REPLICA_DSN" -X -c "SELECT name, default_version, installed_version FROM 
 
 ```
 python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica
-# 首次应列出全部迁移（0001–0087；副本演练覆盖到 0087，主实例首次到 0074、0075–0084 在第 4 节前端上线后执行、0085 在审核台新镜像上线且至少两名在职教研后另行执行、0086、0087 依次在 0085 之后执行，见 3.3 第 2 步），复制打印出的“副本演练确认串”
+# 首次应列出全部迁移（0001–0088；副本演练覆盖到 0088，主实例首次到 0074、0075–0084 在第 4 节前端上线后执行、0085 在审核台新镜像上线且至少两名在职教研后另行执行、0086、0087、0088 依次在 0085 之后执行，见 3.3 第 2 步），复制打印出的“副本演练确认串”
 python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --with-bootstrap --confirm staging-replica:rehearse:<个数>:<最后版本>
 ```
-- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0087 的 up / down / up）；
-- 再单独演练只回滚草稿段（0010–0087）再分五批升回（与主实例的顺序一致：先 `--to 0074`，再 `--to 0084`，再 `--to 0085`，再 `--to 0086`，最后 0087）：
+- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0088 的 up / down / up）；
+- 再单独演练只回滚草稿段（0010–0088）再分六批升回（与主实例的顺序一致：先 `--to 0074`，再 `--to 0084`，再 `--to 0085`，再 `--to 0086`，再 `--to 0087`，最后 0088）：
   ```
   python3 deploy/migrate/migrate.py down --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0009 --confirm staging-replica:down:<个数>:0009
   python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica --to 0074
@@ -322,7 +322,8 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
   python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0084 --confirm staging-replica:up:<个数>:0084
   python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0085 --confirm staging-replica:up:<个数>:0085
   python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0086 --confirm staging-replica:up:<个数>:0086
-  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:0087
+  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0087 --confirm staging-replica:up:<个数>:0087
+  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:0088
   ```
 - 演练后核对：
   ```
@@ -331,8 +332,9 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
   psql "$REPLICA_DSN" -X -c "SELECT has_function_privilege('starbuddy_learning', 'platform.learning_meter_check(uuid, text, uuid, text)', 'EXECUTE')"
   psql "$REPLICA_DSN" -X -c "SELECT has_function_privilege('starbuddy_learning', 'platform.route_meter_check(uuid)', 'EXECUTE'), has_function_privilege('starbuddy_bff', 'platform.route_meter_check(uuid)', 'EXECUTE')"
   psql "$REPLICA_DSN" -X -c "SELECT has_column_privilege('starbuddy_insight', 'platform.skill_observation', 'evidence_level', 'SELECT'), has_column_privilege('starbuddy_insight', 'platform.error_attribution', 'evidence_level', 'SELECT'), has_column_privilege('starbuddy_bff', 'platform.skill_observation', 'evidence_level', 'SELECT')"
+  psql "$REPLICA_DSN" -X -c "SELECT has_function_privilege('starbuddy_bff', 'platform.export_own_data()', 'EXECUTE'), has_function_privilege('starbuddy_bff', 'platform.export_build(uuid, text)', 'EXECUTE'), has_column_privilege('starbuddy_bff', 'platform.erasure_request', 'requested_by_kind', 'SELECT')"
   ```
-  两个角色 `rolbypassrls = t`、`rolcanlogin = f`；pgcrypto 在 `starbuddy_ext`（或已有的 schema）；0058 的执行权为 t；0087 的等级列洞察服务两张表都为 t、BFF 为 f。
+  两个角色 `rolbypassrls = t`、`rolcanlogin = f`；pgcrypto 在 `starbuddy_ext`（或已有的 schema）；0058 的执行权为 t；0087 的等级列洞察服务两张表都为 t、BFF 为 f；0088 BFF 对本人导出为 t、对内部导出构建为 f、对发起人类型列为 t。
 - 任一步失败：记录失败的版本与报错首行，**不在主实例上执行**，回到开发修迁移（迁移内容变更属必停项）。
 - 收尾：释放副本实例，删除跳板上副本那一行 `PGPASSFILE`，`unset REPLICA_DSN`。
 
@@ -368,6 +370,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    0085（审核台两人审核，specs/b12-review-two-person）**不随这一批**：草稿要先有人“提交审核”，提交人不能签自己提交的内容；非结构性变更需要一名不是提交人的 staff 批准，结构性需要两名（都不是提交人）。执行之前审核台照旧（不显示提交按钮、改稿人可以签）；执行之后旧审核台镜像没有提交按钮，草稿就签不了、发不了，所以**必须先上线带提交按钮的审核台镜像**，且在职 staff 至少两名（结构性变更要三名）才执行，见第 4 节第 7a 步。v0 走查只有一名教研期间不执行（执行时间就是开关，2026-12-17 用户确认）。
    0086（模型路由接口核对计量，specs/b06-route-meter-check）**也不随这一批**：迁移按版本顺序执行，0086 排在 0085 之后，所以在 0085 执行之后单独执行，见第 4 节第 7b 步。它只新增一个只读函数 `platform.route_meter_check`（只授学习服务），不改已有函数、不动数据。学习服务镜像对它没有先后依赖：执行之前路由接口照旧放行（启动日志一条 `route_meter_check_unavailable`，指标 `starbuddy_model_route_meter_check_total{outcome="unavailable"}` 增加）；执行之后不用重启即开始核对，没有有效计量记录的模型调用回 400 `ROUTE_REJECTED`（`detail` 为 `ROUTE_METER_NOT_LIVE`）。路由接口按 (学科, usage_id, 幂等键) 去重不依赖迁移，随学习服务镜像生效。
    0087（能力观测与错因带证据等级，specs/b18-observation-evidence-level）**同样不随这一批**：排在 0086 之后，在 0086 执行之后单独执行，见第 4 节第 7c 步。它给 `platform.skill_observation`、`platform.error_attribution` 各加一列可空的 `evidence_level`（只能是 A、B 或空，C 级写不进），只把这一列的读权限授给洞察服务；不改已有函数、不回填已有数据（已有行为空，读作未知、按 B 看待）。学习服务镜像对它没有先后依赖：启动时核对一次两列在不在，不在就照旧写、不带等级（启动日志一条 `inference_level_unavailable`）；**执行之后要重启学习服务**，新写入才带等级。
+   0088（14 周岁以上学生本人的导出与删除，specs/b16-student-self-data-rights）**同样不随这一批**：排在 0087 之后，在 0087 执行之后单独执行，见第 4 节第 7d 步。它给个人层表清单加导出受众列 `export_audience`（家长目标、家长观察、家长留言三个主题只给家长），给删除请求加发起人类型 `requested_by_kind`（guardian / student，写入后不可改）；新增本人导出 `platform.export_own_data`、本人发起 / 确认 / 撤回删除 `platform.request_own_erasure` / `confirm_own_erasure` / `cancel_own_erasure`、近期学生模式 `platform.auth_session_recent_handoff`，只授 BFF；家长导出、家长发起 / 确认 / 撤回删除、到期执行、导出包兑换按新口径替换，签名不变、家长一侧行为不变（家长导出的主题与行同执行前）。当前 BFF 镜像不调用本人函数，**不受部署先后约束**；本人入口的 BFF 路由（PR 2）挂开关 `self_data_rights`，默认关，staging 也关（规格第六节第 5 条）。
    0059 执行后立即生效、不挂开关：学习服务的写入与模型处理入口、掌握对账、判分抽检只处理**档案存在、未删除、未退出测试、有有效同意**的学生（`platform.student_processing_allowed`），其余一律按“学生不存在”处理。第 6 节走查用的合成账号须先经家长端签好隐私政策（不满 14 周岁另签监护人同意书，版本即 4.2 登记的版本），否则学习服务接口回 404（与“学生不存在”同一个问题码）。0059、0060、0064、0065、0066 的数据库对象随这一批建好（0065 建好后审核台的“查看作答原文”即可用，0066 建好后改判即可用，都不挂开关）；内部测试入口（`STARBUDDY_INTERNAL_TEST`）与模型调用记录（`LEARNING_MODEL_CALL_LOG`）仍是第 5 节由人决定的开关。
    分区水位（0062，PLT-23）：四张按月分区表都要建到“当月 + 6 个月”以后，否则先以调度器身份跑一次 `python -m insight.scheduled partition-ensure`
    （或签字时间表里的 `partition-ensure` 任务）再核对；0062 的续建函数属主是本次执行迁移的高权限账号，迁移只能由同一个账号执行；
@@ -645,18 +648,32 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
 7c. **迁移 0087：能力观测与错因带证据等级**（specs/b18-observation-evidence-level；须人批准、复核人在场；第 7b 步之后，0086 未执行时不执行）：
    - 前提：0086 已执行（`SELECT max(version) FROM deploy_meta.schema_migrations` 为 0086）。学习服务镜像不用换；执行后要重启学习服务（启动时才核对列在不在）。
      ```
-     python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging
-     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0087
+     python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging --to 0087
+     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --to 0087 --confirm staging:up:<个数>:0087
      psql "$PRIMARY_DSN" -X -c "SELECT max(version), count(*) FROM deploy_meta.schema_migrations; SELECT has_column_privilege('starbuddy_insight', 'platform.skill_observation', 'evidence_level', 'SELECT'), has_column_privilege('starbuddy_insight', 'platform.error_attribution', 'evidence_level', 'SELECT'), has_column_privilege('starbuddy_bff', 'platform.skill_observation', 'evidence_level', 'SELECT'), has_column_privilege('starbuddy_learning', 'platform.skill_observation', 'evidence_level', 'UPDATE')"
      kubectl -n starbuddy-staging rollout restart deployment/learning
      kubectl -n starbuddy-staging rollout status deployment/learning --timeout=180s
      ```
      `plan` 只列 0087 一个；最后版本 0087、条数 87；洞察服务对两张表的等级列读权限为 t，BFF 为 f，学习服务改等级为 f。
    - 执行后核对：重启后学习服务日志里不再出现 `inference_level_unavailable`；走一道阿鸦键盘作答的判分（经 BFF），`SELECT evidence_level, count(*) FROM platform.error_attribution WHERE created_at > now() - interval '10 minutes' GROUP BY 1` 只有 A；执行前写的行仍为空（不回填）。
-   - 回滚（只在执行后发现问题时，须人批准）：`down --to 0086`。回滚删掉两列及其中已写的等级，其余数据不动；正在运行的学习服务认为列在，回滚后写观测与错因会报错（请求回错、可重试），所以**回滚后立即重启学习服务**（启动时核对到缺列，照旧写、不带等级）。
+   - 回滚（只在执行后发现问题时，须人批准）：`down --to 0086`（已执行 0088 时先回滚 0088，见第 7d 步）。回滚删掉两列及其中已写的等级，其余数据不动；正在运行的学习服务认为列在，回滚后写观测与错因会报错（请求回错、可重试），所以**回滚后立即重启学习服务**（启动时核对到缺列，照旧写、不带等级）。
      ```
      python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0086 --confirm staging:down:<个数>:0086
      kubectl -n starbuddy-staging rollout restart deployment/learning
+     ```
+7d. **迁移 0088：14 周岁以上学生本人的导出与删除**（specs/b16-student-self-data-rights；须人批准、复核人在场；第 7c 步之后，0087 未执行时不执行）：
+   - 前提：0087 已执行（`SELECT max(version) FROM deploy_meta.schema_migrations` 为 0087）。BFF、学习服务、调度器镜像都不用换，也不用重启。
+     ```
+     python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging
+     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0088
+     psql "$PRIMARY_DSN" -X -c "SELECT max(version), count(*) FROM deploy_meta.schema_migrations; SELECT has_function_privilege('starbuddy_bff', 'platform.export_own_data()', 'EXECUTE'), has_function_privilege('starbuddy_bff', 'platform.request_own_erasure()', 'EXECUTE'), has_function_privilege('starbuddy_bff', 'platform.export_build(uuid, text)', 'EXECUTE'), has_function_privilege('starbuddy_bff', 'platform.own_student_id()', 'EXECUTE'), has_column_privilege('starbuddy_bff', 'platform.erasure_request', 'requested_by_kind', 'SELECT')"
+     psql "$PRIMARY_DSN" -X -c "SELECT export_audience, count(*) FROM platform.personal_table_registry WHERE export_topic IS NOT NULL GROUP BY 1 ORDER BY 1"
+     ```
+     `plan` 只列 0088 一个；最后版本 0088、条数 88；BFF 对本人导出、本人发起删除为 t，对内部导出构建、当前学生两个内部函数为 f，对发起人类型列为 t；清单里 `guardian` 3 个，其余都是 `both`。
+   - 执行后核对：用合成家庭在家长端导出一次（经 BFF），包里仍有家长目标、家长观察、家长留言三个主题，孩子自述仍只有已对家长生效的项；家长端发起并撤回一次删除照常。开关 `self_data_rights` 保持关。
+   - 回滚（只在执行后发现问题时，须人批准）：`down --to 0087`。回滚前先关 `self_data_rights`（BFF 本人入口上线之后）；down 脚本发现有学生本人发起的删除请求就中止（这类请求在回滚后的规则里不成立，由人决定怎么处理后再回滚）。回滚恢复家长导出、家长删除、到期执行与导出包兑换的旧版本，删掉两列与新函数；不用重启服务。
+     ```
+     python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0087 --confirm staging:down:<个数>:0087
      ```
 7. **服务间 readyz 一并核对**（从前端容器经 Service 的 clusterIP 访问，同时验证 `*_EXTRA_HOST` 的 Host 放行；每条应打印 200）。
    首次部署不含知识服务（D3），循环里没有它；补部署后把 `http://10.96.100.12:8790/readyz` 加回循环：

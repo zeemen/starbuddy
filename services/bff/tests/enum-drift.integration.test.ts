@@ -113,7 +113,8 @@ export const ROWS: Row[] = [
   { name: '周报客观栏学科', values: () => web(V, 'OBJECTIVE_SUBJECTS'),
     source: { dbFn: ['insight.valid_weekly_objective(jsonb)', /\(s ->> 'subject'\) NOT IN \(([^)]*)\)/] } },
   { name: '删除范围', values: () => web(V, 'SCOPES'), source: { db: ['platform', 'personal_table_registry', 'erase_scope'] } },
-  { name: '删除撤回原因', values: () => web(V, 'CANCEL_REASONS'), source: { db: ['platform', 'erasure_request', 'cancel_reason'] } },
+  { name: '删除撤回原因', values: () => web(V, 'CANCEL_REASONS'), source: { db: ['platform', 'erasure_request', 'cancel_reason'] },
+    subset: '0088 的 self、account_inactive 只出现在学生本人发起的请求上，本人入口挂开关 self_data_rights（默认关）；家长端区分“孩子本人申请”的文案随 B16 PR 3 补上并去掉本条' },
   // ---- 错题再练
   { name: '再练条目状态', values: () => web(P, 'ENTRY_STATUSES'), source: { bff: BFF_PRACTICE_ENTRY, where: 'services/bff/src/practice/service.ts' } },
   { name: '再练作答后状态', values: () => web(P, 'AFTER_STATUSES'), source: { bff: BFF_PRACTICE_AFTER, where: 'services/bff/src/practice/service.ts' } },
