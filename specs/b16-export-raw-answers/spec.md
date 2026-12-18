@@ -1,6 +1,6 @@
 # B16 导出包加入原始作答 · spec
 
-- 状态：**草稿，待确认**（第六节七条都有默认）。确认后一个实现 PR（迁移草稿 0089），首行 `[NEEDS-HUMAN]`。
+- 状态：**已确认（2026-12-18，用户“七条按默认，推 spec PR”）**。规格 PR 合并后做一个实现 PR（迁移草稿 0089），首行 `[NEEDS-HUMAN]`。
 - 来源：
   - `docs/gates/w13-debt-and-decisions.md` B16 剩余“导出不含原始作答”；
   - `specs/b17-guardian-evidence-scope/spec.md` 第五节第 4 条（维持现状，记进 B16）；
