@@ -44,7 +44,13 @@ POLICIES: tuple[Policy, ...] = (
     Policy("aya", "diagnose", False, None, None, "不受影响", "不受影响", "—", "not_applicable"),
     Policy("wenli", "diagnose", False, None, None, "不受影响（客观题）", "不受影响（客观题）", "—", "not_applicable"),
     Policy("zhixing", "diagnose", False, None, None, "不受影响（过程模式）", "不受影响（过程模式）", "—", "not_applicable"),
-    Policy("*", "teach", True, "T1", "L2", "（讲解未实现）", "规格默认：固定提示“讲解暂不可用”，不生成内容（lessons #D2）", "—",
+    # 讲解（T40）：阿鸦的提示阶梯、知识页面直出、讲评课打开与答疑都是确定性算法与预制内容，能力声明 notes_code
+    # deterministic_no_model，不调模型；道法、语文仍未实现。清单与能力声明的一致性由 test_degradation.py 核对
+    Policy("aya", "teach", False, None, None, "不受影响（确定性算法与预制讲评课，不调模型）", "不受影响（同左）", "—",
+           "not_applicable"),
+    Policy("zhixing", "teach", True, "T1", "L2", "（讲解未实现）", "规格默认：固定提示“讲解暂不可用”，不生成内容（lessons #D2）", "—",
+           "not_implemented"),
+    Policy("wenli", "teach", True, "T1", "L2", "（讲解未实现）", "规格默认：固定提示“讲解暂不可用”，不生成内容（lessons #D2）", "—",
            "not_implemented"),
     Policy("*", "diagnose(模型出题)", True, None, None, "（无模型参与的诊断）", "规格默认：暂停可恢复（lessons #D3）", "—",
            "not_implemented"),
@@ -54,6 +60,18 @@ MODEL_POLICIES = tuple(p for p in POLICIES if p.status == "asserted")
 
 _CALL = re.compile(r"callRoute\(")
 _TASK = re.compile(r'task:\s*"(T\d)"')
+
+
+_CAPABILITY = re.compile(r'^\s*(\w+):\s*(?:v1Methods \? )?(\{[^}]*\})', re.M)
+
+
+def adapter_capabilities(root: Path = ROOT) -> dict[str, dict[str, str]]:
+    """静态读三科适配器能力声明里各方法的那一段（v1Methods 打开时的分支）：{科目: {方法: "{ implemented: …, … }"}}"""
+    out: dict[str, dict[str, str]] = {}
+    for subject in ("aya", "wenli", "zhixing"):
+        text = (root / "adapters" / subject / "src" / "adapter.ts").read_text(encoding="utf-8")
+        out[subject] = {m.group(1): m.group(2) for m in _CAPABILITY.finditer(text) if "implemented:" in m.group(2)}
+    return out
 
 
 def adapter_model_calls(root: Path = ROOT) -> dict[str, set[str]]:
