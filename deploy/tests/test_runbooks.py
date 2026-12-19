@@ -72,7 +72,7 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "up --dsn-env PRIMARY_DSN --target-label staging --to 0074 --confirm staging:up:<个数>:0074" in s33
     assert "一次到 0066" not in t and "最后版本 0066" not in t
     migs = sorted(p.name[:4] for p in (ROOT / "db" / "migrations").glob("*.up.sql"))
-    assert migs[-1] == "0089", "新增迁移后同步手册 3.2、3.3、第 4 节第 7 / 7a / 7b / 7c / 7d / 7e 步与核对清单 D2、4-12a、4-12b、4-12c、4-12d、4-12e、4-12f"
+    assert migs[-1] == "0090", "新增迁移后同步手册 3.2、3.3、第 4 节第 7 / 7a / 7b / 7c / 7d / 7e / 7f 步与核对清单 D2、4-12a、4-12b、4-12c、4-12d、4-12e、4-12f、4-12g"
     for v in migs[66:74]:  # 0067–0074 在 3.3 第 2 步逐个说明
         assert v in s33, v
     assert "0079" in s33 and "执行之前删除的二次确认一律出错" in s33, "0079 与当前 BFF 镜像的依赖写在 3.3 第 2 步"
@@ -91,7 +91,8 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "--to 0086 --confirm staging-replica:up:<个数>:0086" in s32 and "platform.route_meter_check(uuid)" in s32
     assert "--to 0087 --confirm staging-replica:up:<个数>:0087" in s32 and "'evidence_level', 'SELECT'" in s32
     assert "--to 0088 --confirm staging-replica:up:<个数>:0088" in s32 and "'requested_by_kind', 'SELECT'" in s32
-    assert "--confirm staging-replica:up:<个数>:0089" in s32 and "分七批" in s32 and "0089 authz" in s32
+    assert "--to 0089 --confirm staging-replica:up:<个数>:0089" in s32 and "0089 authz" in s32
+    assert "--confirm staging-replica:up:<个数>:0090" in s32 and "分八批" in s32 and "slip_followup" in s32
     # 0085（B12 两人审核）不随 0075–0084：审核台新镜像上线、在职 staff 至少两名之后单独执行（第 7a 步，2026-12-17）
     assert "0085（审核台两人审核" in s33 and "不随这一批" in s33
     assert "--to 0084 --confirm staging:up:<个数>:0084" in s4[step:]
@@ -116,9 +117,15 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "rollout restart" not in tail88 and "self_data_rights" in tail88
     # 0089（B16 导出加入原始作答）排在 0088 之后：0088 执行之后单独执行（第 7e 步），镜像不用换、不受部署先后约束
     assert "0089（导出包加入原始作答" in s33 and "不受部署先后约束" in s33
-    tail89 = s4[step89:s4.index("7. **服务间 readyz", step89)]
-    assert "--confirm staging:up:<个数>:0089" in tail89 and "--to 0088 --confirm staging:down:<个数>:0088" in tail89
+    step90 = s4.index("**迁移 0090")
+    tail89 = s4[step89:step90]
+    assert "--to 0089 --confirm staging:up:<个数>:0089" in tail89 and "--to 0088 --confirm staging:down:<个数>:0088" in tail89
     assert "rollout restart" not in tail89 and "'request_idempotency_key', 'SELECT'" in tail89 and "法律意见" in tail89
+    # 0090（T28 复测任务加原因 slip_followup）排在 0089 之后：0089 执行之后单独执行（第 7f 步），镜像不用换、不受部署先后约束
+    assert "0090（复测任务加原因 `slip_followup`" in s33 and "不受部署先后约束" in s33
+    tail90 = s4[step90:s4.index("7. **服务间 readyz", step90)]
+    assert "--confirm staging:up:<个数>:0090" in tail90 and "--to 0089 --confirm staging:down:<个数>:0089" in tail90
+    assert "rollout restart" not in tail90 and "retest_task_reason_check" in tail90 and "中止" in tail90
     assert "这一题的答案家长能看到，也能删掉。" in s4[step:]
     page = (ROOT / "apps" / "web" / "src" / "app" / "onboarding" / "[studentId]" / "page.tsx").read_text(encoding="utf-8")
     assert "这一题的答案家长能看到，也能删掉。" in page, "手册核对的页面提示要与前端一致"
@@ -127,7 +134,7 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "--to 0074" in row311 and "最后版本 0074" in row311, "核对清单 3-11 与手册 3.3 一致"
     row = re.search(r"^\| 4-12a \|([^\n]*)$", cl, re.M)
     assert row and "0075" in row.group(1) and "0076" in row.group(1) and "0077" in row.group(1) and "0078" in row.group(1) and "0079" in row.group(1) and "0080" in row.group(1) and "0081" in row.group(1) and "0082" in row.group(1) and "0083" in row.group(1) and "0084" in row.group(1) and "这一题的答案家长能看到，也能删掉。" in row.group(1)
-    assert cl.index("| 4-12 |") < cl.index("| 4-12a |") < cl.index("| 4-12b |") < cl.index("| 4-12c |") < cl.index("| 4-12d |") < cl.index("| 4-12e |") < cl.index("| 4-12f |") < cl.index("| 4-13 |")
+    assert cl.index("| 4-12 |") < cl.index("| 4-12a |") < cl.index("| 4-12b |") < cl.index("| 4-12c |") < cl.index("| 4-12d |") < cl.index("| 4-12e |") < cl.index("| 4-12f |") < cl.index("| 4-12g |") < cl.index("| 4-13 |")
     row85 = re.search(r"^\| 4-12b \|([^\n]*)$", cl, re.M).group(1)
     assert "0085" in row85 and "至少两名" in row85 and "--to 0085 --confirm staging:up:<个数>:0085" in row85
     row86 = re.search(r"^\| 4-12c \|([^\n]*)$", cl, re.M).group(1)
@@ -137,7 +144,9 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     row88 = re.search(r"^\| 4-12e \|([^\n]*)$", cl, re.M).group(1)
     assert "0088" in row88 and "0087 已执行" in row88 and "--to 0088 --confirm staging:up:<个数>:0088" in row88 and "self_data_rights" in row88
     row89 = re.search(r"^\| 4-12f \|([^\n]*)$", cl, re.M).group(1)
-    assert "0089" in row89 and "0088 已执行" in row89 and "staging:up:<个数>:0089" in row89 and "法律意见" in row89
+    assert "0089" in row89 and "0088 已执行" in row89 and "--to 0089 --confirm staging:up:<个数>:0089" in row89 and "法律意见" in row89
+    row90 = re.search(r"^\| 4-12g \|([^\n]*)$", cl, re.M).group(1)
+    assert "0090" in row90 and "0089 已执行" in row90 and "staging:up:<个数>:0090" in row90 and "slip_followup" in row90
 
 
 def test_rehearsal_targets_replica_with_tls():

@@ -24,18 +24,26 @@ K, C, SV, ST, API, APP, PSV = ("learning/retest/tasks.py", "learning/retest/conf
 TK = "learning/practice/ticket.py"
 
 PURE: dict[str, list[tuple[str, str, str]]] = {
-    "hint_followup 也列": [(K, 'RETEST_REASONS = ("scheduled", "early", "decay", "verify_in_platform", "verify_self_report")',
-                          'RETEST_REASONS = ("scheduled", "early", "decay", "verify_in_platform", "verify_self_report", "hint_followup")')],
+    "hint_followup 也列": [(K, 'RETEST_REASONS = ("scheduled", "early", "decay", "verify_in_platform", "verify_self_report", "slip_followup")',
+                          'RETEST_REASONS = ("scheduled", "early", "decay", "verify_in_platform", "verify_self_report", "slip_followup", "hint_followup")')],
+    # T28 PR 1：失误练习（slip_followup）
+    "失误练习不列": [(K, 'RETEST_REASONS = ("scheduled", "early", "decay", "verify_in_platform", "verify_self_report", "slip_followup")',
+                   'RETEST_REASONS = ("scheduled", "early", "decay", "verify_in_platform", "verify_self_report")')],
+    "失误练习用途写成复测（会动证据权重）": [(K, '"verify_self_report": "practice", "slip_followup": "practice"}',
+                                   '"verify_self_report": "practice", "slip_followup": "retest"}')],
+    "失误练习显示成验证": [(K, '"verify_self_report": "verify", "slip_followup": "retest"}', '"verify_self_report": "verify", "slip_followup": "verify"}')],
+    "失误练习按验证题道数判做完": [(K, '"slip_followup": SLIP_ITEMS}', '"slip_followup": cfg.verify_items_per_task}')],
+    "失误练习永远做不完": [(K, '"slip_followup": SLIP_ITEMS}', '"slip_followup": None}')],
     # 作答用途（审查阻断 1：签字前保守口径，衰减 retest、其余 practice；恢复 transfer_check 必须被发现）
-    "验证任务用途恢复 transfer_check": [(K, '"verify_in_platform": "practice", "verify_self_report": "practice"}',
-                                     '"verify_in_platform": "transfer_check", "verify_self_report": "transfer_check"}')],
-    "平台内验证用途写成复测": [(K, '"verify_in_platform": "practice", "verify_self_report": "practice"}',
-                             '"verify_in_platform": "retest", "verify_self_report": "practice"}')],
+    "验证任务用途恢复 transfer_check": [(K, '"verify_in_platform": "practice", "verify_self_report": "practice",',
+                                     '"verify_in_platform": "transfer_check", "verify_self_report": "transfer_check",')],
+    "平台内验证用途写成复测": [(K, '"verify_in_platform": "practice", "verify_self_report": "practice",',
+                             '"verify_in_platform": "retest", "verify_self_report": "practice",')],
     "复测轮用途恢复 retest": [(K, 'PURPOSE = {"scheduled": "practice", "early": "practice",', 'PURPOSE = {"scheduled": "retest", "early": "retest",')],
     "衰减用途改成练习": [(K, '"decay": "retest", FOLLOWUP: "practice",', '"decay": "practice", FOLLOWUP: "practice",')],
     "8 周复测点用途写成复测": [(K, '"decay": "retest", FOLLOWUP: "practice",', '"decay": "retest", FOLLOWUP: "retest",')],
     "没到期也列": [(K, "if t.reason not in RETEST_REASONS or t.due_at > now:", "if t.reason not in RETEST_REASONS:")],
-    "自述验证少做一道也算做完": [(K, ">= cfg.verify_items_per_task:", ">= cfg.verify_items_per_task - 1:")],
+    "自述验证少做一道也算做完": [(K, '{"verify_self_report": cfg.verify_items_per_task,', '{"verify_self_report": cfg.verify_items_per_task - 1,')],
     "自述验证不认票据锚点（同单元任何作答都算）": [(K, "if a.unit == unit and a.has_grade and a.attempt_id in mine)", "if a.unit == unit and a.has_grade)")],
     "自述验证算上没判分的作答": [(K, "if a.unit == unit and a.has_grade and a.attempt_id in mine)", "if a.unit == unit and a.attempt_id in mine)")],
     "作答 ID 不含锚点": [(K, 'f"{key}|{anchor}|attempt"', 'f"{key}|attempt"')],

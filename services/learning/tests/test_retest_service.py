@@ -253,6 +253,30 @@ async def test_self_report_verification_two_items(api, ppools, student):
     assert [t["status"] for t in await tasks(admin, student) if t["reason"] == "verify_self_report"] == ["open"]
 
 
+# ---------- “那次只是失误”的同节点练习（T28 PR 1）：显示成复测、写 practice、做 1 道就算做完，任务本身不由本模块关 ----------
+async def test_slip_followup_one_item_shown_as_retest(api, ppools, student):
+    _, admin = ppools
+    await api.grade(student, "SYNP-0001", "41")
+    t = await R.schedule_verification(api.engine, student, "aya", N1, "apply", "slip_followup", str(uuid.uuid4()))
+    listed = await api.entries(student)
+    eid = K.entry_id(student, "aya", K.anchor_of("slip_followup", t["task_id"]))
+    e = next(x for x in listed if x["entry_id"] == eid)
+    assert e["kind"] == "retest" and e["status"] == "due"                # 不另起一类、不带原因
+    assert "reason" not in e and "slip" not in json.dumps(listed, ensure_ascii=False)
+    n1 = (await api.next(student, e["entry_id"])).json()
+    assert n1["kind"] == "retest"
+    a1 = (await api.answer(student, n1["ticket"], "41")).json()          # 做错也算做了这一道
+    assert a1["entry"] == {"entry_id": e["entry_id"], "status": "done"}
+    async with admin.acquire() as c:
+        kinds = [r[0] for r in await c.fetch("""SELECT evidence_kind FROM platform.attempt WHERE student_id = $1::uuid
+                                                  ORDER BY recorded_at""", student)]
+    assert kinds == ["independent"] * 2                                      # practice：证据情境 independent，权重不变
+    assert eid not in {x["entry_id"] for x in await api.entries(student)}  # 做完的不在列表里（别的复测条目照常）
+    r = await api.next(student, e["entry_id"])
+    assert r.status_code == 409 and r.json()["code"] == "RETEST_NOT_DUE"
+    assert [t["status"] for t in await tasks(admin, student) if t["reason"] == "slip_followup"] == ["open"]
+
+
 # ---------- 选题：只出没做过的题目族；没有参照题；hint_followup 不列 ----------
 async def test_only_new_family_or_unavailable(api, student):
     """N2 只有一个题目族（fam-e）：学生做过之后没有没做过的族，这一轮不可用（no_new_family），不调适配器、不出同族题。"""

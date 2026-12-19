@@ -87,6 +87,7 @@ def test_config_rejects_unknown_or_missing_keys(tmp_path):
 @pytest.mark.parametrize("reason,purpose,kind", [
     ("scheduled", "practice", "retest"), ("early", "practice", "retest"), ("decay", "retest", "retest"),
     ("verify_in_platform", "practice", "verify"), ("verify_self_report", "practice", "verify"),
+    ("slip_followup", "practice", "retest"),   # T28：失误练习显示成复测、写 practice（证据权重不变）
 ])
 def test_purpose_comes_from_task_reason(reason, purpose, kind):
     seq = [att(T0, "I1")]
@@ -153,6 +154,23 @@ def test_self_report_verification_counts_only_answers_with_this_tasks_ticket():
     # 做完的不在列表里，但按 ID 还找得到（作答后回 done）
     assert K.build([t], [a1, a2], keys, (), CFG, now) == []
     assert [e.status for e in K.build([t], [a1, a2], keys, (), CFG, now, capped=False)] == ["done"]
+
+
+def test_slip_followup_is_done_after_one_answer_with_its_ticket():
+    """T28 PR 1：“那次只是失误”的练习做满 1 道（用本任务票据、有判分，对错都算）就算做完；不看 verify_items_per_task"""
+    t = task("slip_followup", T0 + H)
+    anchor = K.anchor_of(t.reason, t.task_id)
+    assert anchor.startswith("practice:")
+    k1, k2, k3 = (str(uuid.uuid4()) for _ in range(3))
+    wrong = mine(att(T0 + 2 * H, "I2"), k1, anchor)
+    other_ticket = mine(ok(T0 + 2 * H, "I4"), k2, K.anchor_of("slip_followup", str(uuid.uuid4())))
+    ungraded = mine(att(T0 + 2 * H, "I5", graded=False), k3, anchor)
+    now = T0 + 3 * H
+    assert K.task_entry(t, [other_ticket, ok(T0 + 2 * H, "I7"), ungraded], [k1, k2, k3], CFG, now).status == "due"
+    assert K.task_entry(t, [wrong], [k1], CFG, now).status == "done"
+    assert K.task_entry(t, [wrong], [k1], cfg(verify_items_per_task=5), now).status == "done"
+    assert K.task_entry(t, [wrong], [], CFG, now).status == "due"          # 键不在已成功的判分里：不算
+    assert K.SLIP_ITEMS == 1
 
 
 def test_build_orders_by_due_and_caps():

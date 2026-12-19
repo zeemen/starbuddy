@@ -233,6 +233,73 @@ async def test_cancel_verification_is_idempotent_and_scoped(app_client, mpools, 
     assert bad.status_code == 400
 
 
+# ---------- 1.2.0 候选：“那次只是失误”的同节点练习（T28 PR 1，specs/t28-dispute-followups） ----------
+def _sreq(student: str, dispute: str, **over) -> dict:
+    return _vreq(student, dispute, **{"reason": "slip_followup", "item_count": 1, **over})
+
+
+async def test_slip_followup_is_refused_without_candidate_flag(app_client, mpools, student, monkeypatch):
+    """签字前只在候选开关打开时接受：开关关着回 400 INVALID_REQUEST、不建任务；自述验证不受影响"""
+    monkeypatch.delenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", raising=False)
+    client, _ = app_client
+    _, admin = mpools
+    r = await _insight(client, _sreq(student, str(uuid.uuid4())))
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_REQUEST"
+    assert internal_contract("1.0.0").validate("Problem", r.json()) == []
+    assert [x for x in await tasks(admin, student) if x["reason"] == "slip_followup"] == []
+    assert (await _insight(client, _vreq(student, str(uuid.uuid4())))).status_code == 200
+
+
+async def test_slip_followup_creates_one_item_task_without_changing_mastery(app_client, mpools, student, monkeypatch):
+    monkeypatch.setenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", "1")
+    client, eng = app_client
+    _, admin = mpools
+    await normal_path(admin, eng, student, upto=2)
+    before = await history(admin, student)
+    dispute = str(uuid.uuid4())
+    r = await _insight(client, _sreq(student, dispute))
+    assert r.status_code == 200, r.text
+    t = r.json()
+    assert internal_contract("1.0.0").validate("VerificationTask", t) == []
+    assert t["created"] is True and t["status"] == "open" and t["item_count"] == 1
+    rows = [x for x in await tasks(admin, student) if x["reason"] == "slip_followup"]
+    assert [x["id"] for x in rows] == [t["task_id"]] and rows[0]["rung"] is None and rows[0]["scheduled_by_estimate_id"] is None
+    assert await history(admin, student) == before                     # 不改掌握
+    again = await _insight(client, _sreq(student, dispute.upper()))   # 同一异议：同一条
+    assert again.status_code == 200 and again.json()["task_id"] == t["task_id"] and again.json()["created"] is False
+    other = await _insight(client, _sreq(student, str(uuid.uuid4())))  # 同一单元已有开着的练习：返回那一条
+    assert other.status_code == 200 and other.json()["task_id"] == t["task_id"] and other.json()["created"] is False
+    # 同一异议、同一单元的自述验证任务与它各是一条（原因不同，任务 ID 也不同）
+    v = await _insight(client, _vreq(student, dispute))
+    assert v.status_code == 200 and v.json()["task_id"] != t["task_id"] and v.json()["created"] is True
+    for over in ({"item_count": 2}, {"item_count": 5}, {"reason": "slip"}):
+        r = await _insight(client, _sreq(student, dispute, **over))
+        assert r.status_code == 400 and r.json()["code"] == "INVALID_REQUEST", over
+    assert eng.stats["slip_practice_created"] == 1 and eng.stats["slip_practice_reused"] == 2
+
+
+async def test_cancel_handles_slip_followup(app_client, mpools, student, monkeypatch):
+    """撤销接口也撤失误练习（异议收尾）；撤销不受候选开关限制；不改掌握"""
+    monkeypatch.setenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", "1")
+    client, eng = app_client
+    _, admin = mpools
+    await normal_path(admin, eng, student, upto=2)
+    before = await history(admin, student)
+    t = (await _insight(client, _sreq(student, str(uuid.uuid4())))).json()
+    monkeypatch.delenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT")
+    body = {"request_id": str(uuid.uuid4()), "task_id": t["task_id"], "student_ref": student}
+    url = "/internal/v1/verification/cancel"
+    r = await client.post(url, json={**body, "student_ref": str(uuid.uuid4())}, headers={"authorization": f"Bearer {INSIGHT_TOKEN}"})
+    assert r.status_code == 404
+    r = await client.post(url, json=body, headers={"authorization": f"Bearer {INSIGHT_TOKEN}"})
+    assert r.status_code == 200 and r.json() == {"task_id": t["task_id"], "status": "cancelled", "cancelled": True}
+    again = await client.post(url, json=body, headers={"authorization": f"Bearer {INSIGHT_TOKEN}"})
+    assert again.status_code == 200 and again.json()["cancelled"] is False
+    assert [x["status"] for x in await tasks(admin, student) if x["id"] == t["task_id"]] == ["cancelled"]
+    assert await history(admin, student) == before
+    assert eng.stats["slip_practice_cancelled"] == 1 and eng.stats["verification_cancelled"] == 0
+
+
 async def test_verification_unconfigured_token_rejects_everything(mpools, student):
     app_pool, _ = mpools
     app = create_app(settings(), pool=app_pool, transport=httpx.MockTransport(lambda r: httpx.Response(500)), mastery=engine(app_pool))

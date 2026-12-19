@@ -17,7 +17,7 @@ from typing import Iterable
 from .. import processing
 from ..store import learning_tx
 from . import recompute as R
-from .recompute import MasteryEngine, recompute_student
+from .recompute import DISPUTE_REASONS, MasteryEngine, recompute_student
 
 
 async def sweep_students(engine: MasteryEngine, subject: str, now: datetime) -> list[str]:
@@ -39,8 +39,9 @@ async def sweep_students(engine: MasteryEngine, subject: str, now: datetime) -> 
                 WHERE subject = $1::platform.subject AND is_current AND node_id IS NOT NULL
                UNION
                SELECT student_id::text FROM platform.retest_task
-                WHERE subject = $1::platform.subject AND status = 'open' AND reason <> 'verify_self_report'"""
-            + (") u(s) WHERE platform.student_processing_allowed(u.s::uuid) ORDER BY 1" if gate else " ORDER BY 1"), subject, since)
+                WHERE subject = $1::platform.subject AND status = 'open' AND reason <> ALL($3::text[])"""
+            + (") u(s) WHERE platform.student_processing_allowed(u.s::uuid) ORDER BY 1" if gate else " ORDER BY 1"), subject, since,
+            list(DISPUTE_REASONS))
     return [r[0] for r in rows]
 
 

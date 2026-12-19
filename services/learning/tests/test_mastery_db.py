@@ -613,6 +613,30 @@ async def test_self_report_does_not_change_mastery(mpools, student):
         await R.schedule_verification(eng, student, "aya", "MATH.SYN.T1.N9", LEVEL, "verify_self_report", dispute)
 
 
+async def test_slip_followup_task_is_left_alone_by_recompute(mpools, student):
+    """T28 PR 1：“那次只是失误”的练习任务只建不改掌握，按异议幂等；重算与对账都不碰它；任务 ID 与同一异议的自述验证不同"""
+    app_pool, admin = mpools
+    eng = engine(app_pool)
+    await normal_path(admin, eng, student, upto=2)
+    before = await history(admin, student)
+    dispute = str(uuid.uuid4())
+    a = await R.schedule_verification(eng, student, "aya", N1, LEVEL, "slip_followup", dispute, now=T0 + HOUR)
+    b = await R.schedule_verification(eng, student, "aya", N1, LEVEL, "slip_followup", dispute, now=T0 + 2 * HOUR)
+    assert a["task_id"] == b["task_id"] and a["created"] and not b["created"]
+    v = await R.schedule_verification(eng, student, "aya", N1, LEVEL, "verify_self_report", dispute, now=T0 + HOUR)
+    assert v["task_id"] != a["task_id"]
+    assert await history(admin, student) == before
+    await rc(eng, student, now=T0 + 3 * HOUR)
+    assert [r["status"] for r in await tasks(admin, student) if r["id"] == a["task_id"]] == ["open"]
+    # 全量重算只收有证据、当前掌握记录或重算管理的开着任务的单元：只开着练习任务的单元（N2 没有作答）不收进来
+    await R.schedule_verification(eng, student, "aya", N2, LEVEL, "slip_followup", dispute, now=T0 + HOUR)
+    units, _ = await R._student_units(eng, student, "aya", with_records=True)
+    assert Unit(N2, LEVEL) not in units and U1 in units
+    x = await R.cancel_verification(eng, student, a["task_id"])
+    assert x == {"task_id": a["task_id"], "status": "cancelled", "cancelled": True}
+    assert await R.cancel_verification(eng, student, a["task_id"]) == {"task_id": a["task_id"], "status": "cancelled", "cancelled": False}
+
+
 async def test_attempt_self_report_confident_same_result(mpools, student):
     app_pool, admin = mpools
     eng = engine(app_pool)

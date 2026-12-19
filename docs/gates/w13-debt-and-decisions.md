@@ -381,7 +381,8 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 | T03 | 已做（PR 1、PR 2） | 共享库 `verify_output` 覆盖 plan、teach、generate_variation、report；一致性测试对六个学科方法都做平台侧核对与泄露检查（teach 用 `teach_problems`）；参考适配器补齐四个方法与 19 类故障注入；三科现有夹具全部通过、不用改适配器。PR 2 学习服务接入：今日计划（宽松模式，丢弃引用只计数）、出题、讲评课打开与答疑都先过 `verify_output`；report 没有平台调用方，不接。待人定：契约复核原因要不要加“带了证据草稿” | `specs/t03-conformance-other-methods/` |
 | T40 | 部分完成（2026-12-19） | 讲解：阿鸦已实现且不调模型，降级清单改为“不受影响”，新增清单与三科能力声明的一致性测试；道法、语文讲解未实现，实现时按 lessons #D2 补主备全失效断言。“诊断暂停可恢复”仍无对象（诊断都不调模型） | `tools/loadtest/loadtest/degradation.py`；`specs/load-cost-baseline-sprint5/lessons.md` D2 |
 | T37 | 部分完成（2026-12-19） | 调用记录哈希：定为维持未加盐的 sha256 截断（用户确认）。迁移 0060 的删除匹配与对账草案都在库里按同一规则重算，能读原始行的身份本来就能读计量表的学生 ID，加盐基本不降暴露。剩余：熔断状态共享（等部署形态）；失败尝试用量与超时换备选的双计费（计量 v2，必停） | `specs/model-router-sprint1/lessons.md` 待人确认 #2、#1、#7 |
-| T02、T14、T16、T23、T25、T28、T29、T31、T32、T36、T39、T42–T45、T48、T50、T51 | 未做 | 均卡在人或必停 | `specs/tech-debt-batch3/spec.md` 第二节 |
+| T28 | 部分完成（2026-12-19，PR 1） | “我其实会”的验证任务早已接通（KGE-04 第二步 PR 3），剩“验证低于判断所述”的结案（PR 3，迁移 0091）。“那次只是失误”的同节点练习：PR 1 加任务原因 `slip_followup`（迁移 0090 草稿〔人：执行〕、learning-internal 1.2.0 候选〔人：签字〕、学习服务只建任务不改掌握、复测列表显示成普通复测、写 practice、做 1 道算做完）；PR 2（洞察服务提出时建、收尾时撤）待做 | `specs/t28-dispute-followups/` |
+| T02、T14、T16、T23、T25、T29、T31、T32、T36、T39、T42–T45、T48、T50、T51 | 未做 | 均卡在人或必停 | `specs/tech-debt-batch3/spec.md` 第二节 |
 
 ---
 

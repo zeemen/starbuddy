@@ -1,12 +1,14 @@
-"""learning-internal 1.1.0 的四个接口（KGE-04 第二步 PR 3，specs/kge-04-mastery-step2/spec.md 第 3 节）：
+"""learning-internal 1.1.0 的四个接口（KGE-04 第二步 PR 3，specs/kge-04-mastery-step2/spec.md 第 3 节；1.2.0 候选见下）：
 
 - POST /internal/v1/mastery/get、/mastery/explain：只给编排层（编排层专用令牌 LEARNING_ORCHESTRATOR_CLIENT_TOKEN，BFF 与洞察服务
   令牌一律 401；请求体 context.caller 必须与令牌身份一致，即 orchestrator，否则 403 CALLER_MISMATCH）；请求与响应按 knowledge-service v0.9 的同名 schema 校验，响应不合契约回 500（不把不合契约的数据交出去）。
 - POST /internal/v1/verification：只接受洞察服务令牌（LEARNING_INSIGHT_CLIENT_TOKEN，与 BFF 服务令牌不能互换）。
   学习服务没有读 insight.dispute 的权限（0032 未授），不能由异议记录反查学生；学生由洞察服务从异议记录取出后附带，
   BFF 与客户端没有途径调用本接口（lessons PR 3 待人确认 P）。只建 verify_self_report 任务、不改掌握；响应不含题目。
-- POST /internal/v1/verification/cancel：只接受洞察服务令牌；洞察服务写异议的事务在建任务之后回滚时的补偿：按任务 ID + 学生撤销
-  open 的 verify_self_report 任务，幂等，不改掌握；不存在或不属于该学生同一个 404。
+  1.2.0 候选（T28 PR 1，specs/t28-dispute-followups）：另收 reason = slip_followup（“那次只是失误”的 1 道同节点练习，item_count 由契约限 1），
+  签字前只在 STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1 时接受，否则 400 INVALID_REQUEST（staging 带这个开关拒绝启动）。
+- POST /internal/v1/verification/cancel：只接受洞察服务令牌；洞察服务写异议的事务在建任务之后回滚时的补偿（1.2.0 候选起也用于
+  失误练习的收尾）：按任务 ID + 学生撤销 open 的 verify_self_report / slip_followup 任务，幂等，不改掌握；不存在或不属于该学生同一个 404。
 
 - POST /internal/v1/profile-page/ensure（PR 4）：惰性编译学情档案页。编排层令牌（trigger 必须是 session_start）或洞察服务令牌
   （trigger 必须是 weekly，周报生成前调），不符 403 CALLER_MISMATCH；BFF 令牌 401。响应只有结果编码、检查状态与时间，没有判断与文字。
@@ -32,6 +34,7 @@ from typing import Any, Awaitable, Callable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starbuddy_contract.contract import candidate_allowed
 
 from . import processing
 from .contract import internal_contract, knowledge_contract
@@ -45,6 +48,8 @@ log = logging.getLogger("starbuddy.learning")
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 INTERNAL = "1.0.0"  # internal_contract 的键：/internal/v1 这一组路径（文件 info.version 已是 1.1.0）；键名是插件契约版本，不随本文件升版，
                     # 改名牵涉 learning.contract 与各服务测试里的 internal_contract("1.0.0")，影响面不小，只加注释
+# learning-internal 1.2.0 候选新增的验证任务原因：签字前只在候选开关打开时接受（契约 info.x-candidate.gate）
+CANDIDATE_REASONS = frozenset({"slip_followup"})
 
 
 def _problem(e: IngestError, rid: str | None) -> JSONResponse:
@@ -119,6 +124,8 @@ def register(app: FastAPI, *, orchestrator_ok: Callable[[Request], bool], insigh
         c = internal_contract(INTERNAL)
         if c.validate("VerificationRequest", body):
             raise IngestError(400, "INVALID_REQUEST", "request does not match the contract")
+        if body["reason"] in CANDIDATE_REASONS and not candidate_allowed():
+            raise IngestError(400, "INVALID_REQUEST", "this reason is a contract candidate and not enabled here")
         await allowed(body["student_ref"])  # LT-06：建验证任务是新写入，先过库层处理判据
         engine = state.get("mastery")
         if engine is None:
