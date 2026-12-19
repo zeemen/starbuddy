@@ -121,6 +121,7 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "一致性检查放过新增结论": [(CON, "            if w not in allowed:", "            if False:")],
     "一致性检查放过数字": [(CON, "if _DIGITS.search(conn):", "if False:")],
     "一致性检查放过禁用推断": [(CON, "    if hits:\n", "    if False:\n")],
+    "一致性检查放过名次概率承诺": [(CON, "        if np_hits:\n", "        if False:\n")],  # specs/b13-forbidden-inference-gaps
     "一致性检查放过人设语言": [(CON, "if term in conn:", "if False:")],
     "一致性检查放过无引用陈述": [(CON, 'out.append(Violation("no_claim", sec.key, (), ""))', "pass")],
     "待验证判断可作陈述": [(CON, 'VISIBLE_STATUSES = ("established", "hypothesis")', 'VISIBLE_STATUSES = ("established", "hypothesis", "to_verify")')],

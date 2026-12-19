@@ -37,8 +37,8 @@ CLAIMS = [rc(cid(1)), rc(cid(2), status="established", node=NODE_B, gate="stable
           rc(cid(3), key="syn.math.node_transfer", gate="transfer", conf=0.8)]
 
 
-def build(claims=CLAIMS, audience="student", policy=POLICY, cfg=CFG, forbid=FORBID):
-    return build_first_report(claims, audience, policy, cfg, forbid, T0)
+def build(claims=CLAIMS, audience="student", policy=POLICY, cfg=CFG, forbid=FORBID, no_promise=None):
+    return build_first_report(claims, audience, policy, cfg, forbid, T0, no_promise=no_promise)
 
 
 def sentences(res):
@@ -123,6 +123,16 @@ def test_forbidden_inference_in_fixed_text_blocks():
     policy = dataclasses.replace(POLICY, report=dataclasses.replace(POLICY.report, notice="【占位】这孩子天赋很高"))
     res = build(policy=policy)
     assert not res.ok and "forbidden_inference" in res.blocked
+
+
+def test_no_promise_withholds_report():
+    """specs/b13-forbidden-inference-gaps 第四节：报告全文与固定文字命中“名次 / 概率 / 承诺”即不出"""
+    assert build().ok                                                   # 缺省取真实词表，合成用例照常输出
+    res = build(no_promise=lambda text: ["rank"] if "占位衔接" in text else [])  # 注入：只有正文（衔接语）命中，提示语与标题不命中
+    assert not res.ok and res.blocked == ("no_promise",)
+    policy = dataclasses.replace(POLICY, report=dataclasses.replace(POLICY.report, notice="【占位】考上目标学校的概率很高"))
+    res = build(policy=policy)                                          # 真实词表：固定文字命中
+    assert not res.ok and "no_promise" in res.blocked and "forbidden_inference" not in res.blocked
 
 
 def test_no_visible_claims_gives_no_report():

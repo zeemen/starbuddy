@@ -75,7 +75,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 | B10 | 未变 | 0037–0064 里没有对应迁移 | `specs/kge-daofa-slice-sprint4/lessons.md` |
 | B11 | 未变 | — | `services/knowledge/knowledge/m2.py` |
 | B12 | 部分完成 | 迁移草稿 0085：草稿先提交审核，提交人不能签；非结构性一名、结构性两名不是提交人的 staff 批准；审核台加“提交审核”、改稿自动提交、自签置灰。剩余：0085 由人执行（审核台新镜像上线、在职 staff 至少两名之后） | `db/migrations/0085_platform__review_two_person.up.sql`；`specs/b12-review-two-person` |
-| B13 | 未变（签字） | 词表仍是草稿；“粗心”单独出现仍不命中；`learning style` 已有词条，anxiety 只有 `anxiety disorder`；“名次与录取概率”在另一份草稿词表 | `docs/design/sie/forbidden-inference.v0.yaml`；`docs/design/sie/no-promise.v0.draft.yaml` |
+| B13 | 补漏已做，签字未做 | 词表 0.2.0（草稿）：14 条反例缺口补齐，“粗心 / 马虎”单独命中，英文 anxiety；“名次 / 概率 / 承诺”词表接进首份报告与周报的一致性检查和占位文字检查（学情档案页未接，要迁移）；签字仍待产品负责人、教研与外部合规顾问 | `specs/b13-forbidden-inference-gaps/`；`docs/design/sie/forbidden-inference.v0.yaml`；`docs/design/sie/no-promise.v0.draft.yaml` |
 | B14 | 未变 | 只有 `syn.*` 模板，`external_claim_templates` 为空；`TODO_COPY` 占位随新功能增加 | `services/bff/config/shell.json`；`services/insight/config/claims.synthetic.json` |
 | B15 | 部分完成 | 授权再核对已接线（缺省 `DbActorVerifier` 调 0044 草稿 `insight.verify_actor`，不可用时一律不通过）。导出、删除定为 BFF 直连 0035，两个工具移出洞察服务契约草稿（B15 规格）。剩余：0044 由人执行 | `db/migrations/0044_insight__verify_actor.up.sql`；`services/insight/insight/service/app.py`；`specs/b15-export-erase-wiring/spec.md` |
 | B16 | 部分完成 | 档案页已有表并进删除清单（0037）；迁移草稿 0083：staff 七表守卫、`trial_claim` 学生键置空、验证码表进删除清单，限流表靠 0063 留存兜底（2 天）。14 周岁以上本人入口库层已做（迁移草稿 0088：本人导出、本人发起 / 确认 / 撤回删除、清单导出受众、删除请求发起人类型；specs/b16-student-self-data-rights），BFF 路由已做（开关 `self_data_rights`，默认关、staging 不开：`/student/data/export`、`/student/data/erasure` 及确认、撤回；家长删除状态带 `initiator`），前端已做（学生端“我的数据”页 `/s/{id}/data`，满 14 周岁才有入口；家长端标“孩子本人申请”、不给撤回；文案占位待人写人审）。导出包加入原始作答已做（迁移草稿 0089：清单登记 `attempts`、`responses` 两个导出主题，家长与本人都导出；specs/b16-export-raw-answers；上线前以法律意见为准）。剩余：库外存储、计量流水；0083、0088、0089 待人执行 | `db/migrations/0037_platform__mastery_node_keys.up.sql`；`db/migrations/0063_platform__retention_purge.up.sql`；`db/migrations/0083_platform__erasure_coverage_gaps.up.sql`；`db/migrations/0088_platform__student_self_data_rights.up.sql`；`db/migrations/0089_platform__export_raw_answers.up.sql` |
@@ -210,7 +210,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 - 4-K：时政上限与提醒、时政白名单与 `policy.source_domain` 是否共表 —— `specs/kge-daofa-slice-sprint4/lessons.md:77-79`
 
 ### 2.4 判断模板、禁用推断词表、画像可见范围（22）
-- 禁用推断词表签字，并补“粗心 / 马虎”“名次与录取概率”、英文缺项（见 B13）—— `specs/sie-00-field-dictionary/lessons.md:88`；`specs/sie-03-dispute-reconcile/lessons.md:328-330`
+- 禁用推断词表签字（0.2.0 草稿已补“粗心 / 马虎”“名次与录取概率”接线、英文缺项，`specs/b13-forbidden-inference-gaps`；见 B13）—— `specs/sie-00-field-dictionary/lessons.md:88`；`specs/sie-03-dispute-reconcile/lessons.md:328-330`
 - 判断模板（知识掌握、知识迁移、中圈指标、考试、对账）文案与编码映射；判断默认有效期 —— `specs/sie-02b-claims-first-report/lessons.md:68-69`；`docs/adr/13-claim-ledger-single-writer.md:80-81`
 - 对外模板白名单 `external_claim_templates` —— `specs/unified-shell-sprint4/lessons.md:234`；`specs/trust-ui-sprint5/lessons.md:145-146`
 - 推荐理由编码分类与编码—模板映射 `rationale_templates` —— `specs/unified-shell-sprint4/lessons.md:232-233,272-273`

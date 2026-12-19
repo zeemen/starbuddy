@@ -49,8 +49,8 @@ CLAIMS = [wc(1), wc(2, status="established", node=NODE_B, gate="stable", conf=0.
           wc(4, node=NODE_C, gate="transfer", conf=0.8)]   # 知识掌握判断且已到迁移：不进“攻克”
 
 
-def build(claims=CLAIMS, audience="student", policy=POLICY, weekly=WEEKLY, cfg=CFG, forbid=FORBID, facts=FACTS):
-    return build_weekly(claims, audience, WEEK, policy, weekly, cfg, forbid, NOW, facts)
+def build(claims=CLAIMS, audience="student", policy=POLICY, weekly=WEEKLY, cfg=CFG, forbid=FORBID, facts=FACTS, no_promise=None):
+    return build_weekly(claims, audience, WEEK, policy, weekly, cfg, forbid, NOW, facts, no_promise=no_promise)
 
 
 def ids(res) -> list[str]:
@@ -153,6 +153,17 @@ def test_new_conclusion_withholds():
     assert not res.ok and "new_conclusion" in res.blocked
 
 
+def test_no_promise_withholds():
+    """specs/b13-forbidden-inference-gaps 第四节：周报全文与标题命中“名次 / 概率 / 承诺”即不出"""
+    for audience in ("student", "guardian"):
+        assert build(audience=audience).ok                              # 缺省取真实词表，合成用例照常输出
+        res = build(audience=audience, no_promise=lambda text: ["rank"] if "占位衔接" in text else [])  # 注入：只有正文（衔接语）命中，标题不命中
+        assert not res.ok and res.blocked == ("no_promise",)
+    weekly = dataclasses.replace(WEEKLY, titles={**WEEKLY.titles, "student": "【占位】本月保证提分"})
+    res = build(weekly=weekly)
+    assert not res.ok and "no_promise" in res.blocked
+
+
 def test_forbidden_inference_withholds():
     lazy = wc(9, node="MATH.SYN.EQ.OTHER", text="【占位模板·未审核】{node_id} 这孩子有点懒惰")
     res = build([*CLAIMS, lazy])
@@ -241,6 +252,7 @@ def _doc():
     (lambda d: d["excluded_terms"].update(guardian=[]), "排除词表"),
     (lambda d: d["titles"].update(student="【占位】这孩子天赋很高"), "禁用推断"),
     (lambda d: d["connectives"].update(progress="【占位】排名"), "排除词"),
+    (lambda d: d["titles"].update(student="【占位】考上的概率"), "名次 / 概率 / 承诺"),
     (lambda d: d.update(unknown=1), "配置位"),
 ])
 def test_weekly_policy_validation(change, msg):
