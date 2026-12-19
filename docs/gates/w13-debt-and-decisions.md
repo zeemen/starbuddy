@@ -378,7 +378,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 | T52 | 部分完成 | 模板已补“输入契约”“禁止修改的范围”；错因映射签字〔人〕 | `specs/_template/spec.md` |
 | T53 | 2026-11-24 / 11-25 首次核对并修复 | Node：`apps/web` 的 `next` 16.3.6 → 16.4.6、`source-map-js` 1.2.1 → 1.2.2，三个适配器 `fast-uri` 3.1.8 → 3.1.9；Python：学习、洞察、知识服务 `certifi` 2026.7.22 → 2026.10.23，知识服务 `opentelemetry-api` 1.45.0 → 1.45.2；之后 `make dep-audit` 全部为 0。2026-12-18 第二次核对：7 个 npm 锁文件（与仓库里的 `package-lock.json` 一一对应）均 0 个漏洞，Python 依赖锁文件 55 个包与版本、0 条未撤回通告、0 个查询失败，不需要升级；下次 2027-01 | `specs/npm-audit-fixes/`、`specs/py-audit-fixes/` |
 | T24、T27、T30、T33、T38 | 部分完成 | 均卡在签字或人（ADR 11 / 13、契约 1.1.0、指标频率、留出集执行人、通过线） | 各自来源 lessons |
-| T03 | PR 1 已做，PR 2 未做 | 共享库 `verify_output` 覆盖 plan、teach、generate_variation、report；一致性测试对六个学科方法都做平台侧核对与泄露检查（teach 用 `teach_problems`）；参考适配器补齐四个方法与 19 类故障注入；三科现有夹具全部通过、不用改适配器。学习服务接入（PR 2）未做 | `specs/t03-conformance-other-methods/` |
+| T03 | 已做（PR 1、PR 2） | 共享库 `verify_output` 覆盖 plan、teach、generate_variation、report；一致性测试对六个学科方法都做平台侧核对与泄露检查（teach 用 `teach_problems`）；参考适配器补齐四个方法与 19 类故障注入；三科现有夹具全部通过、不用改适配器。PR 2 学习服务接入：今日计划（宽松模式，丢弃引用只计数）、出题、讲评课打开与答疑都先过 `verify_output`；report 没有平台调用方，不接。待人定：契约复核原因要不要加“带了证据草稿” | `specs/t03-conformance-other-methods/` |
 | T02、T14、T16、T23、T25、T28、T29、T31、T32、T36、T37、T39、T40、T42–T45、T48、T50、T51 | 未做 | 均卡在人或必停 | `specs/tech-debt-batch3/spec.md` 第二节 |
 
 ---

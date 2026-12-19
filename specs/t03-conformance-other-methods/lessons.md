@@ -34,4 +34,18 @@
 - spec 待人定第 5 条仍未定：契约的复核原因要不要加“带了证据草稿”这一类。现用平台内部标记 `evidence_drafts_present`。
 
 ## PR 2（学习服务接入）
-- 未做。
+1. **接法**：学习服务的 `learning/checks.py` 加了 `verify_output`：先从响应里收题目与能力点引用（单复数字段都收），
+   用 `store.registered` 一次查出登记情况，再调共享库。三处调用：
+   - plan（`learning/plan.py`）：宽松模式。别科与未登记的引用丢掉、计数，其余不过整科 unavailable；
+   - generate_variation（`learning/practice/service.py` 的 `_variation`）：不过按“适配器结果不合格”处理，这一轮出题不可用；
+   - teach（`learning/lesson/service.py` 的打开与答疑）：不过走原有的不合格路径（打开 502 并标 failed，答疑 502）。
+   report 没有平台调用方，PR 2 不接。
+2. **计数日志就是计数器**：spec 说 plan 丢弃引用“计数日志”。日志键必须和 BFF 的 `LOG_FIELDS` 同步，
+   所以没加日志键，只加计数器 `starbuddy_learning_plan_dropped_refs_total`（标签只有学科，不带引用本身）。
+3. **plan 原有的 600 分钟检查删掉了**：共享库已管（`MAX_TASK_MINUTES`），平台摘要的上限同为 600，超出仍是整科不可用。
+4. **plan 的“未登记”口径变了**：以前只靠 kge.skill_link 换不到节点就自然忽略；现在先按 `platform.skill_node`、`platform.item`
+   登记判断，丢掉的引用不再参与节点换算。已登记但地图里没有对应节点的，照旧换不到、不报错。
+5. **提示等级上限**：讲评课请求里的 `allowed_hint_level` 定为 1（打开用 0，答疑用 1），共享库核对 `hint_level_used` 不超过它。
+6. **证据草稿**：三处都不落库。出题、计划本来就不写证据；讲评课的草稿也不写，只按平台规则判练习、进复核。
+7. **变异**：`internal_v1_mutations.py` 加 3 类（宽松模式、丢弃计数、证据引用），`practice_mutations.py` 加 1 类（出题不经平台侧核对）。
+   讲评课没有变异脚本，靠 `test_lesson_session.py` 的打开与答疑各 3 条用例覆盖。

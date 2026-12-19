@@ -19,6 +19,7 @@ services:
     - starbuddy_http_requests_total
     - starbuddy_learning_map_version_check_total
     - starbuddy_learning_meter_check_total
+    - starbuddy_learning_plan_dropped_refs_total
     - starbuddy_learning_plan_map_version_check_total
     - starbuddy_learning_process_diagnose_total
     - starbuddy_model_breaker_open

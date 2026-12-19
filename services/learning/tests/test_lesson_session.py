@@ -62,6 +62,8 @@ class FakeLessonAdapter:
         self.mutate_open = None
         self.ask_status = 200
         self.ask_problem: dict = {}
+        self.open_env = None  # 篡改打开讲评课的应答信封（T03 PR 2：平台侧核对）
+        self.ask_env = None   # 篡改答疑的应答信封
 
     async def handler(self, request: httpx.Request) -> httpx.Response:
         assert request.headers["authorization"] == f"Bearer {ADAPTER_CREDENTIAL}"
@@ -83,10 +85,16 @@ class FakeLessonAdapter:
             seg = {"type": "whiteboard_dsl", "dsl_version": "0.3.0", "dsl": copy.deepcopy(DSL), "script": copy.deepcopy(SCRIPT)}
             if self.mutate_open:
                 self.mutate_open(seg)
-            return httpx.Response(200, json=envelope([seg], 0))
+            out = envelope([seg], 0)
+            if self.open_env:
+                self.open_env(out)
+            return httpx.Response(200, json=out)
         if self.ask_status != 200:
             return httpx.Response(self.ask_status, json=self.ask_problem)
-        return httpx.Response(200, json=envelope([{"type": "text", "text": ANSWER_TEXT}], 1))
+        out = envelope([{"type": "text", "text": ANSWER_TEXT}], 1)
+        if self.ask_env:
+            self.ask_env(out)
+        return httpx.Response(200, json=out)
 
 
 @pytest.fixture
@@ -290,6 +298,43 @@ async def test_open_rejects_bad_lesson_content(lapi, pools, adapter, student, mu
     assert r.status_code == 502 and r.json()["code"] == "ADAPTER_RESULT_REJECTED", mutate.__name__
     assert "合成" not in r.text
     assert [x["status"] for x in await _sessions(admin, student)] == ["failed"]
+
+
+def _hint_over(out):
+    out["result"]["hint_level_used"] = 2  # 平台允许的上限是 1
+
+
+def _dangling_evidence(out):
+    out["evidence_ids"] = [str(uuid.uuid4())]
+
+
+def _wrong_echo(out):
+    out["contract_version"] = "1.0.0"
+
+
+@pytest.mark.parametrize("mutate", [_hint_over, _dangling_evidence, _wrong_echo])
+async def test_open_platform_check_rejects(lapi, pools, adapter, student, mutate):
+    """T03 PR 2：共享库 verify_output 的平台侧核对（提示等级、证据引用、回显版本）不过 → 同“不合格”路径：502、会话标 failed"""
+    _, admin = pools
+    adapter.open_env = mutate
+    usage, key = await reserve(admin, student)
+    r = await lapi.post("/internal/v1/lesson/open", json=open_body(student, usage, key))
+    assert r.status_code == 502 and r.json()["code"] == "ADAPTER_RESULT_REJECTED", mutate.__name__
+    assert [x["status"] for x in await _sessions(admin, student)] == ["failed"]
+
+
+def _segment_other_item(out):
+    out["result"]["segments"][0]["item_ref"] = "aya:SYN-ADM"  # 答疑段落引用的题不是请求的那道
+
+
+@pytest.mark.parametrize("mutate", [_hint_over, _dangling_evidence, _segment_other_item])
+async def test_ask_platform_check_rejects(lapi, pools, adapter, student, mutate):
+    _, admin = pools
+    o = await opened(lapi, admin, student)
+    adapter.ask_env = mutate
+    r = await lapi.post("/internal/v1/lesson/ask", json=ask_body(student, o["ticket"]))
+    assert r.status_code == 502 and r.json()["code"] == "ADAPTER_RESULT_REJECTED", mutate.__name__
+    assert ANSWER_TEXT not in r.text
 
 
 async def test_open_answer_submitted_from_attempts(lapi, pools, adapter, student):

@@ -235,3 +235,57 @@ async def test_plan_map_version_check_only_counts(plan_api, student, graph, outc
     r = await client.post("/internal/v1/plan", json=query(student, ("aya",)))
     assert r.status_code == 200 and r.json()["subjects"][0]["status"] == "ok", r.text
     assert counter._value.get() == before + 1
+
+
+# ---------- T03 PR 2：平台侧核对（共享库 verify_output 的宽松模式，specs/t03-conformance-other-methods 第四节） ----------
+async def test_plan_drops_foreign_and_unregistered_refs_and_counts(plan_api, student):
+    """别科前缀、未在 platform.skill_node / platform.item 登记的引用静默丢弃、计数，这一科照常 ok；登记过的照常换算节点。"""
+    from learning import metrics
+    client, adapter = plan_api
+
+    def bad_refs(out):
+        t = out["result"]["tasks"][1]
+        t["skill_nodes"] = ["aya:K-SYN-0001", "aya:K-SYN-9999", "zhixing:K-SYN-0001"]
+        out["result"]["tasks"][0]["item_refs"] = ["aya:SYN-UNV2", "aya:SYN-NOPE"]
+    adapter.mutate = bad_refs
+    counter = metrics.PLAN_DROPPED_REFS._m.labels(subject="aya")
+    before = counter._value.get()
+    r = await client.post("/internal/v1/plan", json=query(student, ("aya",)))
+    assert r.status_code == 200, r.text
+    s = r.json()["subjects"][0]
+    assert s["status"] == "ok" and len(s["tasks"]) == 2
+    assert s["tasks"][0]["target_node_ids"] == [NODE]  # 优先级 0.9 的那条：K-SYN-0001 仍换成节点，坏引用不影响
+    assert counter._value.get() == before + 3
+
+
+@pytest.mark.parametrize("mutate", [
+    pytest.param(lambda out: out.update(evidence_ids=[str(uuid.uuid4())]), id="dangling_evidence"),
+    pytest.param(lambda out: out.update(evidence=[{
+        "evidence_id": str(uuid.uuid4()), "kind": "verifier_trace", "occurred_at": "2026-10-08T11:00:00+00:00",
+        "item_ref": "aya:SYN-NOPE", "admission": "admitted", "payload": {"sampled_points": 0, "agreeing_points": 0}}],
+        semantics="practice", human_review_required=True, review_reasons=["spot_check"]), id="draft_with_unregistered_item"),
+    pytest.param(lambda out: out.update(contract_version="0.9.0"), id="wrong_echo"),
+])
+async def test_plan_platform_check_makes_subject_unavailable(plan_api, student, mutate):
+    """证据引用悬空、草稿里的坏引用（宽松模式也不放过）、回显版本不对：整科 unavailable。"""
+    client, adapter = plan_api
+    adapter.mutate = mutate
+    r = await client.post("/internal/v1/plan", json=query(student, ("aya",)))
+    assert r.status_code == 200, r.text
+    assert r.json()["subjects"][0] == {"subject": "aya", "status": "unavailable", "tasks": []}
+
+
+async def test_plan_evidence_draft_is_accepted_and_nothing_written(plan_api, pools, student):
+    """带证据草稿的计划不拒收（平台判练习、进复核），计划本身不落库，草稿也不写。"""
+    _, admin = pools
+    client, adapter = plan_api
+    adapter.mutate = lambda out: out.update(evidence=[{
+        "evidence_id": str(uuid.uuid4()), "kind": "verifier_trace", "occurred_at": "2026-10-08T11:00:00+00:00",
+        "item_ref": "aya:SYN-UNV2", "admission": "admitted", "payload": {"sampled_points": 0, "agreeing_points": 0}}],
+        semantics="practice", human_review_required=True, review_reasons=["spot_check"])
+    async with admin.acquire() as c:
+        before = await c.fetchval("SELECT count(*) FROM platform.evidence_event WHERE student_id = $1::uuid", student)
+    r = await client.post("/internal/v1/plan", json=query(student, ("aya",)))
+    assert r.status_code == 200 and r.json()["subjects"][0]["status"] == "ok", r.text
+    async with admin.acquire() as c:
+        assert await c.fetchval("SELECT count(*) FROM platform.evidence_event WHERE student_id = $1::uuid", student) == before
