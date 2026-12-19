@@ -43,7 +43,8 @@
   - tsc 通过；
   - `trust-units`、`event-lexicon`、`lexicon-parity`、`family-goals-units`、`monthly-plan-units` 通过；
   - `family-goals`、`monthly-plan`、`trust` 集成测试 57/57（临时库）。
-- 变异：insight-mutation、mastery-mutation 结果见 PR 描述。
+- 变异：insight-mutation 333 条全部被发现；mastery-mutation 纯函数组 104 条、库上组 65 条全部被发现。
+- insight 组轻量检查（insight、scheduler 280、gate1 75）通过；web 单测（读词表的 7 个文件）74/74；persona-guard-test 通过；`make check-fast` 通过。
 - **全仓误伤扫描**（一次性脚本，不入库）：
   - 方法：对 `git ls-files` 每行比较 origin/main 的 0.1.0 与 0.2.0 的命中；跳过 specs、docs/plan、docs/archive、docs/gates、词表本身与反例表；
   - 结果：新增命中 55 行，分布在人设禁语表与其测试、web 与适配器测试里的反例断言、知识服务词表测试、`copy.ts` 的两行注释、评审记录、`79m_dispute.sql` 的断言说明、一条意图评测注释；
