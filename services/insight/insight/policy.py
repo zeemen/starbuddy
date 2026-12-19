@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
-from .shared import GATES, consistency, forbidden_matcher
+from .shared import GATES, consistency, forbidden_matcher, no_promise_matcher
 
 SCHEMA_VERSION = "sie-claims-policy/0.1"
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
@@ -187,6 +187,8 @@ def parse_policy(doc: Mapping[str, Any], *, env: str) -> Policy:
                           {c: _text(r["connectives"][c], f"report.connectives.{c}") for c in NODE_CATEGORIES})
     hits = forbidden_matcher()("\n".join([report.notice, *report.titles.values(), *report.connectives.values()]))
     _need(not hits, "报告占位文字命中禁用推断词表")
+    _need(not no_promise_matcher()("\n".join([report.notice, *report.titles.values(), *report.connectives.values()])),
+          "报告占位文字命中“名次 / 概率 / 承诺”词表")
 
     fp = hashlib.sha256(json.dumps(doc, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
     return Policy(config_version=doc["config_version"], synthetic=doc["synthetic"], signed=signed, visible_subjects=tuple(vis),

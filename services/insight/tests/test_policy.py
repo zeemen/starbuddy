@@ -43,6 +43,7 @@ def test_signed_requires_both_fields_and_not_synthetic():
     (("visible_subjects",), ["math"]),
     (("report", "notice"), "【占位】孩子智商很高"),
     (("report", "connectives", "node_mastery"), "【占位】家庭条件一般"),
+    (("report", "title", "guardian"), "【占位】录取概率"),               # “名次 / 概率 / 承诺”词表（B13）
 ])
 def test_invalid_values_rejected(path, value):
     doc = copy.deepcopy(policy_doc())

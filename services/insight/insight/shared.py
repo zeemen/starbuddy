@@ -5,6 +5,8 @@
   services/learning 加进 sys.path 后导入。部署时洞察服务的制品要带上这一个目录（lessons“第二步计划”）。
 - 认知层次：同一模块的 COGNITIVE_LEVELS（迁移 0011 的取值，由低到高）。
 - 禁用推断词表：docs/design/sie/sie_lexicon.py（同一个词表、同一套规范化），经 consistency.default_forbidden_matcher 取匹配函数。
+- “名次 / 概率 / 承诺”词表：docs/design/sie/no-promise.v0.draft.yaml，经 consistency.default_no_promise_matcher 取匹配函数
+  （月度计划模板、首份报告、周报共用；specs/b13-forbidden-inference-gaps 第四节）。
 """
 from __future__ import annotations
 
@@ -38,4 +40,16 @@ def forbidden_matcher() -> Forbidden:
     return _forbidden
 
 
-__all__ = ["COGNITIVE_LEVELS", "GATES", "GATE_RANK", "STAR_GATES", "consistency", "forbidden_matcher", "Forbidden"]
+_no_promise: Forbidden | None = None
+
+
+def no_promise_matcher() -> Forbidden:
+    """“名次 / 概率 / 承诺”匹配函数（返回命中的类别 ID 列表）。找不到词表即报错：检查不能缺席"""
+    global _no_promise
+    if _no_promise is None:
+        _no_promise = consistency.default_no_promise_matcher()
+    return _no_promise
+
+
+__all__ = ["COGNITIVE_LEVELS", "GATES", "GATE_RANK", "STAR_GATES", "consistency", "forbidden_matcher", "no_promise_matcher",
+           "Forbidden"]

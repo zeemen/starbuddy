@@ -29,7 +29,7 @@ from typing import Any, Mapping, Sequence
 from .policy import CONFIG_DIR, CONFIG_VERSION, NODE_CATEGORIES, TEST_ENV, Policy, PolicyError, load_check_config
 from .render import ClaimForRender, node_name_missing, render_text
 from .report import _order
-from .shared import STAR_GATES, Forbidden, consistency, forbidden_matcher
+from .shared import STAR_GATES, Forbidden, consistency, forbidden_matcher, no_promise_matcher
 
 # 0.2（PLT-15 PR3）：客观栏里的计划完成 / 跳过移到 self_marked 栏（来源 self）
 FORMAT = "sie-weekly-report/0.2"
@@ -112,6 +112,7 @@ def parse_weekly_policy(doc: Mapping[str, Any], *, env: str) -> WeeklyPolicy:
     _need(not forbidden_matcher()(fixed), "周报的标题与衔接短语占位命中禁用推断词表")
     for a in AUDIENCES:
         _need(not any(w in fixed for w in excluded[a]), "周报的标题与衔接短语里出现了排除词")
+    _need(not no_promise_matcher()(fixed), "周报的标题与衔接短语占位命中“名次 / 概率 / 承诺”词表")
     fp = hashlib.sha256(json.dumps(doc, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
     return WeeklyPolicy(doc["config_version"], doc["synthetic"], signed, titles, connectives, n, float(ratio), smin, excluded, fp)
 
@@ -220,8 +221,9 @@ def section_of(wc: WeeklyClaim, cat: str, audience: str, week: tuple[datetime, d
 
 def build_weekly(claims: Sequence[WeeklyClaim], audience: str, week_start: date, policy: Policy, weekly: WeeklyPolicy,
                  check_cfg: "consistency.CheckConfig", forbidden: Forbidden, now: datetime, facts: ObjectiveFacts, *,
-                 node_names: Mapping[str, str] | None = None) -> WeeklyResult:
-    """node_names 同首份报告：模板要节点名而取不到的判断只去掉这一句，不算渲染失败（specs/sie-node-name-render）"""
+                 node_names: Mapping[str, str] | None = None, no_promise: Forbidden | None = None) -> WeeklyResult:
+    """node_names 同首份报告：模板要节点名而取不到的判断只去掉这一句，不算渲染失败（specs/sie-node-name-render）。
+    no_promise：“名次 / 概率 / 承诺”匹配函数，缺省取 shared.no_promise_matcher（specs/b13-forbidden-inference-gaps 第四节）。"""
     if audience not in AUDIENCES:
         raise ValueError("audience must be student or guardian")
     window = week_window(week_start)
@@ -263,11 +265,15 @@ def build_weekly(claims: Sequence[WeeklyClaim], audience: str, week_start: date,
         check_sections.append(consistency.Section(key, weekly.connectives[key], tuple(stmts)))
     # 引语（specs/quote-verbatim-guard）：只有学生版可以带引语；家长版出现即阻断。本期各节都没有引语，也没有原文核对结果
     # （洞察服务调学习服务核对原文要经 learning-internal 契约追加接口，待人确认），所以一旦出现引语一律按未核对阻断
-    result = consistency.check_page(check_sections, views, check_cfg, forbidden, quotes_allowed=audience == "student")
+    npm = no_promise or no_promise_matcher()
+    result = consistency.check_page(check_sections, views, check_cfg, forbidden, quotes_allowed=audience == "student",
+                                    no_promise=npm)
     blocked.extend(v.code for v in result.violations)
     title = weekly.titles[audience]
     if forbidden(title):
         blocked.append("forbidden_inference")
+    if npm(title):
+        blocked.append("no_promise")
     full = "\n".join([title, *(sec["connective"] for sec in sections), *(s["text"] for sec in sections for s in sec["sentences"])])
     if any(w in full for w in weekly.excluded_terms[audience]):
         blocked.append("excluded_term")

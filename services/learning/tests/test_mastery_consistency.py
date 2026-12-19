@@ -111,6 +111,19 @@ def test_learning_fact_passes_forbidden_rule():
     assert "forbidden_inference" not in codes(page("接下来", "claim-stable", text="二次函数图像这一节还需要练习"))
 
 
+# ---- “名次 / 概率 / 承诺”（specs/b13-forbidden-inference-gaps 第四节）----
+
+def test_no_promise_blocks_only_when_matcher_given():
+    from learning.mastery.consistency import default_no_promise_matcher
+    npm = default_no_promise_matcher()
+    ranked = page("接下来", "claim-stable", text="这次排名上升了，超过了 80% 的同学")
+    assert "no_promise" in check_page(ranked, CLAIMS, CFG, FORBID, no_promise=npm).codes
+    # 不传匹配函数（学情档案页）：行为与 B13 之前一致
+    assert "no_promise" not in check_page(ranked, CLAIMS, CFG, FORBID).codes
+    fact = page("接下来", "claim-stable", text="二次函数图像这一节还需要练习")
+    assert "no_promise" not in check_page(fact, CLAIMS, CFG, FORBID, no_promise=npm).codes
+
+
 # ---- 角色语言 ----
 
 @pytest.mark.parametrize("name", ["点点", "阿鸦", "妙笔"])

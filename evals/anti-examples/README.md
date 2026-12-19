@@ -17,6 +17,10 @@
   - `expect: <类别 ID>`：必须命中这一类；
   - `expect: gap`：**已知缺口**，现行词表拦不住，当前必须零命中。词表补上以后这条会失败，消息提示“请把 expect 改成类别 ID”，
     这时更新用例表与 `specs/anti-examples-eval/lessons.md` 的缺口清单，**不要**把词表改回去。
+  - B13（`specs/b13-forbidden-inference-gaps`，词表 0.2.0 草稿）补齐了原有 14 条缺口，现在没有 `gap` 用例；
+    运行器自检会在内存里补一条合成缺口句，继续验证“缺口被补上会失败”这条路径。
+- `guard: no_promise`：一句合成文字交给“名次 / 概率 / 承诺”词表（`docs/design/sie/no-promise.v0.draft.yaml`，同一个匹配函数），
+  `expect` 写该词表的类别 ID（rank / probability / promise）或 `gap`，口径同上。
 - `guard: guard_test`：判分、掌握类反例不在这里重写逻辑，只指向守着它的现有测试（`file` + `contains`）。
   运行时核对文件存在、`contains` 每段都原样出现，防止测试改名后登记表空转。
 

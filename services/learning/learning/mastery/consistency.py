@@ -21,6 +21,10 @@
   11. quote_unverified       原文核对没有给出 ok（没有核对结果也算：fail closed）。核对由学习服务查证据原文完成
                              （learning.mastery.quotes），本引擎不读原文
   12. quote_audience         调用方没有声明“受众只有学生本人”（quotes_allowed=False，缺省）却出现引语或占位
+  “名次 / 概率 / 承诺”（specs/b13-forbidden-inference-gaps 第四节；只追加阻断）：
+  13. no_promise             调用方传入 no_promise 匹配函数时，全文命中“名次 / 概率 / 承诺”词表
+                             （docs/design/sie/no-promise.v0.draft.yaml）。首份报告与周报传入；学情档案页暂不传
+                             （platform.profile_page 的阻断编码由迁移 0037 的约束限定，加编码要迁移，lessons 待人确认）
   占位以外的衔接语照常跑第 2–6 条；第 0 条按含占位的整句比对；禁用推断查全文，引语文字一起查。
 阻断后不发布衔接语：页面降级为纯模板版本（check_status = blocked_fallback），并返回阻断记录。
 """
@@ -128,6 +132,19 @@ def default_forbidden_matcher() -> Forbidden:
     raise ConfigError("找不到 docs/design/sie/sie_lexicon.py：禁用推断检查不能缺席")
 
 
+def default_no_promise_matcher() -> Forbidden:
+    """“名次 / 概率 / 承诺”词表（草稿）的匹配函数：与禁用推断词表同一个加载与匹配实现（sie_lexicon.load / find，同一套规范化）。
+    找不到词表即报错：检查不能缺席"""
+    default_forbidden_matcher()  # 确保 sie_lexicon 已加载
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        cand = parent / "docs" / "design" / "sie" / "no-promise.v0.draft.yaml"
+        if cand.exists():
+            lex = sys.modules["sie_lexicon"].load(cand)
+            return lambda text: [h.category for h in lex.find(text)]
+    raise ConfigError("找不到 docs/design/sie/no-promise.v0.draft.yaml：“名次 / 概率 / 承诺”检查不能缺席")
+
+
 @dataclass(frozen=True)
 class ClaimView:
     """编译时读到的判断（insight.claim 的 agent 可见视图）。"""
@@ -232,9 +249,10 @@ def _check_quotes(sec: Section, raw_free: str, valid: Sequence[ClaimView], *, qu
 
 def check_page(sections: Sequence[Section], claims: Mapping[str, ClaimView], cfg: CheckConfig,
                forbidden: Forbidden, *, quotes_allowed: bool = False,
-               quote_verdicts: QuoteVerdicts | None = None) -> CheckResult:
+               quote_verdicts: QuoteVerdicts | None = None, no_promise: Forbidden | None = None) -> CheckResult:
     """quotes_allowed：调用方确认这份输出的受众只有学生本人（家长版、学生与家长共用的视图一律 False）。
-    quote_verdicts：原文核对结果；没有某段引语的结果即视为未通过。"""
+    quote_verdicts：原文核对结果；没有某段引语的结果即视为未通过。
+    no_promise：“名次 / 概率 / 承诺”匹配函数；传入即全文再查一次（第 13 条）。"""
     out: list[Violation] = []
     full_text: list[str] = []
     verdicts = quote_verdicts or {}
@@ -283,6 +301,10 @@ def check_page(sections: Sequence[Section], claims: Mapping[str, ClaimView], cfg
     hits = forbidden("\n".join(full_text))
     if hits:
         out.append(Violation("forbidden_inference", "*", (), ",".join(sorted(set(hits)))))
+    if no_promise is not None:
+        np_hits = no_promise("\n".join(full_text))
+        if np_hits:
+            out.append(Violation("no_promise", "*", (), ",".join(sorted(set(np_hits)))))
     return CheckResult(tuple(out))
 
 

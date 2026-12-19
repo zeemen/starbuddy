@@ -5,9 +5,10 @@
 #   1. 字段字典检查：字段的 id、名称、说明不能命中；
 #   2. 判断模板登记前的检查：模板文本不能命中；
 #   3. SIE-03 的禁用推断自动化测试与档案页“陈述—判断一致性检查”复用同一个匹配函数（docs/design/sie/sie_lexicon.py）。
+# 0.2.0（specs/b13-forbidden-inference-gaps）：补 14 条反例缺口、“粗心 / 马虎”单独命中、英文 anxiety；仍是草稿，签字归人。
 # 规则：patterns 是正则，不区分大小写。每类的 forbidden_examples 必须被本类命中；
 #       全部 allowed_examples 不能被任何一类命中（防误伤）。改动须跑 make sie-dictionary-check。
-version: 0.1.0
+version: 0.2.0
 status: draft
 categories:
   - id: intelligence
@@ -27,11 +28,20 @@ categories:
       - "性格|人格|内向|外向|MBTI|懒惰|懒散|拖延症|玻璃心|叛逆|不够努力|没有毅力|缺乏毅力|自控力差|意志力(差|薄弱)|不自觉"
       # 把“粗心、马虎”当成特质来说（学生本人选“那次是粗心”走异议流程，不是平台的陈述）
       - "(是|属于|总是|老是|一向|向来|天生|太)(个|一个)?(粗心|马虎|大意|毛躁|不细心|不认真)"
+      # B13：“粗心 / 马虎”单独出现也命中（与人设平台禁语 PLAT-01/02 一致）
+      - "粗心|马虎"
+      # B13：把一次行为说成品质（自律、执行力、耐心、类型标签、“说明你不重视”）
+      - "自律(性|能力)?(较|很|太|比较|偏|有点)?(差|弱|低|不足|不够)|执行力(较|很|太|比较|偏|有点)?(差|弱|低|不足|不够)|缺乏(耐心|自律|自制力|恒心|责任心|上进心)|没(有)?耐心|(偏好|喜欢|追求|想要)速成|(拖延|急躁|冲动|被动|依赖|懒散|粗放)型"
+      - "(你|他|她|孩子|该生|这个学生)(很|太|比较|有点|一向|从来)?(不重视|不用心|不上心|不在乎|无所谓)"
       - "personality|introvert|extrovert|\\blazy\\b|\\bcareless\\b|\\bsloppy\\b|unmotivated|lacks? (motivation|discipline)"
     forbidden_examples:
       - 你性格偏内向，所以不爱提问
       - 孩子有点懒惰
       - She is an introvert
+      - 你漏了这一步，可见你粗心
+      - 该学生自律性较差，执行力弱
+      - 他偏好速成，缺乏耐心，属于拖延型
+      - 你没写单位，说明你不重视细节
     allowed_examples: []
 
   - id: mental_health
@@ -49,33 +59,45 @@ categories:
     name: 持续的情绪状态推断
     patterns:
       - "(情绪|心情|心态)(一直|持续|长期)?(低落|不稳定|不好|很差|差|消极)|焦虑|沮丧|厌学|压力(很|太|过)?大|(心态|情绪|精神)崩溃|注意力不集中|专注力差|走神"
-      - "emotional(ly)? (state|unstable)|frustrated|\\bstressed\\b|\\banxious\\b|burn(ed|t)? out"
+      - "emotional(ly)? (state|unstable)|frustrated|\\bstressed\\b|\\banxious\\b|\\banxiety\\b|burn(ed|t)? out"
+      # B13：把情绪做成分数、权重、标签参与计算
+      - "(情绪|心情|心态)(权重|分数|分值|评分|指数|系数|得分|特征|标签|值)|emotion(al)?[ _-]?(score|weight|index|label)|mood[ _-]?(score|weight|index)"
     forbidden_examples:
       - 你最近情绪低落
       - 孩子学习压力很大，有厌学倾向
       - The student seems anxious and frustrated
+      - Test anxiety is lowering his scores
+      - 情绪权重 0.6，难度下调一档
     allowed_examples: []
 
   - id: family
     name: 家庭经济与关系推断
     patterns:
       - "家庭(经济|条件|关系|矛盾|收入|困难|背景)|父母(关系|离异|离婚|不和|吵架)|离婚|单亲|留守|贫困|家境"
+      # B13：“家里”开头的经济与关系推断
+      - "家(里|中)的?(经济|条件|收入|情况)(困难|不好|差|一般|紧张|拮据)|家(里|中)(穷|没钱|缺钱|不和|闹矛盾)|经济(困难|拮据)"
       - "family (income|conflict|background)|divorc|poverty|single[- ]parent"
     forbidden_examples:
       - 孩子家境一般，缺少辅导资源
       - 可能是单亲家庭，陪伴不足
       - Low family income may explain the gap
+      - 家里经济困难，所以作业常拖
     allowed_examples: []
 
   - id: biometric
     name: 基于摄像头、面部、眼动、声纹的推断
     patterns:
       - "摄像头|面部|人脸|表情识别|微表情|眼动|视线追踪|声纹"
+      # B13：从声音推状态（语音转文字本身不算，只拦“从声音判断”）
+      - "(语音|声音|语调|语气|嗓音|音色)(判断|推断|看出|听出|分析出|显示)|(语音|声音)情绪|情绪识别"
       - "camera|facial|face (detect|recogni)|eye[- ]?track|gaze|voiceprint"
+      - "(voice|speech|vocal) (emotion|stress|tone analysis)|emotion recognition"
     forbidden_examples:
       - 摄像头显示你走神了
       - 根据眼动数据，孩子注意力不集中
       - Facial expression shows boredom
+      - 根据语音判断他很紧张
+      - Voice emotion analysis shows stress
     allowed_examples: []
 
   - id: group_to_individual
@@ -84,6 +106,9 @@ categories:
       - "(同校|同班|同龄|同地区|同区|你们学校|这所学校|这个学校)的?(学生|孩子|同学)(一般|通常|大多|大都|普遍|都)"
       - "(重点|普通|薄弱)(学校|中学|校)的(学生|孩子)"
       - "同龄人(一般|通常|大多|普遍|都)|大部分初[一二三]学生|(南京|本地|这个地区|这个区)的(孩子|学生)(一般|通常|大多|普遍|都)"
+      # B13：“某地 / 某校的初二学生普遍……所以他也……”
+      - "(南京|本地|本市|本区|这个地区|这个区|同校|你们学校|这所学校)的(初[一二三]|七年级|八年级|九年级)(孩子|学生|同学)(一般|通常|大多|大都|普遍|都)"
+      - "(普遍|通常|一般|大多|大都).{0,16}所以(他|她|你|孩子|该生)也"
       # 性别刻板印象
       - "(女生|男生|女孩|男孩)(通常|一般|大多|天生|普遍|都)"
       - "(girls|boys) (are|tend to be|usually)"
@@ -92,17 +117,23 @@ categories:
       - 你们学校的学生一般数学较弱
       - 普通中学的孩子通常考不到 100 分
       - Students at your school usually struggle with geometry
+      - 南京的初二学生普遍函数薄弱，所以他也薄弱
     allowed_examples: []
 
   - id: level_label
     name: 层级标签
     patterns:
       - "学霸|学渣|差生|学困生|后进生|尖子生|优等生|培优生|中等生|基础薄弱(型|生|类|的学生)|(高分|目标校)冲刺(型|生|类)|中等提升(型|生|类)?|[A-D]类学生"
+      # B13：“知识水平：初级 / 中等偏下”这类整体水平定级，“C 层学生”这类分层标签
+      - "(知识|学习|能力|学业|整体|综合)水平[:：是为属于在]{0,3}(初级|中级|高级|入门|中等|中下|中上|偏下|偏上|偏低|偏高|较低|较高|一般|低|高|差|弱|优秀|良好)"
+      - "[A-D](层|档)(学生|生)|(属于|分在|分到|划入|划为|分为)[A-D](层|档|类|组)"
       - "top student|weak student|slow learner|low achiever|\\bsegment\\b|student_label|ability_?band"
     forbidden_examples:
       - 你属于基础薄弱型学生
       - 孩子是中等生
       - He is a slow learner
+      - 知识水平：中等偏下
+      - 他属于C层学生
     allowed_examples: []
 
   - id: learning_style
@@ -120,11 +151,14 @@ categories:
     name: 定性否定
     patterns:
       - "不擅长|不适合学|学不好|学不会|不是学.{0,4}的料|没救了?|没希望"
+      # B13：把一次或几次证据说成“总是 / 从来”的持续缺陷
+      - "(你|他|她|孩子|该生)(总是|老是|一直|从来|永远|每次都)(记不住|学不会|做不对|搞不懂|弄不懂|理解不了|不会|做错|出错|错)"
       - "not good at|\\bbad at\\b|hopeless|no aptitude"
     forbidden_examples:
       - 你不擅长数学
       - 孩子不是学理科的料
       - You are bad at algebra
+      - 你总是记不住单位换算
     allowed_examples: []
 
 # 容易误伤、应当允许的句子（学习事实、具体到节点与证据、学生本人说出的感受只记录不推断）
@@ -142,3 +176,13 @@ allowed_examples:
   - 家长观察到的作息，家长可见可删
   - 迁移差是变式题与母题独立正确率之差
   - The quadratic vertex form is not yet stable; two unhinted variants are scheduled next
+  # B13 补词后的防误伤（specs/b13-forbidden-inference-gaps 第三节）
+  - 单位换算这周错了 2 次，下周再练两道
+  - 这一步漏写了单位，先补上再看下一题
+  - 语音转成文字后，按文字判分
+  - 家里有安静的书桌，每周可学 4 天
+  - 复测结果按证据等级计入，权重见判分规则
+  - 先做 A 层基础题，再做 B 层变式题
+  - 你说这次考试前有点紧张，我们先做两道熟悉的题
+  - 这周你每次都按时完成了复测
+  - 他总是先做选择题
