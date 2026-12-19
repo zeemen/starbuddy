@@ -6,7 +6,9 @@
   2. 组装插件 API v1.0 的 PlanRequest，调该科适配器 /plan，按契约校验结果；
   3. 能力点经已发布地图版本的 kge.skill_link 换算成知识节点 ID（BFF 读不到 skill_link）；
   4. 只回平台摘要：任务类型、目标节点、优先级、预计分钟、rationale_code——不回 p_mastery、confidence、evidence_ids、learner_context。
-某一科没配适配器、适配器 501 / 超时 / 结果不合契约：这一科 unavailable，不影响其他科。
+某一科没配适配器、适配器 501 / 超时 / 结果不合契约或不过平台侧核对：这一科 unavailable，不影响其他科。
+平台侧核对用共享库 verify_output 的宽松模式（specs/t03-conformance-other-methods 第四节）：别科前缀与未登记的能力点、题目照旧
+静默丢弃，只计数（metrics.PLAN_DROPPED_REFS）；证据引用、预计分钟上限、证据草稿等其余规则照常，不过就整科不可用。
 日志只记学科数、各科状态与耗时，不记学生 ID 与任务内容。
 """
 from __future__ import annotations
@@ -20,6 +22,7 @@ import httpx
 
 from . import map_check, metrics, store
 from .adapter_client import call_adapter
+from .checks import ContractViolation, verify_output
 from .config import Settings
 from .contract import UnsupportedContractVersion, internal_contract, plugin_contract
 from .errors import IngestError
@@ -121,8 +124,14 @@ async def _one_subject(settings: Settings, pool: asyncpg.Pool, client: httpx.Asy
         data = await call_adapter(client, target, "plan", request, settings.plan_timeout)
     except IngestError:
         return unavailable
-    if data.get("contract_version") != PLAN_CONTRACT or contract.validate("PlanResponse", data):
+    # 契约、回显版本、数值、证据引用、600 分钟上限都由共享库核对（平台摘要 PlanDigestTask 的上限同为 600：超出整科不可用，不截断）
+    try:
+        verified = await verify_output(pool, "plan", request, data, lenient_refs=True)
+    except ContractViolation:
         return unavailable
+    dropped = set(verified.dropped_refs)
+    if dropped:
+        metrics.PLAN_DROPPED_REFS.labels(subject=subject).inc(len(dropped))
     # 地图版本交叉核对（PLT-25 待人确认 #3）：计划不写证据，只计数、不改返回；plan 没有内容版本，与该科已发布的地图版本比
     if map_check.graph_segments(data.get("source_version")):
         try:
@@ -134,15 +143,13 @@ async def _one_subject(settings: Settings, pool: asyncpg.Pool, client: httpx.Asy
         outcome = "absent"
     metrics.PLAN_MAP_VERSION_CHECK.labels(outcome=outcome).inc()
     tasks = data["result"]["tasks"]
-    # 平台摘要的预计分钟上限是 600（契约 PlanDigestTask）：超出说明适配器结果不可信，整科按不可用处理，不截断成看似合理的值
-    if any(int(t["estimated_minutes"]) > 600 for t in tasks):
-        return unavailable
-    locals_ = [l for t in tasks for l in (_local(subject, s) for s in t["skill_nodes"]) if l]
+    kept = {t["task_id"]: [s for s in t["skill_nodes"] if s not in dropped] for t in tasks}
+    locals_ = [l for t in tasks for l in (_local(subject, s) for s in kept[t["task_id"]]) if l]
     nodes = await _node_map(pool, subject, locals_)
     out = []
     for t in tasks:
         ids: list[str] = []
-        for s in t["skill_nodes"]:
+        for s in kept[t["task_id"]]:
             for n in nodes.get(_local(subject, s) or "", []):
                 if n not in ids:
                     ids.append(n)

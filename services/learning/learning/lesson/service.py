@@ -35,6 +35,7 @@ import httpx
 from jsonschema import Draft202012Validator
 
 from ..adapter_client import call_adapter
+from ..checks import ContractViolation, verify_output
 from ..config import AdapterTarget
 from ..contract import plugin_contract
 from ..errors import IngestError
@@ -222,7 +223,7 @@ class LessonService:
                 await self._fail(s.id)
                 raise err(422, "LESSON_NOT_AVAILABLE", "this lesson could not be opened") from None
             raise err(503, "UPSTREAM_UNAVAILABLE", "lesson service is temporarily unavailable", retryable=True) from None
-        seg = self._lesson_segment(data)
+        seg = self._lesson_segment(data) if await self._platform_checked(req, data) else None
         if seg is None:
             await self._fail(s.id)
             raise err(502, "ADAPTER_RESULT_REJECTED", "adapter lesson does not match the contract or the stage schema")
@@ -246,6 +247,15 @@ class LessonService:
                "ticket": T.issue(self.secret, tk), "expires_at": row.expires_at.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
                "question_limit": row.question_limit, "question_count": row.question_count}
         return out, replayed
+
+    async def _platform_checked(self, req: dict, data: dict) -> bool:
+        """平台侧核对（specs/t03-conformance-other-methods 第四节）：契约、提示等级不超过上限、段落引用的题只能是请求的那道、
+        证据引用、学科与登记。先于下面的段落与讲解 DSL 核对；不过就按现有的“不合格”路径处理（打开 502 并标 failed，答疑 502）。"""
+        try:
+            await verify_output(self.pool, "teach", req, data)
+        except ContractViolation:
+            return False
+        return True
 
     @staticmethod
     def _lesson_segment(data: dict) -> dict | None:
@@ -312,7 +322,7 @@ class LessonService:
             if e.status in DEFINITE and not e.retryable:
                 raise err(422, "QUESTION_NOT_ANSWERABLE", "this question cannot be answered for this lesson") from None
             raise err(503, "UPSTREAM_UNAVAILABLE", "lesson service is temporarily unavailable", retryable=True) from None
-        text = self._answer_text(data)
+        text = self._answer_text(data) if await self._platform_checked(req, data) else None
         if text is None:
             raise err(502, "ADAPTER_RESULT_REJECTED", "adapter answer does not match the contract")
         return {"outcome": "answered", "text": text, "question_seq": seq, "questions_left": remaining}, replayed

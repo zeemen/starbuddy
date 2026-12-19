@@ -23,6 +23,7 @@ import httpx
 
 from .. import meter as METER
 from ..adapter_client import call_adapter
+from ..checks import ContractViolation, verify_output
 from ..config import AdapterTarget
 from ..contract import UnsupportedContractVersion, plugin_contract
 from ..diagnosis.presenter import CLASSIC
@@ -297,7 +298,11 @@ class PracticeService:
             if e.retryable:
                 raise err(503, "UPSTREAM_UNAVAILABLE", "adapter is unavailable", retryable=True) from None
             return S.ADAPTER_UNAVAILABLE
-        if data.get("contract_version") != CONTRACT or contract.validate("GenerateVariationResponse", data):
+        # 平台侧核对（specs/t03-conformance-other-methods 第四节）：契约、证据引用、学科与登记、平台准入、不重复、不是原题或排除题、
+        # 条数不超过 count；不过这一轮不可用。证据草稿不拒绝，也不落库（选题不产生证据）。再过下面的分档核对
+        try:
+            await verify_output(self.pool, "generate_variation", req, data)
+        except ContractViolation:
             return S.ADAPTER_REJECTED
         result = data["result"]
         if not result["candidates"]:

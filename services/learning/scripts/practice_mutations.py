@@ -141,6 +141,8 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     "票据计数键带重复前缀（S11）": [(SV, "self.stats[e.code.lower()] += 1", 'self.stats[f"ticket_{e.code.lower()}"] += 1')],
     "列表不算可用性": [(SV, 'if f.empty_reason is not None:\n                    e = replace(e, status="unavailable"',
                     'if False:\n                    e = replace(e, status="unavailable"')],
+    # T03 PR 2：出题接共享库 verify_output（证据引用、条数、重复、准入等平台侧核对）
+    "出题不经平台侧核对": [(SV, '            await verify_output(self.pool, "generate_variation", req, data)\n', "            pass\n")],
     "出题不核对适配器结果": [(SV, 'picks = S.check_picks(result["candidates"], tier.offered, admission)',
                        'picks = [c for c in (S.from_view(subject, {"item_ref": x["item_ref"], "main_node_id": entry.unit.node_id, '
                        '"cognitive_level": entry.unit.cognitive_level, "license_state": "original"}) for x in result["candidates"]) if c]')],

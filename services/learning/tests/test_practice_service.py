@@ -235,10 +235,19 @@ class Fakes:
         result: dict = {"candidates": [] if self.variation_mode == "empty" else cands}
         if not result["candidates"]:
             result["empty_reason"] = "no_admitted_candidate"
-        return httpx.Response(200, json={"contract_version": "1.0.0", "result": result, "evidence_ids": [], "confidence": 1.0,
-                                         "source_version": "algo:aya-variant-select@0.1.0;items:syn-practice@0.0.1",
-                                         "model_version": "algo:aya-variant-select@0.1.0", "human_review_required": False,
-                                         "semantics": "formal"})
+        out = {"contract_version": "1.0.0", "result": result, "evidence_ids": [], "confidence": 1.0,
+               "source_version": "algo:aya-variant-select@0.1.0;items:syn-practice@0.0.1",
+               "model_version": "algo:aya-variant-select@0.1.0", "human_review_required": False, "semantics": "formal"}
+        # T03（specs/t03-conformance-other-methods）：平台侧核对 verify_output 先于分档核对
+        if self.variation_mode == "dangling":                # 引用请求里没有的证据
+            out["evidence_ids"] = [str(uuid.uuid4())]
+        if self.variation_mode == "over_count":              # 候选比请求的 count 多（同一道题重复，分档核对也会拒）
+            result["candidates"] = cands + cands[:1]
+        if self.variation_mode == "draft" and cands:         # 带证据草稿：不拒绝，只判练习、进复核；选题照常
+            draft = {"evidence_id": str(uuid.uuid4()), "kind": "verifier_trace", "occurred_at": "2026-10-08T11:00:00+00:00",
+                     "item_ref": cands[0]["item_ref"], "admission": "admitted", "payload": {"sampled_points": 0, "agreeing_points": 0}}
+            out.update(evidence=[draft], semantics="practice", human_review_required=True, review_reasons=["spot_check"])
+        return httpx.Response(200, json=out)
 
     def present(self, body: dict) -> httpx.Response:
         """PLT-12：按契约 1.1.0 形状应答 present_item。题面取合成题面的文字，另加一个行内公式（受限富文本）。"""
@@ -530,6 +539,7 @@ async def test_done_items_are_excluded(api, student):
 
 
 @pytest.mark.parametrize("mode,reason", [("outside", "adapter_result_rejected"), ("not_admitted", "adapter_result_rejected"),
+                                         ("dangling", "adapter_result_rejected"), ("over_count", "adapter_result_rejected"),
                                          ("empty", "no_admitted_candidate"), ("status501", "adapter_unavailable")])
 async def test_adapter_result_checked(api, student, mode, reason):
     await api.grade(student, "SYNP-0001", "41")
@@ -538,6 +548,18 @@ async def test_adapter_result_checked(api, student, mode, reason):
     r = await api.next(student, e["entry_id"])
     assert r.status_code == 200 and r.json() == {"status": "unavailable", "empty_reason": reason}
     assert api.fakes.calls["generate_variation"] == 1
+
+
+async def test_adapter_evidence_draft_is_not_rejected_and_not_stored(api, ppools, student):
+    """证据草稿只进复核（T03 待人确认 1）：选题不拒绝；选题本来就不落证据，草稿也不落"""
+    _, admin = ppools
+    await api.grade(student, "SYNP-0001", "41")
+    e = await due_entry(api, student)
+    before = await counts(admin, student)
+    api.fakes.variation_mode = "draft"
+    r = await api.next(student, e["entry_id"])
+    assert r.status_code == 200 and "ticket" in r.json()
+    assert await counts(admin, student) == before
 
 
 async def test_adapter_transient_failure_is_retryable(api, student):

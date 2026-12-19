@@ -45,6 +45,9 @@ MAP_VERSION_CHECK = obs.counter("starbuddy_learning_map_version_check_total",
                                 ("outcome",))
 PLAN_MAP_VERSION_CHECK = obs.counter("starbuddy_learning_plan_map_version_check_total",
                                      "今日计划的地图版本核对（与该科已发布的地图版本比对；只计数、不拒收）", ("outcome",))
+# 今日计划的平台侧核对（specs/t03-conformance-other-methods 第四节）：别科前缀与未登记的引用照旧静默丢弃，只在这里计数
+PLAN_DROPPED_REFS = obs.counter("starbuddy_learning_plan_dropped_refs_total",
+                                "今日计划里因别科前缀或未登记而丢弃的题目与能力点引用（只计数、不拒收）", ("subject",))
 # 再练、复测道法作答判分后的过程诊断（specs/zhixing-process-diagnose-trigger，learning/process_after.py）：
 # outcome = ok（写入）/ dedup（幂等回放）/ error（拒收或出错）/ timeout（沿用 obs.ENUMS 的结果枚举）；失败不影响作答，只靠这个计数发现漏跑
 PROCESS_DIAGNOSE = obs.counter("starbuddy_learning_process_diagnose_total",

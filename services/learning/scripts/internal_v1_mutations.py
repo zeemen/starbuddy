@@ -106,6 +106,12 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "今日计划不一致也拒收": [(PL, "    metrics.PLAN_MAP_VERSION_CHECK.labels(outcome=outcome).inc()\n",
                          "    metrics.PLAN_MAP_VERSION_CHECK.labels(outcome=outcome).inc()\n    if outcome == \"mismatch\":\n        return unavailable\n")],
     "今日计划不计数": [(PL, "    metrics.PLAN_MAP_VERSION_CHECK.labels(outcome=outcome).inc()\n", "")],
+    # T03 PR 2：今日计划接共享库 verify_output 的宽松模式（specs/t03-conformance-other-methods 第四节）
+    "今日计划坏引用整科不可用（不用宽松模式）": [(PL, 'verify_output(pool, "plan", request, data, lenient_refs=True)',
+                                      'verify_output(pool, "plan", request, data, lenient_refs=False)')],
+    "今日计划丢弃引用不计数": [(PL, "        metrics.PLAN_DROPPED_REFS.labels(subject=subject).inc(len(dropped))\n", "        pass\n")],
+    "今日计划不核对证据引用与草稿": [(PL, 'verify_output(pool, "plan", request, data, lenient_refs=True)',
+                                'verify_output(pool, "plan", request, {**data, "evidence_ids": [], "evidence": []}, lenient_refs=True)')],
     # 计量核对
     "v1 写入不核对计量": [(SV, "                await M.require(self.pool, meter, method=method, ctx=ctx)\n", "                pass\n")],
     "直接写入也放行已结算": [(LM, 'DIRECT = MeterBasis(frozenset({"reserved"}))', 'DIRECT = MeterBasis(frozenset({"reserved", "settled"}))')],
