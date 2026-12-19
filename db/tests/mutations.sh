@@ -100,11 +100,11 @@ declare -A M=(
   ["staff 登录：一账号多会话"]="DO \$\$ DECLARE d text := pg_get_functiondef('platform.staff_login(text, text, text)'::regprocedure); BEGIN IF position('UPDATE platform.staff_session SET revoked_at = v_now WHERE account_id = c.account_id AND revoked_at IS NULL;' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'UPDATE platform.staff_session SET revoked_at = v_now WHERE account_id = c.account_id AND revoked_at IS NULL;', ''); END \$\$;"
   ["staff 登录：口令不限 72 字节"]="DO \$\$ DECLARE d text := pg_get_functiondef('platform.staff_login(text, text, text)'::regprocedure); BEGIN IF position('octet_length(p_password) NOT BETWEEN 1 AND 72' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'octet_length(p_password) NOT BETWEEN 1 AND 72', 'octet_length(p_password) NOT BETWEEN 1 AND 1000'); END \$\$;"
   ["建档：家长能读学生自述"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.onboarding_view(uuid)'::regprocedure); BEGIN IF position('WHEN ''self'' THEN (SELECT coalesce(jsonb_object_agg(r.field_id, r.value), ''{}'') FROM insight.self_report r
-                         WHERE r.student_id = p_student AND r.superseded_at IS NULL)
+                         WHERE r.student_id = p_student AND r.superseded_at IS NULL AND r.value IS NOT NULL)
       ELSE (SELECT coalesce(jsonb_object_agg(r.field_id, r.value), ''{}'') FROM insight.guardian_report r' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'WHEN ''self'' THEN (SELECT coalesce(jsonb_object_agg(r.field_id, r.value), ''{}'') FROM insight.self_report r
-                         WHERE r.student_id = p_student AND r.superseded_at IS NULL)
+                         WHERE r.student_id = p_student AND r.superseded_at IS NULL AND r.value IS NOT NULL)
       ELSE (SELECT coalesce(jsonb_object_agg(r.field_id, r.value), ''{}'') FROM insight.guardian_report r', 'WHEN ''self'' THEN (SELECT coalesce(jsonb_object_agg(r.field_id, r.value), ''{}'') FROM insight.self_report r
-                         WHERE r.student_id = p_student AND r.superseded_at IS NULL)
+                         WHERE r.student_id = p_student AND r.superseded_at IS NULL AND r.value IS NOT NULL)
       ELSE (SELECT coalesce(jsonb_object_agg(r.field_id, r.value), ''{}'') FROM insight.self_report r'); END \$\$;"
   ["建档：学生能看到家长录的成绩"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.onboarding_view(uuid)'::regprocedure); BEGIN IF position('(v_role = ''guardian'' OR e.entered_by_account_id = v_me)' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, '(v_role = ''guardian'' OR e.entered_by_account_id = v_me)', 'true'); END \$\$;"
   ["建档：家长能看到别的家长写的观察"]="DO \$\$ DECLARE d text := pg_get_functiondef('insight.onboarding_view(uuid)'::regprocedure); BEGIN IF position('AND r.guardian_account_id = v_me AND r.superseded_at IS NULL' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'AND r.guardian_account_id = v_me AND r.superseded_at IS NULL', 'AND r.superseded_at IS NULL'); END \$\$;"
@@ -1754,6 +1754,22 @@ M+=(
   ["本人权利：本人读策略不看本人"]="DROP POLICY erasure_request_self_read ON platform.erasure_request; CREATE POLICY erasure_request_self_read ON platform.erasure_request FOR SELECT TO starbuddy_bff USING (requested_by_kind = 'student');"
   ["本人权利：BFF 读不到发起人类型"]="REVOKE SELECT (requested_by_kind) ON platform.erasure_request FROM starbuddy_bff;"
   ["本人权利：导出包只认家长"]="$(afr "$EPC" "'IF NOT (platform.is_linked_guardian(p_student) OR coalesce(platform.student_self_rights_eligible(p_student), false))'" "'IF NOT platform.is_linked_guardian(p_student)'")"
+)
+
+# B16 导出包加入原始作答（0089，specs/b16-export-raw-answers 第三节第 3 条）：由 79zzf 发现（授权类的同时由 80 的快照、79p 的
+# authz 证据列断言发现）。DBMUT_FILTER=导出作答 只跑这一组
+M+=(
+  ["导出作答：行过滤不限 kind"]="UPDATE platform.personal_table_registry SET export_filter = NULL WHERE nspname = 'platform' AND relname = 'evidence_event';"
+  ["导出作答：行过滤带上验证器轨迹"]="UPDATE platform.personal_table_registry SET export_filter = replace(export_filter, '''asr_transcription''', '''asr_transcription'', ''verifier_trace''') WHERE nspname = 'platform' AND relname = 'evidence_event';"
+  ["导出作答：原文带幂等键"]="GRANT SELECT (request_idempotency_key) ON platform.evidence_event TO starbuddy_authz; UPDATE platform.personal_table_registry SET export_columns = export_columns || ARRAY['request_idempotency_key'] WHERE nspname = 'platform' AND relname = 'evidence_event';"
+  ["导出作答：作答记录带幂等键"]="UPDATE platform.personal_table_registry SET export_columns = export_columns || ARRAY['request_idempotency_key'] WHERE nspname = 'platform' AND relname = 'attempt';"
+  ["导出作答：原文带准入状态"]="GRANT SELECT (admission) ON platform.evidence_event TO starbuddy_authz; UPDATE platform.personal_table_registry SET export_columns = export_columns || ARRAY['admission'] WHERE nspname = 'platform' AND relname = 'evidence_event';"
+  ["导出作答：作答记录不导出自评"]="UPDATE platform.personal_table_registry SET export_columns = array_remove(export_columns, 'self_report') WHERE nspname = 'platform' AND relname = 'attempt';"
+  ["导出作答：作答原文只给家长"]="UPDATE platform.personal_table_registry SET export_audience = 'guardian' WHERE nspname = 'platform' AND relname = 'evidence_event';"
+  ["导出作答：作答记录只给家长"]="UPDATE platform.personal_table_registry SET export_audience = 'guardian' WHERE nspname = 'platform' AND relname = 'attempt';"
+  ["导出作答：作答原文不导出"]="UPDATE platform.personal_table_registry SET export_topic = NULL, export_columns = NULL, export_filter = NULL WHERE nspname = 'platform' AND relname = 'evidence_event';"
+  ["导出作答：authz 读不到证据学科"]="REVOKE SELECT (subject) ON platform.evidence_event FROM starbuddy_authz;"
+  ["导出作答：authz 多读证据准入状态"]="GRANT SELECT (admission) ON platform.evidence_event TO starbuddy_authz;"
 )
 
 # LT-06 内部成员测试运营（0059 问题反馈与退出测试，specs/launch-lt06-internal-test-ops）：由 79zg 发现（授权类的同时由 80 的快照发现，

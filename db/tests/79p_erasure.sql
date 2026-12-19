@@ -89,7 +89,11 @@ INSERT INTO t.export_col_ok VALUES
 SELECT t.ok(NOT EXISTS (
   SELECT 1 FROM platform.personal_table_registry g, unnest(g.export_columns) c
    WHERE g.export_columns IS NOT NULL
-     AND g.nspname || '.' || g.relname NOT IN ('insight.claim', 'platform.consent_record', 'platform.subscription', 'platform.exam_cohort_change')
+     AND g.nspname || '.' || g.relname NOT IN ('insight.claim', 'platform.consent_record', 'platform.subscription', 'platform.exam_cohort_change',
+                                               -- 0089：作答记录与作答原文。字典里 inner.g3.evidence_events、inner.g3.answer_confidence 的可见范围
+                                               -- 只有 agent（页面不展示）；导出是数据权利，不是画像视图，口径见 specs/b16-export-raw-answers 第六节
+                                               -- #1、#4（待人确认字典要不要另记“可导出”）。列与 kind 由 79zzf 逐项核对
+                                               'platform.attempt', 'platform.evidence_event')
      AND NOT EXISTS (SELECT 1 FROM t.export_col_ok o WHERE o.col = c)
      -- 0049（考情 PR3）：字典 outer.g1.grade 的落库改为届别 exam_cohort（来源列 exam_cohort_source）；建档年级 grade 照旧导出，只对这一列放行
      AND NOT (g.nspname = 'platform' AND g.relname = 'student_profile' AND c = 'grade')
@@ -135,15 +139,17 @@ SELECT t.ok(NOT has_column_privilege('starbuddy_eraser', 'platform.evidence_even
             AND NOT has_column_privilege('starbuddy_eraser', 'insight.self_report', 'value', 'SELECT'),
             '删除执行身份只读学生键列，读不到证据原文与自述内容');
 -- 0065（specs/review-answer-view，用户 2026-12-04 选定放宽 authz）起，函数属主 authz 能读证据原文，只为复核人查看作答原文这一个函数：
--- 只授五列；authz 拥有的函数里，读证据 payload 的只有 platform.review_task_answer
+-- 只授五列；authz 拥有的函数里，读证据 payload 的只有 platform.review_task_answer。
+-- 0089（specs/b16-export-raw-answers）为导出作答原文再授 subject、item_id 两列；导出构建按清单拼动态 SQL，源码里不写表名，
+-- 导出哪些列、哪些 kind 由清单与 79zzf 管
 SELECT t.ok((SELECT array_agg(a.attname::text ORDER BY a.attname) FROM pg_attribute a
               WHERE a.attrelid = 'platform.evidence_event'::regclass AND a.attnum > 0 AND NOT a.attisdropped
                 AND has_column_privilege('starbuddy_authz', 'platform.evidence_event', a.attname, 'SELECT'))
-            = ARRAY['evidence_id', 'kind', 'occurred_at', 'payload', 'student_id']
+            = ARRAY['evidence_id', 'item_id', 'kind', 'occurred_at', 'payload', 'student_id', 'subject']
             AND (SELECT array_agg(p.oid::regprocedure::text) FROM pg_proc p
                   WHERE p.proowner = 'starbuddy_authz'::regrole AND p.prosrc ~ 'evidence_event' AND p.prosrc ~ 'payload')
                 = ARRAY['platform.review_task_answer(uuid)'],
-            '函数属主 authz 只读证据的五列（0065），authz 的函数里只有查看作答原文读证据原文');
+            '函数属主 authz 只读证据的七列（0065 五列，0089 加学科与题目），authz 的函数里只有查看作答原文写明读证据原文');
 SELECT t.ok((SELECT array_agg(p.oid::regprocedure::text) FROM pg_proc p WHERE p.proowner = 'starbuddy_eraser'::regrole)
             = ARRAY['platform.execute_due_erasures(timestamp with time zone)'], 'eraser 只拥有删除执行函数一个对象');
 
@@ -434,8 +440,8 @@ SELECT t.ok(NOT EXISTS (
 SELECT t.ok(position(:S2 IN :'ex') = 0 AND position('c2000000' IN :'ex') = 0, '导出不含别的学生');
 SELECT t.ok(position('合成自述不给家长' IN :'ex') = 0 AND NOT (:'ex'::jsonb -> 'topics') ? 'self_reports',
             '名单外的学生自述不导出给家长（互不可见，待人确认 #5；名单内 5 项按 0074 / 0075 另导，见 79zt）');
-SELECT t.ok(NOT (:'ex' ~ '"(basis|p_mastery|algorithm_version|model_version|assigned_to|resolved_by_account|evidence_ids|payload|visibility|raised_by)"'),
-            '不含推断内部参数、审核员身份、证据原文与可见范围');
+SELECT t.ok(NOT ((:'ex'::jsonb #- '{topics,responses}')::text ~ '"(basis|p_mastery|algorithm_version|model_version|assigned_to|resolved_by_account|evidence_ids|payload|visibility|raised_by)"'),
+            '不含推断内部参数、审核员身份与可见范围；证据原文只在作答主题 responses 里（0089，内容由 79zzf 核对）');
 SELECT t.ok(jsonb_array_length(:'ex'::jsonb -> 'topics' -> 'disputes')
             = (SELECT count(*) FROM insight.dispute WHERE student_id = :S1::uuid AND raised_by = :gA::uuid)
             AND EXISTS (SELECT 1 FROM insight.dispute WHERE student_id = :S1::uuid AND raised_by <> :gA::uuid),

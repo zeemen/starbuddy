@@ -254,6 +254,7 @@ col|platform.evidence_event.evidence_id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.evidence_event.evidence_id|starbuddy_insight|SELECT|SUPERUSER
 col|platform.evidence_event.evidence_kind|starbuddy_insight|SELECT|SUPERUSER
 col|platform.evidence_event.evidence_level|starbuddy_insight|SELECT|SUPERUSER
+col|platform.evidence_event.item_id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.evidence_event.item_id|starbuddy_insight|SELECT|SUPERUSER
 col|platform.evidence_event.kind|starbuddy_authz|SELECT|SUPERUSER
 col|platform.evidence_event.kind|starbuddy_insight|SELECT|SUPERUSER
@@ -264,6 +265,7 @@ col|platform.evidence_event.source_type|starbuddy_insight|SELECT|SUPERUSER
 col|platform.evidence_event.student_id|starbuddy_authz|SELECT|SUPERUSER
 col|platform.evidence_event.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.evidence_event.student_id|starbuddy_insight|SELECT|SUPERUSER
+col|platform.evidence_event.subject|starbuddy_authz|SELECT|SUPERUSER
 col|platform.evidence_event.subject|starbuddy_insight|SELECT|SUPERUSER
 col|platform.evidence_registry.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.exam_cohort_change.student_id|starbuddy_eraser|SELECT|SUPERUSER

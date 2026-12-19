@@ -191,6 +191,48 @@ test('本人导出：建任务（发起账号是学生）、一次性兑换；�
   assert.equal((await post(A.kid.account, `${EXPORT}/${g2.body.export_job_id}/download`, { download_ref: g2.body.download_ref })).status, 404);
 });
 
+// 0089（specs/b16-export-raw-answers 第三节第 4 条）：导出包多 attempts、responses 两个主题，BFF 不改代码、原样转交
+test('导出含作答（0089）：本人导出、家长导出都有作答记录与作答原文，没有验证器轨迹与幂等键', { skip: !HAS_DB }, async () => {
+  const Z = await family('2010-03-01');
+  // 证据与作答的题目必须已登记（0004 外键）：登记一个合成课程版本与一道待审的合成题，只为外键（题面不进导出包）
+  const ITEM = 'synthetic-item-0089-01';
+  const cv = randomUUID();
+  await h.su.query(`INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version)
+                    VALUES ($1, 'nanjing', 2027, 9, 'bubian-2024', 'zhixing', '0.0.89')`, [cv]);
+  await h.su.query(`INSERT INTO platform.item (subject, item_id, curriculum_version_id, admission, source_ref, source_type, license_status)
+                    VALUES ('zhixing', $1, $2, 'pending_review', 'SYN-SRC-0089', 'self_authored', 'cleared')`, [ITEM, cv]);
+  const text = randomUUID();
+  const trace = randomUUID();
+  const attempt = randomUUID();
+  const ev = (id: string, kind: string, payload: unknown, key: string) => h.su.query(
+    `INSERT INTO platform.evidence_event (evidence_id, occurred_at, student_id, subject, kind, item_id, admission, payload, source_method,
+       request_id, request_idempotency_key) VALUES ($1, now(), $2, 'zhixing', $3, $4, 'admitted', $5::jsonb, 'grade', gen_random_uuid(), $6)`,
+    [id, Z.kid.id, kind, ITEM, JSON.stringify(payload), key]);
+  await ev(text, 'response_text', { text: '合成：0089 作答原文' }, `synthetic-0089-bff-text-${text}`);
+  await ev(trace, 'verifier_trace', { sampled_points: 3, agreeing_points: 3, reason_codes: ['synthetic_trace_0089'] },
+           `synthetic-0089-bff-trace-${trace}`);
+  await h.su.query(`INSERT INTO platform.attempt (attempt_id, occurred_at, student_id, subject, item_id, elapsed_sec, hint_level_used, self_report,
+                      response_evidence_id, request_idempotency_key) VALUES ($1, now(), $2, 'zhixing', $3, 30, 1, 'confident', $4, $5)`,
+                   [attempt, Z.kid.id, ITEM, text, `synthetic-0089-bff-attempt-${attempt}`]);
+  const self = await post(Z.kid.account, EXPORT);
+  assert.equal(self.status, 201, self.text);
+  const sd = await post(Z.kid.account, `${EXPORT}/${self.body.export_job_id}/download`, { download_ref: self.body.download_ref });
+  const g = await post(Z.guardian, `/students/${Z.kid.id}/exports`);
+  assert.equal(g.status, 201, g.text);
+  const gd = await post(Z.guardian, `/students/${Z.kid.id}/exports/${g.body.export_job_id}/download`, { download_ref: g.body.download_ref });
+  for (const [who, d] of [['本人导出', sd], ['家长导出', gd]] as const) {
+    assert.equal(d.status, 200, `${who}：${d.text}`);
+    assert.deepEqual(d.body.topics.attempts, [{ subject: 'zhixing', item_id: ITEM, occurred_at: d.body.topics.attempts[0]?.occurred_at,
+                                                elapsed_sec: 30, hint_level_used: 1, self_report: 'confident', response_evidence_id: text }],
+                     `${who}：作答记录一行，带用时、提示级别、自评与作答证据 ID`);
+    assert.deepEqual(d.body.topics.responses, [{ evidence_id: text, occurred_at: d.body.topics.responses[0]?.occurred_at, subject: 'zhixing',
+                                                 item_id: ITEM, kind: 'response_text', payload: { text: '合成：0089 作答原文' } }],
+                     `${who}：作答原文一行，只有学生写的`);
+    assert.ok(!d.text.includes(trace) && !d.text.includes('synthetic_trace_0089'), `${who}：没有验证器轨迹`);
+    assert.ok(!d.text.includes('synthetic-0089-bff-') && !d.text.includes('request_idempotency_key'), `${who}：没有幂等键`);
+  }
+});
+
 test('本人删除：发起（幂等）→ 会话内二次确认（错凭据、学生模式超过 10 分钟 403）→ 冷静期 → 本人撤回；家长看得到（initiator）但不能确认、撤回，也不能另发起', { skip: !HAS_DB }, async () => {
   const r = await post(A.kid.account, ERASURE);
   assert.equal(r.status, 201, r.text);
