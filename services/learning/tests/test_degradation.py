@@ -40,7 +40,7 @@ for _p in (ROOT / "tools/loadtest", ROOT / "tools/e2e-cohort"):
 from learning.model_router import (DEFAULT_PATH, DataClass, FakeProvider, MemorySink, ModelRouter, ProviderReply,  # noqa: E402
                                    RouteRequest, RouteUnavailable, Task, Usage, parse)
 from learning.model_router.breaker import CircuitBreaker  # noqa: E402
-from loadtest.degradation import MODEL_POLICIES, POLICIES, adapter_model_calls  # noqa: E402
+from loadtest.degradation import MODEL_POLICIES, POLICIES, adapter_capabilities, adapter_model_calls  # noqa: E402
 from loadtest.faults import FaultController, FaultSpec  # noqa: E402
 from loadtest.faults import faulty_behavior  # noqa: E402
 
@@ -178,6 +178,21 @@ def test_policy_list_covers_every_adapter_model_call():
     assert {s: t for s, t in found.items() if t} == listed
     assert not found["aya"], "数学适配器不调模型（验证器判分）"
     assert {(p.subject, p.method) for p in POLICIES if p.status == "not_applicable"} >= {("aya", "grade"), ("aya", "diagnose")}
+
+
+def test_teach_policies_match_adapter_capabilities():
+    """讲解（T40）：清单里每科 teach 的状态跟能力声明走——实现了且声明不调模型 → not_applicable；没实现 → not_implemented。
+    哪一科以后实现了讲解（或改成调模型），这条失败，逼着先补降级口径与断言（lessons #D2）"""
+    caps = adapter_capabilities()
+    rows = {p.subject: p for p in POLICIES if p.method == "teach"}
+    assert set(rows) == set(caps) == {"aya", "wenli", "zhixing"}
+    for subject, cap in caps.items():
+        teach = cap["teach"]
+        if "implemented: false" in teach:
+            assert rows[subject].status == "not_implemented", subject
+        else:
+            assert '"deterministic_no_model"' in teach and rows[subject].status == "not_applicable", subject
+            assert not rows[subject].uses_model and not adapter_model_calls()[subject], subject
 
 
 # ============================ 二、端到端 ============================
