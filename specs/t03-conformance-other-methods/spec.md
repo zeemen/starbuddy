@@ -88,7 +88,8 @@
 5. **已登记**：响应里所有题目与能力点都已在平台登记。
 6. **效力以平台为准**（与第 2 条叠加）：
    - `semantics = formal` 只在两个条件都满足时成立：所引题目的平台准入全部 admitted，所引证据的平台准入也全部 admitted；
-   - 否则平台判为 practice，并补复核原因 `content_not_admitted`；
+   - 否则平台判为 practice；
+   - 只有平台把适配器声明的 formal 降为 practice 时，才补复核原因 `content_not_admitted` 并置 `human_review_required`。适配器已自标 practice 时不再补：这四个方法不判分，三科都按“未准入只作练习、不进复核”实现（2026-12-19 实现时用户经菜单定“只在降级时补”，见 lessons 第 1 条）；
    - 适配器只能更严。
 
 ## 二、按方法的规则

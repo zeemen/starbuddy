@@ -346,9 +346,9 @@ def _secret_hit(value: str, secrets: list[str]) -> bool:
 
 
 def leak_problems(body: object, *, inputs: list[str], secrets: list[str]) -> list[str]:
-    """grade / diagnose 响应的泄露检查。返回违规列表（空表示通过），只报路径，不回显值。
+    """grade、diagnose、plan、generate_variation、report 响应的泄露检查。返回违规列表（空表示通过），只报路径，不回显值。
 
-    检查边界（写在 README）：只适用于没有自由文本字段的方法；teach 的讲解文本不在范围内。"""
+    检查边界（写在 README）：只适用于没有自由文本字段的方法；teach 的讲解文本用 teach_problems。"""
     patterns = [_contract_pattern(n) for n in ("SkillNodeRef", "ModelVersion", "SourceVersion", "VersionedName")]
     evidence = body.get("evidence", []) if isinstance(body, dict) else []
     problems = []
@@ -436,6 +436,78 @@ def present_problems(body: object, *, secrets: list[str], answer_secrets: list[s
         if not controlled:
             problems.append(f"{path}: 不是受控值")
     return problems
+
+
+# ---------- teach 的泄露检查（specs/t03-conformance-other-methods 第三节） ----------
+# 讲解内容是教研内容，只豁免这几类内容叶子：段落的文字、公式、讲解 DSL 与台词稿（整棵子树），以及经验证器核验的数值结论
+# （v1.0 起叫 verified_statements，v0.9 叫 verified_claims）。其余位置只许受控值。
+TEACH_CONTENT_LEAF = re.compile(r"/result/(segments/\d+/(text|latex|dsl(/.*)?|script(/.*)?)|verified_(statements|claims)/\d+/statement)")
+# 豁免子树里不查答案类字段名：台词稿的 answers 是契约 StageScript 的预制答疑（第几步被问什么、回答哪句台词），不是题目答案
+TEACH_CONTENT_SUBTREE = re.compile(r"/result/segments/\d+/(dsl|script)/")
+
+
+def teach_echo_sources(request: dict) -> list[str]:
+    """请求里带来、讲解不许原样回显的文字：对话历史与近期证据里的学生原文。"""
+    out = [t["content"] for t in request.get("conversation", []) if isinstance(t.get("content"), str)]
+    for e in request.get("recent_evidence", []):
+        p = e.get("payload", {})
+        if isinstance(p.get("text"), str):
+            out.append(p["text"])
+        out.extend(c for c in p.get("choice", []) if isinstance(c, str))
+    return [s for s in out if s]
+
+
+def teach_problems(body: object, *, request: dict, secrets: list[str], answer_secrets: list[str]) -> list[str]:
+    """teach 响应的泄露检查（只报路径，不回显值）：
+    1. 用例的答案类秘密在任何位置都不出现，讲解文本也算；
+    2. 豁免的内容叶子之外没有答案类字段名，字符串只能是受控值、不含夹具全局秘密，数字只在白名单字段；
+    3. 请求里的对话与近期证据原文不被原样回显（3 个字符以上按子串，更短的按完全相等）。"""
+    if not isinstance(body, dict):
+        return ["/: 响应不是对象"]
+    problems = [f"{p}: 答案类字段名" for p in answer_field_paths(body) if not TEACH_CONTENT_SUBTREE.match(p)]
+    echoes = teach_echo_sources(request)
+    patterns = [_contract_pattern(n) for n in ("SkillNodeRef", "ModelVersion", "SourceVersion", "VersionedName")]
+    for path, v in _leaves(body):
+        if isinstance(v, bool) or v is None:
+            continue
+        content = bool(TEACH_CONTENT_LEAF.fullmatch(path))
+        if isinstance(v, (int, float)):
+            if not content and path.rsplit("/", 1)[-1] not in NUMERIC_KEYS:
+                problems.append(f"{path}: 数字出现在白名单之外的字段")
+            continue
+        if _secret_hit(v, answer_secrets):
+            problems.append(f"{path}: 出现了用例标注的答案类秘密")
+            continue
+        if _secret_hit(v, echoes):
+            problems.append(f"{path}: 回显了请求里的对话或证据原文")
+            continue
+        if content:
+            continue  # 讲解内容：人设与内容质量由人设回归与讲评课自检把关
+        if _secret_hit(v, secrets):
+            problems.append(f"{path}: 出现了夹具标注的秘密")
+            continue
+        try:
+            parse_time(v)
+            continue
+        except ValueError:
+            pass
+        controlled = UUID_RE.fullmatch(v) or CODE_RE.fullmatch(v) or SEMVER_RE.fullmatch(v) or any(p.fullmatch(v) for p in patterns)
+        if not controlled:
+            problems.append(f"{path}: 不是受控值")
+    return problems
+
+
+def platform_admission(fx: "Fixtures", method: str, request: dict) -> dict[str, str]:
+    """一致性测试扮演平台：请求里的既有证据就是平台从库里取出来的，准入取证据自带的与题目登记中更严的一个。"""
+    rank = {"admitted": 0, "pending_review": 1, "source_unverified": 2, "rejected": 3}
+    out = {}
+    for e in request.get({"report": "evidence", "teach": "recent_evidence"}.get(method, ""), []):
+        adm = e["admission"]
+        if "item_ref" in e:
+            reg = fx.items.get(e["item_ref"].split(":", 1)[1], "rejected")
+            adm = max(adm, reg, key=rank.__getitem__)
+        out[e["evidence_id"]] = adm
+    return out
 
 
 # ---------- list_lessons（v1.1 草稿内追加，specs/lesson-catalog）的泄露检查 ----------

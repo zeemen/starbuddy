@@ -88,8 +88,8 @@ def check_report_denominator() -> list[str]:
             return [*problems, f"契约 1.1.0 下参考假适配器没有生成覆盖率报告（退出码 {rc}）"]
         report = json.loads(path.read_text(encoding="utf-8"))
     problems += [f"1.1.0 报告：{p}" for p in report_problems(report)]
-    if report.get("implemented") != 2 or report.get("passed") != 2:  # 参考假适配器只实现 grade、diagnose
-        problems.append(f"1.1.0 报告：参考假适配器应为 implemented=2、passed=2，实为 {report.get('implemented')}、{report.get('passed')}")
+    if report.get("implemented") != 6 or report.get("passed") != 6:  # 参考假适配器实现了全部六个学科方法（T03）
+        problems.append(f"1.1.0 报告：参考假适配器应为 implemented=6、passed=6，实为 {report.get('implemented')}、{report.get('passed')}")
     return problems
 
 

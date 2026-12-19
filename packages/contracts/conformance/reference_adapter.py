@@ -27,7 +27,12 @@ RUBRIC = "ref-verifier@1.0.0"
 ITEMS = {
     "REF-1": {"answer": "12", "trap": ("13", "computation_or_grammar"), "node": "REF-N1", "admission": "source_unverified"},
     "REF-2": {"answer": "ab", "trap": ("ba", "reading_the_question"), "node": "REF-N2", "admission": "admitted"},
+    # 只给 generate_variation 用的同能力点已准入题（T03）：不参与判分用例
+    "REF-3": {"answer": "cd", "trap": ("dc", "reading_the_question"), "node": "REF-N2", "admission": "admitted"},
+    "REF-4": {"answer": "ef", "trap": ("fe", "reading_the_question"), "node": "REF-N2", "admission": "admitted"},
 }
+# teach 的合成讲解要点（夹具把它标成答案类秘密：讲解任何位置都不许写出来）
+SOLUTION = {"REF-1": "3乘4得12", "REF-2": "先排a后排b"}
 SECRET_CODE = "answer_key_ref_2"  # 夹具标注的秘密（编码形状，专门用来测泄露检查）
 
 # 违约类型 → (说明, 必须由哪个测试发现)。mutation.py 会核对确实是这个测试失败，而不是碰巧被别的测试抓到
@@ -39,6 +44,7 @@ FAULTS = {
     "random_ids": ("证据 ID 每次随机，重试不幂等", "test_idempotency"),
     "no_conflict": ("同 key 不同请求体也照常返回 200", "test_idempotency"),
     "conflict_not_problem": ("409 错误体不是契约 Problem", "test_idempotency"),
+    # 参考适配器六个方法都实现了：注入时把 report 声明为未实现，再对它返回 200
     "unimplemented_200": ("未实现的方法返回 200", "test_unimplemented_methods_are_refused"),
     "accepts_bad_request": ("不校验请求", "test_bad_requests_are_rejected"),
     "problem_echo": ("错误体回显学生作答", "test_bad_requests_are_rejected"),
@@ -68,6 +74,26 @@ FAULTS = {
     "present_accepts_usage": ("题面请求带计量 ID 也照常应答", "test_bad_requests_are_rejected"),
     "present_accepts_student": ("题面请求带学生 ID 也照常应答", "test_bad_requests_are_rejected"),
     "present_nondeterministic": ("同一道题两次取到的题面不一样", "test_idempotency"),
+    # T03（specs/t03-conformance-other-methods）：plan、teach、generate_variation、report 的平台侧核对与泄露检查
+    "plan_over_minutes": ("学习任务预计分钟超过 600", "test_case"),
+    "plan_wrong_subject_node": ("学习任务的能力点用了别的学科前缀", "test_case"),
+    "plan_unregistered_item": ("学习任务引用没有登记的题", "test_case"),
+    "plan_looser_semantics": ("学习任务引用未准入的题却声明 formal、不复核", "test_case"),
+    "plan_dangling_evidence": ("学习计划引用请求里没有的证据", "test_case"),
+    "teach_hint_over": ("提示等级超过平台给的上限", "test_case"),
+    "teach_wrong_item": ("讲解段落引用的不是请求的那道题", "test_case"),
+    "teach_leaks_answer": ("讲解文本写出答案要点", "test_case"),
+    "teach_echo_conversation": ("讲解原样回显学生的对话", "test_case"),
+    "teach_leak_secret": ("讲解之外的编码字段泄露夹具标注的秘密", "test_case"),
+    "variation_unadmitted": ("候选题在平台未准入", "test_case"),
+    "variation_excluded": ("候选题是原题", "test_case"),
+    "variation_over_count": ("候选条数超过请求的 count", "test_case"),
+    "variation_duplicate": ("候选题重复", "test_case"),
+    "report_dangling_evidence": ("报告引用请求里没有的证据", "test_case"),
+    "report_unregistered_node": ("报告的能力点没有在平台登记", "test_case"),
+    "report_looser_semantics": ("报告计入未准入的证据却声明 formal", "test_case"),
+    "report_draft_no_review": ("报告带证据草稿却声明 formal、不复核", "test_case"),
+    "report_leak_secret": ("报告的编码字段泄露夹具标注的秘密", "test_case"),
     # v1.1 草稿内追加 list_lessons（specs/lesson-catalog）：同样只在契约 1.1.0 下有意义
     "lessons_leak_script": ("目录条目夹带台词稿", "test_case"),
     "lessons_with_evidence": ("目录产生证据", "test_case"),
@@ -87,6 +113,20 @@ PRESENT = {
                           {"key": "B", "content": [{"type": "text", "text": "（合成）乙"}]}],
               "answer_format": {"kind": "choice", "min_choices": 1, "max_choices": 1}},
 }
+
+
+SUBJECT_ROUTES = ("grade", "diagnose", "plan", "teach", "generate_variation", "report")
+ASYNC_METHODS = ("grade", "diagnose")
+UNIMPLEMENTED_PROBE = "report"  # unimplemented_200 注入时声明未实现的方法
+
+
+def _known_refs(body: dict, subject: str) -> bool:
+    """teach、generate_variation 请求里的题与能力点必须是本参考包里的（未知的按 400 拒绝，不猜）。"""
+    for k in ("item_ref", "source_item_ref"):
+        if k in body and (not body[k].startswith(f"{subject}:") or body[k].split(":", 1)[1] not in ITEMS):
+            return False
+    nodes = {it["node"] for it in ITEMS.values()}
+    return "skill_node" not in body or (body["skill_node"].startswith(f"{subject}:") and body["skill_node"].split(":", 1)[1] in nodes)
 
 
 def _problem(status: int, code: str, title: str, detail: str | None = None) -> dict:
@@ -206,6 +246,109 @@ class ReferenceAdapter:
         return {**self._envelope(evidence, [], min(o["confidence"] for o in obs)),
                 "model_version": "algo:ref-diag@1.0.0", "result": {"observations": obs, "error_attributions": []}}
 
+    # ---------- T03：其余四个学科方法（合成、确定性；不判分，未准入内容只标 practice、不置复核） ----------
+    def _plain(self, result, refs_items, evidence_ids=(), prior=None, model="ref-plain"):
+        """四个方法共用的信封：所引题目与证据都已准入才是 formal（适配器只能比平台更严）。"""
+        prior = prior or {}
+        admitted = all(ITEMS[r.split(":", 1)[1]]["admission"] == "admitted" for r in refs_items if r.split(":", 1)[1] in ITEMS) \
+            and all(prior.get(i) == "admitted" for i in evidence_ids)
+        return {"contract_version": CONTRACT_VERSION, "result": result, "evidence_ids": list(evidence_ids), "confidence": 1,
+                "source_version": f"algo:{model}@1.0.0;items:ref-pack@1.0.0", "model_version": f"algo:{model}@1.0.0",
+                "human_review_required": False, "semantics": "formal" if admitted else "practice"}
+
+    def plan(self, body, key, fp):
+        """掌握状态没到迁移的能力点各排一个练习任务；没有掌握数据时排一个摸底任务。"""
+        nodes = [m["skill_node"].split(":", 1)[1] for m in body.get("mastery", []) if m["state"] not in ("transfer", "retain")]
+        if not body.get("mastery"):
+            nodes = ["REF-N1"]
+        tasks = []
+        for i, n in enumerate(sorted(set(nodes))):
+            items = [f"{self.subject}:{k}" for k, it in ITEMS.items() if it["node"] == n and k in ("REF-1", "REF-2")]
+            if self.fault == "plan_unregistered_item":
+                items.append(f"{self.subject}:REF-9")
+            prefix = "wenli" if self.fault == "plan_wrong_subject_node" and self.subject != "wenli" else self.subject
+            tasks.append({"task_id": self._id(key, fp, f"task:{n}"), "kind": "practice" if body.get("mastery") else "diagnose",
+                          "skill_nodes": [f"{prefix}:{n}"], "item_refs": items, "priority": round(1 - i * 0.1, 2),
+                          "estimated_minutes": 601 if self.fault == "plan_over_minutes" else 10, "rationale_code": "below_transfer"})
+        env = self._plain({"tasks": tasks}, [r for t in tasks for r in t["item_refs"]], model="ref-plan")
+        if self.fault == "plan_looser_semantics":
+            env["semantics"] = "formal"
+        if self.fault == "plan_dangling_evidence":
+            env["evidence_ids"] = [self._id(key, fp, "dangling")]
+        return env
+
+    def teach(self, body, key, fp):
+        """合成讲解：一段文字，带题时再附一段题目引用；提示等级取上限与 2 中较小的。"""
+        ref = body.get("item_ref")
+        text = "（合成讲解）先读题目条件，再列出已知量。"
+        if self.fault == "teach_leaks_answer" and ref:
+            text += SOLUTION[ref.split(":", 1)[1]]
+        if self.fault == "teach_echo_conversation" and body.get("conversation"):
+            text += body["conversation"][-1]["content"]
+        segments = [{"type": "text", "text": text}]
+        if ref:
+            shown = f"{self.subject}:REF-2" if self.fault == "teach_wrong_item" and ref.endswith(":REF-1") else ref
+            segments.append({"type": "item_ref", "item_ref": shown})
+        level = min(body["allowed_hint_level"], 2)
+        if self.fault == "teach_hint_over":
+            level = body["allowed_hint_level"] + 1
+        result = {"segments": segments, "hint_level_used": level, "ai_disclosure_shown": False, "referral_triggered": False}
+        env = self._plain(result, [s["item_ref"] for s in segments if "item_ref" in s], model="ref-teach")
+        if self.fault == "teach_leak_secret":
+            env["model_version"] = f"algo:{SECRET_CODE}@1.0.0"
+        return env
+
+    def generate_variation(self, body, key, fp):
+        """同能力点、平台已准入、不是原题也不在排除列表里的题，按编号取前 count 道。"""
+        src = body.get("source_item_ref")
+        node = ITEMS[src.split(":", 1)[1]]["node"] if src else body["skill_node"].split(":", 1)[1]
+        excluded = set(body.get("exclude_item_refs", [])) | ({src} if src else set())
+        picks = [f"{self.subject}:{k}" for k, it in sorted(ITEMS.items())
+                 if it["node"] == node and it["admission"] == "admitted" and f"{self.subject}:{k}" not in excluded]
+        picks = picks[: body["count"] + (1 if self.fault == "variation_over_count" else 0)]
+        if self.fault == "variation_unadmitted":  # 平台登记为 source_unverified 的题，自报 admitted
+            picks = [f"{self.subject}:REF-1"] + [r for r in picks if not r.endswith(":REF-1")][: body["count"] - 1]
+        if self.fault == "variation_excluded" and src:
+            picks = [src] + picks[: body["count"] - 1]
+        if self.fault == "variation_duplicate" and picks:
+            picks = [picks[0], picks[0]]
+        cv = {"region": "nanjing", "exam_year": 2027, "grade": 9, "textbook_version": "ref-2024", "subject": self.subject,
+              "content_version": "1.0.0"}
+        cands = [{"item_ref": r, "admission": "admitted", "content_version": cv,
+                  "match": {"same_skill_node": True, "same_error_category": False}} for r in picks]
+        result = {"candidates": cands, **({} if cands else {"empty_reason": "no_admitted_candidate"})}
+        return self._plain(result, picks, model="ref-variation")
+
+    def report(self, body, key, fp):
+        """按请求证据汇总：每个能力点的作答数与趋势；错因按跨科大类计数。只引用请求带来的证据。"""
+        evidence = body.get("evidence", [])
+        prior = {e["evidence_id"]: e["admission"] for e in evidence}
+        counts: dict[str, int] = {}
+        for e in evidence:
+            if "skill_node" in e:
+                counts[e["skill_node"]] = counts.get(e["skill_node"], 0) + (e["kind"] == "verifier_trace")
+        if self.fault == "report_unregistered_node":
+            counts[f"{self.subject}:REF-N9"] = 0
+        summary = [{"skill_node": n, "trend": "new", "attempts": c} for n, c in sorted(counts.items())]
+        dist: dict[str, int] = {}
+        for a in body.get("error_attributions", []):
+            dist[a["cross_subject_category"]] = dist.get(a["cross_subject_category"], 0) + 1
+        result = {"skill_summary": summary,
+                  "error_distribution": [{"cross_subject_category": c, "count": n} for c, n in sorted(dist.items())]}
+        if self.fault == "report_leak_secret":
+            result["highlight_codes"] = [SECRET_CODE]
+        env = self._plain(result, [], [e["evidence_id"] for e in evidence], prior, model="ref-report")
+        if self.fault == "report_dangling_evidence":
+            env["evidence_ids"].append(self._id(key, fp, "dangling"))
+        if self.fault == "report_looser_semantics":
+            env["semantics"] = "formal"
+        if self.fault == "report_draft_no_review":
+            env["evidence"] = [{"evidence_id": self._id(key, fp, "draft"), "kind": "verifier_trace", "occurred_at": body["window"]["to"],
+                                "item_ref": f"{self.subject}:REF-2", "skill_node": f"{self.subject}:REF-N2", "admission": "admitted",
+                                "payload": {"sampled_points": 0, "agreeing_points": 0}}]
+            env["semantics"] = "formal"
+        return env
+
     def present_item(self, body, key, fp):
         """v1.1 题面（只读、同步）：按白名单从合成题面拼出结果；不产生证据。"""
         ref = body["item_ref"]
@@ -244,8 +387,10 @@ class ReferenceAdapter:
 
     def capabilities(self):
         m = {k: {"implemented": False} for k in ("diagnose", "plan", "teach", "grade", "generate_variation", "report")}
-        m["grade"] = {"implemented": True, "async": self.asynchronous}
-        m["diagnose"] = {"implemented": True, "async": self.asynchronous}
+        for name in SUBJECT_ROUTES:  # 契约 JobAccepted.method 只有 grade、diagnose：其余四个方法一律同步
+            m[name] = {"implemented": True, "async": self.asynchronous and name in ASYNC_METHODS}
+        if self.fault == "unimplemented_200":  # 六个方法都实现了，要测“未实现”就声明一个未实现（见 FAULTS 说明）
+            m[UNIMPLEMENTED_PROBE] = {"implemented": False}
         if CONTRACT_VERSION == "1.1.0":  # v1.1 的能力声明逐一声明八个方法；题面与讲评课目录只读、同步
             m["present_item"] = {"implemented": True, "async": False}
             m["list_lessons"] = {"implemented": True, "async": False}
@@ -271,7 +416,9 @@ class ReferenceAdapter:
             return 200, job
         if verb != "POST":
             return 404, _problem(404, "INVALID_REQUEST", "unknown route")
-        served = ("grade", "diagnose", "present_item", "list_lessons") if CONTRACT_VERSION == "1.1.0" else ("grade", "diagnose")
+        served = SUBJECT_ROUTES + (("present_item", "list_lessons") if CONTRACT_VERSION == "1.1.0" else ())
+        if self.fault == "unimplemented_200":
+            served = tuple(m for m in served if m != UNIMPLEMENTED_PROBE)
         if name not in served:
             if self.fault == "unimplemented_200":
                 return 200, {}
@@ -281,8 +428,9 @@ class ReferenceAdapter:
         except ValueError:
             return 400, _problem(400, "INVALID_REQUEST", "invalid JSON")
         if self.fault != "accepts_bad_request":
-            schema = {"grade": "GradeRequest", "diagnose": "DiagnoseRequest", "present_item": "PresentItemRequest",
-                      "list_lessons": "ListLessonsRequest"}[name]
+            schema = {"grade": "GradeRequest", "diagnose": "DiagnoseRequest", "plan": "PlanRequest", "teach": "TeachRequest",
+                      "generate_variation": "GenerateVariationRequest", "report": "ReportRequest",
+                      "present_item": "PresentItemRequest", "list_lessons": "ListLessonsRequest"}[name]
             checked = body
             lax = {"present_accepts_usage": "usage_id", "present_accepts_student": "student_ref",
                    "lessons_accepts_student": "student_ref"}.get(self.fault or "")
@@ -291,6 +439,8 @@ class ReferenceAdapter:
             errs = plugin_contract().validate(schema, checked)
             if not errs and name == "present_item" and body["item_ref"].split(":", 1)[1] not in PRESENT:
                 return 404, _problem(404, "ITEM_NOT_FOUND", "item_ref is not in the reference pack")
+            if not errs and name in ("teach", "generate_variation") and not _known_refs(body, self.subject):
+                return 400, _problem(400, "INVALID_REQUEST", "reference is not in the reference pack")
             if errs or body["context"]["subject"] != self.subject:
                 attempts = [body["attempt"]] if "attempt" in body else body.get("attempts", [])
                 text = next((a.get("response", {}).get("text") for a in attempts if a.get("response", {}).get("text")), "")
@@ -317,8 +467,9 @@ class ReferenceAdapter:
             if self.fault == "conflict_not_problem":
                 return 409, {"error": "conflict"}
             return 409, _problem(409, "IDEMPOTENCY_CONFLICT", "idempotency_key was used with a different request body")
-        result = {"grade": self.grade, "diagnose": self.diagnose, "present_item": self.present_item}[name](body, key, fp)
-        if not self.asynchronous or name == "present_item":
+        result = {"grade": self.grade, "diagnose": self.diagnose, "plan": self.plan, "teach": self.teach,
+                  "generate_variation": self.generate_variation, "report": self.report}[name](body, key, fp)
+        if not self.asynchronous or name not in ASYNC_METHODS:
             return 200, result
         # 异步：同 key 同请求体返回同一个 job_id（契约 JobAccepted）
         job_id = str(uuid.uuid4()) if self.fault == "async_new_job_id" else self._id(key, fp, "job")

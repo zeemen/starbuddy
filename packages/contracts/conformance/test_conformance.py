@@ -5,8 +5,9 @@
 
 范围说明（README“检查边界”）：
 - 六个方法都做契约 schema 校验、坏请求、幂等；
-- 平台侧核对与泄露检查目前只覆盖 grade、diagnose（共享库只实现了这两个方法的规则），以及 v1.1 的 present_item
-  （题面白名单、答案类字段名、答案类秘密、不产生证据；starbuddy_contract.present）；
+- 六个学科方法都过平台侧核对与泄露检查：grade、diagnose 用共享库 verify，plan、teach、generate_variation、report
+  用 verify_output（specs/t03-conformance-other-methods）；teach 的讲解文本用 teach_problems，其余用结构白名单；
+- v1.1 的 present_item 另有题面白名单、答案类字段名、答案类秘密、不产生证据（starbuddy_contract.present）；
 - 异步：适配器返回 202 时按契约轮询 /jobs/{job_id}，用任务结果继续校验。
 """
 from __future__ import annotations
@@ -15,7 +16,7 @@ import copy
 
 import pytest
 
-from starbuddy_contract.checks import SUPPORTED_METHODS, ContractViolation, verify
+from starbuddy_contract.checks import OUTPUT_METHODS, SUPPORTED_METHODS, ContractViolation, verify, verify_output
 from starbuddy_contract.contract import CONTRACT_VERSION, plugin_contract
 from support import (
     METERED,
@@ -28,9 +29,11 @@ from support import (
     leak_problems,
     READ_ONLY_METHODS,
     lesson_catalog_problems,
+    platform_admission,
     present_problems,
     string_leaves,
     student_inputs,
+    teach_problems,
 )
 
 # 合成标记由中文和纯 ASCII 两段组成：错误体即使把作答转义成 \\uXXXX（整体转义或二次编码），
@@ -179,8 +182,10 @@ def test_case(request, client, capabilities, fx, case):
         if "lesson_count" in exp:
             assert len(resp["result"]["lessons"]) == exp["lesson_count"], "目录条数与夹具不一致"
         return
-    if method not in SUPPORTED_METHODS:
-        return  # 平台侧核对与泄露检查尚未覆盖这个方法（README“检查边界”）
+    if method in OUTPUT_METHODS:
+        _check_output(method, body, resp, fx, case)
+        return
+    assert method in SUPPORTED_METHODS, f"{method} 没有平台侧核对"
     try:
         v = verify(method, body, resp, registered_items=fx.items, registered_nodes=fx.skill_nodes)
     except ContractViolation as e:
@@ -211,6 +216,29 @@ def test_case(request, client, capabilities, fx, case):
                 assert max(o["confidence"] for o in mine) <= bounds[i] + 1e-9, f"第 {i + 1} 道作答的置信度超过上限"
 
     problems = leak_problems(resp, inputs=student_inputs(method, body), secrets=fx.secrets + case.get("secrets", []))
+    assert problems == []
+
+
+def _check_output(method: str, body: dict, resp: dict, fx, case: dict) -> None:
+    """plan / teach / generate_variation / report：平台侧核对（verify_output，严格模式）+ 不比平台更松 + 泄露检查。"""
+    try:
+        v = verify_output(method, body, resp, registered_items=fx.items, registered_nodes=fx.skill_nodes,
+                          prior_admission=platform_admission(fx, method, body))
+    except ContractViolation as e:
+        pytest.fail(f"平台侧核对不通过：{e}")
+    # 与 grade、diagnose 同口径：适配器自己就该是平台判定的样子（带证据草稿时自己标 practice 与复核）
+    assert resp["semantics"] == v.semantics, "semantics 比平台判定更松"
+    if v.evidence_drafts_present:  # 证据草稿只进复核（待人确认 1）：适配器自己要标复核
+        assert resp["human_review_required"] is True, "带了证据草稿却不标复核"
+    assert set(v.review_reasons) <= set(resp.get("review_reasons", [])), "缺少平台要求的复核原因"
+    exp = case.get("expect", {})
+    for reason in exp.get("review_reasons_include", []):
+        assert reason in resp.get("review_reasons", []), f"缺少复核原因 {reason}"
+    secrets = [str(s) for s in case.get("secrets", [])]
+    if method == "teach":
+        problems = teach_problems(resp, request=body, secrets=fx.secrets, answer_secrets=secrets)
+    else:
+        problems = leak_problems(resp, inputs=[], secrets=fx.secrets + secrets)
     assert problems == []
 
 

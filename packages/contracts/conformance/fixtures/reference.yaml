@@ -6,7 +6,7 @@ authored_by: "冲刺 1-A 框架自带（参考适配器，不代表任何真实�
 content_version: {region: nanjing, exam_year: 2027, grade: 9, textbook_version: ref-2024, subject: zhixing, content_version: "1.0.0"}
 rubric_version: ref-verifier@1.0.0
 registry:
-  items: {REF-1: source_unverified, REF-2: admitted}
+  items: {REF-1: source_unverified, REF-2: admitted, REF-3: admitted, REF-4: admitted}
   skill_nodes: [REF-N1, REF-N2]
 secrets: [answer_key_ref_2]
 cases:
@@ -38,6 +38,70 @@ cases:
       - {item_ref: "zhixing:REF-1", response: {text: "12"}, self_report: guessed}
       - {item_ref: "zhixing:REF-2", response: {text: "ba"}}
     expect: {outcomes: [demonstrated, not_demonstrated], max_confidence: [0.3, null]}
+  # T03（specs/t03-conformance-other-methods）：其余四个学科方法过共享库 verify_output 与泄露检查
+  - id: plan-with-mastery
+    method: plan
+    body:
+      mastery:
+        - {skill_node: "zhixing:REF-N1", state: execute, p_mastery: 0.4}
+        - {skill_node: "zhixing:REF-N2", state: understand}
+      constraints: {time_budget_minutes: 30}
+    conflict_body: {constraints: {time_budget_minutes: 20}}
+  - id: plan-blank-start
+    method: plan
+    body: {mastery: []}
+    conflict_body: {mastery: [{skill_node: "zhixing:REF-N2", state: unseen}]}
+  # secrets 是这道题的讲解要点：讲解任何位置都不许写出来。对话里的学生原文也不许原样回显
+  - id: teach-hint-with-conversation
+    method: teach
+    body:
+      mode: hint
+      skill_node: "zhixing:REF-N1"
+      item_ref: "zhixing:REF-1"
+      allowed_hint_level: 2
+      persona: {persona_id: diandian, prompt_version: "1.0.0"}
+      conversation:
+        - {turn_id: "00000000-0000-4000-8000-00000000c101", role: student, content: "（合成示例）这一步我没有看懂。"}
+    secrets: ["3乘4得12"]
+    conflict_body: {allowed_hint_level: 1}
+  - id: teach-lesson-no-item
+    method: teach
+    body: {mode: lesson, skill_node: "zhixing:REF-N2", allowed_hint_level: 0, persona: {persona_id: diandian, prompt_version: "1.0.0"}}
+    conflict_body: {skill_node: "zhixing:REF-N1"}
+  - id: variation-by-source-item
+    method: generate_variation
+    body: {source_item_ref: "zhixing:REF-2", count: 1, exclude_item_refs: ["zhixing:REF-4"]}
+    conflict_body: {count: 2}
+  - id: variation-by-skill-node
+    method: generate_variation
+    body: {skill_node: "zhixing:REF-N2", count: 2}
+    conflict_body: {count: 3}
+  - id: report-with-evidence
+    method: report
+    body:
+      window: {from: "2026-10-05T00:00:00+08:00", to: "2026-10-12T00:00:00+08:00"}
+      audience: parent
+      evidence:
+        - {evidence_id: "00000000-0000-4000-8000-00000000e101", kind: verifier_trace,
+           occurred_at: "2026-10-08T19:30:00+08:00", item_ref: "zhixing:REF-1", skill_node: "zhixing:REF-N1",
+           admission: source_unverified, payload: {sampled_points: 8, agreeing_points: 0}}
+        - {evidence_id: "00000000-0000-4000-8000-00000000e102", kind: verifier_trace,
+           occurred_at: "2026-10-09T19:30:00+08:00", item_ref: "zhixing:REF-2", skill_node: "zhixing:REF-N2",
+           admission: admitted, payload: {sampled_points: 8, agreeing_points: 0}}
+      error_attributions:
+        - {skill_node: "zhixing:REF-N2", subject_category: ref_trap, cross_subject_category: reading_the_question, confidence: 0.8,
+           evidence_ids: ["00000000-0000-4000-8000-00000000e102"], algorithm_version: "ref-attr@1.0.0"}
+    conflict_body: {audience: teacher}
+  - id: report-admitted-only
+    method: report
+    body:
+      window: {from: "2026-10-05T00:00:00+08:00", to: "2026-10-12T00:00:00+08:00"}
+      audience: student
+      evidence:
+        - {evidence_id: "00000000-0000-4000-8000-00000000e103", kind: verifier_trace,
+           occurred_at: "2026-10-09T19:30:00+08:00", item_ref: "zhixing:REF-2", skill_node: "zhixing:REF-N2",
+           admission: admitted, payload: {sampled_points: 8, agreeing_points: 8}}
+    conflict_body: {audience: parent}
   # v1.1 present_item（PLT-12）：只在契约 1.1.0 下跑（since）。secrets 是这道题的答案：题面任何位置都不许出现
   - id: present-fill-with-formula
     method: present_item
