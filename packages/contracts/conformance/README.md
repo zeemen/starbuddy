@@ -28,7 +28,7 @@
 | `test_conformance.py` | 测试本体 |
 | `conftest.py` | 命令行选项、会话级夹具、覆盖率报告（JSON） |
 | `support.py` | 夹具加载、请求组装、HTTP 调用（含异步轮询）、泄露检查（HTTP 只用标准库；夹具用 PyYAML） |
-| `reference_adapter.py` | 参考假适配器：扮演任何学科，同步或异步，可注入 28 类违约 |
+| `reference_adapter.py` | 参考假适配器：扮演任何学科，实现六个学科方法（grade、diagnose 可同步或异步，其余四个按契约只同步）与 v1.1 的只读方法，可注入 `FAULTS` 里的各类违约 |
 | `mutation.py` | 变异测试：每类违约注入后，一致性测试都必须失败，而且必须是指定的那个测试失败 |
 | `fixtures/reference.yaml` | 参考假适配器的夹具（学科写成 zhixing，证明与学科无关） |
 
@@ -49,9 +49,14 @@ v1.1 的只读方法 `present_item` 单列在 `read_only_methods`，不进分母
 不测“缺幂等键”“L1”；幂等测试改为“同一道题两次取到的题面逐字节相同”，不要求冲突检测（只读，不进适配器幂等缓存）。
 
 ## 检查边界（审查时请注意）
-- **平台侧核对与泄露检查只覆盖 grade、diagnose。** 其他四个方法目前只做 schema、坏请求、幂等。共享库对其他方法会明确报“未实现”，不会静默放行。
+- **六个学科方法都做平台侧核对与泄露检查**（`specs/t03-conformance-other-methods`）：
+  - grade、diagnose 用共享库 `verify`；plan、teach、generate_variation、report 用 `verify_output`（严格模式）。学习服务的 plan 用宽松模式（别科前缀与未登记的引用丢弃、计数），一致性测试不用；
+  - 证据草稿：这四个方法允许带，但平台一律判 practice、进复核（内部标记 `evidence_drafts_present`，契约没有对应的复核原因）。适配器带了草稿就要自己标复核；
+  - 引用了未准入的题目或证据：适配器声明 formal 时，平台降为 practice 并补 `content_not_admitted`；适配器已自标 practice 时不补（这四个方法不判分）；
+  - 既有证据的准入：一致性测试扮演平台，取请求里证据自带的准入与题目登记中更严的一个。
 - **泄露检查是结构白名单**，所以：
-  - teach 的讲解文本这类自由文本字段不在范围内；
+  - plan、generate_variation、report 与 grade、diagnose 用同一份白名单（`leak_problems`），学生输入为空集；
+  - teach 用 `teach_problems`：只豁免段落的文字、公式、讲解 DSL 与台词稿（整棵子树），以及 `verified_statements`（v0.9 `verified_claims`）的 statement；用例 `secrets`（答案、讲解要点）在任何位置都不许出现，讲解文本也算；请求里的对话与近期证据原文不许原样回显；豁免子树之外不许有答案类字段名（台词稿的 `answers` 是预制答疑，不算）。讲解的人设与内容质量仍靠人设回归与讲评课自检；
   - OCR 和 ASR 转写文本只检查位置，不逐字比对；
   - 数字只允许出现在白名单字段里，并且和夹具的秘密逐一比较；
   - 字符串秘密 3 个字符以上按子串查，更短的只按完全相等查，避免和 UUID 偶然重合。所以单字符答案只能查到完全相等的情况。
