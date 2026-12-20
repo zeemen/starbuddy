@@ -190,6 +190,11 @@ staging 不启用中圈指标静默重算（`metrics` 任务，2026-12-04 决定
 排在 `sweep` 与 `metrics` 之后）。它读 `sie03.signed.json` 的 `triggers` 段，逐个学生写建议（`insight.intervention_log`，只对 Agent 可见），
 不下发：下发要等规则签字登记（`insight.intervention_rule_signoff`，由人执行 SQL）与编排层读取，另立任务包。有学生被核对拒收时任务退出码 1。
 建议目前没有保留期（只随整档删除），每天每个学生可能新增几条。
+`disputes`（异议定时清理，specs/sie-dispute-sweep-job）：参数固定为 `[disputes]`，只填 `schedule`（合成默认每日 02:40，排在 `sweep` 之后）。
+它读 `sie03.signed.json` 的 `dispute` 段（观察天数），把观察期满或判断已终结的“那次只是失误”、判断已终结且事实没有更正的“数据有误”、
+判断已推翻而仍在验证中的“我其实会”（要迁移 0091，没执行时只计数）按已有规则结案；学生在异议列表里看到的状态随之从“处理中”变为结案。
+调度器拿不到学习服务的令牌，所以这一轮不撤“那次只是失误”的练习（输出 `practice_cancel = off`），练习留在复测列表里直到做完。
+不填就不跑，异议一直停在“处理中”，学生也不能对同一判断再提异议。
 `metrics`（中圈指标静默重算）staging 不启用（2026-12-04 决定），`model-call-purge` 在 0060 执行并决定启用后才加——两者在骨架里都是注释。
 
 ### 9. 周报 `weekly.signed.json` 与 `weekly-check.signed.json`（SIE 负责人 + 产品；词表另需数学教研）

@@ -438,8 +438,8 @@ def test_cli_dry_run_lists_plan_without_values(capsys):
     plans = [json.loads(ln) for ln in out.splitlines()]
     # 0060 起含调用记录留存删除，0062 / 0063 起含续建与清理，specs/review-replace-schedule 起含复核结案后写出判分，
     # specs/sie-exam-predict-trigger 起含考试预测，specs/sie-exam-reconcile-trigger 起含考后对账，
-    # specs/sie-triggers-evaluate-job 起含触发规则评估
-    assert len(plans) == 17 and all(p["event"] == "plan" and len(p["next"]) == 3 for p in plans)
+    # specs/sie-triggers-evaluate-job 起含触发规则评估，specs/sie-dispute-sweep-job 起含异议定时清理
+    assert len(plans) == 18 and all(p["event"] == "plan" and len(p["next"]) == 3 for p in plans)
     for v in ("/tmp", "localhost", "127.0.0.1", "/synthetic/", "synthetic", "/opt/evil"):
         assert v not in out
     by = {p["job"]: p for p in plans}
@@ -455,6 +455,7 @@ def test_cli_dry_run_lists_plan_without_values(capsys):
     assert by["reconcile"]["next"][0].endswith(":31:00+08:00")
     assert by["reconcile"]["env"] == by["predict"]["env"]
     assert by["triggers"]["next"][0].endswith("04:50:00+08:00") and by["triggers"]["env"] == by["predict"]["env"]
+    assert by["disputes"]["next"][0].endswith("02:40:00+08:00") and by["disputes"]["env"] == by["predict"]["env"]
 
 
 def test_cli_bad_schedule_file(tmp_path, capsys):
