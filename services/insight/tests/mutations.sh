@@ -222,6 +222,19 @@ M=(
   $'验证任务不带判断的层次\tinsight/store_sie03.py\t                                                 cognitive_level=level if isinstance(level, str) else None)\t                                                 cognitive_level=None)\ttests/test_kge04_db.py'
   $'事务回滚后不撤销已建任务\tinsight/store_sie03.py\t                failed = await scheduler.cancel(stu, ids)\t                failed = 0\ttests/test_kge04_db.py'
   $'调学习服务没有总时长上限\tinsight/dispute.py\t            return await asyncio.wait_for(go(), self.total_timeout)\t            return await go()\ttests/test_kge04_db.py'
+  # T28 PR 2：“那次只是失误”的同单元练习（specs/t28-dispute-followups）
+  $'失误练习不建\tinsight/store_sie03.py\t                    if d["fresh"] and unit is not None:\t                    if False:\ttests/test_kge04_db.py'
+  $'失误练习在原样返回的异议上也重建\tinsight/store_sie03.py\t                    if d["fresh"] and unit is not None:\t                    if unit is not None:\ttests/test_kge04_db.py'
+  $'失误练习建不成整笔回滚\tinsight/store_sie03.py\t        except Exception:  # noqa: BLE001 — 含连接错误；取消（CancelledError）照常向上抛，走补偿\t        except ZeroDivisionError:\ttests/test_kge04_db.py'
+  $'非节点判断也建失误练习\tinsight/store_sie03.py\t    if target_type != "node" or not subject\t    if not subject\ttests/test_kge04_db.py'
+  $'失误练习用自述验证的原因\tinsight/dispute.py\t"cognitive_level": cognitive_level, "reason": "slip_followup",\t"cognitive_level": cognitive_level, "reason": "verify_self_report",\ttests/test_kge04_db.py'
+  $'失误练习不止 1 道\tinsight/dispute.py\tSLIP_ITEMS = 1  #\tSLIP_ITEMS = 2  #\ttests/test_kge04_db.py'
+  $'回滚后不撤销已建的失误练习\tinsight/store_sie03.py\t                failed = await scheduler.cancel(stu, [tid])\t                failed = 0\ttests/test_kge04_db.py'
+  $'撤回不撤失误练习\tinsight/store_sie03.py\t        await self._cancel_slip_practice(closing, scheduler)\n        return WithdrawOutcome(str(d["id"]), at)\t        return WithdrawOutcome(str(d["id"]), at)\ttests/test_kge04_db.py'
+  $'定时清理不撤失误练习\tinsight/store_sie03.py\t        await self._cancel_slip_practice(closing, scheduler)\n        return counts\t        return counts\ttests/test_kge04_db.py'
+  $'未结案的失误异议也撤练习\tinsight/store_sie03.py\t                        else:\n                            continue\n                        unit = slip_unit(\t                        unit = slip_unit(\ttests/test_kge04_db.py'
+  $'同单元还有未结束异议也撤练习\tinsight/store_sie03.py\t            if not shared:\n                out.append(u)\t            out.append(u)\ttests/test_kge04_db.py'
+  $'撤练习失败当作撤成\tinsight/store_sie03.py\t            self.stats["slip_practice_cancel_failed"] += failed\n            self.stats["slip_practice_cancelled"] += 1 - failed\t            self.stats["slip_practice_cancelled"] += 1\ttests/test_kge04_db.py'
   $'结案不读真实掌握行\tinsight/jobs.py\t    rows = await DbMasterySource(store.pool).all_rows(student)\t    rows = ()\ttests/test_kge04_db.py'
   $'学习服务回的单元不核对\tinsight/dispute.py\tt.get("node_id") != node_id or t.get("cognitive_level") != cognitive_level\tFalse\ttests/test_kge04_db.py'
   # SIE-02b 第二步 PR 1：授权再核对（0044 insight.verify_actor）、契约工具 insight.report、命令行 python -m insight.jobs
@@ -416,6 +429,7 @@ copy_tree() {  # $1 目标根目录：services/insight 复制一份，其余软�
   (cd "$ROOT/evals/sie-shadow" && tar --exclude=__pycache__ -cf - .) | (mkdir -p "$dst/evals/sie-shadow" && cd "$dst/evals/sie-shadow" && tar -xf -)
 }
 
+# 只跑部分变异：INSIGHTMUT_FILTER=<名字里的一段文字>（对照照跑全部测试）。
 # 对照（跑全部测试）与单条变异分开限时，都可用环境变量改：INSIGHTMUT_CONTROL_TIMEOUT、INSIGHTMUT_TIMEOUT（缺省都是 180 秒）。
 # 超时（退出码 124）不算“被发现”。
 CONTROL_TIMEOUT="${INSIGHTMUT_CONTROL_TIMEOUT:-180}"; MUT_TIMEOUT="${INSIGHTMUT_TIMEOUT:-180}"
@@ -435,7 +449,10 @@ rm -rf "$control"
 missed=0; total=0; i=0
 for entry in "${M[@]}"; do
   IFS=$'\t' read -r -d '' name file orig repl tests < <(printf '%s\0' "$entry")
-  total=$((total + 1)); i=$((i + 1))
+  i=$((i + 1))
+  # INSIGHTMUT_FILTER：只跑名字含这段文字的变异（本地改一处时用；CI 不设，跑全部）
+  if [ -n "${INSIGHTMUT_FILTER:-}" ] && [[ "$name" != *"$INSIGHTMUT_FILTER"* ]]; then continue; fi
+  total=$((total + 1))
   dst="$WORK/m$i"; copy_tree "$dst"
   case "$file" in evals/*) mut_file="$dst/$file" ;; *) mut_file="$dst/services/insight/$file" ;; esac
   if ! MUT_ROOT="$dst" MUT_FILE="$mut_file" MUT_ORIG="$orig" MUT_REPL="$repl" "$PY" - <<'PY'

@@ -23,6 +23,7 @@ import pytest
 
 from insight.dispute import (LearningVerificationScheduler, StubVerificationScheduler, UnavailableVerificationScheduler,
                              VerificationUnavailable, default_scheduler, task_item_ref)
+from insight.store_sie03 import SlipUnit, slip_unit
 from insight.predict import DbMasterySource
 from insight.service.config import Settings
 from insight import jobs
@@ -31,7 +32,8 @@ from pginsight import APP_ROLE, LEARNING_ROLE
 from sie03_seed import E4, S4, S5, reset
 from support import NODE_A, NODE_B, call, running_app
 from test_db import db_now
-from test_sie03_db import P, P3, VERIFIER, C, Ops, claim_of, dispute_body, exam_body, plan_exam, q, shanghai_today, stu, sync
+from test_sie03_db import (P, P3, VERIFIER, C, Ops, claim_of, dispute_body, exam_body, plan_exam, q, shanghai_today, stu, sync,
+                           withdraw_body)
 
 ROOT = Path(__file__).resolve().parents[3]
 for p in (ROOT / "services" / "learning", ROOT / "packages" / "contracts" / "python"):
@@ -407,3 +409,320 @@ async def test_weekly_trigger_compiles_profile_page_once_via_real_learning(kge04
     finally:
         await lpool.close()
         db.psql(f"SET session_replication_role = replica; DELETE FROM platform.profile_page WHERE student_id = '{S4}';")
+
+
+# ---------- T28 PR 2：“那次只是失误”的同单元练习（slip_followup）----------
+SLIP_TASKS = f"SELECT coalesce(string_agg(reason || '|' || node_id || '|' || cognitive_level || '|' || status, ',' ORDER BY created_at), '') " \
+             f"FROM platform.retest_task WHERE student_id = '{S4}'"
+
+
+def _slip_reset(db):
+    reset(db)
+    db.psql(f"SET session_replication_role = replica; DELETE FROM platform.retest_task WHERE student_id = '{S4}';")
+
+
+async def test_slip_on_node_claim_creates_one_practice_task(kge04db, monkeypatch):
+    """节点判断上的“那次只是失误”：同一事务里经真实学习服务建 1 道 slip_followup；掌握、判断与对外响应都不变；异议不存任务引用"""
+    monkeypatch.setenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", "1")        # learning-internal 1.2.0 候选（只在测试里打开）
+    db = kge04db
+    _slip_reset(db)
+    await sync(db, await _rows(db))
+    cid = claim_of(db, NODE_A)
+    claim_before = q(db, f"SELECT status || '|' || updated_at FROM insight.claim WHERE id = '{cid}'")
+    before = q(db, f"SELECT string_agg(id::text || state::text || is_current::text, ',' ORDER BY id) FROM platform.mastery_estimate "
+                   f"WHERE student_id = '{S4}'")
+    lpool, lapp = await _learning(db)
+    try:
+        async with lapp.router.lifespan_context(lapp):
+            rec = Recorder(lapp)
+            scheduler = LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN, transport=rec)
+            async with running_app(db, verifier=VERIFIER, sie03=P3, scheduler=scheduler) as client:
+                r = await call(client, "insight.dispute", dispute_body(stu("syn-t28-slip-0001"), cid, "one_off_slip"), "bff")
+                assert r.status_code == 200, r.text
+                out = r.json()
+                assert C.validate("InsightDisputeResponse", out) == []
+                assert set(out["result"]) == {"dispute_id", "next_step"} and out["result"]["next_step"] == "observe_followups"
+                did = out["result"]["dispute_id"]
+                assert len(rec.bodies) == 1
+                sent = rec.bodies[0]
+                assert internal_contract("1.0.0").validate("VerificationRequest", sent) == []
+                assert (sent["reason"], sent["item_count"], sent["dispute_ref"], sent["student_ref"], sent["node_id"],
+                        sent["cognitive_level"]) == ("slip_followup", 1, did, S4, NODE_A, "apply")
+                assert q(db, SLIP_TASKS) == f"slip_followup|{NODE_A}|apply|open"
+                # 换 key 再提：库里返回同一条未结束异议，不再调学习服务、不再建
+                again = await call(client, "insight.dispute", dispute_body(stu("syn-t28-slip-0002"), cid, "one_off_slip"), "bff")
+                assert again.status_code == 200 and again.json()["result"] == out["result"] and len(rec.bodies) == 1
+                stats = client.app.state.insight["ops"].stats
+                assert stats["slip_practice_created"] == 1 and stats["slip_practice_failed"] == 0
+    finally:
+        await lpool.close()
+    assert q(db, f"SELECT coalesce(array_to_string(verification_task_refs, ','), '') || '|' || status FROM insight.dispute "
+                 f"WHERE id = '{did}'") == "|open"
+    assert q(db, f"SELECT status || '|' || updated_at FROM insight.claim WHERE id = '{cid}'") == claim_before
+    after = q(db, f"SELECT string_agg(id::text || state::text || is_current::text, ',' ORDER BY id) FROM platform.mastery_estimate "
+                  f"WHERE student_id = '{S4}'")
+    assert after == before
+
+
+@pytest.mark.parametrize("answer", [409, 400, 500, "unavailable", "boom"])
+async def test_slip_practice_failure_still_records_dispute(kge04db, answer):
+    """学习服务不能建（409）、没打开候选开关（400）、出错（500）、未配置、连接错误：异议照记、200，只计数 slip_practice_failed"""
+    db = kge04db
+    _slip_reset(db)
+    await sync(db, await _rows(db))
+    cid = claim_of(db, NODE_A)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if answer == "boom":
+            raise httpx.ConnectError("synthetic connection failure")
+        return httpx.Response(int(answer), json={"type": "/problems/x", "title": "x", "status": int(answer), "code": "INVALID_REQUEST",
+                                                 "retryable": False})
+
+    scheduler = (UnavailableVerificationScheduler() if answer == "unavailable"
+                 else LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN, transport=httpx.MockTransport(handler)))
+    async with running_app(db, verifier=VERIFIER, sie03=P3, scheduler=scheduler) as client:
+        r = await call(client, "insight.dispute", dispute_body(stu(f"syn-t28-fail-{answer}"), cid, "one_off_slip"), "bff")
+        assert r.status_code == 200, r.text
+        assert r.json()["result"]["next_step"] == "observe_followups"
+        stats = client.app.state.insight["ops"].stats
+        assert stats["slip_practice_failed"] == 1 and stats["slip_practice_created"] == 0
+    did = r.json()["result"]["dispute_id"]
+    assert q(db, f"SELECT status || '|' || kind FROM insight.dispute WHERE id = '{did}'") == "open|one_off_slip"
+    assert q(db, SLIP_TASKS) == ""
+
+
+class SlipThenFail(LearningVerificationScheduler):
+    """练习真实建成，但本事务随后失败（这里让后续步骤抛错）：异议整笔回滚，补偿撤销刚建的练习"""
+
+    async def practice(self, *a, **kw):
+        tid = await super().practice(*a, **kw)
+        self.built = tid
+        return tid
+
+
+async def test_slip_rollback_after_practice_cancels_it(kge04db, monkeypatch):
+    monkeypatch.setenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", "1")
+    from insight import store_sie03  # noqa: PLC0415
+    db = kge04db
+    _slip_reset(db)
+    await sync(db, await _rows(db))
+    cid = claim_of(db, NODE_A)
+    original = store_sie03.DisputeOutcome
+
+    def broken(*a, **kw):
+        if a and a[1] == "observe_followups":
+            raise RuntimeError("synthetic failure after practice")
+        return original(*a, **kw)
+
+    monkeypatch.setattr(store_sie03, "DisputeOutcome", broken)
+    lpool, lapp = await _learning(db)
+    try:
+        async with lapp.router.lifespan_context(lapp):
+            scheduler = SlipThenFail("http://learning.test", INSIGHT_TOKEN, transport=httpx.ASGITransport(app=lapp))
+            async with Ops(db) as ops:
+                with pytest.raises(RuntimeError):
+                    await ops.raise_dispute(S4, cid, "one_off_slip", "student", "a4000000-0000-4000-8000-0000000000a4", scheduler, P3)
+                assert ops.stats["slip_practice_cancelled"] == 1 and ops.stats["slip_practice_cancel_failed"] == 0
+    finally:
+        await lpool.close()
+    assert q(db, f"SELECT count(*) FROM insight.dispute WHERE claim_id = '{cid}'") == "0"
+    assert q(db, SLIP_TASKS) == f"slip_followup|{NODE_A}|apply|cancelled"
+
+
+async def test_slip_practice_is_cancelled_on_withdraw_reject_and_observation_end(kge04db, monkeypatch):
+    """三种收尾都撤销还开着的练习：本人撤回、定时清理拒绝（判断终结）、观察期满结案；撤销按同一异议再取回任务 ID"""
+    monkeypatch.setenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", "1")
+    db = kge04db
+    lpool, lapp = await _learning(db)
+    try:
+        async with lapp.router.lifespan_context(lapp):
+            rec = Recorder(lapp)
+            scheduler = LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN, transport=rec)
+
+            async def raise_slip(key: str) -> tuple[str, str]:
+                _slip_reset(db)
+                await sync(db, await _rows(db))
+                cid = claim_of(db, NODE_A)
+                async with running_app(db, verifier=VERIFIER, sie03=P3, scheduler=scheduler) as client:
+                    r = await call(client, "insight.dispute", dispute_body(stu(key), cid, "one_off_slip"), "bff")
+                assert r.status_code == 200, r.text
+                assert q(db, SLIP_TASKS) == f"slip_followup|{NODE_A}|apply|open"
+                return cid, r.json()["result"]["dispute_id"]
+
+            # 1. 本人撤回
+            cid, did = await raise_slip("syn-t28-close-w-0001")
+            async with running_app(db, verifier=VERIFIER, sie03=P3, scheduler=scheduler) as client:
+                w = await call(client, "insight.dispute_withdraw", withdraw_body(stu("syn-t28-close-w-0002"), did), "bff")
+                assert w.status_code == 200, w.text
+                assert client.app.state.insight["ops"].stats["slip_practice_cancelled"] == 1
+            assert q(db, SLIP_TASKS) == f"slip_followup|{NODE_A}|apply|cancelled"
+            assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{did}'") == "withdrawn"
+            # 取回任务 ID 的那次请求与建任务时是同一异议、同一单元
+            fetch = [b for b in rec.bodies if b.get("reason") == "slip_followup" and b["dispute_ref"] == did]
+            assert len(fetch) == 2 and {(b["node_id"], b["cognitive_level"], b["item_count"]) for b in fetch} == {(NODE_A, "apply", 1)}
+
+            # 2. 判断终结 → 定时清理拒绝
+            cid, did = await raise_slip("syn-t28-close-r-0001")
+            await sync(db, [])                                   # 依据撤下 → 判断撤回
+            async with Ops(db) as ops:
+                counts = await ops.sweep_disputes(P3, scheduler=scheduler)
+                assert counts["slip_rejected"] == 1 and ops.stats["slip_practice_cancelled"] == 1
+            assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{did}'") == "rejected"
+            assert q(db, SLIP_TASKS) == f"slip_followup|{NODE_A}|apply|cancelled"
+
+            # 3. 观察期满结案；不给 scheduler 的清理只结案、不撤（练习留着），给了才撤
+            cid, did = await raise_slip("syn-t28-close-o-0001")
+            async with Ops(db) as ops:                           # 还没到观察期：不结案、不撤
+                assert (await ops.sweep_disputes(P3, scheduler=scheduler))["slip_recorded"] == 0
+                assert ops.stats["slip_practice_cancelled"] == 0
+            assert q(db, SLIP_TASKS) == f"slip_followup|{NODE_A}|apply|open"
+            db.psql(f"SET session_replication_role = replica; UPDATE insight.dispute SET created_at = now() - interval '15 days' "
+                    f"WHERE id = '{did}';")
+            async with Ops(db) as ops:
+                assert (await ops.sweep_disputes(P3, scheduler=scheduler))["slip_recorded"] == 1
+                assert ops.stats["slip_practice_cancelled"] == 1 and ops.stats["slip_practice_cancel_failed"] == 0
+            assert q(db, f"SELECT status || '|' || result_note_code FROM insight.dispute WHERE id = '{did}'") == \
+                "resolved_unsupported|self_statement_recorded"
+            assert q(db, SLIP_TASKS) == f"slip_followup|{NODE_A}|apply|cancelled"
+    finally:
+        await lpool.close()
+
+
+async def test_slip_cancel_failure_only_counted(kge04db, monkeypatch):
+    """收尾时学习服务不可用：撤回照常成功，只计数 slip_practice_cancel_failed"""
+    monkeypatch.setenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", "1")
+    db = kge04db
+    _slip_reset(db)
+    await sync(db, await _rows(db))
+    cid = claim_of(db, NODE_A)
+    async with running_app(db, verifier=VERIFIER, sie03=P3, scheduler=StubVerificationScheduler()) as client:
+        did = (await call(client, "insight.dispute", dispute_body(stu("syn-t28-cfail-0001"), cid, "one_off_slip"), "bff")).json()["result"]["dispute_id"]
+    down = LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN, transport=httpx.MockTransport(lambda r: httpx.Response(503)))
+    async with running_app(db, verifier=VERIFIER, sie03=P3, scheduler=down) as client:
+        w = await call(client, "insight.dispute_withdraw", withdraw_body(stu("syn-t28-cfail-0002"), did), "bff")
+        assert w.status_code == 200 and w.json()["result"]["status"] == "withdrawn"
+        stats = client.app.state.insight["ops"].stats
+        assert stats["slip_practice_cancel_failed"] == 1 and stats["slip_practice_cancelled"] == 0
+
+    # 取回任务 ID 成功、撤销那一步失败：同样只计失败，不算撤成
+    _slip_reset(db)
+    await sync(db, await _rows(db))
+    cid = claim_of(db, NODE_A)
+    async with Ops(db) as ops:
+        out = await ops.raise_dispute(S4, cid, "one_off_slip", "student", "a4000000-0000-4000-8000-0000000000a4",
+                                      StubVerificationScheduler(), P3)
+
+    def half(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/cancel"):
+            return httpx.Response(500)
+        b = json.loads(request.content)
+        return httpx.Response(200, json={"task_id": str(uuid.uuid4()), "node_id": b["node_id"], "cognitive_level": b["cognitive_level"],
+                                         "status": "open", "due_at": "2026-12-20T08:00:00+00:00", "item_count": 1, "created": False})
+
+    flaky = LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN, transport=httpx.MockTransport(half))
+    async with Ops(db) as ops:
+        await ops.withdraw_dispute(S4, out.dispute_id, "student", "a4000000-0000-4000-8000-0000000000a4", flaky)
+        assert ops.stats["slip_practice_cancel_failed"] == 1 and ops.stats["slip_practice_cancelled"] == 0
+
+
+async def test_slip_practice_shared_unit_is_not_cancelled_early(kge04db, monkeypatch):
+    """同一学生同一单元还有别的未结束“那次只是失误”异议时，结束这一条不撤练习（学习服务每单元每种原因只开一条，可能是共用的）"""
+    monkeypatch.setenv("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", "1")
+    db = kge04db
+    _slip_reset(db)
+    await sync(db, await _rows(db))
+    cid = claim_of(db, NODE_A)
+    async with Ops(db) as ops:
+        out = await ops.raise_dispute(S4, cid, "one_off_slip", "student", "a4000000-0000-4000-8000-0000000000a4",
+                                      StubVerificationScheduler(), P3)
+    # 合成第二条：同一单元、另一条判断上的未结束异议（以超级用户在 replica 模式复制判断与异议，只在一次性库）
+    other_claim, other = str(uuid.uuid4()), str(uuid.uuid4())
+    db.psql(f"""SET session_replication_role = replica;
+      INSERT INTO insight.claim SELECT (jsonb_populate_record(c, jsonb_build_object('id', '{other_claim}'))).* FROM insight.claim c WHERE id = '{cid}';
+      INSERT INTO insight.dispute SELECT (jsonb_populate_record(d, jsonb_build_object('id', '{other}', 'claim_id', '{other_claim}'))).*
+        FROM insight.dispute d WHERE id = '{out.dispute_id}';""")
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(500)
+
+    spy = LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN, transport=httpx.MockTransport(handler))
+    try:
+        async with Ops(db) as ops:
+            await ops.withdraw_dispute(S4, out.dispute_id, "student", "a4000000-0000-4000-8000-0000000000a4", spy)
+        assert calls == []                                                  # 共用的练习不撤，也不调学习服务
+    finally:
+        db.psql(f"SET session_replication_role = replica; DELETE FROM insight.dispute WHERE id = '{other}'; "
+                f"DELETE FROM insight.claim WHERE id = '{other_claim}';")
+
+
+async def test_slip_on_exam_claim_builds_no_practice(kge04db):
+    """不是节点判断（考试类判断）：照旧只记录，不调学习服务"""
+    db = kge04db
+    _slip_reset(db)
+    await sync(db, await _rows(db))
+    tomorrow = await shanghai_today(db) + timedelta(days=1)
+    await plan_exam(db, "monthly", tomorrow, 100, [NODE_A, NODE_B])
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(500)
+
+    spy = LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN, transport=httpx.MockTransport(handler))
+    async with running_app(db, verifier=VERIFIER, sie03=P3, scheduler=spy) as client:
+        r = await call(client, "insight.predict", exam_body("syn-t28-exam-0001", "monthly", tomorrow, 100, [NODE_A, NODE_B]))
+        assert r.status_code == 200, r.text
+        ecid = q(db, f"SELECT id FROM insight.claim WHERE student_id = '{S4}' AND target_type = 'exam' "
+                     "AND status IN ('hypothesis', 'established') ORDER BY created_at DESC LIMIT 1")
+        assert ecid
+        # 预测判断缺省只给 agent 看；夹具以超级用户在 replica 模式加上学生（只在一次性库），让学生能对它提异议
+        db.psql(f"SET session_replication_role = replica; UPDATE insight.claim SET visibility = '{{agent,student}}' WHERE id = '{ecid}';")
+        d = await call(client, "insight.dispute", dispute_body(stu("syn-t28-exam-0002"), ecid, "one_off_slip"), "bff")
+        assert d.status_code == 200, d.text
+        stats = client.app.state.insight["ops"].stats
+        assert stats["slip_practice_created"] == 0 and stats["slip_practice_failed"] == 0
+    assert calls == []
+
+
+def test_slip_unit_only_for_node_claims():
+    did = str(uuid.uuid4())
+    assert slip_unit(S4, did, "node", "aya", NODE_A, {"level": "apply"}) == SlipUnit(S4, did, "aya", NODE_A, "apply")
+    assert slip_unit(S4, did, "node", "aya", NODE_A, '{"level": "apply"}') == SlipUnit(S4, did, "aya", NODE_A, "apply")
+    assert slip_unit(S4, did, "exam", "aya", "x", {"level": "apply"}) is None
+    assert slip_unit(S4, did, "node", None, NODE_A, {"level": "apply"}) is None
+    assert slip_unit(S4, did, "node", "aya", NODE_A, {}) is None
+
+
+async def test_practice_request_shape_and_errors():
+    calls = []
+
+    def ok(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content))
+        b = calls[-1]
+        return httpx.Response(200, json={"task_id": "00000000-0000-4000-8000-00000000d701", "node_id": b["node_id"],
+                                         "cognitive_level": b["cognitive_level"], "status": "open", "due_at": "2026-12-20T08:00:00+00:00",
+                                         "item_count": 1, "created": True})
+
+    s = LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN, transport=httpx.MockTransport(ok))
+    dispute = str(uuid.uuid4())
+    assert await s.practice(S4.upper(), "aya", NODE_A, dispute, "apply") == "00000000-0000-4000-8000-00000000d701"
+    assert (calls[0]["reason"], calls[0]["item_count"], calls[0]["student_ref"], calls[0]["dispute_ref"]) == ("slip_followup", 1, S4, dispute)
+    assert internal_contract("1.0.0").validate("VerificationRequest", calls[0]) == []
+    gone = LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN, transport=httpx.MockTransport(lambda r: httpx.Response(409)))
+    with pytest.raises(VerificationUnavailable):
+        await gone.practice(S4, "aya", NODE_A, dispute, "apply")
+    for status in (400, 500):
+        bad = LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN,
+                                            transport=httpx.MockTransport(lambda r, st=status: httpx.Response(st)))
+        with pytest.raises(RuntimeError):
+            await bad.practice(S4, "aya", NODE_A, dispute, "apply")
+    wrong = LearningVerificationScheduler("http://learning.test", INSIGHT_TOKEN, transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={"task_id": str(uuid.uuid4()), "node_id": NODE_B, "cognitive_level": "apply"})))
+    with pytest.raises(RuntimeError):
+        await wrong.practice(S4, "aya", NODE_A, dispute, "apply")
+    stub = StubVerificationScheduler()
+    assert await stub.practice(S4, "aya", NODE_A, dispute, "apply") == await stub.practice(S4, "aya", NODE_A, dispute, "apply")
+    with pytest.raises(RuntimeError):
+        await UnavailableVerificationScheduler().practice(S4, "aya", NODE_A, dispute, "apply")
