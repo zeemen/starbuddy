@@ -205,7 +205,7 @@ class RetestService:
                                      rubric_version=rubric, content_version=cv)
             # 用途由服务端按票据锚点（签名覆盖）写入，映射只在 tasks.PURPOSE 一处（签字前：衰减 → retest，其余 → practice）
             body["ingest"] = {"channel": INGEST_CHANNEL, "purpose": purpose}
-            # 作答 ID 由幂等键与锚点派生：读时据此认出“用本任务票据作答的题”（自述验证题道数），重试不变
+            # 作答 ID 由幂等键与锚点派生：读时据此认出“用本任务票据作答的题”（自述验证与失误练习的题道数），重试不变
             body["request"]["attempt"]["attempt_id"] = K.attempt_id_for(key, t.anchor)
             # 计量核对（LT-04）：同再练，BFF 按题库自练计次，只认 counted；简答进再练的学科里的简答题按 AI 资源（只认预留中）。
             # 用途是服务端按票据写的，可信

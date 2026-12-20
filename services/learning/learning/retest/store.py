@@ -1,9 +1,9 @@
 """复测与验证题的读取层（只读，不写任何表；starbuddy_learning 角色的事务，取连接有上限，同再练）。
 
 - 作答、题目族、做过的题：直接复用再练的读取层（practice/store.load，同一套作答 + 证据 + 判分 + 打标口径，与掌握单元同粒度）；
-- 开着的任务：platform.retest_task 里本模块的原因（scheduled、early、decay、verify_in_platform、verify_self_report），
+- 开着的任务：platform.retest_task 里本模块的原因（scheduled、early、decay、verify_in_platform、verify_self_report、slip_followup），
   只认当前已发布地图里仍有效的单元（与再练读 hint_followup 同一做法）；
-- 学生已成功的判分幂等键（platform.ingest_request）：只在有自述验证任务时读，用来认出“用本任务票据作答的题”（tasks.verify_answers）；
+- 学生已成功的判分幂等键（platform.ingest_request）：只在有自述验证或失误练习任务时读，用来认出“用本任务票据作答的题”（tasks.verify_answers）；
 - 当前掌握记录的单元（只有节点与层次，不读掌握值）：只在 8 周复测点打开时读；
 - 作答键的结果（replay_row）：只查不执行，不封存（宵禁时找回原结果用）。
 """
@@ -24,7 +24,7 @@ from .tasks import RETEST_REASONS, TaskRow
 class RetestSnapshot:
     practice: P.Snapshot
     tasks: tuple[TaskRow, ...]
-    keys: tuple[str, ...]                 # 学生这一科已成功的判分幂等键（只在有自述验证任务时读，否则为空）
+    keys: tuple[str, ...]                 # 学生这一科已成功的判分幂等键（只在有自述验证或失误练习任务时读，否则为空）
     estimated: frozenset[Unit]            # 有当前掌握记录的单元（只在 8 周复测点打开时读）
 
 
@@ -38,7 +38,7 @@ async def load(conn, student: str, subject: str, practice_cfg: PracticeConfig, n
     tasks = tuple(TaskRow(r["id"], Unit(r["node_id"], r["cognitive_level"]), r["reason"], r["due_at"]) for r in rows
                   if ctx.unit_ok(r["node_id"], r["cognitive_level"]))
     keys: tuple[str, ...] = ()
-    if any(t.reason == "verify_self_report" for t in tasks):
+    if any(t.reason in ("verify_self_report", "slip_followup") for t in tasks):
         keys = tuple(r[0] for r in await conn.fetch(
             """SELECT idempotency_key FROM platform.ingest_request
                 WHERE method = 'grade' AND student_id = $1::uuid AND subject = $2::platform.subject AND status = 'succeeded'

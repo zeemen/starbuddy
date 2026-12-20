@@ -125,6 +125,10 @@ def test_diff_tasks_keep_close_cancel_create():
                         [RetestOutcome("rung0", "scheduled", d1, "failed", "ev-3")], {"ev-3": "att-3"})
     assert failed.close == [("t-r0", "failed", "att-3")] and len(failed.create) == 1
     assert "verify_self_report" not in REPLAY_REASONS
+    # “那次只是失误”的同节点练习（T28，0090）同样不经重放：重算既不撤也不关
+    slip = diff_tasks([ot("t-s", "slip_followup", None, T)], [], [], {})
+    assert (slip.close, slip.cancel, slip.create) == ([], [], [])
+    assert "slip_followup" not in REPLAY_REASONS
 
 
 def test_diff_tasks_keep_rounds():

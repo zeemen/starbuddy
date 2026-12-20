@@ -2120,6 +2120,14 @@ M+=(
   ["阻断守卫：重新允许 JIT"]="ALTER FUNCTION platform.profile_page_check_guard() RESET jit;"
 )
 
+# 复测任务加原因 slip_followup（0090，specs/t28-dispute-followups PR 1）：由 79zzg 发现。DBMUT_FILTER=失误练习 只跑这一组
+M+=(
+  ["失误练习：原因枚举没有 slip_followup"]="ALTER TABLE platform.retest_task DROP CONSTRAINT retest_task_reason_check; ALTER TABLE platform.retest_task ADD CONSTRAINT retest_task_reason_check CHECK (reason IN ('scheduled', 'early', 'decay', 'hint_followup', 'verify_in_platform', 'verify_self_report'));"
+  ["失误练习：原因枚举多放一个值"]="ALTER TABLE platform.retest_task DROP CONSTRAINT retest_task_reason_check; ALTER TABLE platform.retest_task ADD CONSTRAINT retest_task_reason_check CHECK (reason IN ('scheduled', 'early', 'decay', 'hint_followup', 'verify_in_platform', 'verify_self_report', 'slip_followup', 'slip'));"
+  ["失误练习：练习任务可带轮次"]="ALTER TABLE platform.retest_task DROP CONSTRAINT retest_task_rung_reason; ALTER TABLE platform.retest_task ADD CONSTRAINT retest_task_rung_reason CHECK ((reason IN ('scheduled', 'early')) = (rung IS NOT NULL) OR reason = 'slip_followup');"
+  ["失误练习：同一单元可有两条开着的练习"]="DROP INDEX platform.retest_task_open_uq; CREATE UNIQUE INDEX retest_task_open_uq ON platform.retest_task (student_id, subject, node_id, cognitive_level, reason) WHERE status = 'open' AND reason <> 'slip_followup';"
+)
+
 # 并行执行（每个变异各起一个一次性 Postgres，互不影响）；DBMUT_JOBS 控制并发数，默认等于 CPU 核数
 JOBS="${DBMUT_JOBS:-$(nproc 2>/dev/null || echo 2)}"
 RES="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-dbmut.XXXXXX")"

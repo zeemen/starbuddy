@@ -57,7 +57,9 @@ v0 写入已下线（410）；插件契约 0.9.0 的写入核心只剩进程内�
   门槛条件编码不外露。
 - `POST /internal/v1/verification`：只接受 `LEARNING_INSIGHT_CLIENT_TOKEN`（洞察服务）；学生由洞察服务从异议记录取出后附带（学习服务读不到
   `insight.dispute`）；只建 `verify_self_report` 任务、不改掌握，按异议幂等，不返回题目；学科没有配置或单元不在当前地图里回 409 `MASTERY_UNAVAILABLE`。
-- `POST /internal/v1/verification/cancel`：只认洞察服务令牌；洞察服务事务回滚后的补偿，按任务 ID + 学生撤销 open 的自述验证任务，幂等、不改掌握；不存在或不属于该学生 404 `TASK_NOT_FOUND`。
+  learning-internal 1.2.0 候选（T28 PR 1，`specs/t28-dispute-followups`）另收 `reason = slip_followup`（“那次只是失误”的 1 道同节点练习，迁移 0090），
+  签字前只在 `STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1` 时接受，否则 400；掌握重算不碰它，复测列表显示成普通复测、写 practice、做 1 道算做完。
+- `POST /internal/v1/verification/cancel`：只认洞察服务令牌；洞察服务事务回滚后的补偿，按任务 ID + 学生撤销 open 的自述验证任务（1.2.0 候选起也撤失误练习任务），幂等、不改掌握；不存在或不属于该学生 404 `TASK_NOT_FOUND`。
 
 ## 不做（冲刺 1）
 计量（BFF 做，ADR 06）、复核任务入队（冲刺 2-G）、掌握估计（冲刺 4-C）、异步任务、查询接口。

@@ -5,12 +5,13 @@ recompute(student, subject, node_id, level)，一个单元一个事务（SET LOC
   2. 重读当前记录与开着的任务；
   3. replay → write_decision → precommit_check（第一步纯函数，算法不改）；
   4. 写入顺序：生成新 ID → 旧记录指向新 ID → 插入新记录；
-  5. 同一事务里开、关、撤 retest_task（每单元每种原因最多一条 open；verify_self_report 不经重放，重算不碰）；
+  5. 同一事务里开、关、撤 retest_task（每单元每种原因最多一条 open；verify_self_report、slip_followup 不经重放，重算不碰）；
   6. 撞唯一索引或更正守卫时整个事务回滚、重试一次，再失败留给对账。
 只写节点键的行；没有可用配置（签字或测试环境的合成配置）的学科不写；单元不在当前已发布地图里时：
   retire（撤销）→ 当前记录置 next_retest_at = 当下（待复测）；rename / merge / split → 旧单元不再计算，开着的重放任务撤销。
 其他入口：after_ingest（grade / diagnose 落库提交后）、recompute_item（4-G 准入变化）、recompute_map（地图版本切换）、
-schedule_verification（SIE-03“我其实会”：只建 verify_self_report 任务，按 dispute_ref 幂等，不改掌握）。
+schedule_verification（SIE-03“我其实会”：只建 verify_self_report 任务；“那次只是失误”：只建 slip_followup 任务（T28，0090）；
+按 dispute_ref 幂等，不改掌握）。
 日志只记计数、学科、单元 ID 与错误类名，不记学生 ID 与证据内容（第二步待人确认 #8；规则 8）。
 """
 from __future__ import annotations
@@ -33,7 +34,9 @@ from .gates import RUNG_OF_GATE, RetestOutcome, Task, UnitResult, replay
 from .write import InvariantViolation, precommit_check, write_decision
 
 log = logging.getLogger("starbuddy.learning.mastery")
-REPLAY_REASONS = ("scheduled", "early", "decay", "hint_followup", "verify_in_platform")  # 重算管理的任务；verify_self_report 不在内
+REPLAY_REASONS = ("scheduled", "early", "decay", "hint_followup", "verify_in_platform")  # 重算管理的任务；下面两种不在内
+# 由洞察服务经 /internal/v1/verification 建、重算不碰的任务：“我其实会”的自述验证、“那次只是失误”的同节点练习（T28，0090）
+DISPUTE_REASONS = ("verify_self_report", "slip_followup")
 VERIFY_NS = uuid.UUID("2f0c8d6e-5a1b-4c3e-9d7f-000000000037")
 # 重试一次的 SQLSTATE：23505 = 唯一索引（并发下两次首写撞 mastery_estimate_node_current_uq / retest_task_open_uq）；
 # 23514 = check_violation，这里只为更正守卫 check_supersede_target：它在提交时检查“被指向的新记录仍是当前记录”，
@@ -321,7 +324,7 @@ async def _student_units(engine: MasteryEngine, student: str, subject: str, *, a
                        UNION
                        SELECT DISTINCT node_id, cognitive_level FROM platform.retest_task
                         WHERE student_id = $1::uuid AND subject = $2::platform.subject AND status = 'open'
-                          AND reason <> 'verify_self_report'""", student, subject):
+                          AND reason <> ALL($3::text[])""", student, subject, list(DISPUTE_REASONS)):
                 units.add(Unit(r[0], r[1]))
     return units, (ctx, ev)
 
@@ -390,11 +393,12 @@ async def recompute_map(engine: MasteryEngine, subject: str, from_version: str, 
 
 async def schedule_verification(engine: MasteryEngine, student: str, subject: str, node_id: str, cognitive_level: str,
                                 reason: str, dispute_ref: str, *, now: datetime | None = None) -> dict[str, Any]:
-    """SIE-03“我其实会”：只建一条 verify_self_report 任务，不改掌握（只有做题产生的证据会改）。
-    同一异议重复调用返回同一条任务（任务 ID 由 dispute_ref 与单元确定）；同一单元已有开着的自述验证任务时返回那一条。
+    """SIE-03“我其实会”：只建一条 verify_self_report 任务；“那次只是失误”：只建一条 slip_followup 任务（T28，0090）。
+    都不改掌握（只有做题产生的证据会改）。同一异议重复调用返回同一条任务（任务 ID 由 dispute_ref、学生与单元确定，
+    slip_followup 另带原因，verify_self_report 沿用 1.1.0 的算法不变）；同一单元已有开着的同原因任务时返回那一条。
     返回任务 ID、节点与层次（供 item.similar 选题），不含题目内容。"""
-    if reason != "verify_self_report":
-        raise ValueError("schedule_verification only creates verify_self_report tasks")
+    if reason not in DISPUTE_REASONS:
+        raise ValueError("schedule_verification only creates verify_self_report / slip_followup tasks")
     try:
         dispute_ref = str(uuid.UUID(dispute_ref))
     except ValueError:
@@ -406,7 +410,8 @@ async def schedule_verification(engine: MasteryEngine, student: str, subject: st
     # 取出后附带；学习服务没有 insight.dispute 的读权限，不能自己反查（KGE-04 第二步 PR 3，lessons 待人确认 P）
     student = norm_student(student)
     unit = Unit(node_id, cognitive_level)
-    task_id = str(uuid.uuid5(VERIFY_NS, f"{dispute_ref}|{student}|{subject}|{node_id}|{cognitive_level}"))
+    key = f"{dispute_ref}|{student}|{subject}|{node_id}|{cognitive_level}"
+    task_id = str(uuid.uuid5(VERIFY_NS, key if reason == "verify_self_report" else f"{key}|{reason}"))
     now = now or engine.clock()
     async with learning_tx(engine.pool) as conn:
         ctx = await S.load_map(conn, subject)
@@ -414,39 +419,41 @@ async def schedule_verification(engine: MasteryEngine, student: str, subject: st
             raise MasteryUnavailable("unit is not in the published map")
         await _lock(conn, student, subject, unit)
         row = await conn.fetchrow("SELECT id::text, status, due_at FROM platform.retest_task WHERE id = $1::uuid AND "
-                                  "student_id = $2::uuid AND reason = 'verify_self_report'", task_id, student)
+                                  "student_id = $2::uuid AND reason = $3", task_id, student, reason)
         created = False
         if row is None:
             row = await conn.fetchrow(
                 """SELECT id::text, status, due_at FROM platform.retest_task
                     WHERE student_id = $1::uuid AND subject = $2::platform.subject AND node_id = $3 AND cognitive_level = $4
-                      AND reason = 'verify_self_report' AND status = 'open'""", student, subject, node_id, cognitive_level)
+                      AND reason = $5 AND status = 'open'""", student, subject, node_id, cognitive_level, reason)
         if row is None:
             row = await conn.fetchrow(
                 """INSERT INTO platform.retest_task (id, student_id, subject, node_id, cognitive_level, reason, due_at)
-                   VALUES ($1::uuid, $2::uuid, $3::platform.subject, $4, $5, 'verify_self_report', $6::timestamptz)
-                   RETURNING id::text, status, due_at""", task_id, student, subject, node_id, cognitive_level, now)
+                   VALUES ($1::uuid, $2::uuid, $3::platform.subject, $4, $5, $6, $7::timestamptz)
+                   RETURNING id::text, status, due_at""", task_id, student, subject, node_id, cognitive_level, reason, now)
             created = True
-    engine.stats["verification_created" if created else "verification_reused"] += 1
+    # 计数沿用 1.1.0 的名字（verification_*）给自述验证；失误练习另记 slip_practice_*，两类分开看
+    prefix = "verification" if reason == "verify_self_report" else "slip_practice"
+    engine.stats[f"{prefix}_created" if created else f"{prefix}_reused"] += 1
     return {"task_id": row[0], "node_id": node_id, "cognitive_level": cognitive_level, "status": row[1],
             "due_at": row[2], "created": created}
 
 
 async def cancel_verification(engine: MasteryEngine, student: str, task_id: str) -> dict[str, Any] | None:
-    """撤销一条自述验证任务（洞察服务写异议的事务回滚时的补偿，learning-internal 1.1.0 /verification/cancel）。
-    只撤 open 的 verify_self_report、且属于该学生的任务；幂等：已撤销 / 已关闭的返回现状、cancelled = False；
+    """撤销一条自述验证任务或失误练习任务（洞察服务写异议的事务回滚时的补偿、失误练习的收尾；learning-internal /verification/cancel）。
+    只撤 open 的 verify_self_report / slip_followup、且属于该学生的任务；幂等：已撤销 / 已关闭的返回现状、cancelled = False；
     不存在或不属于该学生返回 None（调用方按 404 处理，不区分两者）。不改掌握记录。"""
     student = norm_student(student)
     task_id = str(uuid.UUID(task_id))
     async with learning_tx(engine.pool) as conn:
         row = await conn.fetchrow(
             """UPDATE platform.retest_task SET status = 'cancelled'
-                WHERE id = $1::uuid AND student_id = $2::uuid AND reason = 'verify_self_report' AND status = 'open'
-                RETURNING id::text, status""", task_id, student)
+                WHERE id = $1::uuid AND student_id = $2::uuid AND reason = ANY($3::text[]) AND status = 'open'
+                RETURNING id::text, status, reason""", task_id, student, list(DISPUTE_REASONS))
         if row is not None:
-            engine.stats["verification_cancelled"] += 1
+            engine.stats["verification_cancelled" if row[2] == "verify_self_report" else "slip_practice_cancelled"] += 1
             return {"task_id": row[0], "status": row[1], "cancelled": True}
         row = await conn.fetchrow(
             """SELECT id::text, status FROM platform.retest_task
-                WHERE id = $1::uuid AND student_id = $2::uuid AND reason = 'verify_self_report'""", task_id, student)
+                WHERE id = $1::uuid AND student_id = $2::uuid AND reason = ANY($3::text[])""", task_id, student, list(DISPUTE_REASONS))
     return None if row is None else {"task_id": row[0], "status": row[1], "cancelled": False}

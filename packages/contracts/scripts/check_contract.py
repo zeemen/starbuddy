@@ -913,6 +913,14 @@ INTERNAL_V1_COUNTER = [
     ("验证请求缺学生", "VerificationRequest", "VerificationRequestIKnow", lambda v: v.pop("student_ref")),
     ("验证请求的学生 ID 大写", "VerificationRequest", "VerificationRequestIKnow", lambda v: v.__setitem__("student_ref", v["student_ref"].upper())),
     ("验证请求的原因是复测轮", "VerificationRequest", "VerificationRequestIKnow", lambda v: v.__setitem__("reason", "scheduled")),
+    ("验证请求的原因是平台内验证（只由重算产生）", "VerificationRequest", "VerificationRequestIKnow",
+     lambda v: v.__setitem__("reason", "verify_in_platform")),
+    # 1.2.0 候选：“那次只是失误”的同节点练习只建 1 道
+    ("失误练习要 2 道题", "VerificationRequest", "VerificationRequestSlip", lambda v: v.__setitem__("item_count", 2)),
+    ("失误练习要 5 道题", "VerificationRequest", "VerificationRequestSlip", lambda v: v.__setitem__("item_count", 5)),
+    ("失误练习缺原因", "VerificationRequest", "VerificationRequestSlip", lambda v: v.pop("reason")),
+    ("失误练习夹带作答 ID", "VerificationRequest", "VerificationRequestSlip",
+     lambda v: v.__setitem__("attempt_id", "00000000-0000-4000-8000-00000000e601")),
     ("验证请求要 6 道题", "VerificationRequest", "VerificationRequestIKnow", lambda v: v.__setitem__("item_count", 6)),
     ("验证请求要 0 道题", "VerificationRequest", "VerificationRequestIKnow", lambda v: v.__setitem__("item_count", 0)),
     ("验证请求的学科是英语（搁置）", "VerificationRequest", "VerificationRequestIKnow", lambda v: v.__setitem__("subject", "echo")),
@@ -1015,7 +1023,11 @@ INTERNAL_V1_SECURITY = {"/internal/v1/verification": [{"insightServiceToken": []
 STAR_MAP_FORBIDDEN = frozenset({"p_mastery", "confidence", "evidence_ids", "cognitive_level", "levels", "gates", "states",
                                 "next_review_at", "next_retest_at", "conditions", "chain"})
 # 注意：升 learning-internal.v1 的版本时同步改这里（以及 _check_internal_v1_structure 里写死的版本号）
-INTERNAL_V1_VERSION = "1.1.0"
+# 1.2.0 是候选版（T28 PR 1，specs/t28-dispute-followups）：签字前 x-signoff 仍记 1.1.0，x-candidate 记 1.2.0；签字后改成 x-signoff 1.2.0、删 x-candidate
+INTERNAL_V1_VERSION = "1.2.0"
+INTERNAL_V1_SIGNED = "1.1.0"
+# 验证任务的原因（1.2.0 候选加 slip_followup）：复测轮等其他原因只由掌握重算产生，不得经本接口建
+VERIFICATION_REASONS = ["verify_self_report", "slip_followup"]
 
 
 def _validate_internal(c, schema: str, value) -> list[str]:
@@ -1030,7 +1042,17 @@ def _validate_internal(c, schema: str, value) -> list[str]:
 
 def _check_internal_v1_structure(doc: dict, errors: list[str]) -> None:
     if doc["info"]["version"] != INTERNAL_V1_VERSION:  # 升版时同步改 INTERNAL_V1_VERSION
-        errors.append(f"learning-internal.v1 版本应为 {INTERNAL_V1_VERSION}（KGE-04 第二步 PR 3），实为 {doc['info']['version']}")
+        errors.append(f"learning-internal.v1 版本应为 {INTERNAL_V1_VERSION}（T28 PR 1 候选），实为 {doc['info']['version']}")
+    so = doc["info"].get("x-signoff") or {}
+    if so.get("status") != "signed" or so.get("version") != INTERNAL_V1_SIGNED or not so.get("signed_by") or not so.get("date"):
+        errors.append(f"learning-internal.v1 的签字记录 info.x-signoff 必须仍是 {INTERNAL_V1_SIGNED} 已签字（候选版不改签字记录）")
+    cand = doc["info"].get("x-candidate") or {}
+    if INTERNAL_V1_VERSION != INTERNAL_V1_SIGNED and (cand.get("status") != "candidate" or cand.get("version") != INTERNAL_V1_VERSION
+                                                     or "STARBUDDY_ALLOW_CANDIDATE_CONTRACT" not in str(cand.get("gate", ""))):
+        errors.append(f"learning-internal.v1 {INTERNAL_V1_VERSION} 未签字：info.x-candidate 必须写明候选版本与开关 STARBUDDY_ALLOW_CANDIDATE_CONTRACT")
+    vr = doc.get("components", {}).get("schemas", {}).get("VerificationRequest", {})
+    if vr.get("properties", {}).get("reason", {}).get("enum") != VERIFICATION_REASONS or "const" in vr.get("properties", {}).get("reason", {}):
+        errors.append(f"learning-internal.v1 VerificationRequest.reason 只能是 {VERIFICATION_REASONS}（其他原因只由掌握重算产生）")
     for path, (req, resp) in INTERNAL_V1_REFS.items():
         op = doc.get("paths", {}).get(path, {}).get("post")
         if op is None:
@@ -1128,7 +1150,8 @@ def _check_internal_v1_examples(errors: list[str], doc: dict | None = None) -> N
                  "MasteryGetRequestOrchestrator": "ks:MasteryGetRequest", "MasteryGetResponseExecute": "ks:MasteryGetResponse",
                  "MasteryExplainRequestOrchestrator": "ks:MasteryExplainRequest",
                  "MasteryExplainResponseExecute": "ks:MasteryExplainResponse",
-                 "VerificationRequestIKnow": "VerificationRequest", "VerificationTaskCreated": "VerificationTask",
+                 "VerificationRequestIKnow": "VerificationRequest", "VerificationRequestSlip": "VerificationRequest",
+                 "VerificationTaskCreated": "VerificationTask",
                  "VerificationCancelRequestRollback": "VerificationCancelRequest",
                  "VerificationCancelResultCancelled": "VerificationCancelResult",
                  "ProfilePageEnsureSessionStart": "ProfilePageEnsureRequest", "ProfilePageEnsureCompiled": "ProfilePageEnsureResult",

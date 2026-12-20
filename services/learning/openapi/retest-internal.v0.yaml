@@ -6,9 +6,11 @@ info:
   version: 0.1.0
   description: >
     让 KGE-04 已排出的复测与验证任务真正被做到。条目读时算出（不落库）：platform.retest_task 里开着、已到期的任务，原因为
-    scheduled / early / decay（复测）或 verify_in_platform / verify_self_report（验证），每条任务一条；hint_followup 由错题再练提供，
+    scheduled / early / decay / slip_followup（复测；slip_followup 是“那次只是失误”的同节点练习，T28，条目不带原因）或
+    verify_in_platform / verify_self_report（验证），每条任务一条；hint_followup 由错题再练提供，
     这里不列。作答用途（ingest.purpose）由服务端按任务原因写入，教研签字前取保守口径：只有 decay 写 retest，其余（含 8 周复测点）写 practice。
-    verify_self_report 在用本任务票据作答满 verify_items_per_task 道（有判分）后算做完（任务本身仍由洞察服务结案）。
+    verify_self_report 在用本任务票据作答满 verify_items_per_task 道（有判分）后算做完，slip_followup 满 1 道算做完
+    （任务本身仍由洞察服务结案或撤销）。
     Gate 1 的 8 周复测点（followup）是可配置项，默认关。
     任务只读：关闭、撤销、改排一律由作答落库后的 KGE-04 同步重算按既有规则完成。
     选题复用错题再练：参照题是这个单元最近一次作答的题，知识服务 item.similar（必要时 item.search）→ 平台过滤（同节点同层次、

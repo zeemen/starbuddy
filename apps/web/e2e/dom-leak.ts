@@ -39,8 +39,8 @@ export const FORBIDDEN_CODES: readonly string[] = [...new Set([
   'error_attribution', 'error_cause', 'reason_code', 'empty_reason', 'retest_due', 'same_family_only', 'item_ref', 'usage_id', 'idempotency_key',
   // 答案类字段（PLT-12 题面 present_item：答案、解析、采分点、Rubric、提示阶梯、错因陷阱不得进页面；src/lib/rich-item.ts）
   ...ANSWER_FIELD_NAMES,
-  // 复测与验证题（specs/retest-delivery-kge05）：作答用途、任务原因与空原因编码不进页面
-  'transfer_check', 'verify_self_report', 'verify_in_platform', 'no_new_family', 'no_source_item',
+  // 复测与验证题（specs/retest-delivery-kge05）：作答用途、任务原因与空原因编码不进页面（slip_followup：T28 失误练习）
+  'transfer_check', 'verify_self_report', 'verify_in_platform', 'slip_followup', 'no_new_family', 'no_source_item',
 ])];
 
 type Rule = readonly string[] | 'uuid' | RegExp;
