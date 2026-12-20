@@ -415,7 +415,8 @@ class ToolCore:
         assert self.ops is not None
         ctx = body["context"]
         actor = ctx["actor"]
-        out = await self.ops.withdraw_dispute(ctx["student_ref"], body["dispute_id"], actor["role"], actor["actor_ref"])
+        out = await self.ops.withdraw_dispute(ctx["student_ref"], body["dispute_id"], actor["role"], actor["actor_ref"],
+                                              self.scheduler)
         return self._withdraw_result(out)
 
     def _withdraw_result(self, out: "WithdrawOutcome") -> tuple[dict, dict]:

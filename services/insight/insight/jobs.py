@@ -14,6 +14,7 @@ from typing import Any, Mapping, Sequence
 import asyncpg
 
 from .claims import MasteryRow
+from .dispute import VerificationScheduler
 from .policy import Policy
 from .predict import EXAM_TYPES, DbMasterySource, MasterySource
 from .report import ReportClaim, ReportResult, build_first_report
@@ -96,8 +97,9 @@ async def sweep_deleted_exams(ops: Sie03Store, limit: int = 1000) -> dict[str, i
     return await ops.sweep_deleted_exams(limit)
 
 
-async def sweep_disputes(ops: Sie03Store, sie03: Sie03Policy) -> dict[str, int]:
-    return await ops.sweep_disputes(sie03)
+async def sweep_disputes(ops: Sie03Store, sie03: Sie03Policy, scheduler: VerificationScheduler | None = None) -> dict[str, int]:
+    """scheduler 给了才撤销结案异议的失误练习（T28 PR 2）；不给只结案"""
+    return await ops.sweep_disputes(sie03, scheduler=scheduler)
 
 
 async def dispute_metrics(ops: Sie03Store, since: datetime) -> dict[str, Any]:

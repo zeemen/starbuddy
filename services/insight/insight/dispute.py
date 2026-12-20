@@ -7,6 +7,9 @@
     - 低于判断所述 → 冲突：0032 的流转表没有对应的结案方式，异议保持验证中，判断按常规生命周期走（lessons 待人确认）；
     - 没有异议之后的新证据 → 等待。
 - 那次只是失误（one_off_slip）：只有学生本人；只记学生自述（异议行本身，来源 self），不改判断、不产生任何标签；观察期满结案。
+  判断是节点判断时另建 1 道同单元练习（T28 PR 2：学习服务 reason = slip_followup，learning-internal 1.2.0 候选），
+  建不成只计数、异议照记；异议撤回、被拒绝、观察期满时撤销还开着的练习。练习任务的 ID 不存（0032 不许 one_off_slip 带任务引用），
+  要用时按同一异议与单元再调一次学习服务取回（按任务 ID 幂等）。对学生不说“给你安排了练习”，题目出现在复测列表里。
 - 数据有误（data_error）：带原始事实引用（fact_kind + fact_id），进 0023 统一复核队列；原始事实在原录入通道更正后，
   相关判断撤回并按判断生成重算（settle_fact_corrections）；核实无误则结案维持。
 验证任务：真实实现 LearningVerificationScheduler（KGE-04 第二步 PR 3）调学习服务 `POST /internal/v1/verification`
@@ -45,6 +48,7 @@ STEPS: frozenset[tuple[str, str | None, str, str | None]] = frozenset({
     ("data_error", "verifying", "rejected", "claim_no_longer_visible"), ("data_error", "verifying", "withdrawn", "withdrawn_by_raiser"),
 })
 STUB_NAMESPACE = uuid.UUID("5b1e0000-0000-4000-8000-00000000d15a")
+SLIP_ITEMS = 1  # “那次只是失误”的同单元练习：契约 1.2.0 规定 slip_followup 的 item_count 只能是 1
 
 
 def step_allowed(kind: str, from_status: str | None, to_status: str, code: str | None) -> bool:
@@ -82,8 +86,13 @@ class VerificationScheduler(Protocol):
 
     async def describe(self, subject: str, task_ids: Sequence[str]) -> list[str]: ...
 
+    async def practice(self, student: str, subject: str, node_id: str, dispute_id: str, cognitive_level: str) -> str:
+        """“那次只是失误”的 1 道同单元练习（slip_followup）：返回任务 ID。同一异议与单元重复调用返回同一条任务（已关闭的也原样返回），
+        撤销前就靠它取回任务 ID。不能建 → VerificationUnavailable；其他失败 → RuntimeError"""
+        ...
+
     async def cancel(self, student: str, task_ids: Sequence[str]) -> int:
-        """补偿：洞察服务写异议的事务在 schedule 之后回滚时，尽力撤销刚建的任务；返回撤销失败的条数（不抛出）"""
+        """补偿与收尾：洞察服务写异议的事务在建任务之后回滚时、失误练习跟着异议结束时，尽力撤销任务；返回撤销失败的条数（不抛出）"""
         ...
 
 
@@ -98,6 +107,9 @@ class UnavailableVerificationScheduler:
         raise RuntimeError("verification scheduler is not available")
 
     async def describe(self, subject: str, task_ids: Sequence[str]) -> list[str]:  # noqa: ARG002
+        raise RuntimeError("verification scheduler is not available")
+
+    async def practice(self, student: str, subject: str, node_id: str, dispute_id: str, cognitive_level: str) -> str:  # noqa: ARG002
         raise RuntimeError("verification scheduler is not available")
 
     async def cancel(self, student: str, task_ids: Sequence[str]) -> int:  # noqa: ARG002
@@ -145,6 +157,23 @@ class LearningVerificationScheduler:
                 or not isinstance(t.get("task_id"), str)):
             raise RuntimeError("learning verification response does not match the request")
         return [VerificationTask(str(uuid.UUID(t["task_id"])), task_item_ref(subject, t["task_id"]))]
+
+    async def practice(self, student: str, subject: str, node_id: str, dispute_id: str, cognitive_level: str) -> str:
+        """同一个 `/internal/v1/verification`，reason = slip_followup、item_count = 1（learning-internal 1.2.0 候选；
+        学习服务没打开候选开关时回 400，按失败处理）"""
+        body = {"request_id": str(uuid.uuid4()), "dispute_ref": str(uuid.UUID(dispute_id)), "student_ref": str(uuid.UUID(student)),
+                "subject": subject, "node_id": node_id, "cognitive_level": cognitive_level, "reason": "slip_followup",
+                "item_count": SLIP_ITEMS}
+        r = await self._post("/internal/v1/verification", body)
+        if r.status_code == 409:
+            raise VerificationUnavailable("learning service cannot schedule practice for this unit")
+        if r.status_code != 200:
+            raise RuntimeError(f"learning verification returned {r.status_code}")
+        t = r.json()
+        if (not isinstance(t, dict) or t.get("node_id") != node_id or t.get("cognitive_level") != cognitive_level
+                or not isinstance(t.get("task_id"), str)):
+            raise RuntimeError("learning verification response does not match the request")
+        return str(uuid.UUID(t["task_id"]))
 
     async def describe(self, subject: str, task_ids: Sequence[str]) -> list[str]:
         return [task_item_ref(subject, t) for t in task_ids]
@@ -203,6 +232,9 @@ class StubVerificationScheduler:
 
     async def describe(self, subject: str, task_ids: Sequence[str]) -> list[str]:
         return [self._item(subject, t) for t in task_ids]
+
+    async def practice(self, student: str, subject: str, node_id: str, dispute_id: str, cognitive_level: str) -> str:  # noqa: ARG002
+        return str(uuid.uuid5(STUB_NAMESPACE, f"{dispute_id}:slip_followup"))
 
     async def cancel(self, student: str, task_ids: Sequence[str]) -> int:  # noqa: ARG002 — 接口桩没有真实任务
         return 0

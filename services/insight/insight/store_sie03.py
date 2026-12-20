@@ -3,7 +3,8 @@
 与 store.InsightStore 同一个连接池、同一把学生锁（insight.claims:<学生>），时间一律取数据库 now()。每个入口一个事务：
 - 异议（0032）：insight.raise_dispute（属主 authz，按库里关系再核提出人与判断可见性）→ 核对库里记下的提出人身份与请求 actor 一致
   （不一致整笔回滚，按“不存在”处理）→ i_know 同一事务把判断转待验证（0010，原因 dispute）并登记验证任务引用（延迟约束在提交时核对）；
-  one_off_slip 只记异议行（学生自述）；data_error 带原始事实引用进 0023 复核队列。
+  one_off_slip 记异议行（学生自述），判断是节点判断时同一事务里另建 1 道同单元练习（T28 PR 2，建不成只计数、异议照记）；
+  data_error 带原始事实引用进 0023 复核队列。异议撤回、被定时清理拒绝或观察期满时，事务提交后撤销还开着的练习（失败只计数）。
   事实更正（exam_record 被替换、作答判分被改判）后：相关判断撤回（fact_corrected）、异议以 fact_corrected 结案、同一事务里按判断生成重算。
 - 预测（0034）：找学生 / 家长录入的考试安排（insight.exam_record，raw_score 为空）→ 合成掌握行估区间 → 写考试类判断与预测；
   考试当天零点（上海）起不再新建或修改（库层守卫），冻结由定时任务（scheduled.py）做。
@@ -35,6 +36,27 @@ from .triggers import LoggedAction, Suggestion, Transition, TriggerFacts, check_
 
 LOOKBACK_DAYS = 180
 TERMINAL = ("refuted", "withdrawn")
+
+
+@dataclass(frozen=True)
+class SlipUnit:
+    """一条“那次只是失误”异议对应的练习单元（学生取异议记录里的，节点与层次取判断的）"""
+    student: str
+    dispute_id: str
+    subject: str
+    node_id: str
+    cognitive_level: str
+
+
+def slip_unit(student: Any, dispute_id: Any, target_type: str | None, subject: str | None, node_id: str | None,
+              value: Any) -> SlipUnit | None:
+    """只有节点判断（有学科、节点与层次）才有练习；考试类等其他判断返回 None（照旧只记录）"""
+    if isinstance(value, str):
+        value = json.loads(value)
+    level = value.get("level") if isinstance(value, Mapping) else None
+    if target_type != "node" or not subject or not node_id or not isinstance(level, str):
+        return None
+    return SlipUnit(str(student), str(dispute_id), subject, node_id, level)
 
 
 class StoreError(Exception):
@@ -156,7 +178,8 @@ def _pg_error(e: asyncpg.PostgresError) -> StoreError:
 class Sie03Store:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self.pool = pool
-        # 验证任务补偿的计数（KGE-04 第二步 PR 3）：事务回滚后撤销已建任务的成功 / 失败条数（失败只计数，不影响返回）
+        # 验证任务补偿的计数（KGE-04 第二步 PR 3）：事务回滚后撤销已建任务的成功 / 失败条数（失败只计数，不影响返回）；
+        # 失误练习（T28 PR 2）：slip_practice_created / _failed（建不成，异议照记）、slip_practice_cancelled / _cancel_failed
         self.stats: Counter = Counter()
 
     # ---------- 公共 ----------
@@ -188,6 +211,7 @@ class Sie03Store:
         if kind not in KINDS or actor_role not in ("student", "guardian"):
             raise Invalid("kind or actor")
         scheduled: list[tuple[str, list[str]]] = []  # (学生, 已建任务)：事务回滚时补偿撤销
+        practiced: list[tuple[str, str]] = []          # (学生, 已建的失误练习任务)：同上
         try:
             async with self.pool.acquire() as conn:
                 async with conn.transaction():
@@ -209,7 +233,8 @@ class Sie03Store:
                     except asyncpg.PostgresError as e:
                         raise _pg_error(e) from None
                     d = await conn.fetchrow("""SELECT id, student_id, kind, status, raised_by, raised_by_role, verification_task_refs,
-                                                      created_at, fact_kind, fact_id FROM insight.dispute WHERE id = $1""", did)
+                                                      created_at, fact_kind, fact_id, created_at = now() AS fresh
+                                                 FROM insight.dispute WHERE id = $1""", did)
                     # 提出人核对（lessons 待人确认 #10）：库里按关系认定的身份必须与请求的 actor 一致，否则整笔回滚、按“不存在”处理
                     if d["raised_by_role"] != actor_role or str(d["raised_by"]) != actor_ref or d["kind"] != kind:
                         raise NotFound()
@@ -219,6 +244,10 @@ class Sie03Store:
                         return DisputeOutcome(out.dispute_id, out.next_step, out.verification_item_refs, out.verify_by, evidence_ids=ev)
                     if kind == "data_error":
                         return DisputeOutcome(str(did), NEXT_STEP[kind], fact_ref=fact_ref(d["fact_kind"], str(d["fact_id"])), evidence_ids=ev)
+                    # 那次只是失误：只在本事务新建的异议上建练习（同一人对同一判断的未结束异议原样返回，不再调学习服务）
+                    unit = slip_unit(d["student_id"], did, claim.target_type, claim.subject, claim.target_id, claim.value)
+                    if d["fresh"] and unit is not None:
+                        await self._slip_practice(unit, scheduler, practiced)
                     return DisputeOutcome(str(did), NEXT_STEP[kind], evidence_ids=ev)
         except BaseException:
             # 学习服务已建任务、本事务没提交（库层报错、核对失败、提交失败、取消）：尽力撤销，失败只计数（lessons PR 3 待人确认 R）
@@ -226,7 +255,55 @@ class Sie03Store:
                 failed = await scheduler.cancel(stu, ids)
                 self.stats["verification_cancel_failed"] += failed
                 self.stats["verification_cancelled"] += len(ids) - failed
+            for stu, tid in practiced:
+                failed = await scheduler.cancel(stu, [tid])
+                self.stats["slip_practice_cancel_failed"] += failed
+                self.stats["slip_practice_cancelled"] += 1 - failed
             raise
+
+    async def _slip_practice(self, unit: SlipUnit, scheduler: VerificationScheduler, practiced: list[tuple[str, str]]) -> None:
+        """“那次只是失误”的 1 道同单元练习（T28 PR 2）。建不成（学习服务不可用、单元不在地图里、超时、候选开关没开）
+        只计数 slip_practice_failed，异议照记（spec 待人确认 2）；建成的登记到 practiced，供本事务回滚时补偿撤销"""
+        if not getattr(scheduler, "available", True):
+            self.stats["slip_practice_failed"] += 1
+            return
+        try:
+            tid = await scheduler.practice(unit.student, unit.subject, unit.node_id, unit.dispute_id, unit.cognitive_level)
+        except Exception:  # noqa: BLE001 — 含连接错误；取消（CancelledError）照常向上抛，走补偿
+            self.stats["slip_practice_failed"] += 1
+            return
+        practiced.append((unit.student, tid))
+        self.stats["slip_practice_created"] += 1
+
+    @staticmethod
+    async def _closing_slip_units(conn: asyncpg.Connection, units: Sequence[SlipUnit]) -> list[SlipUnit]:
+        """要撤练习的单元：同一学生在同一单元上还有别的未结束“那次只是失误”异议时不撤（学习服务每单元每种原因只开一条，
+        那条练习可能是共用的）。在结案 UPDATE 之后、同一事务里调用"""
+        out = []
+        for u in units:
+            shared = await conn.fetchval(
+                """SELECT EXISTS (SELECT 1 FROM insight.dispute d JOIN insight.claim c ON c.id = d.claim_id
+                                  WHERE d.student_id = $1::uuid AND d.kind = 'one_off_slip' AND d.status = 'open' AND d.id <> $2::uuid
+                                    AND c.target_type = 'node' AND c.subject::text = $3 AND c.target_id = $4 AND c.value->>'level' = $5)""",
+                u.student, u.dispute_id, u.subject, u.node_id, u.cognitive_level)
+            if not shared:
+                out.append(u)
+        return out
+
+    async def _cancel_slip_practice(self, units: Sequence[SlipUnit], scheduler: VerificationScheduler | None) -> None:
+        """异议结束后（事务已提交）撤销还开着的练习：按同一异议与单元再调一次学习服务取回任务 ID（按 ID 幂等，已关闭的原样返回），
+        再撤销（只撤 open 的）。任何失败只计数 slip_practice_cancel_failed，不影响已提交的结案"""
+        if scheduler is None or not getattr(scheduler, "available", True):
+            return
+        for u in units:
+            try:
+                tid = await scheduler.practice(u.student, u.subject, u.node_id, u.dispute_id, u.cognitive_level)
+            except Exception:  # noqa: BLE001 — 收尾尽力而为
+                self.stats["slip_practice_cancel_failed"] += 1
+                continue
+            failed = await scheduler.cancel(u.student, [tid])
+            self.stats["slip_practice_cancel_failed"] += failed
+            self.stats["slip_practice_cancelled"] += 1 - failed
 
     async def replay_dispute(self, student: str, dispute_id: str, scheduler: VerificationScheduler,
                              params: Sie03Policy) -> DisputeOutcome:
@@ -251,20 +328,24 @@ class Sie03Store:
             return DisputeOutcome(str(d["id"]), NEXT_STEP["data_error"], fact_ref=fact_ref(d["fact_kind"], str(d["fact_id"])), evidence_ids=ev)
         return DisputeOutcome(str(d["id"]), NEXT_STEP[d["kind"]], evidence_ids=ev)
 
-    async def withdraw_dispute(self, student: str, dispute_id: str, actor_role: str, actor_ref: str) -> WithdrawOutcome:
+    async def withdraw_dispute(self, student: str, dispute_id: str, actor_role: str, actor_ref: str,
+                               scheduler: VerificationScheduler | None = None) -> WithdrawOutcome:
         """撤回本人提出、还没有结束的异议（0032 流转表：open / verifying → withdrawn，结论码 withdrawn_by_raiser）。
         - 异议不属于该学生、不存在、不是 actor 本人提出的（raised_by 与身份都要对上）→ NotFound（同一个 404，不暴露存在性）；
         - 已被本人撤回 → 返回现状（天然幂等：幂等记录过期或写入失败时的重试结果不变）；
         - 以其他方式结束的 → Conflict（409）；
-        只结束这张异议单：不改判断（“我其实会”转成的待验证照常按证据与到期走）、不撤销验证任务、不关闭复核任务（lessons 待人确认）。
+        只结束这张异议单：不改判断（“我其实会”转成的待验证照常按证据与到期走）、不撤销验证任务、不关闭复核任务（lessons 待人确认）；
+        例外是“那次只是失误”的练习（T28 PR 2）：提交后撤销还开着的那道（失败只计数，撤回结果不变）。
         与提出异议、定时清理同一把学生锁，行锁防止与验证结案并发时两边各改一次（守卫另拦终态再改）"""
         if actor_role not in ("student", "guardian"):
             raise Invalid("actor")
         async with self.pool.acquire() as conn:
             async with conn.transaction():
                 await InsightStore._lock(conn, student)
-                d = await conn.fetchrow("""SELECT id, status, raised_by, raised_by_role, resolved_at FROM insight.dispute
-                                            WHERE id = $1::uuid AND student_id = $2::uuid FOR UPDATE""", dispute_id, student)
+                d = await conn.fetchrow("""SELECT d.id, d.student_id, d.kind, d.status, d.raised_by, d.raised_by_role, d.resolved_at,
+                                                 c.target_type::text AS target_type, c.subject::text AS subject, c.target_id, c.value
+                                            FROM insight.dispute d JOIN insight.claim c ON c.id = d.claim_id
+                                           WHERE d.id = $1::uuid AND d.student_id = $2::uuid FOR UPDATE OF d""", dispute_id, student)
                 if d is None or d["raised_by_role"] != actor_role or str(d["raised_by"]) != actor_ref:
                     raise NotFound()
                 if d["status"] == "withdrawn":
@@ -279,7 +360,11 @@ class Sie03Store:
                     raise _pg_error(e) from None
                 if at is None:
                     raise RuntimeError("dispute withdraw did not hit exactly one row")
-                return WithdrawOutcome(str(d["id"]), at)
+                unit = (slip_unit(d["student_id"], d["id"], d["target_type"], d["subject"], d["target_id"], d["value"])
+                        if d["kind"] == "one_off_slip" else None)
+                closing = await self._closing_slip_units(conn, [unit]) if unit is not None else []
+        await self._cancel_slip_practice(closing, scheduler)
+        return WithdrawOutcome(str(d["id"]), at)
 
     async def read_withdrawal(self, student: str, dispute_id: str) -> WithdrawOutcome:
         """幂等重放（0070 / 0071）：按记录里的异议 ID 回库重读。撤回是终态，重放时一定还是 withdrawn；
@@ -493,17 +578,21 @@ class Sie03Store:
                 if n != "UPDATE 1":
                     raise NotFound()
 
-    async def sweep_disputes(self, params: Sie03Policy, limit: int = 1000) -> dict[str, int]:
+    async def sweep_disputes(self, params: Sie03Policy, limit: int = 1000,
+                             scheduler: VerificationScheduler | None = None) -> dict[str, int]:
         """定时清理：
         - “那次只是失误”：判断已终结、过期或不再对学生可见 → rejected（claim_no_longer_visible）；观察期满 → resolved_unsupported
-          （self_statement_recorded：只记下学生的说法，判断不变）；
+          （self_statement_recorded：只记下学生的说法，判断不变）；两种结案都在提交后撤销还开着的练习（T28 PR 2；
+          不给 scheduler 时不撤，失败只计数）；
         - “数据有误”：判断已终结且事实没有更正 → rejected；
         - “我其实会”：判断已终结而异议仍在验证中 → 计数 stuck（0032 没有对应的结案方式，待人确认）"""
         counts = {"slip_rejected": 0, "slip_recorded": 0, "data_error_rejected": 0, "i_know_stuck": 0}
+        slips: list[SlipUnit] = []
         async with self.pool.acquire() as conn:
             async with conn.transaction():
                 rows = await conn.fetch(
-                    """SELECT d.id, d.kind, d.status, d.created_at, d.fact_kind, d.fact_id, c.status::text AS claim_status,
+                    """SELECT d.id, d.student_id, d.kind, d.status, d.created_at, d.fact_kind, d.fact_id, c.status::text AS claim_status,
+                              c.target_type::text AS target_type, c.subject::text AS subject, c.target_id, c.value,
                               (c.expires_at <= now() OR NOT ('student' = ANY (c.visibility))) AS invisible, now() AS now
                          FROM insight.dispute d JOIN insight.claim c ON c.id = d.claim_id
                         WHERE d.status IN ('open', 'verifying') ORDER BY d.created_at, d.id LIMIT $1 FOR UPDATE OF d SKIP LOCKED""",
@@ -519,12 +608,19 @@ class Sie03Store:
                             await conn.execute("""UPDATE insight.dispute SET status = 'resolved_unsupported',
                                                          result_note_code = 'self_statement_recorded' WHERE id = $1""", r["id"])
                             counts["slip_recorded"] += 1
+                        else:
+                            continue
+                        unit = slip_unit(r["student_id"], r["id"], r["target_type"], r["subject"], r["target_id"], r["value"])
+                        if unit is not None:
+                            slips.append(unit)
                     elif r["kind"] == "data_error" and terminal and not await self._fact_corrected(conn, r["fact_kind"], r["fact_id"]):
                         await conn.execute("""UPDATE insight.dispute SET status = 'rejected', result_note_code = 'claim_no_longer_visible'
                                                WHERE id = $1""", r["id"])
                         counts["data_error_rejected"] += 1
                     elif r["kind"] == "i_know" and terminal:
                         counts["i_know_stuck"] += 1
+                closing = await self._closing_slip_units(conn, slips)
+        await self._cancel_slip_practice(closing, scheduler)
         return counts
 
     async def dispute_metrics(self, since: datetime) -> dict[str, Any]:
