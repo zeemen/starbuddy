@@ -22,7 +22,7 @@
   "seed": 20260930,
   "students": 20
  },
- "commit": "794751f45f9abce49433e5fe353fa6f95608061d",
+ "commit": "2e24542bfa1403339bcf0357668f55361bad6753",
  "contracts": {
   "learning-internal": "1.2.0",
   "plugin-api": "1.0.0",
@@ -44,5 +44,5 @@
   "provenance": "starmap/provenance.md",
   "record": "starmap/starmap.json"
  },
- "worktree_dirty": true
+ "worktree_dirty": false
 }

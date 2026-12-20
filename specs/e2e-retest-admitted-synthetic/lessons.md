@@ -56,6 +56,7 @@
    **已确认（2026-12-20）**：接受现口径；被重算撤销的 decay 任务不算“建了任务”，不改合成掌握配置。
 3. **样例的提交号**：样例在未提交的工作区重生（`run_metadata.json` 记 `commit = 794751f…`、`worktree_dirty: true`，`starmap/provenance.md` 同步）。
    合入后按 `tools/e2e-cohort/sample/README.md` 的做法在干净工作区重生一次（先例：#217 的 `b9417f4` → `783381c`）。
+   **已处理（2026-12-20）**：代码提交 `2e24542` 后在干净工作区重生，`run_metadata.json` 记 `commit = 2e24542…`、`worktree_dirty: false`，除这两项与 `provenance.md` 的证据包提交号外与原样例逐字节相同。
 4. **复测切片是否也走学习服务的复测模块**（票据、BFF `/retest` 路由与 `meter_practice` 计次）：本任务按规格第五节不经 BFF；
    复测模块与计次仍只由 `bff-test`、`db-test` 与学习服务单测证明。
 5. **诊断计入**（规格约束 5）照旧未做：基线 `no_grade` 80 条、`pending_review` 36 条不变；要让基线走到复测，需改第一步 #23 或 diagnose 契约（均 [NEEDS-HUMAN]）。
