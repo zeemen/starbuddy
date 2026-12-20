@@ -17,6 +17,7 @@ services:
     - starbuddy_db_pool_size
     - starbuddy_http_request_duration_seconds
     - starbuddy_http_requests_total
+    - starbuddy_learning_item_view_missing_total
     - starbuddy_learning_map_version_check_total
     - starbuddy_learning_meter_check_total
     - starbuddy_learning_plan_dropped_refs_total

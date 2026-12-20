@@ -16,6 +16,7 @@ import httpx
 import pytest
 
 from conftest import CREDENTIAL
+from learning import metrics
 from learning import present_item as P
 from learning.app import create_app
 from learning.config import AdapterTarget, Settings
@@ -240,6 +241,83 @@ async def test_no_adapter_or_unregistered_item_gives_none_without_calling(source
     assert await source.fetch("zhixing", "synthetic-m3-01") is None   # 没配这一科的适配器
     assert await source.fetch("aya", "NOT-REGISTERED") is None        # 题目没有登记内容版本
     assert source.fake.requests == []
+
+
+def _missing(reason: str, subject: str = "aya") -> float:
+    return metrics.ITEM_VIEW_MISSING._m.labels(subject=subject, outcome=reason)._value.get()
+
+
+@pytest.mark.parametrize("mode,reason", [
+    pytest.param(lambda b: presented(b["item_ref"], item_type="single_choice", state="withheld", license_state="original"), "withheld",
+                 id="withheld"),
+    pytest.param("withheld", "unverified", id="withheld_unverified"),   # 版权在前（同一道题只计一个原因）
+    pytest.param(lambda b: presented(b["item_ref"], item_type="single_choice", license_state="unverified"), "unverified", id="unverified"),
+    pytest.param("restricted", "restricted", id="restricted"),          # 契约：受限的题不带题干
+    pytest.param(("status", 400, {"type": "about:blank", "title": "x", "status": 400, "code": "CONTRACT_VERSION_UNSUPPORTED",
+                                  "retryable": False}), "not_implemented", id="stuck_on_1_0"),
+    pytest.param(("status", 404, {"type": "about:blank", "title": "x", "status": 404, "code": "INVALID_REQUEST", "retryable": False}),
+                 "not_implemented", id="unknown_route"),
+    pytest.param(("status", 501, {"type": "about:blank", "title": "x", "status": 501, "retryable": False}), "not_implemented", id="any_501"),
+    pytest.param(("status", 404, {"type": "about:blank", "title": "x", "status": 404, "code": "ITEM_NOT_FOUND", "retryable": False}),
+                 "not_found", id="item_not_found"),
+    pytest.param(("status", 404, {"type": "about:blank", "title": "x", "status": 404, "code": "CONTENT_VERSION_NOT_FOUND",
+                                  "retryable": False}), "not_found", id="content_version_not_found"),
+])
+async def test_missing_view_is_counted_by_reason_once_per_adapter_answer(source, mode, reason):
+    """specs/present-item-contract lessons 待人确认 10：没有题面按（学科、原因）计数；只数适配器的回答，缓存命中不再计，别的原因不动。"""
+    reasons = ("withheld", "unverified", "restricted", "unsupported_type", "not_implemented", "not_found", "invalid_request")
+    before = {r: _missing(r) for r in reasons}
+    source.fake.mode["Q-SYN-M"] = mode
+    assert await source.fetch("aya", "Q-SYN-M") is None
+    assert await source.fetch("aya", "Q-SYN-M") is None   # 缓存命中：不再问适配器，也不再计
+    assert len(source.fake.requests) == 1
+    assert {r: _missing(r) - before[r] for r in reasons} == {r: (1 if r == reason else 0) for r in reasons}
+
+
+async def test_shown_views_and_unavailable_adapters_are_not_counted(source):
+    """能展示的题、可重试的暂不可用（503）都不算“没有题面”。"""
+    reasons = ("withheld", "unverified", "restricted", "unsupported_type", "not_implemented", "not_found", "invalid_request")
+    before = {r: _missing(r) for r in reasons}
+    source.fake.mode["Q-SYN-S"] = "short"
+    assert await source.fetch("aya", "Q-SYN-S") is not None
+    source.fake.mode["Q-SYN-U"] = ("status", 500, {"type": "about:blank", "title": "x", "status": 500, "code": "INTERNAL", "retryable": False})
+    with pytest.raises(IngestError):
+        await source.fetch("aya", "Q-SYN-U")
+    assert {r: _missing(r) for r in reasons} == before
+
+
+async def test_request_outside_the_contract_is_counted_as_invalid_request():
+    """登记的内容版本不全：请求不合契约，不问适配器，按没有题面计 invalid_request。"""
+    fake = FakeAdapter()
+
+    async def partial_cv(subject: str, item_id: str) -> dict | None:
+        return {"region": "nanjing"}
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fake.handler)) as client:
+        src = P.AdapterItemSource(client, {"aya": ADAPTER}, partial_cv)
+        before = _missing("invalid_request")
+        assert await src.fetch("aya", "Q-SYN-P") is None
+    assert fake.requests == []
+    assert _missing("invalid_request") == before + 1
+
+
+def test_missing_reason_for_projected_items():
+    base = {"item_type": "single_choice", "content_state": "complete", "license_state": "original",
+            "stem": [{"type": "paragraph", "runs": [{"type": "text", "text": "（合成）"}]}],
+            "answer_format": {"kind": "choice", "min_choices": 1, "max_choices": 1}}
+    assert P.missing_reason(base) is None
+    for lic in ("licensed", "public"):
+        assert P.missing_reason({**base, "license_state": lic}) is None
+    assert P.missing_reason({**base, "content_state": "withheld"}) == "withheld"
+    assert P.missing_reason({**base, "content_state": "withheld", "license_state": "restricted"}) == "restricted"
+    assert P.missing_reason({**base, "content_state": "withheld", "license_state": "unverified"}) == "unverified"
+    assert P.missing_reason({**base, "license_state": "unverified"}) == "unverified"
+    assert P.missing_reason({**base, "license_state": "restricted"}) == "restricted"
+    assert P.missing_reason({**base, "item_type": "essay"}) == "unsupported_type"
+    assert P.missing_reason({**base, "item_type": "short_answer", "answer_format": {"kind": "text", "max_length": 10}}) is None
+    assert P.missing_reason({**base, "item_type": "short_answer", "answer_format": {"kind": "expression", "max_length": 10}}) == "unsupported_type"
+    # 简答不带字数上限、题型不在平台展示范围：契约第一道白名单先拒（502），这里是第二道，经适配器到不了计数
+    assert P.missing_reason({**base, "item_type": "short_answer", "answer_format": {"kind": "text"}}) == "unsupported_type"
 
 
 def _leak(field: str, where: str):
