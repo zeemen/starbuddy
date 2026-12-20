@@ -48,7 +48,9 @@
     版权排在题干缺失之前：契约规定受限的题不带题干，先看题干就永远计不出 restricted。只数适配器的回答（缓存命中不再计），
     不按学生请求；调用方不收的题型（_accept 过滤）不计。结果枚举（obs ENUMS 的 outcome）在学习、洞察、知识三份 obs.py 与
     BFF metrics.ts 里同步加了这 7 个取值（deploy/tests/test_obs_shared.py 核对）。变异：practice_mutations“题面来源”组新增 8 条。
-    **待人确认**：要不要加告警（例如某科 not_implemented 持续增长，说明题面开关开了但适配器停在 1.0）、阈值多少；本次只计数，没有加告警规则。
+    ~~**待人确认**：要不要加告警、阈值多少。~~ **已确认（2026-12-20）**：只对 `not_implemented` 告警——`StarbuddyItemViewNotImplemented`
+    （deploy/observability/alerts.yaml，warning，任一学科近 1 小时有增长即告警，阈值为占位缺省待人签字），并列入 check_observability 的必备告警；
+    withheld、unverified、restricted 等是内容状态，只计数不告警。
 11. 诊断路径的选项键要不要也放开到 `[A-Za-z0-9]{1,8}`（现在只认单个大写字母，阿鸦只用 A–D）。
 
 ## 经验

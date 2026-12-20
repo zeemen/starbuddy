@@ -205,6 +205,14 @@ groups:
           summary: 判分后过程诊断失败多
           description: "{{ $labels.subject }} 近 30 分钟再练、复测判分后的过程诊断有超过 20% 拒收、出错或超时（作答不受影响，只是少写观察）。看学习服务日志 event = process_diagnose_after_grade 的 code；需要时把 LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE 设回关并重启学习服务（specs/zhixing-process-diagnose-staging）。"
           threshold: 占位缺省（30 分钟内占比 > 20% 且至少 20 次，for 5m），待人签字
+      - alert: StarbuddyItemViewNotImplemented
+        expr: sum by (subject) (increase(starbuddy_learning_item_view_missing_total{outcome="not_implemented"}[1h])) > 0
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: 题面来源是适配器，但这一科的适配器没有 present_item
+          description: "{{ $labels.subject }} 近 1 小时有题按“没有题面”处理，原因是适配器没有 present_item（停在插件契约 1.0、未知路由或 501），诊断与再练回 501 PRESENTER_UNAVAILABLE。这是配置问题：核对 LEARNING_PRESENT_ITEM_SOURCE 与该科适配器的契约版本，或把题面来源设回 synthetic 后重启学习服务。题干缺失、版权未核或受限是内容状态，只计数不告警（specs/present-item-contract lessons 待人确认 10）。"
+          threshold: 占位缺省（> 0 / 1 小时），待人签字
   - name: starbuddy-internal-test
     rules:
       - alert: StarbuddyStagingOtpRevokeAuditFailed
