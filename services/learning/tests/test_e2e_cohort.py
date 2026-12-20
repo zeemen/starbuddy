@@ -3,12 +3,14 @@ platform.retest_task 驱动，联调栈带合成掌握配置）。
 
 栈：会话级一次性 Postgres（conftest.pg）+ 学习服务（进程内）+ 阿鸦、知行、文砺三个适配器（真实 HTTP 进程）+ 内部模型路由接口（假供应商）。
 生成器、回放、断言与证据包在 tools/e2e-cohort/e2e_cohort；这里负责：
-- 断言全部通过（并存不覆盖、私有表无副本、家长绑定有来历、grade 溯源五字段、整轮重跑零新增、RLS 隔离、复测由 retest_task 驱动、连库角色）；
+- 断言全部通过（并存不覆盖、私有表无副本、家长绑定有来历、grade 溯源五字段、整轮重跑零新增、RLS 隔离、复测由 retest_task 驱动、连库角色、
+  经 BFF 的计量切片 metering_via_bff：另建 5 名切片学生经 BFF 真实会话走数学诊断会话，预留、结算、释放与重放一一对应）；
 - 证据包确定性：与仓库里的合成样例 tools/e2e-cohort/sample/ 逐字节一致（run_metadata.json 去掉提交号后一致）；
 - 断言本身会失败：人为制造私有副本（学生键、证据键、学科名表、insight 白名单外、值藏在 jsonb、怪异标识符）、跨家庭绑定、
-  放行一切的 RLS 策略、缺溯源字段、重跑新增、陌生连库角色、适配器依赖数据库驱动，断言都能发现；
+  放行一切的 RLS 策略、缺溯源字段、重跑新增、陌生连库角色、适配器依赖数据库驱动、切片少一次结算或重发换新键，断言都能发现；
 - 真实内测只读核对（verify）的护栏：库名比对、拒绝超级用户与非只读会话、拒绝写进仓库、名单不全返回 1、只输出汇总。
-没有 node 或没装三科适配器依赖时跳过（LEARNING_TEST_STRICT=1 时失败）。全部合成数据（规则 8）。
+没有 node 或没装三科适配器依赖时跳过（LEARNING_TEST_STRICT=1 时失败）；只缺 BFF 依赖时切片跳过、metering_via_bff 标 skipped、
+样例比对跳过（LEARNING_TEST_STRICT=1 时失败）。全部合成数据（规则 8）。
 """
 from __future__ import annotations
 
@@ -106,7 +108,8 @@ async def test_cohort_assertions_all_pass(report):
     names = {c.name for c in report.checks}
     assert {"all_calls_succeeded", "adapters_have_no_db_or_vendor_config", "coexistence", "no_private_copies",
             "guardian_links_backed", "grade_envelope_provenance", "grade_rows_provenance", "retest_via_retest_task", "isolation_rls",
-            "rerun_zero_new_rows", "rerun_same_result", "db_clients_only_learning_and_admin", "diagnose_observations"} == names
+            "rerun_zero_new_rows", "rerun_same_result", "db_clients_only_learning_and_admin", "diagnose_observations",
+            "metering_via_bff"} == names
     d = {c.name: c.detail for c in report.checks}
     assert d["coexistence"]["students_with_all_core_subjects"] == 20
     # 三科都有经诊断写入的观察；道法是过程诊断（specs/zhixing-process-diagnose）
@@ -132,10 +135,25 @@ async def test_cohort_assertions_all_pass(report):
     assert d["db_clients_only_learning_and_admin"]["logged_users"] == ["learning_app", "postgres"]
     # 三科能力声明都按联调请求的 1.0.0 报
     assert {a["capabilities_contract_version"] for a in report.metadata["adapters"].values()} == {"1.0.0"}
+    # 基线的计量零新增写明是不经 BFF 的零；经 BFF 的切片（specs/gate0-replay-via-bff）：完成的会话结算、放弃的会话释放、重放不新增
+    assert "metering_via_bff" in d["rerun_zero_new_rows"]["metering_note"]
+    mv = d["metering_via_bff"]
+    if not mv.get("skipped"):
+        assert mv["students"] == 5 and mv["abandoned_sessions"] == 1 and mv["completed_sessions"] == 4
+        assert mv["reservations_settled"] == 4 and mv["reservations_released"] == 1 and mv["replay_phase_delta"] == {}
+        assert mv["start_replays"] >= 9 and mv["start_key_refused_after_release"] == 1
+        sliced = {s.student_id for s in report.bff_slice.students}
+        assert not sliced & {s.student_id for s in report.cohort.students}, "切片学生与基线 20 名不混用"
+        assert not sliced & {e["student_id"] for e in report.events}, "切片学生不进 events.csv"
 
 
 async def test_evidence_pack_matches_committed_sample(report):
-    """确定性：同一种子、同一代码，证据包与仓库里的合成样例逐字节一致。样例过期时用 make gate0-evidence GATE0_OUT=tools/e2e-cohort/sample 重生。"""
+    """确定性：同一种子、同一代码，证据包与仓库里的合成样例逐字节一致。样例过期时用 make gate0-evidence GATE0_OUT=tools/e2e-cohort/sample 重生。
+    样例含经 BFF 的计量切片：缺 BFF 依赖跳过切片时（checks.json 与 bff_slice.csv 必然不同）这一条跳过，LEARNING_TEST_STRICT=1 时失败。"""
+    if report.bff_slice is not None and report.bff_slice.skipped:
+        if os.environ.get("LEARNING_TEST_STRICT") == "1":
+            pytest.fail(report.bff_slice.skipped)
+        pytest.skip(f"经 BFF 的计量切片跳过：{report.bff_slice.skipped}")
     files = render(report)
     assert set(files) == {p.name for p in SAMPLE.iterdir() if p.is_file() and p.name != "README.md"}
     for name, content in files.items():
@@ -151,7 +169,10 @@ async def test_evidence_pack_matches_committed_sample(report):
     text = "".join(files.values())
     assert "合成联调，不是内测结论" in files["summary.md"]
     # 复测调度不再是接口桩：数据文件与摘要里没有“桩”（starmap/ 的“短信捕获桩”是星图截图登录用的，另说）
-    assert all("桩" not in files[n] for n in ("summary.md", "events.csv", "nodes.csv", "retests.csv", "checks.json", "run_metadata.json"))
+    assert all("桩" not in files[n] for n in ("summary.md", "events.csv", "nodes.csv", "retests.csv", "bff_slice.csv", "checks.json",
+                                              "run_metadata.json"))
+    # 切片明细只有标签、ID、模式编码、结局与计数
+    assert files["bff_slice.csv"].splitlines()[0].startswith("label,student_id,pattern,outcome,answers,")
     assert "retest_task" in files["summary.md"] and files["retests.csv"].startswith("label,student_id,subject,node_id,")
     if not report.retests:
         assert "| retest_via_retest_task | 通过（0 次，未走到） |" in files["summary.md"]
@@ -406,6 +427,64 @@ def test_rerun_growth_is_detected():
     assert not C.check_rerun(before, {**before, "usage_ledger": 1}, replayed=3, total=3, adapter_calls=0, first_run_keys_ok=True).passed
     assert not C.check_rerun(before, dict(before), replayed=2, total=3, adapter_calls=0, first_run_keys_ok=True).passed
     assert not C.check_rerun(before, dict(before), replayed=3, total=3, adapter_calls=1, first_run_keys_ok=True).passed
+
+
+def _slice_fixture():
+    """一份“全部对得上”的切片结果（形状同 bff_slice.SliceResult），反例在它上面各改一处"""
+    from e2e_cohort.bff_slice import SliceRecord, SliceResult, slice_students
+
+    students = slice_students()
+    records, db = [], {}
+    for s in students:
+        done = s.pattern != "interrupted"
+        records.append(SliceRecord(s.label, s.student_id, s.pattern, "completed" if done else "abandoned", answers=7 if done else 0,
+                                   start_replays=2 if done else 1, start_key_refused=0 if done else 1, abandon_replays=0 if done else 1))
+        db[s.student_id] = {"reservations": {"settled" if done else "released": 1},
+                            "ledger": {"reserve": 1, "settle" if done else "release": 1}, "practice_log": 0, "evidence_events": 18 if done else 0}
+    return SliceResult(skipped=None, students=students, records=records, db=db,
+                       before={"practice_log": 0, "usage_ledger": 35, "usage_reservation": 0},
+                       after={"practice_log": 0, "usage_ledger": 45, "usage_reservation": 5},
+                       db_clients={"bff_app_connected": True, "unexpected": []}, entitlement={"reserved": 0, "settled": 4})
+
+
+def test_metering_via_bff_detects_missing_settle_and_new_key_replay():
+    """metering_via_bff 会失败：少一次结算（会话完成但预留还挂着）、重发换了新键（多一笔预留与流水）、重放那一轮有新增、
+    BFF 没连上库、缺依赖跳过（严格模式），都不能通过"""
+    import copy
+
+    ok = _slice_fixture()
+    assert C.check_metering_via_bff(ok).passed
+    # 少一次结算：完成的会话预留仍是 reserved、没有 settle 流水，额度桶仍占着
+    miss = copy.deepcopy(ok)
+    sid0 = miss.students[0].student_id
+    miss.db[sid0] = {**miss.db[sid0], "reservations": {"reserved": 1}, "ledger": {"reserve": 1}}
+    miss.after["usage_ledger"] -= 1
+    miss.entitlement = {"reserved": 1, "settled": 3}
+    got = C.check_metering_via_bff(miss)
+    assert not got.passed and got.detail["mismatches"][0]["label"] == "B01"
+    assert got.detail["reservations_settled"] == 3
+    # 重发开始换了新键：同一名学生多出一笔预留（和它的 reserve、settle 流水）
+    newkey = copy.deepcopy(ok)
+    sid1 = newkey.students[1].student_id
+    newkey.db[sid1] = {**newkey.db[sid1], "reservations": {"settled": 2}, "ledger": {"reserve": 2, "settle": 2}}
+    newkey.after = {**newkey.after, "usage_reservation": 6, "usage_ledger": 47}
+    got = C.check_metering_via_bff(newkey)
+    assert not got.passed and got.detail["mismatches"][0]["label"] == "B02"
+    assert got.detail["metering_delta"] != got.detail["expected_metering_delta"]
+    # 末尾同键重发那一轮有新增；重放标记不对（调用记录的问题编码）；BFF 没以 bff_app 连库
+    for mutate in (lambda r: r.replay_phase_delta.update({"usage_reservation": 1}),
+                   lambda r: r.records[2].problems.append("start_replay_201"),
+                   lambda r: r.db_clients.update({"bff_app_connected": False}),
+                   lambda r: r.db_clients.update({"unexpected": ["aya_adapter"]})):
+        bad = copy.deepcopy(ok)
+        mutate(bad)
+        assert not C.check_metering_via_bff(bad).passed
+    # 缺 BFF 依赖：整段跳过，标 skipped；严格模式判失败
+    skipped = copy.deepcopy(ok)
+    skipped.skipped = "没有安装 BFF 依赖（cd services/bff && npm ci）"
+    got = C.check_metering_via_bff(skipped)
+    assert got.passed and got.detail["skipped"] and got.label.startswith("跳过")
+    assert not C.check_metering_via_bff(skipped, strict=True).passed
 
 
 async def test_evidence_command_stops_postgres_when_start_fails(monkeypatch, tmp_path):

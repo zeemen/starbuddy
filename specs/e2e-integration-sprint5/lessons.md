@@ -73,6 +73,11 @@
 5. **计量零新增是“没有经过 BFF 的零”**：学习服务内部接口不做预留、结算，回放直接调学习服务，所以计量三表（`usage_reservation`、
    `usage_ledger`、`practice_log`）在这批学生下始终为 0；断言能发现增长（反例测试），但真正的“消耗类请求带 usage_id 与幂等键、
    预留 → 结算 → 回滚”的幂等仍由 `db-test`（70、78）与 `bff-test` 覆盖。**后续**：BFF 的学习写入路由稳定后，让回放改经 BFF（带 usage_id 预留）。
+   **后续（2026-12-20，`specs/gate0-replay-via-bff` 方案 B，w13 B06 ④）**：基线回放不改道（LT-04 起写入前的计量记录由
+   `learningtest.provision_meter` 以超级用户代建，重跑零新增仍是不经 BFF 的零，`rerun_zero_new_rows` 的说明里写明）；联调另加一段经 BFF 的
+   计量切片（`e2e_cohort/bff_slice.py`）：另建 5 名合成切片学生经 BFF 真实会话走数学诊断会话（BFF 经真实 HTTP 调学习服务），新断言
+   `metering_via_bff` 核对每名学生恰 1 笔 `diagnosis_full` 预留、完成的结算、放弃的释放、同键重发零新增，明细在证据包 `bff_slice.csv`。
+   再练、复测没有纳入切片（见 `specs/gate0-replay-via-bff/lessons.md`）。
 6. **年级只写在学生档案上**：三科内容包目前只有九年级（`content_version.grade = 9`），七、八年级合成学生也用九年级内容；
    学习服务不核对“学生年级 vs 内容年级”（见契约缺口 5）。
 7. **英语**：部分合成学生选了 echo（只写 `subject_enrollment`），断言英语零事件；没有英语适配器参与。

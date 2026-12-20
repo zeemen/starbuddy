@@ -244,3 +244,10 @@ make check CONTRACT_STRICT=1 PYTHON=.venv-contracts/bin/python PGBIN=/usr/lib/po
   （w13 B03 2026-11-30 的更新）。H1 其他偏离照旧：三科内容包只有九年级；计量零新增仍是“没有经过 BFF 的零”（w13 B06 ④）。
 - **样例来源**：`run_metadata.json` 现在记 `commit = 3924e1d…`、`worktree_dirty: false`，`learning-internal` 1.2.0
   （T28 PR 1 的候选版，签字前门槛仍在），插件契约 1.0.0。证据事件数不变（aya 232、wenli 140、zhixing 54）。
+- **计量切片改经 BFF（w13 B06 ④，`specs/gate0-replay-via-bff` 方案 B）**：断言 13 → 14 条，新增 `metering_via_bff`，全部通过。
+  基线 20 名的回放不变（事件、节点、复测计数都不变），`rerun_zero_new_rows` 的说明里写明其中的计量零新增是基线不经 BFF 的零；
+  另建 5 名合成切片学生（每种作答模式 1 名，不进 `students.csv` / `events.csv`，明细在新文件 `bff_slice.csv`），经 BFF 真实会话
+  （短信验证码登录、同意接口、学生模式）走数学诊断会话，BFF 经真实 HTTP 调学习服务：完成 4 个会话各结算 1 笔 `diagnosis_full`、
+  放弃 1 个会话释放 1 笔，流水只有 reserve / settle / release，没有自练计次；同键重发开始是重放、零新增，放弃后同键重发被拒（409），也不新增。
+  这一段只覆盖诊断会话（再练、复测不在切片里）；计量幂等的完整证据仍以 db-test 70/78 与 bff-test 为准。样例随之重生，
+  `run_metadata.json` 的提交号随之更新。

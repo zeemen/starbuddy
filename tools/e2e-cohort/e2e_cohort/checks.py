@@ -90,6 +90,8 @@ class Check:
         """摘要与命令行里的结果：通过但没有走到被检查的路径（detail.reached 为假，例如 0 次复测）时写明，不与真正走通混在一起"""
         if not self.passed:
             return "失败"
+        if self.detail.get("skipped"):
+            return "跳过（" + str(self.detail.get("reason", "未运行")) + "）"
         if self.detail.get("reached") is False:
             return f"通过（{self.detail.get('reached_count', 0)} 次，未走到）"
         return "通过"
@@ -324,13 +326,65 @@ async def snapshot_counts(conn, pop: Population) -> dict:
     return out
 
 
+RERUN_METERING_NOTE = ("基线 20 名学生的回放直接调学习服务内部接口、不经 BFF，写入前的计量记录由 learningtest.provision_meter 代建；"
+                       "这里三张计量表的零新增是不经 BFF 的零。经 BFF 的预留、结算、释放与重放见 metering_via_bff")
+
+
 def check_rerun(before: dict, after: dict, *, replayed: int, total: int, adapter_calls: int, first_run_keys_ok: bool) -> Check:
     delta = {k: after[k] - before[k] for k in sorted(before) if after[k] != before[k]}
     ok = not delta and replayed == total and adapter_calls == 0 and first_run_keys_ok
-    return Check("rerun_zero_new_rows", ok, {"counts": dict(sorted(before.items())), "delta": delta,
+    return Check("rerun_zero_new_rows", ok, {"counts": dict(sorted(before.items())), "delta": delta, "metering_note": RERUN_METERING_NOTE,
                                               "rerun_requests": total, "replayed": replayed,
                                               "adapter_calls_during_rerun": adapter_calls,
                                               "every_request_has_usage_id_and_idempotency_key": first_run_keys_ok})
+
+
+# ---------------- 4b. 经 BFF 的计量切片（specs/gate0-replay-via-bff） ----------------
+def check_metering_via_bff(result, *, strict: bool = False) -> Check:
+    """切片学生（bff_slice.py）的计量增量与调用一一对应：每名学生恰好 1 笔 diagnosis_full 预留（同键重发不新增），
+    完成的会话结算（预留 settled、流水 reserve + settle），放弃的会话释放（released、reserve + release），没有别的流水种类与自练计次；
+    结算数 = 完成会话数，释放数 = 放弃数；全部结束后同键重发开始那一轮三张计量表零新增；额度桶 reserved 回到 0；
+    BFF 以 bff_app 连库、没有陌生连库角色；全部调用状态与重放标记符合预期。
+    缺 BFF 依赖时整段跳过：标 skipped（strict 时判失败，同 LEARNING_TEST_STRICT 的口径）。"""
+    if result.skipped:
+        return Check("metering_via_bff", not strict, {"skipped": True, "reason": result.skipped, "strict": strict})
+    rows = result.rows()
+    problems = {r.label: list(r.problems) for r in result.records if r.problems}
+    bad = []
+    for row in rows:
+        done = row["outcome"] == "completed"
+        want = {"reservations_settled": int(done), "reservations_released": int(row["outcome"] == "abandoned"), "reservations_other": 0,
+                "ledger_reserve": 1, "ledger_settle": int(done), "ledger_release": int(row["outcome"] == "abandoned"), "ledger_other": 0,
+                "practice_log": 0}
+        diff = {k: {"want": v, "got": row[k]} for k, v in want.items() if row[k] != v}
+        if row["outcome"] not in ("completed", "abandoned"):
+            diff["outcome"] = row["outcome"]
+        if done and (row["answers"] == 0 or row["evidence_events"] == 0):
+            diff["no_answers_written"] = True
+        if diff:
+            bad.append({"label": row["label"], "mismatch": diff})
+    completed = sum(r["outcome"] == "completed" for r in rows)
+    abandoned = sum(r["outcome"] == "abandoned" for r in rows)
+    settled = sum(r["reservations_settled"] for r in rows)
+    released = sum(r["reservations_released"] for r in rows)
+    delta = {k: result.after.get(k, 0) - result.before.get(k, 0) for k in sorted(result.before)}
+    expect_delta = {"practice_log": 0, "usage_ledger": completed * 2 + abandoned * 2, "usage_reservation": completed + abandoned}
+    clients = result.db_clients
+    ok = (not bad and not problems and bool(rows) and completed >= 1 and abandoned >= 1 and settled == completed and released == abandoned
+          and delta == expect_delta and not result.replay_phase_delta and result.entitlement.get("reserved") == 0
+          and result.entitlement.get("settled") == completed and clients.get("bff_app_connected") is True and not clients.get("unexpected"))
+    return Check("metering_via_bff", ok, {
+        "note": "另建 5 名合成切片学生（每种作答模式 1 名，不进 students.csv / events.csv，明细见 bff_slice.csv），家长短信验证码真实登录、"
+                "经同意接口补合成同意、打开学生模式，经 BFF 开始数学诊断会话（预留 diagnosis_full）→ 探针与作答 → 结束结算；"
+                "中断模式开始后放弃（预留释放）；同一幂等键重发开始为重放、不新增。BFF 经真实 HTTP 调本机回环上的学习服务，计量全部由 BFF 经计量函数完成；"
+                "切片期间计量时钟固定在北京时间当天 12:00（避开宵禁），结束后恢复",
+        "students": len(rows), "completed_sessions": completed, "abandoned_sessions": abandoned,
+        "reservations_settled": settled, "reservations_released": released,
+        "metering_delta": delta, "expected_metering_delta": expect_delta, "replay_phase_delta": dict(result.replay_phase_delta),
+        "start_replays": sum(r["start_replays"] for r in rows), "start_key_refused_after_release": sum(r["start_key_refused"] for r in rows),
+        "answer_replays": sum(r["answer_replays"] for r in rows), "abandon_replays": sum(r["abandon_replays"] for r in rows),
+        "entitlement_diagnosis_full": dict(sorted(result.entitlement.items())), "db_clients": dict(sorted(clients.items())),
+        "mismatches": bad, "call_problems": problems})
 
 
 # ---------------- 5. 跨学生、跨家庭隔离（RLS 角色查询） ----------------

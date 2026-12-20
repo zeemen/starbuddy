@@ -845,7 +845,8 @@ voice-blind-eval-test:
 
 # 冲刺 5-C+D 端到端联调（specs/e2e-integration-sprint5）：20 名合成学生在一次性 Postgres + 学习服务 + 三科适配器上走诊断、批改、复测（桩），
 # 断言三科事件并存不覆盖、私有表无学生事实副本、grade 溯源五字段、整轮重跑零新增、RLS 隔离，证据包与合成样例一致，另有反例与 verify 护栏测试（约 1 分钟）。
-# 同一测试也随 learning-test 运行；这里单独跑。依赖同 learning-test 与三科适配器（adapters/{aya,zhixing,wenli} 下 npm ci）
+# 同一测试也随 learning-test 运行；这里单独跑。依赖同 learning-test 与三科适配器（adapters/{aya,zhixing,wenli} 下 npm ci）；
+# 经 BFF 的计量切片（specs/gate0-replay-via-bff）另需 services/bff 下 npm ci，缺时切片跳过、metering_via_bff 标 skipped（CONTRACT_STRICT=1 时失败）。
 # 先跑星图截图的对账与护栏单测 tools/e2e-cohort/tests（不需要数据库与浏览器，几秒；specs/e2e-integration-sprint5/lessons.md 的后续项）。
 .PHONY: e2e-cohort gate0-evidence
 e2e-cohort:

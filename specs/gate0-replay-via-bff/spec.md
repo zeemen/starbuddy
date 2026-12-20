@@ -1,6 +1,6 @@
-# Gate 0 回放的计量经 BFF（w13 B06 ④）· 规格草稿
+# Gate 0 回放的计量经 BFF（w13 B06 ④）· 规格
 
-状态：**草稿，待人确认**（第六节）。确认前不动代码。
+状态：**已确认（2026-12-20）**：方案 B；第六节其余五条全部按推荐默认（每种作答模式 1 名、单列 `bff_slice.csv`、只做诊断会话、缺 BFF 依赖整段跳过并标 skipped、不标 NEEDS-HUMAN）。
 
 ## 一、来源与问题
 - `specs/e2e-integration-sprint5/lessons.md` 设计要点 5：联调回放直接调学习服务内部接口（`/internal/v1/{diagnose,grade}`，复测经进程内写入服务），
