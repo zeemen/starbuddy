@@ -136,9 +136,11 @@ class RetestTaskScheduler:
 
     name = "retest_task"
 
-    def __init__(self, pool) -> None:
+    def __init__(self, pool, items_of_node: dict[str, list[str]] | None = None) -> None:
         self.pool = pool
         self.no_item = 0
+        # 每个节点可选的复测题（按题号顺序）；缺省 = 基线联调题（mastery.ITEMS_OF_NODE），复测切片传自己的合成题
+        self.items_of_node = ITEMS_OF_NODE if items_of_node is None else items_of_node
 
     async def due(self, student: Student, graded: list[CallRecord]) -> list[RetestTask]:  # noqa: ARG002
         done = {a.item for st in student.steps for a in st.attempts}
@@ -152,7 +154,7 @@ class RetestTaskScheduler:
                 clock = due_at  # 注入时钟推进到 due_at：以它为“当下”，任务应当到期
                 if task_id not in {t["id"] for t in await MS.due_tasks(conn, student.student_id, subject, clock)}:
                     continue
-                pick = next((i for i in ITEMS_OF_NODE.get(node, []) if i not in done), None)
+                pick = next((i for i in self.items_of_node.get(node, []) if i not in done), None)
                 if pick is None:
                     self.no_item += 1
                     continue

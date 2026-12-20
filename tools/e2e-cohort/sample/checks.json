@@ -255,6 +255,53 @@
    },
    "name": "metering_via_bff",
    "passed": true
+  },
+  {
+   "detail": {
+    "baseline_retest_via_retest_task": 0,
+    "candidate_flag_in_cohort_process_env": false,
+    "db_clients": {
+     "unexpected": [],
+     "users": [
+      "learning_app",
+      "postgres"
+     ]
+    },
+    "failed_calls": [],
+    "grade_envelopes": {
+     "human_review_required": 0,
+     "not_200": 0,
+     "total": 10
+    },
+    "item_admissions": {
+     "admitted": 8
+    },
+    "items_admitted": 8,
+    "mismatches": [],
+    "note": "另建 4 名合成切片学生（R01–R04，不进 students.csv / events.csv，明细见 retest_slice.csv），只做已准入的合成阿鸦题 SYN-RT-*（自拟题干与答案，经发布闸门签到 admitted；合成内容包副本的准入依据是全零占位摘要，不是真实准入依据）。切片阿鸦进程只在自己的进程环境里开候选版开关，仅为读合成内容包副本；基线阿鸦进程与断言不变。复测由 platform.retest_task 驱动（只执行 scheduled / early），时钟推进到 due_at 后经同一 grade 写入路径执行（ingest.purpose = retest）",
+    "reached": true,
+    "reached_count": 2,
+    "rerun": {
+     "adapter_calls": 0,
+     "delta": {},
+     "replayed": 10,
+     "requests": 10
+    },
+    "retests_by_student": {
+     "R01": 1,
+     "R02": 1,
+     "R03": 0,
+     "R04": 0
+    },
+    "slice_adapter": {
+     "candidate_flag": true,
+     "capabilities_contract_version": "1.0.0",
+     "content_pack_env": true,
+     "env_leaks": []
+    }
+   },
+   "name": "retest_via_admitted_slice",
+   "passed": true
   }
  ],
  "notice": "合成联调，不是内测结论",

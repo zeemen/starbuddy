@@ -33,13 +33,13 @@
 
 ## H1 · 三科能写入同一学生模型（硬；原“四科”）　判定：**不满足**
 
-计划要求的证据：20 名测试学生三科事件与节点查询记录；星图截图（计划原文为“四科”，2026-10-01 用户决定改为三科，英语搁置不计）。不满足的依据：合成配置下掌握不落到节点（节点一律 `evidence_only`）、复测走不到、星图截图没有点亮星。
+计划要求的证据：20 名测试学生三科事件与节点查询记录；星图截图（计划原文为“四科”，2026-10-01 用户决定改为三科，英语搁置不计）。不满足的依据：合成配置下掌握不落到节点（节点一律 `evidence_only`）、基线复测走不到（只在已准入合成题的切片里走通，见“复测”分项）、星图截图没有点亮星。
 
 | 分项 | 证据 | 分项判定 |
 |---|---|---|
 | 20 名学生三科事件写入同一学生模型 | `tools/e2e-cohort/sample/`（`summary.md`、`checks.json`、`events.csv`、`students.csv`、`nodes.csv`、`retests.csv`、`run_metadata.json`）：合成学生 20 名，三科（数学 aya、语文 wenli、道法 zhixing）都有事件的 20 名；证据事件 aya 232、wenli 140、zhixing 54；十二条断言全部通过；报告头标“**合成联调，不是内测结论**”。**样例来源**：`run_metadata.json` 记 `commit = 1878a83…`、`worktree_dirty: false`（干净工作区重生，w13 T10 已完成），插件契约 1.0.0（已签字，`specs/contract-v1.0-signoff`）、`learning-internal` 1.1.0。`services/learning/tests/test_e2e_cohort.py` 把每次联调渲染出的证据包与样例逐字节比对，随 `learning-test` 进入 `make check`。 | 无法自动判断（需人：合成证据能否作 Gate 证据，`specs/e2e-integration-sprint5/lessons.md` 待人确认 #3） |
 | 节点查询记录 | `nodes.csv` 201 行，状态**全部** `evidence_only`。复测与掌握已由 KGE-04 第二步的真实调度驱动（`run_metadata.json` 的 `retest_scheduler`），但联调用的是合成、未签字的数学掌握配置，数学证据在重放里全部不计入（`checks.json`：插件诊断没有判分结果；阿鸦合成内容包题目全部未准入，判分带 `content_not_admitted`、待复核）；知行、文砺没有掌握配置。 | 不满足（合成配置下掌握不落到节点） |
-| 复测 | `retests.csv` 0 次；断言 `retest_via_retest_task` 显示“通过（0 次，未走到）”：计入 0 条 → 没有节点键掌握 → 没有复测任务。没有编造复测。 | 不满足（真实调度在合成内容下走不到复测） |
+| 复测 | 基线：`retests.csv` 0 次；断言 `retest_via_retest_task` 显示“通过（0 次，未走到）”：计入 0 条（插件诊断没有判分 `no_grade`；联调的 6 道阿鸦题未准入 → 判分待复核 `pending_review`）→ 没有节点键掌握 → 没有复测任务。没有编造复测。切片（2026-12-20，`specs/e2e-retest-admitted-synthetic` 方案 B）：基线全部断言之后另建 4 名合成切片学生，只做 8 道经发布闸门签到 `admitted` 的合成阿鸦题（`SYN-RT-*`，自拟题干与答案；合成内容包副本的准入依据是全零占位摘要，切片阿鸦进程只为读这份副本开候选版开关），复测由 `platform.retest_task` 驱动、经同一 grade 写入路径执行：R01、R02 各 1 次（rung0，复测做对 / 做错，都计入掌握重放），R03（高提示做对，只有 `hint_followup`）、R04（做错）不执行；断言 `retest_via_admitted_slice` 通过，明细 `retest_slice.csv`。 | 无法自动判断（需人：已准入合成题的切片走通真实调度复测 2 次；基线因内容未准入与诊断无判分仍 0 次；合成切片能否作 Gate 证据由人定） |
 | 星图截图 | `tools/e2e-cohort/sample/starmap/`（`S01-student.jpg`、`S01-guardian.jpg`、`S02-student.jpg`、`S03-student.jpg`、`starmap.json`、`provenance.md`）：`status = captured`，页面是星图 v0（“掌握未写库，无点亮星”），截图时 `worktree_dirty: true`。另有星图 v1 截图 `tools/e2e-cohort/sample/starmap-v1/`，标“**未启用**”（开关默认关，test 环境、合成数据），只说明页面样子，不是同一学生模型的证据。 | 不满足（截图里没有任何点亮的星；截图生成于未提交的工作区） |
 | “四科”改“三科” | 已决定（2026-10-01 用户决定：Gate 0 “四科”改为“三科”，英语搁置不计；`specs/adapter-echo-sprint3/lessons.md`；w13 B02 已关闭）。 | 满足（口径已定） |
 
@@ -223,7 +223,7 @@ make check CONTRACT_STRICT=1 PYTHON=.venv-contracts/bin/python PGBIN=/usr/lib/po
 |---|---|---|---|
 | H1 · 20 名学生三科事件 | 无法自动判断（需人：合成证据口径）；证据注明样例生成于未提交的工作区、在未签字候选契约下取得 | 判定不变；证据改为干净工作区、已签字的 1.0.0 | 样例已重生（w13 T10、B01） |
 | H1 · 节点查询记录 | 不满足（掌握未写库） | 不满足（合成配置下掌握不落到节点） | KGE-04 第二步已合入，掌握与复测由真实调度驱动；合成、未签字的数学配置下证据全部不计入 |
-| H1 · 复测 | 不满足（复测为桩） | 不满足（真实调度在合成内容下走不到复测） | 同上；复测 32 次（桩）→ 0 次 |
+| H1 · 复测 | 不满足（复测为桩） | 无法自动判断（需人：已准入合成题的切片走通真实调度复测 2 次；基线因内容未准入与诊断无判分仍 0 次；合成切片能否作 Gate 证据由人定）（2026-11-30 取证时为“不满足（真实调度在合成内容下走不到复测）”） | 同上；复测 32 次（桩）→ 基线 0 次；2026-12-20 起另有复测切片 2 次（`specs/e2e-retest-admitted-synthetic`，见文末附注） |
 | H1 · 星图截图 | 不满足（未生成） | 不满足（截图里没有点亮的星；生成于未提交的工作区） | v0 截图已生成 |
 | H1 · w13 编号 | B01、B02、B03、T10 | B03、B04 | B01、B02、T10 已关闭 |
 | H2 · 第二轮渗透测试 | spec 为草稿 | 仓库侧回归已实现，测试本身未执行 | `specs/household-pentest-round2/spec.md` 2026-11-07 核对 |
@@ -251,3 +251,15 @@ make check CONTRACT_STRICT=1 PYTHON=.venv-contracts/bin/python PGBIN=/usr/lib/po
   放弃 1 个会话释放 1 笔，流水只有 reserve / settle / release，没有自练计次；同键重发开始是重放、零新增，放弃后同键重发被拒（409），也不新增。
   这一段只覆盖诊断会话（再练、复测不在切片里）；计量幂等的完整证据仍以 db-test 70/78 与 bff-test 为准。样例随之重生，
   `run_metadata.json` 的提交号随之更新。
+- **复测切片（2026-12-20，`specs/e2e-retest-admitted-synthetic` 方案 B；KGE-04 第二步待人确认 S）**：断言 14 → 15 条，新增
+  `retest_via_admitted_slice`，全部通过；H1“复测”分项按 2026-12-20 的决定改为“无法自动判断（需人：已准入合成题的切片走通真实调度复测 2 次；
+  基线因内容未准入与诊断无判分仍 0 次；合成切片能否作 Gate 证据由人定）”（判定词仍是三种之一；H1 条件级判定仍是不满足：节点查询记录与星图截图两项不变）。基线 20 名学生、基线阿鸦进程（不开候选版开关）
+  与基线全部断言、计数都不变：`students.csv`、`events.csv`、`nodes.csv`、`retests.csv`、`bff_slice.csv` 与之前逐字节相同，`checks.json`
+  原有 14 项逐字相同、只在末尾多一项。切片在经 BFF 的计量切片之后另跑：8 道合成阿鸦填空题 `SYN-RT-*`（每个合成节点 4 道，自拟题干与答案，
+  来源 `self_authored`、授权 `cleared`、审核等级 Q2）起栈时登记到阿鸦草稿内容版本（发布之前）、切片开始时由合成审核员经发布闸门
+  （`sign_admission` → `change_admission`）签到 `admitted`；另起的阿鸦进程只在自己的进程环境里开候选版开关，仅为读合成内容包副本，
+  副本的准入决定记录是全零占位摘要（与压测工具同一口径，不是真实准入依据，只在一次性库）。4 名合成切片学生（不进 `students.csv` /
+  `events.csv`，明细在新文件 `retest_slice.csv`）：R01、R02 同一节点两道不同的题独立做对 → rung0 → 各复测 1 次（做对 / 做错，
+  `ingest.purpose = retest`，都计入掌握重放，复测轮任务分别关闭为 passed / failed）；R03 用 3 级提示做对 → 只有 `hint_followup`，
+  不执行；R04 做错 → 没有复测轮任务。切片判分全部 `human_review_required = false`；同键整轮重发全部是重放、零新增。
+  `run_metadata.json` 多一项 `retest_slice`，写明切片阿鸦进程开开关的原因与准入依据是占位。样例随之重生。

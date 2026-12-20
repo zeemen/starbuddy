@@ -1,5 +1,6 @@
 """合成联调的完整一轮：生成队列 → 起栈 → 建档 → 回放（诊断、批改、retest_task 驱动的复测）→ 断言 → 整轮重跑 → 断言零新增
-→ 经 BFF 的计量切片（bff_slice.py，另建切片学生，断言 metering_via_bff）。
+→ 经 BFF 的计量切片（bff_slice.py，另建切片学生，断言 metering_via_bff）→ 复测切片（retest_slice.py，已准入的合成题走通真实调度复测，
+断言 retest_via_admitted_slice）。
 
 pytest（services/learning/tests/test_e2e_cohort.py）与命令行（python -m e2e_cohort）共用这里；返回的 Report 只含 ID、计数与编码。
 """
@@ -17,6 +18,8 @@ from . import checks as C
 from .cohort import Cohort, generate
 from . import mastery as mastery_setup
 from .bff_slice import SliceResult, run_slice
+from . import retest_slice
+from .retest_slice import Preparation, RetestSliceResult, run_retest_slice
 from .replay import (CallRecord, RetestTaskScheduler, RunLog, build_envelope, load_zhixing_items, replay_cohort, rerun,
                      seed_accounts)
 from .scripted import ScriptedModel
@@ -39,6 +42,7 @@ class Report:
     metadata: dict
     calls: list[CallRecord] = field(default_factory=list)
     bff_slice: SliceResult | None = None      # 经 BFF 的计量切片（bff_slice.py）；None = 没有跑（旧调用方）
+    retest_slice: RetestSliceResult | None = None  # 复测切片（retest_slice.py）；None = 没有跑（旧调用方）
 
     @property
     def passed(self) -> bool:
@@ -169,6 +173,16 @@ def metadata(cohort: Cohort, procs) -> dict:
         "retest_scheduler": "retest_task（KGE-04 第二步真实调度；联调合成掌握配置：数学 synthetic-test 未签字、rung0 间隔 0，知行与文砺不配置）",
         "model_route": "test 环境假供应商（合成判定），不是任何真实模型",
         "english": "未纳入（开口成章适配器已搁置，specs/adapter-echo-sprint3/lessons.md）",
+        # 复测切片（specs/e2e-retest-admitted-synthetic）：固定说明，与是否跳过无关（样例逐字节比对）；跑没跑、结果见 checks.json
+        "retest_slice": {
+            "what": "基线断言之后另跑：4 名合成切片学生 R01–R04 只做已准入的合成阿鸦题，复测由 platform.retest_task 驱动（明细 retest_slice.csv）",
+            "items": f"{len(retest_slice.ITEMS)} 道 SYN-RT-* 填空题（自拟题干与答案，来源 self_authored、授权 cleared、审核等级 Q2），"
+                     "在一次性库里登记到草稿内容版本、发布后经发布闸门（sign_admission → change_admission）签到 admitted",
+            "candidate_flag": "切片的阿鸦进程开候选版开关（STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1）仅为读合成内容包副本（AYA_CONTENT_PACK）；"
+                              "学习服务对它仍发 1.0.0；基线阿鸦进程不开开关、不变",
+            "admission_basis": f"合成内容包副本的准入决定记录是占位（全零 sha256 摘要、导出编号 {retest_slice.PLACEHOLDER_EXPORT}、合成审核员），"
+                               "不是真实准入依据；只在一次性库",
+        },
         # 与是否截图无关的固定内容（样例逐字节比对）；截图的状态与对账在 starmap/starmap.json，失败时 write_pack 另加 status = failed
         "starmap_screenshot": {"record": "starmap/starmap.json", "page_version": STARMAP_PAGE_VERSION,
                                "provenance": "starmap/provenance.md",
@@ -177,14 +191,18 @@ def metadata(cohort: Cohort, procs) -> dict:
 
 
 async def run_synthetic(pg, *, register: bool = True, strict: bool | None = None) -> Report:
-    """strict：缺 BFF 依赖跳过切片时 metering_via_bff 判失败；不给时按环境变量 LEARNING_TEST_STRICT=1（make … CONTRACT_STRICT=1）"""
+    """strict：缺 BFF 依赖跳过切片时 metering_via_bff 判失败、复测切片跳过时 retest_via_admitted_slice 判失败；
+    不给时按环境变量 LEARNING_TEST_STRICT=1（make … CONTRACT_STRICT=1）"""
     if strict is None:
         strict = os.environ.get("LEARNING_TEST_STRICT") == "1"
     zx_items = load_zhixing_items()
     cohort = generate({k: v["points"] for k, v in zx_items.items()})
     model = ScriptedModel(zx_items)
     pop = population(cohort)
-    async with running_stack(pg, model, register=register) as st:
+    prep = Preparation()
+    if not register:
+        prep.note = "联调没有登记内容（register=False），切片题也没登记"
+    async with running_stack(pg, model, register=register, before_publish=prep.register) as st:
         await seed_accounts(st.admin, cohort)
         scheduler = RetestTaskScheduler(st.app_pool)
         log = await replay_cohort(st, cohort, model, scheduler)
@@ -215,5 +233,8 @@ async def run_synthetic(pg, *, register: bool = True, strict: bool | None = None
         # 经 BFF 的计量切片（specs/gate0-replay-via-bff）：基线断言（含连库角色）都已算完之后，另建切片学生经 BFF 走诊断会话
         sliced = await run_slice(st, pg)
         results.append(C.check_metering_via_bff(sliced, strict=strict))
+        # 复测切片（specs/e2e-retest-admitted-synthetic）：经 BFF 的切片之后，另建切片学生只做已准入的合成题，走通真实调度复测
+        retested = await run_retest_slice(st, pg, prep)
+        results.append(C.check_retest_via_admitted_slice(retested, baseline_retests=len(log.retests), strict=strict))
         meta = metadata(cohort, st.adapters)
-    return Report(cohort, results, events, nodes, log.retests, meta, log.calls, sliced)
+    return Report(cohort, results, events, nodes, log.retests, meta, log.calls, sliced, retested)

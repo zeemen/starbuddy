@@ -4,13 +4,17 @@ platform.retest_task 驱动，联调栈带合成掌握配置）。
 栈：会话级一次性 Postgres（conftest.pg）+ 学习服务（进程内）+ 阿鸦、知行、文砺三个适配器（真实 HTTP 进程）+ 内部模型路由接口（假供应商）。
 生成器、回放、断言与证据包在 tools/e2e-cohort/e2e_cohort；这里负责：
 - 断言全部通过（并存不覆盖、私有表无副本、家长绑定有来历、grade 溯源五字段、整轮重跑零新增、RLS 隔离、复测由 retest_task 驱动、连库角色、
-  经 BFF 的计量切片 metering_via_bff：另建 5 名切片学生经 BFF 真实会话走数学诊断会话，预留、结算、释放与重放一一对应）；
+  经 BFF 的计量切片 metering_via_bff：另建 5 名切片学生经 BFF 真实会话走数学诊断会话，预留、结算、释放与重放一一对应；
+  复测切片 retest_via_admitted_slice：另建 4 名切片学生只做已准入的合成阿鸦题，R01 / R02 经真实调度各复测 1 次并计入重放，R03 / R04 反例不执行，
+  specs/e2e-retest-admitted-synthetic）；
 - 证据包确定性：与仓库里的合成样例 tools/e2e-cohort/sample/ 逐字节一致（run_metadata.json 去掉提交号后一致）；
 - 断言本身会失败：人为制造私有副本（学生键、证据键、学科名表、insight 白名单外、值藏在 jsonb、怪异标识符）、跨家庭绑定、
-  放行一切的 RLS 策略、缺溯源字段、重跑新增、陌生连库角色、适配器依赖数据库驱动、切片少一次结算或重发换新键，断言都能发现；
+  放行一切的 RLS 策略、缺溯源字段、重跑新增、陌生连库角色、适配器依赖数据库驱动、切片少一次结算或重发换新键、
+  复测切片里反例被执行 / 复测不计入 / 判分待复核 / 候选版开关漏进联调进程，断言都能发现；
 - 真实内测只读核对（verify）的护栏：库名比对、拒绝超级用户与非只读会话、拒绝写进仓库、名单不全返回 1、只输出汇总。
 没有 node 或没装三科适配器依赖时跳过（LEARNING_TEST_STRICT=1 时失败）；只缺 BFF 依赖时切片跳过、metering_via_bff 标 skipped、
-样例比对跳过（LEARNING_TEST_STRICT=1 时失败）。全部合成数据（规则 8）。
+样例比对跳过（LEARNING_TEST_STRICT=1 时失败）；复测切片跳过（切片题没登记上）时 retest_via_admitted_slice 标 skipped，口径相同。
+全部合成数据（规则 8）。
 """
 from __future__ import annotations
 
@@ -109,7 +113,7 @@ async def test_cohort_assertions_all_pass(report):
     assert {"all_calls_succeeded", "adapters_have_no_db_or_vendor_config", "coexistence", "no_private_copies",
             "guardian_links_backed", "grade_envelope_provenance", "grade_rows_provenance", "retest_via_retest_task", "isolation_rls",
             "rerun_zero_new_rows", "rerun_same_result", "db_clients_only_learning_and_admin", "diagnose_observations",
-            "metering_via_bff"} == names
+            "metering_via_bff", "retest_via_admitted_slice"} == names
     d = {c.name: c.detail for c in report.checks}
     assert d["coexistence"]["students_with_all_core_subjects"] == 20
     # 三科都有经诊断写入的观察；道法是过程诊断（specs/zhixing-process-diagnose）
@@ -145,6 +149,23 @@ async def test_cohort_assertions_all_pass(report):
         sliced = {s.student_id for s in report.bff_slice.students}
         assert not sliced & {s.student_id for s in report.cohort.students}, "切片学生与基线 20 名不混用"
         assert not sliced & {e["student_id"] for e in report.events}, "切片学生不进 events.csv"
+    # 复测切片（specs/e2e-retest-admitted-synthetic）：已准入的合成题上走通真实调度复测；基线仍 0 次（基线不因切片而变）
+    rs = d["retest_via_admitted_slice"]
+    if not rs.get("skipped"):
+        assert rs["retests_by_student"] == {"R01": 1, "R02": 1, "R03": 0, "R04": 0} and rs["reached_count"] == 2
+        assert rs["item_admissions"] == {"admitted": 8} and rs["grade_envelopes"]["human_review_required"] == 0
+        assert rs["rerun"]["delta"] == {} and rs["rerun"]["replayed"] == rs["rerun"]["requests"] > 0
+        assert rs["baseline_retest_via_retest_task"] == 0 and not report.retests
+        assert rs["slice_adapter"]["candidate_flag"] is True and rs["candidate_flag_in_cohort_process_env"] is False
+        rows = {r["label"]: r for r in report.retest_slice.rows()}
+        assert (rows["R01"]["retest_verdict"], rows["R02"]["retest_verdict"]) == ("correct", "incorrect")
+        assert rows["R01"]["retest_counted"] == rows["R02"]["retest_counted"] == "true"
+        assert rows["R03"]["hint_followup_tasks"] >= 1 and rows["R03"]["round_tasks"] == 0 and rows["R03"]["retests"] == 0
+        assert rows["R04"]["round_tasks"] == 0 and rows["R04"]["retests"] == 0 and rows["R04"]["open_tasks"] == 0
+        retested = {s.student_id for s in report.retest_slice.students}
+        assert not retested & {s.student_id for s in report.cohort.students}, "复测切片学生与基线 20 名不混用"
+        assert not retested & {e["student_id"] for e in report.events} and not retested & {n["student_id"] for n in report.nodes}
+        assert not retested & {s.student_id for s in report.bff_slice.students}
 
 
 async def test_evidence_pack_matches_committed_sample(report):
@@ -154,6 +175,10 @@ async def test_evidence_pack_matches_committed_sample(report):
         if os.environ.get("LEARNING_TEST_STRICT") == "1":
             pytest.fail(report.bff_slice.skipped)
         pytest.skip(f"经 BFF 的计量切片跳过：{report.bff_slice.skipped}")
+    if report.retest_slice is not None and report.retest_slice.skipped:
+        if os.environ.get("LEARNING_TEST_STRICT") == "1":
+            pytest.fail(report.retest_slice.skipped)
+        pytest.skip(f"复测切片跳过：{report.retest_slice.skipped}")
     files = render(report)
     assert set(files) == {p.name for p in SAMPLE.iterdir() if p.is_file() and p.name != "README.md"}
     for name, content in files.items():
@@ -169,10 +194,15 @@ async def test_evidence_pack_matches_committed_sample(report):
     text = "".join(files.values())
     assert "合成联调，不是内测结论" in files["summary.md"]
     # 复测调度不再是接口桩：数据文件与摘要里没有“桩”（starmap/ 的“短信捕获桩”是星图截图登录用的，另说）
-    assert all("桩" not in files[n] for n in ("summary.md", "events.csv", "nodes.csv", "retests.csv", "bff_slice.csv", "checks.json",
-                                              "run_metadata.json"))
+    assert all("桩" not in files[n] for n in ("summary.md", "events.csv", "nodes.csv", "retests.csv", "bff_slice.csv", "retest_slice.csv",
+                                              "checks.json", "run_metadata.json"))
     # 切片明细只有标签、ID、模式编码、结局与计数
     assert files["bff_slice.csv"].splitlines()[0].startswith("label,student_id,pattern,outcome,answers,")
+    # 复测切片明细同样只有标签、ID、编码与计数；元数据写明切片阿鸦进程开开关只为读合成内容包副本、准入依据是占位
+    assert files["retest_slice.csv"].splitlines()[0].startswith("label,student_id,case,node_id,")
+    assert len(files["retest_slice.csv"].splitlines()) == 5 and "## 复测切片（已准入的合成题）" in files["summary.md"]
+    meta = json.loads(files["run_metadata.json"])["retest_slice"]
+    assert "仅为读合成内容包副本" in meta["candidate_flag"] and "不是真实准入依据" in meta["admission_basis"]
     assert "retest_task" in files["summary.md"] and files["retests.csv"].startswith("label,student_id,subject,node_id,")
     if not report.retests:
         assert "| retest_via_retest_task | 通过（0 次，未走到） |" in files["summary.md"]
@@ -485,6 +515,110 @@ def test_metering_via_bff_detects_missing_settle_and_new_key_replay():
     got = C.check_metering_via_bff(skipped)
     assert got.passed and got.detail["skipped"] and got.label.startswith("跳过")
     assert not C.check_metering_via_bff(skipped, strict=True).passed
+
+
+def _retest_slice_fixture():
+    """一份“全部对得上”的复测切片结果（形状同 retest_slice.RetestSliceResult），反例在它上面各改一处"""
+    from e2e_cohort.retest_slice import CASE_OF, NODES, Outcome, RetestSliceResult, slice_students
+
+    students = slice_students()
+    outcomes = []
+    for s in students:
+        case = CASE_OF[s.label]
+        o = Outcome(s.label, s.student_id, case.case, NODES[case.area], practice_calls=2, practice_ok=2,
+                    verdicts={"correct" if case.correct else "incorrect": 2}, grade_results=2, rerun_calls=2, rerun_replayed=2)
+        if case.case in ("retest_correct", "retest_incorrect"):
+            verdict = "correct" if case.retest_correct else "incorrect"
+            o.retests = [{"item": "SYN-RT-X", "rung": "rung0", "reason": "scheduled", "status": 200, "scheduler": "retest_task",
+                          "source_step": "retest_task:rung0", "purpose": "retest", "verdict": verdict, "counted": True}]
+            o.tasks = {f"scheduled/rung0/{'passed' if case.retest_correct else 'failed'}": 1}
+            if not case.retest_correct:
+                o.tasks["scheduled/rung0/open"] = 1
+            o.grade_results, o.delayed_retest_evidence, o.rerun_calls, o.rerun_replayed = 3, 1, 3, 3
+        elif case.case == "hint_heavy":
+            o.tasks = {"hint_followup/-/open": 1}
+        else:
+            o.tasks = {"decay/-/cancelled": 1}
+        outcomes.append(o)
+    return RetestSliceResult(skipped=None, students=students, outcomes=outcomes, admissions={"admitted": 8},
+                             envelopes={"total": 10, "human_review_required": 0, "not_200": 0},
+                             rerun={"requests": 10, "replayed": 10, "delta": {}, "adapter_calls": 0},
+                             db_clients={"users": ["learning_app", "postgres"], "unexpected": []},
+                             adapter={"env_leaks": [], "candidate_flag": True, "content_pack_env": True,
+                                      "capabilities_contract_version": "1.0.0"})
+
+
+def test_retest_via_admitted_slice_detects_counterexamples():
+    """retest_via_admitted_slice 会失败：hint_followup 被执行、做错的学生有了复测轮任务、复测没计入重放、复测用途不是 retest、
+    复测判定反了、判分待复核、题没准入、重发新增行、陌生连库角色、候选版开关漏进联调进程、基线复测不再是 0 次、缺依赖跳过（严格模式）"""
+    import copy
+
+    from e2e_cohort.retest_slice import CASES
+
+    ok = _retest_slice_fixture()
+    got = C.check_retest_via_admitted_slice(ok, baseline_retests=0)
+    assert got.passed and got.label == "通过" and got.detail["retests_by_student"] == {"R01": 1, "R02": 1, "R03": 0, "R04": 0}
+    assert {c.label for c in CASES} == {"R01", "R02", "R03", "R04"}
+    run = {"retest": {"item": "SYN-RT-X", "rung": "rung0", "reason": "hint_followup", "status": 200, "scheduler": "retest_task",
+                      "source_step": "retest_task:rung0", "purpose": "retest", "verdict": "correct", "counted": True}}
+    by = {o.label: i for i, o in enumerate(ok.outcomes)}
+    mutations = {
+        "R03 的 hint_followup 被执行": lambda r: r.outcomes[by["R03"]].retests.append(dict(run["retest"])),
+        "R04 有复测轮任务": lambda r: r.outcomes[by["R04"]].tasks.update({"scheduled/rung0/open": 1}),
+        "R04 留着开着的任务": lambda r: r.outcomes[by["R04"]].tasks.update({"decay/-/open": 1}),
+        "R03 没有 hint_followup": lambda r: setattr(r.outcomes[by["R03"]], "tasks", {}),
+        "R01 复测没计入重放": lambda r: r.outcomes[by["R01"]].retests[0].update({"counted": False}),
+        "R01 复测用途不是 retest": lambda r: r.outcomes[by["R01"]].retests[0].update({"purpose": "practice"}),
+        "R02 复测判定反了": lambda r: r.outcomes[by["R02"]].retests[0].update({"verdict": "correct"}),
+        "R01 复测轮任务没有关闭为 passed": lambda r: setattr(r.outcomes[by["R01"]], "tasks", {"scheduled/rung0/open": 1}),
+        "R02 没有执行复测": lambda r: (setattr(r.outcomes[by["R02"]], "retests", []),),
+        "判分落库待复核": lambda r: setattr(r.outcomes[by["R01"]], "grade_review_required", 1),
+        "grade 响应待复核": lambda r: r.envelopes.update({"human_review_required": 1}),
+        "题没有准入": lambda r: setattr(r, "admissions", {"admitted": 6, "pending_review": 2}),
+        "重发新增行": lambda r: r.rerun.update({"delta": {"attempt": 1}}),
+        "重发不是重放": lambda r: r.rerun.update({"replayed": 9}),
+        "陌生连库角色": lambda r: r.db_clients.update({"unexpected": ["aya_adapter"]}),
+        "候选版开关漏进联调进程": lambda r: setattr(r, "baseline_env_flag", True),
+        "切片阿鸦拿到数据库配置": lambda r: r.adapter.update({"env_leaks": ["DATABASE_URL"]}),
+    }
+    for name, mutate in mutations.items():
+        bad = copy.deepcopy(ok)
+        mutate(bad)
+        assert not C.check_retest_via_admitted_slice(bad, baseline_retests=0).passed, name
+    assert not C.check_retest_via_admitted_slice(ok, baseline_retests=1).passed, "基线复测不再是 0 次"
+    # 缺依赖或题没登记上：整段跳过，标 skipped；严格模式判失败
+    skipped = copy.deepcopy(ok)
+    skipped.skipped = "切片题没有登记进阿鸦草稿内容版本"
+    got = C.check_retest_via_admitted_slice(skipped, baseline_retests=0)
+    assert got.passed and got.detail["skipped"] and got.label.startswith("跳过")
+    assert not C.check_retest_via_admitted_slice(skipped, baseline_retests=0, strict=True).passed
+
+
+def test_retest_slice_pack_and_students_are_synthetic():
+    """合成内容包副本：真实内容包原样 + 8 道 SYN-RT-* 题（admitted、来源 self_authored、授权 cleared、Q2），准入决定记录是全零占位；
+    不改真实内容包、不升真实题；切片学生的作答答案与对错按用例给出（R02 复测答错）"""
+    from e2e_cohort import retest_slice as R
+
+    base = json.loads(R.BASE_PACK.read_text(encoding="utf-8"))
+    before = json.dumps(base, sort_keys=True)
+    pack = R.synthetic_pack(base)
+    assert json.dumps(base, sort_keys=True) == before, "不改输入"
+    added = [it for it in pack["items"] if it["id"].startswith("SYN-RT-")]
+    assert [it["id"] for it in added] == list(R.ITEM_IDS) and len(pack["items"]) == len(base["items"]) + 8
+    assert {it["id"]: it for it in pack["items"] if not it["id"].startswith("SYN-RT-")} == {it["id"]: it for it in base["items"]}
+    for it in added:
+        assert it["admission"] == "admitted" and it["admission_review"]["review_level"] == "Q2"
+        assert it["source"]["source_type"] == "self_authored" and it["source"]["license_status"] == "cleared"
+    dec = pack["admission_decisions"]
+    assert dec["digest"] == "sha256:" + "0" * 64 and dec["decisions"] == 8 and "PLACEHOLDER" in dec["export_ref"]
+    assert all(len(v) == 4 for v in R.ITEMS_OF_NODE.values()) and set(R.ITEMS_OF_NODE) == set(R.NODES.values())
+    students = {s.label: s for s in R.slice_students()}
+    r02 = students["R02"]
+    assert all(v == {"text": R.WRONG} for v in r02.retest_answers["aya"].values())
+    assert all(a.response == {"text": R.WRONG} for st in students["R04"].steps for a in st.attempts)
+    assert all(a.hint_level_used == R.HINT_HEAVY_LEVEL for st in students["R03"].steps for a in st.attempts)
+    assert len({a.item for st in students["R01"].steps for a in st.attempts}) == 2, "同一节点两道不同的题"
+    assert "SYN-RT" in R.tag_sql() and "change_admission" in R.admission_sql() and "disabled" in R.admission_sql()
 
 
 async def test_evidence_command_stops_postgres_when_start_fails(monkeypatch, tmp_path):

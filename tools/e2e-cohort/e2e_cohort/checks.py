@@ -387,6 +387,97 @@ def check_metering_via_bff(result, *, strict: bool = False) -> Check:
         "mismatches": bad, "call_problems": problems})
 
 
+# 复测切片每名学生的预期（retest_slice.CASES 的 case 编码）：执行几次复测、复测判定、有没有复测轮任务、有没有 hint_followup
+# closed：执行过的那条复测轮任务由学习服务在复测作答落库后的重算里关闭成什么（passed / failed）；open_tasks：结束时开着的任务应为 0 的用例
+RETEST_SLICE_EXPECT = {
+    "retest_correct": {"retests": 1, "verdict": "correct", "practice": "correct", "round_tasks": True, "hint_followup": False,
+                       "closed": "passed", "no_open_tasks": True},
+    "retest_incorrect": {"retests": 1, "verdict": "incorrect", "practice": "correct", "round_tasks": True, "hint_followup": False,
+                         "closed": "failed", "no_open_tasks": False},
+    "hint_heavy": {"retests": 0, "verdict": None, "practice": "correct", "round_tasks": False, "hint_followup": True,
+                   "closed": None, "no_open_tasks": False},
+    "practice_incorrect": {"retests": 0, "verdict": None, "practice": "incorrect", "round_tasks": False, "hint_followup": False,
+                           "closed": None, "no_open_tasks": True},
+}
+
+
+def check_retest_via_admitted_slice(result, *, baseline_retests: int, strict: bool = False) -> Check:
+    """复测切片（retest_slice.py，specs/e2e-retest-admitted-synthetic）：已准入的合成题上，复测由真实调度（platform.retest_task）驱动、
+    经同一 grade 写入路径（ingest.purpose = retest）执行并计入掌握重放。逐名核对：
+    - R01 / R02（走通）：两道练习都判对、有复测轮任务（scheduled / early）、恰好执行 1 次复测（rung0，200，scheduler = retest_task，
+      purpose = retest），复测判定分别为对 / 错，复测证据计入重放，库里恰有 1 行 delayed_retest 作答，执行的那条复测轮任务被重算关闭为
+      passed / failed（R01 结束时没有开着的任务；R02 复测做错后重算另排的 rung0 开着，不执行）；
+    - R03（hint_heavy 反例）：有 hint_followup 任务、没有复测轮任务、没有执行复测、没有复测作答；
+    - R04（做错反例）：两道练习都判错、没有复测轮任务与 hint_followup、结束时没有开着的任务、没有执行复测；
+    - 切片题在库里全部 admitted；切片的每条 grade 响应与落库判分 human_review_required = false；全部调用 200；
+    - 同一批请求、同一幂等键整轮重发：全部是重放、个人表与计量表零新增、不再调适配器；
+    - 切片期间连库的只有学习服务登录角色与管理员；切片阿鸦进程拿不到数据库与供应商配置，候选版开关只在它自己的进程环境里
+      （联调进程的 os.environ 里没有）；基线 retest_via_retest_task 照旧 0 次（基线不因切片而变）。
+    缺依赖或切片题没登记上时整段跳过：标 skipped（strict 时判失败，口径同 metering_via_bff）。"""
+    if result.skipped:
+        return Check("retest_via_admitted_slice", not strict, {"skipped": True, "reason": result.skipped, "strict": strict})
+    mismatches = []
+    for o in sorted(result.outcomes, key=lambda o: o.label):
+        want = RETEST_SLICE_EXPECT.get(o.case)
+        if want is None:
+            mismatches.append({"label": o.label, "unknown_case": o.case})
+            continue
+        diff: dict = {}
+        if o.practice_calls != 2 or o.practice_ok != 2 or o.verdicts != {want["practice"]: 2}:
+            diff["practice"] = {"calls": o.practice_calls, "ok": o.practice_ok, "verdicts": dict(sorted(o.verdicts.items()))}
+        if bool(o.round_tasks) != want["round_tasks"]:
+            diff["round_tasks"] = o.round_tasks
+        if bool(o.hint_followup_tasks) != want["hint_followup"]:
+            diff["hint_followup_tasks"] = o.hint_followup_tasks
+        if len(o.retests) != want["retests"]:
+            diff["retests"] = len(o.retests)
+        for r in o.retests:
+            bad = {k: r.get(k) for k, ok in (("status", r.get("status") == 200), ("scheduler", r.get("scheduler") == "retest_task"),
+                                               ("purpose", r.get("purpose") == "retest"), ("rung", r.get("rung") == "rung0"),
+                                               ("reason", r.get("reason") in ("scheduled", "early")),
+                                               ("source_step", str(r.get("source_step", "")).startswith("retest_task:")),
+                                               ("verdict", r.get("verdict") == want["verdict"]), ("counted", r.get("counted") is True))
+                   if not ok}
+            if bad:
+                diff["retest"] = bad
+        if want["closed"] is not None and o.round_task_status(want["closed"]) != 1:
+            diff["round_task_closed"] = {"want": want["closed"], "tasks": dict(sorted(o.tasks.items()))}
+        if want["no_open_tasks"] and o.open_tasks:
+            diff["open_tasks"] = o.open_tasks
+        if o.delayed_retest_evidence != want["retests"]:
+            diff["retest_attempts"] = o.delayed_retest_evidence
+        if o.grade_results != 2 + want["retests"] or o.grade_review_required:
+            diff["grade_rows"] = {"grade_results": o.grade_results, "human_review_required": o.grade_review_required}
+        if o.rerun_calls != 2 + want["retests"] or o.rerun_replayed != o.rerun_calls:
+            diff["rerun"] = {"calls": o.rerun_calls, "replayed": o.rerun_replayed}
+        if diff:
+            mismatches.append({"label": o.label, "case": o.case, "mismatch": diff})
+    n_items = sum(result.admissions.values())
+    env = result.envelopes
+    rr = result.rerun
+    adapter = result.adapter
+    executed = {o.label: len(o.retests) for o in sorted(result.outcomes, key=lambda o: o.label)}
+    ok = (not mismatches and bool(result.outcomes) and {o.case for o in result.outcomes} == set(RETEST_SLICE_EXPECT)
+          and n_items > 0 and result.admissions == {"admitted": n_items}
+          and env.get("total", 0) == sum(o.grade_results for o in result.outcomes) and env.get("human_review_required") == 0
+          and env.get("not_200") == 0 and not result.calls_failed
+          and rr.get("requests", 0) > 0 and rr.get("replayed") == rr.get("requests") and not rr.get("delta") and rr.get("adapter_calls") == 0
+          and "learning_app" in result.db_clients.get("users", []) and not result.db_clients.get("unexpected")
+          and not adapter.get("env_leaks") and adapter.get("candidate_flag") is True and adapter.get("content_pack_env") is True
+          and result.baseline_env_flag is False and baseline_retests == 0)
+    return Check("retest_via_admitted_slice", ok, {
+        "note": "另建 4 名合成切片学生（R01–R04，不进 students.csv / events.csv，明细见 retest_slice.csv），只做已准入的合成阿鸦题 SYN-RT-*"
+                "（自拟题干与答案，经发布闸门签到 admitted；合成内容包副本的准入依据是全零占位摘要，不是真实准入依据）。"
+                "切片阿鸦进程只在自己的进程环境里开候选版开关，仅为读合成内容包副本；基线阿鸦进程与断言不变。"
+                "复测由 platform.retest_task 驱动（只执行 scheduled / early），时钟推进到 due_at 后经同一 grade 写入路径执行（ingest.purpose = retest）",
+        "reached": result.retest_count > 0, "reached_count": result.retest_count, "retests_by_student": executed,
+        "items_admitted": n_items, "item_admissions": dict(sorted(result.admissions.items())),
+        "grade_envelopes": dict(sorted(env.items())), "rerun": {k: rr[k] for k in sorted(rr)},
+        "db_clients": {k: result.db_clients[k] for k in sorted(result.db_clients)}, "slice_adapter": {k: adapter[k] for k in sorted(adapter)},
+        "candidate_flag_in_cohort_process_env": result.baseline_env_flag, "baseline_retest_via_retest_task": baseline_retests,
+        "mismatches": mismatches, "failed_calls": list(result.calls_failed)})
+
+
 # ---------------- 5. 跨学生、跨家庭隔离（RLS 角色查询） ----------------
 async def isolation_tables(conn) -> tuple[list[tuple[str, str, str]], str]:
     """逐表比对的表：个人表清单（0035）里的全部表与其“按学生过滤”的谓词；清单不存在时回退 6 张并标注。"""

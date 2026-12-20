@@ -1,0 +1,5 @@
+label,student_id,case,node_id,practice_calls,practice_correct,practice_incorrect,grade_results,grade_review_required,round_tasks,hint_followup_tasks,other_tasks,open_tasks,tasks,retests,retest_item,retest_rung,retest_reason,retest_verdict,retest_counted,retest_attempts,rerun_replayed
+R01,2da4ce58-a0c8-4965-a601-5aec7568e693,retest_correct,MATH.E2E.T1.ALG,2,2,0,3,0,1,0,1,0,decay/-/cancelled=1;scheduled/rung0/passed=1,1,SYN-RT-ALG-03,rung0,scheduled,correct,true,1,3/3
+R02,20baa2f1-d6aa-4f15-a89a-badb4641c220,retest_incorrect,MATH.E2E.T1.GEO,2,2,0,3,0,2,0,1,1,decay/-/cancelled=1;scheduled/rung0/failed=1;scheduled/rung0/open=1,1,SYN-RT-GEO-03,rung0,scheduled,incorrect,true,1,3/3
+R03,094fe215-c2ea-49c1-8144-82feadc446a2,hint_heavy,MATH.E2E.T1.ALG,2,2,0,2,0,0,2,0,1,hint_followup/-/cancelled=1;hint_followup/-/open=1,0,,,,,,0,2/2
+R04,5ea715bf-53eb-4b63-b4cc-fbc44676db37,practice_incorrect,MATH.E2E.T1.GEO,2,0,2,2,0,0,0,1,0,decay/-/cancelled=1,0,,,,,,0,2/2
