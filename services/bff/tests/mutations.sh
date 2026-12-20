@@ -803,6 +803,13 @@ SM=(
   $'简答：题面不收简答\tsrc/practice/service.ts\tformat !== \'fill\' && format !== \'text\') || typeof stem\tformat !== \'fill\') || typeof stem'
   $'简答：作答结果不过白名单\tsrc/practice/service.ts\t  const out = pickAnswer(r.body);\\n  // 形状不对\t  const out = r.body as Record<string, unknown> | null;\\n  // 形状不对'
   $'简答：重放不标响应头\tsrc/practice/service.ts\t  if (hold.holding) await settleSubjective(deps, account, hold, \'practice\');\\n  return json(200, out, replayHeader(r.replayed));\t  if (hold.holding) await settleSubjective(deps, account, hold, \'practice\');\\n  return json(200, out, replayHeader(false));'
+  # 状态码逐条对照（specs/sie-03-dispute-reconcile lessons 契约 L3 的尾巴）：集成测试夹具记下每个响应的（方法、路由模板、状态码），
+  # close() 时与接口定义逐条对照。跑 tests/shell-openapi.test.ts、tests/observability.test.ts、tests/route-matrix.integration.test.ts（BFFMUT_FILTER=状态码对照：）
+  $'状态码对照：诊断取当前题不写 422\topenapi/diagnosis.v0.yaml\t        \'422\':\\n          description: >\\n            学习服务对取当前题\t        \'499\':\\n          description: >\\n            学习服务对取当前题'
+  $'状态码对照：钩子不调用\tsrc/observability/metrics.ts\t    httpTesting.onObserve?.(route, m, status);\\n\t'
+  $'状态码对照：500 也对照\ttests/openapi-ops.ts\tstatus === \'500\') continue;\tstatus === \'599\') continue;'
+  $'状态码对照：没有操作的不列\ttests/openapi-ops.ts\t    if (!op) out.add(`${method} ${route}：接口定义里没有这个操作`);\\n    else if\t    if (!op) continue;\\n    else if'
+  $'状态码对照：写过的也列\ttests/openapi-ops.ts\telse if (!op.statuses.has(status)) out.add\telse out.add'
 )
 # 副本保持仓库结构（测试按 ../../../ 找仓库根：adapters/aya 的登记脚本、db/seeds 的种子），adapters、db 软链接回仓库。
 # 安全审查阻断 1：原来的副本不保持结构，测试的 before 在任何代码下都失败，变异全部“被发现”却不说明任何问题。
@@ -881,6 +888,7 @@ star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑�
   [[ "${2:-}" == 不是本人：* ]] && tests="tests/diagnosis.integration.test.ts tests/events.integration.test.ts tests/route-matrix.integration.test.ts"
   [[ "${2:-}" == OTP：* ]] && tests="tests/staging-otp-units.test.ts tests/staging-otp.integration.test.ts tests/shell-startup.test.ts tests/star-map-v1.test.ts"
   [[ "${2:-}" == 内测：* ]] && tests="tests/internal-test-units.test.ts tests/internal-test.integration.test.ts tests/staging-otp-units.test.ts tests/auth.integration.test.ts tests/shell-openapi.test.ts"
+  [[ "${2:-}" == 状态码对照：* ]] && tests="tests/shell-openapi.test.ts tests/observability.test.ts tests/route-matrix.integration.test.ts"
   [[ "${2:-}" == 内测工具：* ]] && tests="../../tools/internal-test/tests/internal-test.test.ts"
   out=$( cd "$1/services/bff" && timeout "$limit" bash "$ROOT/db/tests/pg-ephemeral.sh" -- \
       node --no-warnings --test --test-concurrency=1 --test-timeout=60000 $tests 2>&1 ); rc=$?

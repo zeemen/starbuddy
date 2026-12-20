@@ -22,7 +22,7 @@ import { release, reserve, settle } from '../src/metering/meter.ts';
 import { promMetrics } from '../src/metering/metrics.ts';
 import { forbiddenKey, format, HASHED_FIELDS, LOG_FIELDS, logFields, normalizeKey, REDACTED, scrub, scrubText, UUID_MARK } from '../src/observability/log.ts';
 import {
-  catalog, counter, ENUMS, escapeHelp, escapeLabel, formatValue, gauge, histogram, LABELS, labelValue, meterTesting, metricsPort, observeHttp,
+  catalog, counter, ENUMS, escapeHelp, escapeLabel, formatValue, gauge, histogram, httpTesting, LABELS, labelValue, meterTesting, metricsPort, observeHttp,
   observeMeter, render, sampleValue,
 } from '../src/observability/metrics.ts';
 
@@ -139,6 +139,19 @@ test('observeHttp：写指标出任何错都只丢这一条', () => {
   observeHttp(`/x/${UUID}`, 'GET', 200, 1);  // 路由不合格：不抛
   observeHttp('/x', undefined, 200, Number.NaN);  // 耗时不合格：不抛
   assert.ok(!render().includes(UUID));
+});
+
+test('observeHttp：测试钩子收到每个响应的路由模板、方法（大写）与状态码（集成测试夹具据此做状态码逐条对照）', () => {
+  const seen: string[] = [];
+  const prev = httpTesting.onObserve;
+  httpTesting.onObserve = (route, method, status) => { seen.push(`${method} ${route} ${status}`); };
+  try {
+    observeHttp('/bff/v0/students/{student_id}/x', 'get', 422, 1);
+    observeHttp('unmatched', 'POST', 404, 1);
+  } finally {
+    httpTesting.onObserve = prev;
+  }
+  assert.deepEqual(seen, ['GET /bff/v0/students/{student_id}/x 422', 'POST unmatched 404']);
 });
 
 // ---------------------------------------------------------------- 指标端口与请求指标

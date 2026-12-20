@@ -87,6 +87,13 @@ paths:
               schema: { $ref: '#/components/schemas/QuotaProblem' }
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+        '422':
+          description: >
+            学习服务对取当前题回了约定之外的确定拒绝（不是 404 / 409，例如内部令牌被拒），BFF 统一回 INVALID，不带明细。
+            正常链路不会出现（学习服务这个接口只回 200 / 401 / 404 / 409）
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '503': { $ref: '#/components/responses/Unavailable' }
         '404': { description: 无权、不存在或路径参数不合法（同一个 404）, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /bff/v0/students/{student_id}/diagnosis/sessions/{session_id}/probe:
