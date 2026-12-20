@@ -7,7 +7,7 @@
 //     BFF 要求本会话 10 分钟内经验证码登录过，否则提示重新登录（链接到登录页），重新登录后再申请并确认。
 // 一次性下载凭据与删除确认凭据只在客户端内存里（安全审查 1）：按钮 onClick 在 startTransition 里直接调 server action，
 // 不用 <form action>——没有 JS 时表单会整页提交、结果（含凭据）被服务端渲染进 HTML；这里水合之前按钮一律 disabled，没有 JS 就什么也不发生。
-// 凭据不进地址栏、不进 DOM 属性、不写浏览器存储；兑换一次即作废，再点提示重新生成。文字只来自 src/shell/copy.ts（占位）。
+// 凭据不进地址栏、不进 DOM 属性、不写浏览器存储；包送达后即作废（中途断开可在有效期内再点，最多 3 次），之后再点提示重新生成。文字只来自 src/shell/copy.ts（占位）。
 // self（B16 本人入口 PR 3）：满 14 周岁学生本人的“我的数据”页共用这两个面板，换成本人那一组 server action 与 /s/{id}/data/download；
 // 二次确认的“近期”是家长 10 分钟内打开过学生模式（不是验证码登录），需要时只提示请家长重新打开学生模式，不给登录链接。
 import { useEffect, useState, useTransition } from 'react';

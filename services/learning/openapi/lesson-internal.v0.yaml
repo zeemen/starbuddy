@@ -62,7 +62,7 @@ paths:
           description: IDEMPOTENCY_KEY_SEALED（没有对得上的讲评课预留）、IDEMPOTENCY_CONFLICT（同一个键开过另一节课）
           content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
         '422':
-          description: LESSON_NOT_AVAILABLE（讲评课目录里没有这节课、带来的节点或题与目录不一致——这两种不建会话；适配器确定拒绝，或这节课之前已打开失败）
+          description: LESSON_NOT_AVAILABLE（讲评课目录里没有这节课——不建会话；适配器确定拒绝，或这节课之前已打开失败）
           content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
         '501': { $ref: '#/components/responses/Problem' }
         '502':

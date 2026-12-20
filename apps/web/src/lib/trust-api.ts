@@ -104,8 +104,9 @@ export const cancelOwnErasure = (s: BffSession, request: string) =>
   call<{ request_id: string; status: string }>('self_data_rights', s, 'POST', `${ME}/erasure/${request}/cancel`);
 
 /**
- * 导出包下载的时限（PR 28 合并前安全审查第 4 条）：凭据在 BFF 一兑换就作废，包大或网络慢时按通用的 10 秒（src/lib/bff.ts）可能在读响应体时超时，
- * 家长只能重新发起导出。下载单独给 60 秒
+ * 导出包下载的时限（PR 28 合并前安全审查第 4 条）：包大或网络慢时按通用的 10 秒（src/lib/bff.ts）可能在读响应体时超时。
+ * BFF 在响应写完时才作废凭据，中途中止会解除占用、有效期内可再试（每张凭据最多占用 3 次，specs/export-download-voucher），
+ * 但次数有限，下载仍单独给 60 秒
  */
 export const EXPORT_DOWNLOAD_TIMEOUT_MS = 60_000;
 
