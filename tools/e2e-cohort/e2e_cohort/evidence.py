@@ -9,6 +9,9 @@
   checks.json        断言与计数
   bff_slice.csv      经 BFF 的计量切片（bff_slice.py）：另建的 5 名合成切片学生，每行只有标签、student_id、作答模式、会话结局与调用 / 计量计数；
                      切片学生不进 students.csv / events.csv / nodes.csv。缺 BFF 依赖跳过切片时只有表头（metering_via_bff 标 skipped）
+  retest_slice.csv   复测切片（retest_slice.py，specs/e2e-retest-admitted-synthetic）：另建的 4 名合成切片学生 R01–R04 只做已准入的合成题，
+                     每行只有标签、student_id、用例编码、节点、练习与判分计数、复测任务（原因 / 轮次 / 状态 = 条数）、执行的复测（题号、轮次、
+                     原因、判定、是否计入重放）与重发重放计数；不含到期时间（服务器时间）。切片跳过时只有表头（retest_via_admitted_slice 标 skipped）
   run_metadata.json  提交号、契约版本、适配器与内容包版本、队列种子与摘要、星图截图记录的位置（唯一随提交变化的文件）
   starmap/           GATE0_STARMAP=1 时生成（starmap.py）：starmap.json（status = captured / failed、页面路径、选取规则、视口、
                      星数统计与对账、截取提交号、截图哈希）、截图（失败时删除）与 provenance.md（截图来历）。上面几个文件的内容与
@@ -27,10 +30,12 @@ from pathlib import Path
 
 from . import SYNTHETIC_NOTICE
 from .bff_slice import CSV_COLUMNS as SLICE_COLUMNS
+from .retest_slice import CSV_COLUMNS as RETEST_SLICE_COLUMNS
+from .retest_slice import HOW as RETEST_SLICE_HOW
 from .cohort import PATTERN_LABELS
 from .starmap import PAGE_VERSION, WHAT_IT_PROVES
 
-DATA_FILES = ("students.csv", "events.csv", "nodes.csv", "retests.csv", "bff_slice.csv", "checks.json")
+DATA_FILES = ("students.csv", "events.csv", "nodes.csv", "retests.csv", "bff_slice.csv", "retest_slice.csv", "checks.json")
 
 
 def _csv(rows: list[dict], columns: list[str]) -> str:
@@ -58,6 +63,8 @@ def render(report) -> dict[str, str]:
     checks = {"notice": SYNTHETIC_NOTICE, "passed": report.passed, "checks": [c.as_dict() for c in report.checks]}
     sliced = report.bff_slice
     slice_rows = sorted(sliced.rows(), key=lambda r: r["label"]) if sliced is not None and not sliced.skipped else []
+    retested = report.retest_slice
+    retest_rows = retested.rows() if retested is not None and not retested.skipped else []
     files = {
         "students.csv": _csv(students, ["label", "student_id", "grade", "pattern", "pattern_zh", "enrollment", "household_id"]),
         "events.csv": _csv(events, ["label", "student_id", "subject", "event_type", "count"]),
@@ -67,6 +74,7 @@ def render(report) -> dict[str, str]:
         "retests.csv": _csv(retests, ["label", "student_id", "subject", "node_id", "cognitive_level", "rung", "reason", "item",
                                       "scheduler", "status"]),
         "bff_slice.csv": _csv(slice_rows, SLICE_COLUMNS),
+        "retest_slice.csv": _csv(retest_rows, RETEST_SLICE_COLUMNS),
         "checks.json": json.dumps(checks, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
     }
     files["summary.md"] = _summary(report, files)
@@ -101,6 +109,7 @@ def _summary(report, files: dict[str, str]) -> str:
         "|---|---|",
     ]
     lines += [f"| {c.name} | {c.label} |" for c in report.checks]
+    lines += _retest_slice_section(report.retest_slice)
     lines += ["", "## 数据文件 SHA-256", ""]
     lines += [f"- `{name}` {hashlib.sha256(files[name].encode()).hexdigest()}" for name in DATA_FILES]
     lines += ["", "## 星图截图", "",
@@ -127,6 +136,25 @@ def _slice_line(sliced) -> str:
     gone = sum(r["outcome"] == "abandoned" for r in rows)
     return (f"- 经 BFF 的计量切片：另建合成切片学生 {len(rows)} 名（每种作答模式 1 名，明细见 `bff_slice.csv`），"
             f"数学诊断会话完成 {done} 个（结算）、放弃 {gone} 个（释放），断言见 checks.json 的 metering_via_bff")
+
+
+def _retest_slice_section(retested) -> list[str]:
+    out = ["", "## 复测切片（已准入的合成题）", ""]
+    if retested is None:
+        return out + ["- 没有运行"]
+    if retested.skipped:
+        return out + [f"- 跳过（{retested.skipped}）；retest_via_admitted_slice 标 skipped（CONTRACT_STRICT=1 时判失败）"]
+    rows = retested.rows()
+    out += [f"- 基线 20 名学生如实 0 次复测（诊断无判分、联调的 6 道阿鸦题未准入 → 判分待复核，证据不计入）。本节在基线全部断言之后另建合成切片学生 "
+            f"{len(rows)} 名，只做 {sum(retested.admissions.values())} 道已准入的合成阿鸦题（SYN-RT-*，经发布闸门签到 admitted），"
+            f"复测由 platform.retest_task 驱动：执行 {retested.retest_count} 次，明细见 `retest_slice.csv`，断言见 checks.json 的 retest_via_admitted_slice。",
+            "- 切片的阿鸦进程只在自己的进程环境里开候选版开关，仅为读合成内容包副本；副本的准入决定记录是全零占位摘要，不是真实准入依据（只在一次性库）。",
+            "",
+            "| 学生 | 用例 | 复测轮任务 | hint_followup | 执行复测 | 复测判定 | 计入重放 |",
+            "|---|---|---|---|---|---|---|"]
+    out += [f"| {r['label']} | {RETEST_SLICE_HOW.get(r['case'], r['case'])} | {r['round_tasks']} | {r['hint_followup_tasks']} | {r['retests']} | "
+            f"{r['retest_verdict'] or '—'} | {r['retest_counted'] or '—'} |" for r in rows]
+    return out
 
 
 def write_pack(report, out_dir: Path, starmap_record: dict | None = None) -> list[Path]:

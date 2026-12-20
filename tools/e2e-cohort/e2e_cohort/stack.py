@@ -18,6 +18,7 @@ import socket
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -236,14 +237,16 @@ class Stack:
 
 
 @asynccontextmanager
-async def running_stack(pg, model: ScriptedModel, *, register: bool = True):
-    """pg：pgharness.EphemeralPG（已执行角色与全部迁移）。"""
+async def running_stack(pg, model: ScriptedModel, *, register: bool = True, before_publish: Callable | None = None):
+    """pg：pgharness.EphemeralPG（已执行角色与全部迁移）。
+    before_publish(pg)：三科登记之后、内容发布之前再登记一点内容（复测切片的合成题，retest_slice.Preparation.register；
+    发布后登记会静默写 0 行）；只在 register 时调用。"""
     # 插件契约 1.0.0（2026-10-09）与 learning-internal v1（2026-10-20，LT-04 删除了 LEARNING_INTERNAL_V1）都已签字：
     # 联调期间显式关掉候选版开关，证明插件侧缺省不靠它；结束后恢复（不影响同一 pytest 会话里的其他测试）
     previous = {k: os.environ.get(k) for k in ("STARBUDDY_ALLOW_CANDIDATE_CONTRACT",)}
     os.environ.pop("STARBUDDY_ALLOW_CANDIDATE_CONTRACT", None)
     try:
-        async with _stack(pg, model, register=register) as st:
+        async with _stack(pg, model, register=register, before_publish=before_publish) as st:
             yield st
     finally:
         for k, v in previous.items():
@@ -254,10 +257,12 @@ async def running_stack(pg, model: ScriptedModel, *, register: bool = True):
 
 
 @asynccontextmanager
-async def _stack(pg, model: ScriptedModel, *, register: bool):
+async def _stack(pg, model: ScriptedModel, *, register: bool, before_publish: Callable | None = None):
     connlog = ConnectionLog(pg)
     if register:
         register_content(pg)
+        if before_publish is not None:
+            before_publish(pg)
     # 合成掌握配置（KGE-04 第二步 PR 3）：合成数学地图、打标与内容版本绑定；复测由 platform.retest_task 驱动（mastery.py）
     pg.psql(mastery_setup.seed_sql())
     # 计量夹具（LT-04）：学习服务写入前核对计量；联调不经 BFF，由测试库里的 learningtest.provision_meter 代建预留与自练计次（replay.py）

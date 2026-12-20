@@ -26,6 +26,19 @@
 | rerun_same_result | 通过 |
 | db_clients_only_learning_and_admin | 通过 |
 | metering_via_bff | 通过 |
+| retest_via_admitted_slice | 通过 |
+
+## 复测切片（已准入的合成题）
+
+- 基线 20 名学生如实 0 次复测（诊断无判分、联调的 6 道阿鸦题未准入 → 判分待复核，证据不计入）。本节在基线全部断言之后另建合成切片学生 4 名，只做 8 道已准入的合成阿鸦题（SYN-RT-*，经发布闸门签到 admitted），复测由 platform.retest_task 驱动：执行 2 次，明细见 `retest_slice.csv`，断言见 checks.json 的 retest_via_admitted_slice。
+- 切片的阿鸦进程只在自己的进程环境里开候选版开关，仅为读合成内容包副本；副本的准入决定记录是全零占位摘要，不是真实准入依据（只在一次性库）。
+
+| 学生 | 用例 | 复测轮任务 | hint_followup | 执行复测 | 复测判定 | 计入重放 |
+|---|---|---|---|---|---|---|
+| R01 | 同一节点两道不同的题独立做对 → 到“执行” → rung0 复测 → 复测做对 | 1 | 0 | 1 | correct | true |
+| R02 | 同上（另一节点），复测做错 | 2 | 0 | 1 | incorrect | true |
+| R03 | 两道都用 3 级提示做对 → hint_heavy，只建 hint_followup，联调调度不执行（反例） | 0 | 2 | 0 | — | — |
+| R04 | 两道都做错 → 没有复测轮任务（反例） | 0 | 0 | 0 | — | — |
 
 ## 数据文件 SHA-256
 
@@ -34,7 +47,8 @@
 - `nodes.csv` 636a37eed85e6f74d17006f3e2f5308a68a25386f731be566a6bba27497932f3
 - `retests.csv` f9283cf27316e9ea2c1e263f0d88eb8d7ff3d3a28b437d17bf67c8c3ce57a7f4
 - `bff_slice.csv` 129e349bd6308a5f9c389cd6d2f658ffc0dffc1e578dc7fd5fd71d323eaf2be6
-- `checks.json` 3c42b1316db8be2deea5ac76f7c183287a4e71c0bf724be3578dd99bd1484522
+- `retest_slice.csv` 10026d676b00977d96a3e664b7b0cb0f4e8e3c1b41a8b0f32c4d3f8ab966408a
+- `checks.json` 5e8bd85b50d73c390d0cabd21169ec19938543b8a41de5de4de3c6b0bbecbd87
 
 ## 星图截图
 

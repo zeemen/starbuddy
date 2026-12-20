@@ -22,7 +22,7 @@
   "seed": 20260930,
   "students": 20
  },
- "commit": "b9417f4884c20bb2115ef06c88cb69482f8d5d0a",
+ "commit": "2e24542bfa1403339bcf0357668f55361bad6753",
  "contracts": {
   "learning-internal": "1.2.0",
   "plugin-api": "1.0.0",
@@ -32,6 +32,12 @@
  "model_route": "test 环境假供应商（合成判定），不是任何真实模型",
  "notice": "合成联调，不是内测结论",
  "retest_scheduler": "retest_task（KGE-04 第二步真实调度；联调合成掌握配置：数学 synthetic-test 未签字、rung0 间隔 0，知行与文砺不配置）",
+ "retest_slice": {
+  "admission_basis": "合成内容包副本的准入决定记录是占位（全零 sha256 摘要、导出编号 SYN-EXPORT-RT-PLACEHOLDER、合成审核员），不是真实准入依据；只在一次性库",
+  "candidate_flag": "切片的阿鸦进程开候选版开关（STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1）仅为读合成内容包副本（AYA_CONTENT_PACK）；学习服务对它仍发 1.0.0；基线阿鸦进程不开开关、不变",
+  "items": "8 道 SYN-RT-* 填空题（自拟题干与答案，来源 self_authored、授权 cleared、审核等级 Q2），在一次性库里登记到草稿内容版本、发布后经发布闸门（sign_admission → change_admission）签到 admitted",
+  "what": "基线断言之后另跑：4 名合成切片学生 R01–R04 只做已准入的合成阿鸦题，复测由 platform.retest_task 驱动（明细 retest_slice.csv）"
+ },
  "starmap_screenshot": {
   "how": "make gate0-evidence GATE0_STARMAP=1 时生成（status = captured / failed）；未带时不截图、不删已有截图",
   "page_version": "星图 v0（3-H），掌握未写库，无点亮星；H5 合入后重截",
