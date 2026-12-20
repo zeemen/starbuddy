@@ -191,8 +191,8 @@ PRESENT: dict[str, list[tuple[str, str, str]]] = {
     "不过共享库白名单": [(PI, 'projected = project_presented_item(data.get("result"))', 'projected = data.get("result")')],
     "第二道白名单不核键": [(PI, "if set(view) - VIEW_KEYS or not", "if not")],
     "第二道白名单不核富文本": [(PI, "        cleaned = project_presented_item(probe)\n", "        cleaned = probe\n")],
-    "withheld 也当有题面": [(PI, ' or projected["content_state"] != "complete"', "")],
-    "版权未核或受限也当有题面": [(PI, ' or projected["license_state"] not in SHOWABLE_LICENSES', "")],
+    "withheld 也当有题面": [(PI, '    if projected["content_state"] != "complete":\n        return "withheld"\n', "")],
+    "版权未核或受限也当有题面": [(PI, '    if projected["license_state"] not in SHOWABLE_LICENSES:\n        return "restricted" if', '    if False:\n        return "restricted" if')],
     "版权未核也当有题面": [(PI, 'SHOWABLE_LICENSES = frozenset({"original", "licensed", "public"})',
                        'SHOWABLE_LICENSES = frozenset({"original", "licensed", "public", "unverified"})')],
     "适配器故障当作没有题面（不可重试）": [(PI, '            raise IngestError(503, "ITEM_VIEW_UNAVAILABLE", "item view is temporarily unavailable", retryable=True) from None',
@@ -218,6 +218,17 @@ PRESENT: dict[str, list[tuple[str, str, str]]] = {
                               "            return await self.fetch(subject, item_id)\n        return view")],
     "合成路径也走异步取题面": [(PI, "    return _accept(presenter.present(subject, item_id), formats)",
                      "    return dict(_accept(presenter.present(subject, item_id), formats) or {}, rich=None)")],
+    # 没有题面按原因计数（specs/present-item-contract lessons 待人确认 10；metrics.ITEM_VIEW_MISSING）
+    "没有题面不计数": [(PI, "        metrics.ITEM_VIEW_MISSING.labels(subject=subject, outcome=reason).inc()\n", "        pass\n")],
+    "受限计成版权未核": [(PI, 'return "restricted" if projected["license_state"] == "restricted" else "unverified"', 'return "unverified"')],
+    "题干缺失计成版权未核": [(PI, '        return "withheld"\n', '        return "unverified"\n')],
+    "题干缺失排在版权前": [(PI, '    if projected["license_state"] not in SHOWABLE_LICENSES:\n        return "restricted" if projected["license_state"] == "restricted" else "unverified"\n    if projected["content_state"] != "complete":\n        return "withheld"\n',
+                     '    if projected["content_state"] != "complete":\n        return "withheld"\n    if projected["license_state"] not in SHOWABLE_LICENSES:\n        return "restricted" if projected["license_state"] == "restricted" else "unverified"\n')],
+    "题号不认计成没有方法": [(PI, 'UPSTREAM_REASON = {"ITEM_NOT_FOUND": "not_found", ', "UPSTREAM_REASON = {")],
+    "请求不合契约不计数": [(PI, '            count_missing(subject, "invalid_request")\n', "")],
+    "可重试的故障也计数": [(PI, '            raise IngestError(503, "ITEM_VIEW_UNAVAILABLE"', '            count_missing(subject, "not_found")\n            raise IngestError(503, "ITEM_VIEW_UNAVAILABLE"')],
+    "缓存命中也计数": [(PI, "        if found:\n            return view\n        view = await self._call(",
+                   "        if found:\n            if view is None:\n                count_missing(subject, \"not_found\")\n            return view\n        view = await self._call(")],
 }
 
 

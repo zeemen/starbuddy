@@ -48,6 +48,12 @@ PLAN_MAP_VERSION_CHECK = obs.counter("starbuddy_learning_plan_map_version_check_
 # 今日计划的平台侧核对（specs/t03-conformance-other-methods 第四节）：别科前缀与未登记的引用照旧静默丢弃，只在这里计数
 PLAN_DROPPED_REFS = obs.counter("starbuddy_learning_plan_dropped_refs_total",
                                 "今日计划里因别科前缀或未登记而丢弃的题目与能力点引用（只计数、不拒收）", ("subject",))
+# 题面取不到（specs/present-item-contract lessons 待人确认 10，learning/present_item.py）：适配器来源下一道题按“没有题面”处理的原因。
+# outcome = not_implemented（适配器没有 present_item：停在 1.0 的学科、未知路由、501）/ not_found（题号、内容版本或学科适配器不认）/
+# withheld（题库没有可展示的题干）/ unverified、restricted（版权未核、受限）/ unsupported_type（平台不展示的题型，或简答没有文本作答与字数上限）/
+# invalid_request（登记的题号或内容版本不合契约）。按适配器响应计（同一内容版本命中缓存不再计），不按学生请求
+ITEM_VIEW_MISSING = obs.counter("starbuddy_learning_item_view_missing_total",
+                                "适配器来源下按“没有题面”处理的题（按原因；调用方回 501 PRESENTER_UNAVAILABLE）", ("subject", "outcome"))
 # 再练、复测道法作答判分后的过程诊断（specs/zhixing-process-diagnose-trigger，learning/process_after.py）：
 # outcome = ok（写入）/ dedup（幂等回放）/ error（拒收或出错）/ timeout（沿用 obs.ENUMS 的结果枚举）；失败不影响作答，只靠这个计数发现漏跑
 PROCESS_DIAGNOSE = obs.counter("starbuddy_learning_process_diagnose_total",

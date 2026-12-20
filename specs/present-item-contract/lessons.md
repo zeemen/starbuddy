@@ -41,6 +41,14 @@
 8. 前端可排版的 LaTeX 命令表（web 与 BFF 各一份，对拍测试锁住）由谁维护。
 9. 诊断事务外预取最多重试 4 次是否合适。
 10. 停在 1.0 的学科调 `present_item` 一律当“没有题面”，目前没有单独的告警或计数。
+    **已补计数（2026-12-20）**：`starbuddy_learning_item_view_missing_total{subject, outcome}`（learning/metrics.py，登记在
+    deploy/observability/metrics-inventory.yaml）。原因：`not_implemented`（适配器没有 present_item：停在 1.0、未知路由、任何 501）、
+    `not_found`（题号、内容版本或学科不认）、`withheld`（题库没有可展示的题干）、`unverified` / `restricted`（版权未核、受限）、
+    `unsupported_type`（只在第二道白名单出现，经契约到不了）、`invalid_request`（登记的内容版本不合契约，不问适配器）。
+    版权排在题干缺失之前：契约规定受限的题不带题干，先看题干就永远计不出 restricted。只数适配器的回答（缓存命中不再计），
+    不按学生请求；调用方不收的题型（_accept 过滤）不计。结果枚举（obs ENUMS 的 outcome）在学习、洞察、知识三份 obs.py 与
+    BFF metrics.ts 里同步加了这 7 个取值（deploy/tests/test_obs_shared.py 核对）。变异：practice_mutations“题面来源”组新增 8 条。
+    **待人确认**：要不要加告警（例如某科 not_implemented 持续增长，说明题面开关开了但适配器停在 1.0）、阈值多少；本次只计数，没有加告警规则。
 11. 诊断路径的选项键要不要也放开到 `[A-Za-z0-9]{1,8}`（现在只认单个大写字母，阿鸦只用 A–D）。
 
 ## 经验
