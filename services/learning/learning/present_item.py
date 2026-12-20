@@ -17,7 +17,8 @@ adapter 不再要求候选契约开关；本模块构造时仍核对共享库放
 学科（specs/zhixing-practice-subjective）：present_view / present_cached 按调用方给的题型集合过滤，缺省只认 CLASSIC（单选、多选、填空）。
 题库里没有可展示的题干（content_state = withheld）、版权未核或受限、调用方不收的题型、或适配器没有这个方法
 （停在 1.0 的学科：CONTRACT_VERSION_UNSUPPORTED、404 INVALID_REQUEST、任何 501）时返回 None：调用方回 501
-PRESENTER_UNAVAILABLE，平台不自行补写题面。
+PRESENTER_UNAVAILABLE，平台不自行补写题面。按原因计数（metrics.ITEM_VIEW_MISSING，specs/present-item-contract lessons 待人确认 10）：
+每次真正问过适配器（或请求不合契约）而得到“没有题面”时计一次，原因见 missing_reason / UPSTREAM_REASON；缓存命中不再计。
 取题面是网络调用，不放在数据库事务与 advisory 锁里：事务内只用 present_cached 查缓存，没命中抛 ViewNotCached，
 调用方回滚后在事务外 present_view 预取、再重做（审查建议 7；learning/diagnosis/service.py）。
 """
@@ -34,6 +35,7 @@ import httpx
 from starbuddy_contract.checks import ContractViolation
 from starbuddy_contract.present import plain_text, project_presented_item
 
+from . import metrics
 from .adapter_client import call_adapter
 from .config import AdapterTarget
 from .contract import UnsupportedContractVersion, plugin_contract
@@ -53,6 +55,9 @@ RICH_KEYS = frozenset({"stem", "options"})
 # 停在 1.0 的学科（例如文砺）不认 1.1.0（审查建议 8）
 NOT_PRESENTABLE = frozenset({"ITEM_NOT_FOUND", "CONTENT_VERSION_NOT_FOUND", "DISCIPLINE_NOT_SUPPORTED", "METHOD_NOT_IMPLEMENTED",
                              "CONTRACT_VERSION_UNSUPPORTED"})
+# 上游拒绝 → 计数原因（not_presentable 为真时）：题号、内容版本、学科不认算 not_found；其余（方法不在、契约版本不认、未知路由、501）
+# 都是“适配器没有 present_item”（停在 1.0 的学科）
+UPSTREAM_REASON = {"ITEM_NOT_FOUND": "not_found", "CONTENT_VERSION_NOT_FOUND": "not_found", "DISCIPLINE_NOT_SUPPORTED": "not_found"}
 
 ContentVersionOf = Callable[[str, str], Awaitable[dict | None]]
 
@@ -82,11 +87,36 @@ def require_candidate() -> None:
         raise RuntimeError("LEARNING_PRESENT_ITEM_SOURCE=adapter 需要插件契约 1.1.0，共享库没有放行这一版") from None
 
 
-def adapter_view(projected: dict) -> ItemView | None:
-    """契约题面（已过共享库白名单）→ 诊断与再练的题面视图。不能展示的返回 None。"""
+def missing_reason(projected: dict) -> str | None:
+    """契约题面（已过共享库白名单）为什么不能展示；能展示返回 None。顺序：版权、题干缺失、题型（同一道题只计一个原因）。
+    版权在前：契约规定受限的题不带题干（content_state 必为 withheld），先看题干就永远计不出 restricted。"""
+    if projected["license_state"] not in SHOWABLE_LICENSES:
+        return "restricted" if projected["license_state"] == "restricted" else "unverified"
+    if projected["content_state"] != "complete":
+        return "withheld"
     fmt = FORMAT_OF.get(projected["item_type"])
-    if fmt is None or projected["content_state"] != "complete" or projected["license_state"] not in SHOWABLE_LICENSES:
+    if fmt is None:
+        return "unsupported_type"
+    if fmt == "text":
+        af = projected["answer_format"]
+        if af.get("kind") != "text" or "max_length" not in af:
+            return "unsupported_type"  # 简答却不是文本作答、或没有字数上限
+    return None
+
+
+def count_missing(subject: str, reason: str) -> None:
+    """“没有题面”按（学科、原因）计数；计数出任何错都只丢这一条，不影响取题面。"""
+    try:
+        metrics.ITEM_VIEW_MISSING.labels(subject=subject, outcome=reason).inc()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def adapter_view(projected: dict) -> ItemView | None:
+    """契约题面（已过共享库白名单）→ 诊断与再练的题面视图。不能展示的返回 None（原因见 missing_reason）。"""
+    if missing_reason(projected) is not None:
         return None
+    fmt = FORMAT_OF[projected["item_type"]]
     stem = projected["stem"]
     view = ItemView(format=fmt, stem="\n".join(plain_text(p["runs"]) for p in stem))
     rich: dict = {"stem": [{"type": "paragraph", "runs": [dict(r) for r in p["runs"]]} for p in stem]}
@@ -95,10 +125,7 @@ def adapter_view(projected: dict) -> ItemView | None:
         view["options"] = [{"key": o["key"], "text": plain_text(o["content"])} for o in opts]
         rich["options"] = [{"key": o["key"], "content": [dict(r) for r in o["content"]]} for o in opts]
     elif fmt == "text":
-        af = projected["answer_format"]
-        if af.get("kind") != "text" or "max_length" not in af:
-            return None  # 简答却不是文本作答、或没有字数上限：不展示
-        view["max_length"] = min(af["max_length"], MAX_TEXT)   # 契约允许到 20000；平台与知行适配器都只收 4000 字
+        view["max_length"] = min(projected["answer_format"]["max_length"], MAX_TEXT)   # 契约允许到 20000；平台与知行适配器都只收 4000 字
     view["rich"] = rich
     return clean_adapter_view(view)
 
@@ -214,12 +241,14 @@ class AdapterItemSource:
         req = {"context": {"request_id": str(uuid.uuid4()), "contract_version": CONTRACT, "subject": subject, "data_class": "L1"},
                "item_ref": item_ref, "content_version": dict(cv)}
         if contract.validate("PresentItemRequest", req):
+            count_missing(subject, "invalid_request")
             return None  # 题号或内容版本不合契约（例如登记的内容版本不全）：这道题没有题面
         self.calls += 1
         try:
             data = await call_adapter(self.client, target, "present_item", req, self.timeout)
         except IngestError as e:
             if not_presentable(e):
+                count_missing(subject, UPSTREAM_REASON.get(e.upstream_code or "", "not_implemented"))
                 return None
             raise IngestError(503, "ITEM_VIEW_UNAVAILABLE", "item view is temporarily unavailable", retryable=True) from None
         if contract.validate("PresentItemResponse", data) or data.get("contract_version") != CONTRACT:
@@ -230,6 +259,10 @@ class AdapterItemSource:
             raise IngestError(502, "ADAPTER_RESULT_REJECTED", "adapter item view is outside the whitelist") from None
         if projected["item_ref"] != item_ref:
             raise IngestError(502, "ADAPTER_RESULT_REJECTED", "adapter returned another item")
+        reason = missing_reason(projected)
+        if reason is not None:
+            count_missing(subject, reason)
+            return None
         try:
             return adapter_view(projected)
         except ValueError:

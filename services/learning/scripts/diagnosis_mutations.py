@@ -139,7 +139,7 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "文本作答收选择题形状": [(SV, '            t = answer.get("text")\n            if not isinstance(t, str) or not t.strip() or len(t) > view["max_length"]:',
                         '            t = answer.get("text") or "x"\n            if not isinstance(t, str) or not t.strip() or len(t) > view["max_length"]:')],
     "题型过滤失效（再练、复测也拿到简答题面）": [(PI, 'return view if view is not None and view["format"] in formats else None', "return view")],
-    "简答题面不封顶 4000 字": [(PI, 'view["max_length"] = min(af["max_length"], MAX_TEXT)', 'view["max_length"] = af["max_length"]')],
+    "简答题面不封顶 4000 字": [(PI, 'view["max_length"] = min(projected["answer_format"]["max_length"], MAX_TEXT)', 'view["max_length"] = projected["answer_format"]["max_length"]')],
     "合成题面不带道法夹具": [(APP, "presenter = SyntheticPresenter(settings.env, extra=(daofa,))", "presenter = SyntheticPresenter(settings.env)")],
     "道法夹具带上前置边": [(SRC, 'for e in doc["edges"] if e["strength"] == "strong"]', 'for e in doc["edges"] if e["strength"] != "weak"]')],    "诊断作答核对方法写成 grade": [(LM, 'reservation_key, method="diagnose",', 'reservation_key, method="grade",')],
     "诊断作答不核对计量": [(SV, "recorded, _ = await self.ingest.ingest(\"grade\", body, GRADE_VERSION, meter=self._meter(s))",
