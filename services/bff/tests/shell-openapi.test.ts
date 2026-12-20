@@ -18,7 +18,7 @@ import { ENTRY_ROUTES } from '../src/http/entry-routes.ts';
 import { FAMILY_GOALS_ROUTES } from '../src/http/family-goals-routes.ts';
 import { MONTHLY_PLAN_ROUTES } from '../src/http/monthly-plan-routes.ts';
 import { ALLOW_AFTER_EXIT, INTERNAL_TEST_ROUTES } from '../src/http/internal-test-routes.ts';
-import { operations, SPEC_FILES } from './openapi-ops.ts';
+import { operations, SPEC_FILES, undocumentedStatuses, type Op } from './openapi-ops.ts';
 
 // 路由表 + 信任界面路由（SIE-03 PR③，按开关注册；接口定义在 openapi/trust.v0.yaml）+ 星图 v1（H5，开关 starmap_v1；openapi/star-map.v1.yaml）
 // + 错题再练（开关 practice；openapi/practice.v0.yaml）+ 复测与验证题（开关 retest；openapi/retest.v0.yaml，KGE-05）
@@ -320,4 +320,12 @@ test('接口定义的状态码从路由表推出（六份 yaml）：要会话 40
     if (r.rateLimits.length > 0) assert.ok(s.has('429'), `${k} 429`);
     if (r.body) assert.ok(s.has('422'), `${k} 422`);
   }
+});
+
+test('状态码逐条对照（集成测试夹具 close() 时用，真实接口定义的对照在各集成测试里）：回过却没写的列出来；500 与写过的不算；没有操作的单列', () => {
+  const op = (statuses: string[]): Op => ({ auth: 'student', buckets: null, notSelf: null, statuses: new Set(statuses), file: 'x.v0.yaml' });
+  const ops = new Map([['GET /bff/v0/a/{id}', op(['200', '404'])], ['POST /bff/v0/a', op(['201', '422'])]]);
+  assert.deepEqual(undocumentedStatuses(['GET /bff/v0/a/{id} 200', 'GET /bff/v0/a/{id} 404', 'POST /bff/v0/a 422', 'POST /bff/v0/a 500'], ops), []);
+  assert.deepEqual(undocumentedStatuses(['GET /bff/v0/a/{id} 422', 'GET /bff/v0/a/{id} 422', 'POST /bff/v0/a 409', 'GET /bff/v0/b 200'], ops), [
+    'GET /bff/v0/a/{id} 422（x.v0.yaml）', 'GET /bff/v0/b：接口定义里没有这个操作', 'POST /bff/v0/a 409（x.v0.yaml）']);
 });
