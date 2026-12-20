@@ -212,6 +212,7 @@ export function statusClass(code: number): string {
 export function observeHttp(route: string, method: string | undefined, status: number, ms: number): void {
   try {
     const m = (method ?? '').toUpperCase();
+    httpTesting.onObserve?.(route, m, status);
     const labels = { service: SERVICE, route, method: METHODS.has(m) ? m : 'other' };
     httpRequests.inc({ ...labels, status_class: statusClass(status) });
     httpDuration.observe(labels, Math.max(0, ms) / 1000);
@@ -219,6 +220,10 @@ export function observeHttp(route: string, method: string | undefined, status: n
     // 标签不合格等：不记这一条
   }
 }
+
+// 测试钩子：每个 HTTP 响应的路由模板、方法与状态码（只在测试里设置；生产不设）。集成测试夹具（tests/shell-harness.ts）
+// 用它核对“路由实际回过的状态码都写进了接口定义”（specs/sie-03-dispute-reconcile lessons：逐条 handler 的状态码对照）
+export const httpTesting: { onObserve?: (route: string, method: string, status: number) => void } = {};
 
 // 测试钩子：模拟计数出错、记录计数时机（只在测试里设置；生产不设）
 export const meterTesting: { fail: boolean; onObserve?: (step: string) => void } = { fail: false };

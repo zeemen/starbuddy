@@ -11,8 +11,24 @@ import { loadAuthConfig, randomKeys, type AuthConfig, type Keys } from '../src/h
 import type { ShellDeps } from '../src/http/routes.ts';
 import { createShellServer } from '../src/http/server.ts';
 import { CaptureSmsSender } from '../src/http/sms.ts';
+import { httpTesting } from '../src/observability/metrics.ts';
+import { undocumentedStatuses } from './openapi-ops.ts';
 
 export const ORIGIN = 'http://shell.test';
+
+/**
+ * 这个测试进程里经夹具起的服务实际回过的（方法、路由模板、状态码）。close() 时与接口定义（openapi/*.yaml）逐条对照：
+ * 回过却没写进接口定义的状态码让这个测试文件失败（500 与没匹配上路由的请求不算）。
+ */
+const observed = new Set<string>();
+httpTesting.onObserve = (route, method, status) => { if (route !== 'unmatched') observed.add(`${method} ${route} ${status}`); };
+
+/** 对照一次并清空；有缺口时抛错（列出全部缺口） */
+export function assertObservedStatusesDocumented(): void {
+  const gaps = undocumentedStatuses(observed);
+  observed.clear();
+  if (gaps.length > 0) throw new Error(`路由回过、接口定义里没写的状态码：\n${gaps.join('\n')}`);
+}
 
 export interface Sess { token: string; csrf: string }
 
@@ -127,6 +143,7 @@ export async function startShell(pool: pg.Pool, su: pg.Pool,
     close: async () => {
       server.closeAllConnections();
       await new Promise<void>((r) => server.close(() => r()));
+      assertObservedStatusesDocumented();
     },
   };
 }

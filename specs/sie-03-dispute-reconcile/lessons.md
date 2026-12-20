@@ -273,6 +273,13 @@
   human_review_required），不合按不可用（503）。单测 + 2 条变异。契约 L2：`interval_level` 注释写明与契约、0034 三处同步。
   契约 L3：trust.v0.yaml 的考试安排与成绩补 409（导出补 409、两个 GET 补 429、问题码补 `REAUTH_REQUIRED`）；`shell-openapi` 新增测试：
   handler 用到的问题码都在枚举里且状态码出现在接口里，每条路由按路由表列出 401 / 403 / 404 / 422 / 429（逐条 handler 的状态码对照没做）。
+  **补做（2026-12-20）**：集成测试夹具（`services/bff/tests/shell-harness.ts`）经 `httpTesting.onObserve`（`src/observability/metrics.ts`，
+  只在测试里设置）记下每个响应的（方法、路由模板、状态码），`close()` 时与 `openapi/*.yaml` 逐条对照（`tests/openapi-ops.ts`
+  的 `undocumentedStatuses`），回过却没写的状态码让该测试文件失败；500 与没匹配上路由的请求不算。首次对照全部集成测试：约 460 组
+  （方法、路由、状态码）里只有一处缺口——`GET …/diagnosis/sessions/{session_id}` 的 422（学习服务回约定之外的确定拒绝，例如内部令牌被拒，
+  `fromFailure` 统一回 INVALID；授权矩阵的假学习服务就是这样回的），已写进 diagnosis.v0.yaml。变异 `BFFMUT_FILTER=状态码对照：`。
+  **待人确认**：取当前题这类 GET 遇到学习服务约定之外的 4xx，是维持 422 INVALID（现状，已写进接口定义），还是改回 503 不可用（对学生更准确：
+  这是服务端配置问题，不是请求不合法）。改的话是 BFF 行为变更，另开 PR。
 - 契约 L5（补记）：**异议列表是 BFF 直读 `insight.dispute`**（0032 列授权 + RLS），契约没有列表工具；判断可见性的核对实际是三次——
   BFF（库里同条件）、洞察服务（预检）、`insight.raise_dispute`。
 - 契约 M2：维持现状（开关关闭），已登记。

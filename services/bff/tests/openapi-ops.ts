@@ -42,3 +42,20 @@ export function operations(): Map<string, Op> {
   }
   return out;
 }
+
+/**
+ * 路由实际回过、接口定义里却没写的状态码（specs/sie-03-dispute-reconcile lessons：逐条 handler 的状态码对照）。
+ * seen 的每一项是 “METHOD 路由模板 状态码”（模板与接口定义的路径同形，如 /bff/v0/students/{student_id}/...）。
+ * 500 不对照（意外错误不写进接口定义）；路由模板在接口定义里找不到操作的也列出来（“没有操作”）。
+ */
+export function undocumentedStatuses(seen: Iterable<string>, ops: Map<string, Op> = operations()): string[] {
+  const out = new Set<string>();
+  for (const entry of seen) {
+    const [method, route, status] = entry.split(' ');
+    if (!method || !route || !status || status === '500') continue;
+    const op = ops.get(`${method} ${route}`);
+    if (!op) out.add(`${method} ${route}：接口定义里没有这个操作`);
+    else if (!op.statuses.has(status)) out.add(`${method} ${route} ${status}（${op.file}）`);
+  }
+  return [...out].sort();
+}
