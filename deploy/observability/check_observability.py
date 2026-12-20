@@ -47,7 +47,8 @@ REQUIRED_ALERTS = {
     "StarbuddyCertExpiringSoon": "证书", "StarbuddyDiskLow": "磁盘",
     "StarbuddyStagingOtpRevokeAuditFailed": "退出测试作废白名单条目的审计写失败（LT-06）",
     "StarbuddyModelCallLogWriteFailed": "模型调用记录写库失败（PLT 调用记录落库）", "StarbuddyModelCallLogDropped": "模型调用记录队列满丢弃",
-    "StarbuddyProcessDiagnoseFailing": "判分后过程诊断失败多（specs/zhixing-process-diagnose-staging）"}
+    "StarbuddyProcessDiagnoseFailing": "判分后过程诊断失败多（specs/zhixing-process-diagnose-staging）",
+    "StarbuddyItemViewNotImplemented": "题面来源是适配器但该科适配器没有 present_item（specs/present-item-contract 待人确认 10）"}
 REQUIRED_DASHBOARDS = {"starbuddy-overview": "总览", "starbuddy-model-cost": "模型与成本", "starbuddy-metering": "计量",
                        "starbuddy-learning-pipeline": "学习链路"}
 
