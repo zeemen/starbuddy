@@ -1,6 +1,6 @@
 // 导出包下载（冲刺 5-H，开关 data_rights）：数据权利页以 fetch 提交（CSRF、导出任务 ID、一次性下载凭据）→ 本路由核对 CSRF（表单 = cookie）
 // 与会话（家长、且路径里的孩子在会话的已绑定孩子里）→ 转 BFF 兑换（BFF 再核凭据、任务、学生、发起账号、有效绑定与删除状态，
-// 兑换一次即作废）→ 原样返回导出包：no-store、按附件下载、nosniff。凭据失效、已用过、不是本人、不是已绑定家长：404
+// 响应写完才作废，中途断开解除占用、有效期内可再用，每张凭据最多占用 3 次，specs/export-download-voucher）→ 原样返回导出包：no-store、按附件下载、nosniff。凭据失效、已用过、不是本人、不是已绑定家长：404
 // （页面提示重新生成）；会话失效 401。开关关时 404（不读会话、不发请求）。只接受 POST：其他方法一律 404 + no-store，凭据不进地址栏与日志。
 import { actionSession, pageSession } from '../../../../../lib/session.ts';
 import { downloadExport } from '../../../../../lib/trust-api.ts';
