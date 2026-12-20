@@ -120,13 +120,25 @@ def test_exam_type_mapping_covers_migration_0022():
     assert set(MONTHLY_EXAM_TYPES) == db
 
 
-def test_dispute_steps_match_migration_0032():
-    sql = (MIG / "0032_insight__dispute.up.sql").read_text(encoding="utf-8")
-    body = sql.split("CREATE FUNCTION insight.dispute_step_allowed", 1)[1].split(") t(k, f, s, c)", 1)[0]
+def _step_rows(path, marker: str) -> set:
+    sql = path.read_text(encoding="utf-8")
+    body = sql.split(marker, 1)[1].split(") t(k, f, s, c)", 1)[0]
     rows = set()
     for k, f, s, c in re.findall(r"\('([a-z_]+)',\s*(NULL(?:::text)?|'[a-z_]+'),\s*'([a-z_]+)',\s*(NULL(?:::text)?|'[a-z_]+')\)", body):
         rows.add((k, None if f.startswith("NULL") else f.strip("'"), s, None if c.startswith("NULL") else c.strip("'")))
-    assert rows == set(STEPS) and len(rows) == 16
+    return rows
+
+
+def test_dispute_steps_match_latest_migration():
+    """流转表以最新定义它的迁移为准（0091 全量重写 0032 的表、多一行）；0091 down 恢复的正好是 0032 的 16 行"""
+    defining = sorted(p for p in MIG.glob("*.up.sql") if "FUNCTION insight.dispute_step_allowed" in p.read_text(encoding="utf-8"))
+    assert [p.name[:4] for p in defining] == ["0032", "0091"], "新迁移改了流转表：同步 dispute.STEPS 与这里"
+    v32 = _step_rows(MIG / "0032_insight__dispute.up.sql", "CREATE FUNCTION insight.dispute_step_allowed")
+    v91 = _step_rows(defining[-1], "CREATE OR REPLACE FUNCTION insight.dispute_step_allowed")
+    down91 = _step_rows(MIG / "0091_insight__dispute_below_claim.down.sql", "CREATE OR REPLACE FUNCTION insight.dispute_step_allowed")
+    assert len(v32) == 16 and down91 == v32
+    assert v91 - v32 == {("i_know", "verifying", "resolved_unsupported", "verification_below_claim")} and v32 <= v91
+    assert v91 == set(STEPS) and len(v91) == 17
 
 
 def test_code_sets_match_migrations():

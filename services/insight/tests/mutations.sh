@@ -222,6 +222,11 @@ M=(
   $'验证任务不带判断的层次\tinsight/store_sie03.py\t                                                 cognitive_level=level if isinstance(level, str) else None)\t                                                 cognitive_level=None)\ttests/test_kge04_db.py'
   $'事务回滚后不撤销已建任务\tinsight/store_sie03.py\t                failed = await scheduler.cancel(stu, ids)\t                failed = 0\ttests/test_kge04_db.py'
   $'调学习服务没有总时长上限\tinsight/dispute.py\t            return await asyncio.wait_for(go(), self.total_timeout)\t            return await go()\ttests/test_kge04_db.py'
+  # T28 PR 3：“我其实会”冲突结案（迁移 0091）
+  $'冲突结案：判断已推翻也不结案\tinsight/store_sie03.py\t                    elif r["kind"] == "i_know" and r["status"] == "verifying" and r["claim_status"] == "refuted":\t                    elif False:\ttests/test_sie03_db.py'
+  $'冲突结案：库里没有 0091 时整轮回滚\tinsight/store_sie03.py\t                        except asyncpg.CheckViolationError:\n                            counts["i_know_stuck"] += 1\t                        except ZeroDivisionError:\n                            counts["i_know_stuck"] += 1\ttests/test_sie03_db.py'
+  $'冲突结案：结案后仍计 stuck\tinsight/store_sie03.py\t                            counts["i_know_below_claim"] += 1\n\t                            counts["i_know_below_claim"] += 1\n                            counts["i_know_stuck"] += 1\n\ttests/test_sie03_db.py'
+  $'冲突结案：流转表漏掉新行\tinsight/dispute.py\t    ("i_know", "verifying", "resolved_unsupported", "verification_below_claim"),\n\t\ttests/test_sie03_units.py'
   # T28 PR 2：“那次只是失误”的同单元练习（specs/t28-dispute-followups）
   $'失误练习不建\tinsight/store_sie03.py\t                    if d["fresh"] and unit is not None:\t                    if False:\ttests/test_kge04_db.py'
   $'失误练习在原样返回的异议上也重建\tinsight/store_sie03.py\t                    if d["fresh"] and unit is not None:\t                    if unit is not None:\ttests/test_kge04_db.py'

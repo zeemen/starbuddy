@@ -4,7 +4,8 @@
   默认 2 道含 1 道变式）；验证结果以 KGE 的掌握行回来（判断生成同一入口 sync_mastery），按 i_know_outcome 结案：
     - 验证门槛高于判断所述 → 学生的异议成立：原判断推翻（verification_refuted），同一事务里按新掌握行重算出新判断（上调）；
     - 与判断所述相同 → 异议不成立：原判断回到成立（verification_supported，需策略已签字；未签字时保持待验证）；
-    - 低于判断所述 → 冲突：0032 的流转表没有对应的结案方式，异议保持验证中，判断按常规生命周期走（lessons 待人确认）；
+    - 低于判断所述 → 冲突：判断按常规生命周期走（推翻）；判断推翻后由 sweep_disputes 以 resolved_unsupported /
+      verification_below_claim 结案（T28 PR 3，迁移 0091）；
     - 没有异议之后的新证据 → 等待。
 - 那次只是失误（one_off_slip）：只有学生本人；只记学生自述（异议行本身，来源 self），不改判断、不产生任何标签；观察期满结案。
   判断是节点判断时另建 1 道同单元练习（T28 PR 2：学习服务 reason = slip_followup，learning-internal 1.2.0 候选），
@@ -34,11 +35,12 @@ KINDS = ("i_know", "one_off_slip", "data_error")
 NEXT_STEP = {"i_know": "verification_scheduled", "one_off_slip": "observe_followups", "data_error": "open_fact_for_correction"}
 FACT_KINDS = ("attempt", "exam_record", "upload")
 ACTIVE = ("open", "verifying")
-# 0032 insight.dispute_step_allowed 的流转表（有测试逐行核对迁移文件）
+# insight.dispute_step_allowed 的流转表（0032，0091 加“验证低于判断所述”一行；有测试逐行核对最新的迁移文件）
 STEPS: frozenset[tuple[str, str | None, str, str | None]] = frozenset({
     ("i_know", None, "open", None), ("i_know", "open", "verifying", None),
     ("i_know", "verifying", "resolved_supported", "verification_supported"),
     ("i_know", "verifying", "resolved_unsupported", "verification_not_supported"),
+    ("i_know", "verifying", "resolved_unsupported", "verification_below_claim"),
     ("i_know", "open", "rejected", "claim_no_longer_visible"), ("i_know", "open", "withdrawn", "withdrawn_by_raiser"),
     ("i_know", "verifying", "withdrawn", "withdrawn_by_raiser"),
     ("one_off_slip", None, "open", None), ("one_off_slip", "open", "resolved_unsupported", "self_statement_recorded"),

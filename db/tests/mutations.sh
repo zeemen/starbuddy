@@ -2128,6 +2128,14 @@ M+=(
   ["失误练习：同一单元可有两条开着的练习"]="DROP INDEX platform.retest_task_open_uq; CREATE UNIQUE INDEX retest_task_open_uq ON platform.retest_task (student_id, subject, node_id, cognitive_level, reason) WHERE status = 'open' AND reason <> 'slip_followup';"
 )
 
+# “我其实会”冲突结案（0091，specs/t28-dispute-followups PR 3）：由 79zzh 发现。DBMUT_FILTER=冲突结案 只跑这一组
+M+=(
+  ["冲突结案：流转表没有 verification_below_claim"]="ALTER FUNCTION insight.dispute_step_allowed(text, text, text, text) RENAME TO dispute_step_allowed_orig; CREATE FUNCTION insight.dispute_step_allowed(p_kind text, p_from text, p_to text, p_code text) RETURNS boolean LANGUAGE sql IMMUTABLE AS \$\$ SELECT insight.dispute_step_allowed_orig(p_kind, p_from, p_to, p_code) AND p_code IS DISTINCT FROM 'verification_below_claim' \$\$; GRANT EXECUTE ON FUNCTION insight.dispute_step_allowed(text, text, text, text) TO starbuddy_insight, starbuddy_authz;"
+  ["冲突结案：从 open 也能以 verification_below_claim 结案"]="ALTER FUNCTION insight.dispute_step_allowed(text, text, text, text) RENAME TO dispute_step_allowed_orig; CREATE FUNCTION insight.dispute_step_allowed(p_kind text, p_from text, p_to text, p_code text) RETURNS boolean LANGUAGE sql IMMUTABLE AS \$\$ SELECT insight.dispute_step_allowed_orig(p_kind, p_from, p_to, p_code) OR (p_kind = 'i_know' AND p_from = 'open' AND p_to = 'resolved_unsupported' AND p_code = 'verification_below_claim') \$\$; GRANT EXECUTE ON FUNCTION insight.dispute_step_allowed(text, text, text, text) TO starbuddy_insight, starbuddy_authz;"
+  ["冲突结案：守卫不要求判断已推翻"]="DO \$m\$ DECLARE src text := pg_get_functiondef('insight.dispute_guard()'::regprocedure); BEGIN IF position(E'= ''verification_below_claim''\\n         AND v_claim IS DISTINCT FROM ''refuted''' IN src) = 0 THEN RAISE EXCEPTION 'mutation target not found'; END IF; EXECUTE replace(src, E'= ''verification_below_claim''\\n         AND v_claim IS DISTINCT FROM ''refuted''', E'= ''verification_below_claim''\\n         AND false'); END \$m\$;"
+  ["冲突结案：守卫退回 0072（resolved_unsupported 一律要求判断成立）"]="DO \$m\$ DECLARE src text := pg_get_functiondef('insight.dispute_guard()'::regprocedure); BEGIN IF position(E'NEW.result_note_code = ''verification_not_supported''\\n         AND v_claim' IN src) = 0 THEN RAISE EXCEPTION 'mutation target not found'; END IF; EXECUTE replace(src, E'NEW.result_note_code = ''verification_not_supported''\\n         AND v_claim', 'v_claim'); END \$m\$;"
+)
+
 # 并行执行（每个变异各起一个一次性 Postgres，互不影响）；DBMUT_JOBS 控制并发数，默认等于 CPU 核数
 JOBS="${DBMUT_JOBS:-$(nproc 2>/dev/null || echo 2)}"
 RES="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-dbmut.XXXXXX")"
