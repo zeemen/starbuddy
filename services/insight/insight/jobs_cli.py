@@ -7,6 +7,7 @@
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs predict (--student <uuid> ... | --all) [--limit 1000]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs reconcile (--student <uuid> ... | --all) [--limit 1000]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs triggers (--student <uuid> ... | --all) [--limit 1000]
+  INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs disputes [--limit 1000]
 
 - sync：判断生成接真实掌握（jobs.sync_mastery_from_db）：读该学生全部当前节点键掌握行，生成与流转判断；
 - sweep：每天的到期扫描（jobs.sweep）：到期的假设 / 成立判断转待验证；另兜底处理被录入人删除的考试记录遗留的考试判断与异议
@@ -37,6 +38,13 @@
   逐个学生写建议（insight.intervention_log，status = suggested，只对 Agent 可见）；不下发（dispatch_triggers 要规则签字与编排层的
   result_ref，本命令不接）。规则参数读 INSIGHT_SIE03（同 predict）；评估不要求签字。--all 取“有成立或假设、未过期判断的全部学生”；
   --limit 是本次最多处理的学生数。输出按规则键分项计新增建议（suggestions）与被核对拒收的学生数（failed）；有拒收时退出码 1。
+- disputes（specs/sie-dispute-sweep-job）：异议定时清理（jobs.sweep_disputes → Sie03Store.sweep_disputes，结案规则、观察天数、结论码不改）：
+  观察期满或判断已终结的“那次只是失误”、判断已终结且事实没有更正的“数据有误”、判断已推翻而仍在验证中的“我其实会”（迁移 0091）各自结案。
+  不按学生（按提出时间取最早的 --limit 条未结束异议），不过处理判据（结案只改异议状态，不生成判断）。配置 INSIGHT_SIE03 同 predict。
+  结案后撤销“那次只是失误”还开着的练习（T28 PR 2）：test 用接口桩；dev 同时设了 INSIGHT_LEARNING_URL 与 INSIGHT_LEARNING_TOKEN
+  （与服务同一口径，令牌至少 32 字符；规则 9：地址只收本机回环）就调学习服务；都没设时只结案、不撤（调度器起的这一轮就是这样：
+  它的变量白名单不收令牌与地址）。输出按结案方式计数，另有 slip_practice_cancelled / slip_practice_cancel_failed 与
+  practice_cancel（on / off：这一轮能不能撤练习）。i_know_stuck 与撤销失败只计数、不改退出码。
 --all 取“有当前节点键掌握行的全部学生”（platform.mastery_estimate，0028 已授洞察服务只读）。
 LT-06：--all 与点名的学生、周报的候选，都只留库层处理判据 platform.student_processing_allowed 为真的（迁移 0059：已退出内部测试、
 已删除、没有有效同意的学生不再同步、不算指标、不出周报）；判据函数不在时（0059 未执行）不过滤。
@@ -84,6 +92,8 @@ SCORED_STUDENTS_SQL = """SELECT DISTINCT p.student_id::text AS student_id FROM i
 CLAIM_STUDENTS_SQL = """SELECT DISTINCT c.student_id::text AS student_id FROM insight.claim c
                          WHERE c.status IN ('hypothesis', 'established') AND c.expires_at > now() ORDER BY 1"""
 _ALL_SQL = {"predict": PLAN_STUDENTS_SQL, "reconcile": SCORED_STUDENTS_SQL, "triggers": CLAIM_STUDENTS_SQL}
+_SIE03_CMDS = frozenset({*_ALL_SQL, "disputes"})  # 读 INSIGHT_SIE03 的子命令
+_LOOPBACK_URL = re.compile(r"https?://(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?/?$")
 
 
 class JobError(Exception):
@@ -202,6 +212,35 @@ def _sie03_config(env: str) -> Any:
         raise JobError(f"SIE-03 配置不可用：{type(e).__name__}") from None
 
 
+def _practice_scheduler(env: str) -> Any:
+    """disputes 撤练习用的学习服务调度器：test 用接口桩（与服务 default_scheduler 同一口径）；dev 两个变量同时设才用真实学习服务
+    （令牌至少 32 字符，地址只收本机回环，规则 9），同时不设返回 None（只结案、不撤）；只设一个、令牌过短、地址不是本机一律退出码 2"""
+    from .dispute import LearningVerificationScheduler, StubVerificationScheduler
+    from .policy import TEST_ENV
+    if env == TEST_ENV:
+        return StubVerificationScheduler()
+    url, tok = os.environ.get("INSIGHT_LEARNING_URL") or "", os.environ.get("INSIGHT_LEARNING_TOKEN") or ""
+    if bool(url) != bool(tok):
+        raise JobError("INSIGHT_LEARNING_URL 与 INSIGHT_LEARNING_TOKEN 必须同时设置或同时不设")
+    if not url:
+        return None
+    if len(tok) < 32:
+        raise JobError("INSIGHT_LEARNING_TOKEN 少于 32 个字符")
+    if not _LOOPBACK_URL.match(url):
+        raise JobError("INSIGHT_LEARNING_URL 只收本机回环地址（定时任务只连本机）")
+    return LearningVerificationScheduler(url.rstrip("/"), tok)
+
+
+async def _disputes(pool: Any, sie03: Any, scheduler: Any, limit: int) -> dict[str, Any]:
+    from . import jobs
+    from .store_sie03 import Sie03Store
+    ops = Sie03Store(pool)
+    counts = await jobs.sweep_disputes(ops, sie03, scheduler=scheduler, limit=limit)
+    return {"job": "disputes", **counts, "practice_cancel": "on" if scheduler is not None else "off",
+            "slip_practice_cancelled": ops.stats["slip_practice_cancelled"],
+            "slip_practice_cancel_failed": ops.stats["slip_practice_cancel_failed"]}
+
+
 async def _predict(pool: Any, sie03: Any, students: list[str], limit: int) -> dict[str, Any]:
     from . import jobs
     from .store_sie03 import Sie03Store, Unavailable
@@ -245,7 +284,8 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
         except PolicyError as e:
             raise JobError(f"判断策略配置不可用：{e}") from None
     weekly_cfg = _weekly_configs(env) if cmd == "weekly" else None  # 连库之前先核对周报配置
-    sie03 = _sie03_config(env) if cmd in _ALL_SQL else None  # 连库之前先核对 SIE-03 配置
+    sie03 = _sie03_config(env) if cmd in _SIE03_CMDS else None  # 连库之前先核对 SIE-03 配置
+    practice = _practice_scheduler(env) if cmd == "disputes" else None  # 连库之前先核对学习服务变量
     pool = await create_pool(url)  # 角色断言：只继承 starbuddy_insight，否则关闭池并报错
     try:
         async with pool.acquire() as conn:
@@ -273,6 +313,9 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
         if cmd == "triggers":
             assert sie03 is not None
             return await _triggers(pool, sie03, students, limit)
+        if cmd == "disputes":
+            assert sie03 is not None
+            return await _disputes(pool, sie03, practice, limit)
         reasons: Counter[str] = Counter()
         skipped = 0
         missing: set[str] = set()
@@ -322,11 +365,13 @@ def main(argv: list[str] | None = None) -> int:
                             help="本次最多处理的学生数（1–100000）" if name == "triggers" else "本次最多处理的考试安排份数（1–100000）")
     sw =sub.add_parser("sweep", help="到期扫描：到期的假设 / 成立判断转待验证；兜底撤回已删考试记录上的判断")
     sw.add_argument("--limit", type=int, default=1000)
+    dp = sub.add_parser("disputes", help="异议定时清理：观察期满、判断已终结或已推翻的异议按已有规则结案（结案后尽力撤“那次只是失误”的练习）")
+    dp.add_argument("--limit", type=int, default=1000, help="本次最多处理的未结束异议条数（1–100000，按提出时间取最早的）")
     wk = sub.add_parser("weekly", help="每周家长周报与学生成长手记（缺省上一个已结束的周）")
     wk.add_argument("--week-start", help="周一日期 YYYY-MM-DD（只接受已结束、35 天内的周）")
     a = p.parse_args(argv)
     try:
-        if a.cmd in ("sweep", *_ALL_SQL) and not 1 <= a.limit <= 100_000:
+        if a.cmd in ("sweep", *_SIE03_CMDS) and not 1 <= a.limit <= 100_000:
             raise JobError("--limit 必须在 1–100000 之间")
         students = _students(getattr(a, "student", None))
         week = _week_start(getattr(a, "week_start", None))

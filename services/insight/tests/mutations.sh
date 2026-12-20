@@ -388,7 +388,7 @@ M=(
   $'预测任务截断标记少报\tinsight/jobs.py\t"truncated": len(plans) >= limit, "outcomes": counts}\t"truncated": len(plans) > limit, "outcomes": counts}\ttests/test_sie03_db.py'
   $'预测命令行不先核对模板与可见范围\tinsight/jobs_cli.py\t        await jobs.check_prediction_ready(ops, sie03)\t        pass\ttests/test_jobs_cli.py'
   $'预测命令行非 test 不要求签字配置\tinsight/jobs_cli.py\t    if not raw and env != TEST_ENV:\t    if False:\ttests/test_jobs_cli.py'
-  $'预测命令行 --limit 不核对范围\tinsight/jobs_cli.py\t        if a.cmd in ("sweep", *_ALL_SQL) and not 1 <= a.limit <= 100_000:\t        if a.cmd in ("sweep", "reconcile") and not 1 <= a.limit <= 100_000:\ttests/test_jobs_cli.py'
+  $'预测命令行 --limit 不核对范围\tinsight/jobs_cli.py\t        if a.cmd in ("sweep", *_SIE03_CMDS) and not 1 <= a.limit <= 100_000:\t        if a.cmd in ("sweep", "reconcile") and not 1 <= a.limit <= 100_000:\ttests/test_jobs_cli.py'
   # 考后对账定时任务（specs/sie-exam-reconcile-trigger）
   $'对账任务取未冻结的预测\tinsight/jobs.py\t WHERE p.frozen_at IS NOT NULL AND s.raw_score IS NOT NULL\t WHERE true AND s.raw_score IS NOT NULL\ttests/test_sie03_db.py'
   $'对账任务取已有卡的安排\tinsight/jobs.py\t   AND NOT EXISTS (SELECT 1 FROM insight.exam_reconciliation r WHERE r.prediction_id = p.id)\n   AND ($1::uuid[] IS NULL OR p.student_id\t   AND ($1::uuid[] IS NULL OR p.student_id\ttests/test_sie03_db.py'
@@ -403,7 +403,7 @@ M=(
   $'对账任务截断标记少报\tinsight/jobs.py\t"truncated": len(plans) >= limit, "outcomes": counts, "blocked"\t"truncated": len(plans) > limit, "outcomes": counts, "blocked"\ttests/test_sie03_db.py'
   $'对账命令行不先核对模板与读者\tinsight/jobs_cli.py\t        await jobs.check_reconcile_ready(ops, sie03)\t        pass\ttests/test_jobs_cli.py'
   $'对账命令行 --all 取预测的候选学生\tinsight/jobs_cli.py\t"reconcile": SCORED_STUDENTS_SQL,\t"reconcile": PLAN_STUDENTS_SQL,\ttests/test_jobs_cli.py'
-  $'对账命令行 --limit 不核对范围\tinsight/jobs_cli.py\t        if a.cmd in ("sweep", *_ALL_SQL) and not 1 <= a.limit <= 100_000:\t        if a.cmd in ("sweep", "predict") and not 1 <= a.limit <= 100_000:\ttests/test_jobs_cli.py'
+  $'对账命令行 --limit 不核对范围\tinsight/jobs_cli.py\t        if a.cmd in ("sweep", *_SIE03_CMDS) and not 1 <= a.limit <= 100_000:\t        if a.cmd in ("sweep", "predict") and not 1 <= a.limit <= 100_000:\ttests/test_jobs_cli.py'
   # 触发规则定时评估（specs/sie-triggers-evaluate-job）
   $'触发任务不按 limit 截断\tinsight/jobs.py\t    batch = list(students)[:limit]\t    batch = list(students)\ttests/test_sie03_db.py'
   $'触发任务截断标记多报\tinsight/jobs.py\t"truncated": len(students) > limit\t"truncated": len(students) >= limit\ttests/test_sie03_db.py'
@@ -412,6 +412,17 @@ M=(
   $'触发任务按动作而非规则键计数\tinsight/jobs.py\t            by_rule[sug.rule_key] = by_rule.get(sug.rule_key, 0) + 1\t            by_rule[sug.action] = by_rule.get(sug.action, 0) + 1\ttests/test_sie03_db.py'
   $'触发命令行有拒收仍退出码 0\tinsight/jobs_cli.py\t        return 1 if out["failed"] else 0\t        return 0\ttests/test_jobs_cli.py'
   $'触发命令行 --all 取不到学生\tinsight/jobs_cli.py\t WHERE c.status IN (\'hypothesis\', \'established\') AND c.expires_at > now() ORDER BY 1\t WHERE false ORDER BY 1\ttests/test_jobs_cli.py'
+  # 异议定时清理（specs/sie-dispute-sweep-job）
+  $'清理命令行不传撤练习的调度器\tinsight/jobs_cli.py\t            return await _disputes(pool, sie03, practice, limit)\t            return await _disputes(pool, sie03, None, limit)\ttests/test_jobs_cli.py'
+  $'清理命令行 --limit 不传给清理\tinsight/jobs_cli.py\t    counts = await jobs.sweep_disputes(ops, sie03, scheduler=scheduler, limit=limit)\t    counts = await jobs.sweep_disputes(ops, sie03, scheduler=scheduler)\ttests/test_jobs_cli.py'
+  $'清理包装不传 limit\tinsight/jobs.py\t    return await ops.sweep_disputes(sie03, limit=limit, scheduler=scheduler)\t    return await ops.sweep_disputes(sie03, scheduler=scheduler)\ttests/test_jobs_cli.py'
+  $'清理命令行不读 SIE-03 配置\tinsight/jobs_cli.py\t_SIE03_CMDS = frozenset({*_ALL_SQL, "disputes"})\t_SIE03_CMDS = frozenset({*_ALL_SQL})\ttests/test_jobs_cli.py'
+  $'清理命令行 test 不用接口桩\tinsight/jobs_cli.py\t    if env == TEST_ENV:\n        return StubVerificationScheduler()\t    if False:\n        return StubVerificationScheduler()\ttests/test_jobs_cli.py'
+  $'清理命令行学习服务变量只设一个也放行\tinsight/jobs_cli.py\t    if bool(url) != bool(tok):\t    if False:\ttests/test_jobs_cli.py'
+  $'清理命令行学习服务令牌不核对长度\tinsight/jobs_cli.py\t    if len(tok) < 32:\n        raise JobError("INSIGHT_LEARNING_TOKEN 少于 32 个字符")\t    if False:\n        raise JobError("INSIGHT_LEARNING_TOKEN 少于 32 个字符")\ttests/test_jobs_cli.py'
+  $'清理命令行学习服务地址不核对本机\tinsight/jobs_cli.py\t    if not _LOOPBACK_URL.match(url):\t    if False:\ttests/test_jobs_cli.py'
+  $'清理命令行没有调度器也报 on\tinsight/jobs_cli.py\t"practice_cancel": "on" if scheduler is not None else "off",\t"practice_cancel": "on",\ttests/test_jobs_cli.py'
+  $'清理命令行不报撤销失败\tinsight/jobs_cli.py\t            "slip_practice_cancel_failed": ops.stats["slip_practice_cancel_failed"]}\t            "slip_practice_cancel_failed": 0}\ttests/test_jobs_cli.py'
   # 降负·中断的真实活动查询（库测试 test_reduce_load_break_reads_real_activity）
   $'触发中断只看会话开始不看作答\tinsight/store_sie03.py\t                activity = tuple(x for x in (last["s"], last["a"]) if x is not None)\t                activity = tuple(x for x in (last["s"],) if x is not None)\ttests/test_sie03_db.py'
   $'触发中断不看 break_days\tinsight/triggers.py\t        if acts and acts[-1] <= now - timedelta(days=params.break_days) and len(acts) >= 1:\t        if acts and acts[-1] <= now and len(acts) >= 1:\ttests/test_sie03_db.py'

@@ -469,7 +469,7 @@ ADR 01–16、插件 API v1.0 / v1.1、learning-internal v1 的签字都记为�
 ### 4.6 调度任务（尚未接调度，须定执行身份与频率）（4）
 - 计量：过期回收、续期 `meter_renew_due`、分区续建 `ensure_monthly_partitions` —— `specs/metering-schema-sprint1/lessons.md:89`；`specs/metering-impl-sprint2/lessons.md:49`
 - 复核抽检（按学科、按天、5%）与周报抽样 —— `specs/review-queue-sprint2/lessons.md:43`；`specs/trust-ui-sprint5/lessons.md:142-143`
-- 洞察服务：预测冻结（考试当天零点后）、删除执行（冷静期满后 24 小时内）、`jobs.sweep` / `sync_mastery` / `recompute_metrics` / `sweep_disputes`、每周一周报 —— `specs/sie-03-dispute-reconcile/lessons.md:96,179`；`specs/sie-02b-claims-first-report/lessons.md:76-77`
+- 洞察服务：预测冻结（考试当天零点后）、删除执行（冷静期满后 24 小时内）、`jobs.sweep` / `sync_mastery` / `recompute_metrics` / `sweep_disputes`（2026-12-20 已接命令行 `insight.jobs disputes` 与调度器，合成默认每日 02:40，频率待签；调度器这一轮不撤“那次只是失误”的练习，specs/sie-dispute-sweep-job）、每周一周报 —— `specs/sie-03-dispute-reconcile/lessons.md:96,179`；`specs/sie-02b-claims-first-report/lessons.md:76-77`
 - 学习服务掌握对账 `mastery-sweep`（第二步）；会话与验证码清理（待迁移）—— `specs/mastery-estimate-sprint4/lessons.md:65`；`specs/unified-shell-sprint4/lessons.md:42`
 
 ### 4.7 由人维护的数据（1）

@@ -30,6 +30,7 @@ def test_default_schedule_matches_spec():
         "predict": ("daily 23:20", "insight", "insight.jobs", "predict"),
         "reconcile": ("hourly :31", "insight", "insight.jobs", "reconcile"),
         "triggers": ("daily 04:50", "insight", "insight.jobs", "triggers"),
+        "disputes": ("daily 02:40", "insight", "insight.jobs", "disputes"),
         "weekly": ("weekly mon 03:00", "insight", "insight.jobs", "weekly"),
         "model-call-purge": ("daily 04:10", "scheduler", "insight.scheduled", "model-call-purge"),
         "partition-ensure": ("daily 03:10", "scheduler", "insight.scheduled", "partition-ensure"),
@@ -62,6 +63,10 @@ def test_default_schedule_matches_spec():
     tr = cfg.jobs["triggers"]
     assert tr.args == ("triggers", "--all") and tr.extra_env == ("INSIGHT_SIE03",) and tr.catch_up is False
     assert tr.required_env == ("INSIGHT_ENV", "INSIGHT_DATABASE_URL") and "待人签字" in DOC["jobs"]["triggers"]["$comment"]
+    # 异议定时清理（specs/sie-dispute-sweep-job）：只带 SIE-03 配置变量（学习服务地址与令牌不在白名单里）、不补跑；频率待人签字
+    dp = cfg.jobs["disputes"]
+    assert dp.args == ("disputes",) and dp.extra_env == ("INSIGHT_SIE03",) and dp.catch_up is False
+    assert dp.required_env == ("INSIGHT_ENV", "INSIGHT_DATABASE_URL") and "待人签字" in DOC["jobs"]["disputes"]["$comment"]
     assert all(j.timeout_seconds == 600 for j in cfg.jobs.values())  # 任务级超时默认 10 分钟
     assert cfg.jobs["mastery-sweep"].extra_env == ("LEARNING_MASTERY_CONFIG_*",)
     # 复核结案后写出判分（specs/review-replace-schedule）：learning 身份、不带 --since 与 --subject（全量、三科）、不补跑；
@@ -120,6 +125,11 @@ def bad(mut) -> None:
     lambda d: d["jobs"]["triggers"].update(catch_up=True),
     lambda d: d["jobs"]["triggers"].update(env=["INSIGHT_SIE03_X"]),
     lambda d: d["jobs"]["triggers"].update(args=["triggers", "--all", "--limit", "1; rm"]),
+    lambda d: d["jobs"]["disputes"].update(identity="scheduler"),                # 异议定时清理只授 insight 身份
+    lambda d: d["jobs"]["disputes"].update(catch_up=True),
+    lambda d: d["jobs"]["disputes"].update(env=["INSIGHT_LEARNING_TOKEN"]),      # 学习服务令牌与地址不收
+    lambda d: d["jobs"]["disputes"].update(env=["INSIGHT_LEARNING_URL"]),
+    lambda d: d["jobs"]["disputes"].update(args=["disputes", "--limit", "1; rm"]),
     lambda d: d["jobs"]["metrics"].update(catch_up=True),                        # 只有周报可以启动补跑
     lambda d: d["jobs"]["metrics"].update(env=["INSIGHT_DATABASE_URL"]),
     lambda d: d["jobs"]["metrics"].update(args=["metrics", "--student", "x; rm"]),
@@ -165,11 +175,11 @@ def test_identity_table_is_fixed():
                      frozenset({2})),
         "kge": ("learning", "review_console", "REVIEW_CONSOLE_ENV", "REVIEW_CONSOLE_KGE_DATABASE_URL", frozenset(), (), frozenset({1, 2})),
     }
-    # 子命令按身份固定：insight 放行 sweep、weekly、中圈指标 metrics（SIE-05）、考试预测 predict、考后对账 reconcile 与触发规则评估 triggers；sync、admission-recompute、serve 等仍不放行
+    # 子命令按身份固定：insight 放行 sweep、weekly、中圈指标 metrics（SIE-05）、考试预测 predict、考后对账 reconcile、触发规则评估 triggers 与异议定时清理 disputes；sync、admission-recompute、serve 等仍不放行
     assert {i.name: i.commands for i in IDENTITIES.values()} == {
         "scheduler": frozenset({"meter-expire", "meter-renew", "erasures", "freeze", "spot-check", "model-call-purge",
                                 "partition-ensure", "retention-purge"}),
-        "insight": frozenset({"sweep", "weekly", "metrics", "predict", "reconcile", "triggers"}),
+        "insight": frozenset({"sweep", "weekly", "metrics", "predict", "reconcile", "triggers", "disputes"}),
         "learning": frozenset({"mastery-sweep", "review-replace"}),
         "kge": frozenset({"expire-affairs"}),
     }

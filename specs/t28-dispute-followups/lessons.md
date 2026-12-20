@@ -93,6 +93,8 @@ resolved_supported（要求判断已推翻、结论码 `verification_supported`�
    备选：洞察服务另加开关，签字前不调。
 6. **`sweep_disputes` 还没有定时入口**：PR 2 之前就没有接进 `jobs_cli`。接入时要把学习服务调度器传进来，否则只结案不撤练习。
    默认不在本 PR 接入（不扩大范围），记在这里。
+   （2026-12-20 已接：命令行 `insight.jobs disputes` 与调度器任务 `disputes`，见 specs/sie-dispute-sweep-job。调度器拿不到学习服务令牌，
+   它起的这一轮只结案、不撤练习；本机命令行配了学习服务时会撤。）
 7. **“我其实会”撤回时仍不撤验证任务**（3c 的口径不变）；PR 2 只给“那次只是失误”加了撤销。是否也给 `i_know` 撤回加上，留给人定。
 
 8. **判断被撤回（withdrawn）时验证中的“我其实会”**：PR 3 只给判断已推翻（refuted）的情况加了结案，0091 的守卫也只放行 refuted。

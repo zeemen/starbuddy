@@ -97,9 +97,11 @@ async def sweep_deleted_exams(ops: Sie03Store, limit: int = 1000) -> dict[str, i
     return await ops.sweep_deleted_exams(limit)
 
 
-async def sweep_disputes(ops: Sie03Store, sie03: Sie03Policy, scheduler: VerificationScheduler | None = None) -> dict[str, int]:
-    """scheduler 给了才撤销结案异议的失误练习（T28 PR 2）；不给只结案"""
-    return await ops.sweep_disputes(sie03, scheduler=scheduler)
+async def sweep_disputes(ops: Sie03Store, sie03: Sie03Policy, scheduler: VerificationScheduler | None = None,
+                         limit: int = 1000) -> dict[str, int]:
+    """scheduler 给了才撤销结案异议的失误练习（T28 PR 2）；不给只结案。limit：本次最多处理的未结束异议条数
+    （命令行 insight.jobs disputes，specs/sie-dispute-sweep-job）"""
+    return await ops.sweep_disputes(sie03, limit=limit, scheduler=scheduler)
 
 
 async def dispute_metrics(ops: Sie03Store, since: datetime) -> dict[str, Any]:

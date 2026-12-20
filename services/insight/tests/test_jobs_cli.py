@@ -270,3 +270,107 @@ def test_triggers_job_on_local_db(sie03db):
         reset_sie03(db)
         if started is not None:  # --all 也给别的合成学生写了建议：清掉本用例写的，免得影响别的用例
             db.psql(f"SET session_replication_role = replica; DELETE FROM insight.intervention_log WHERE created_at >= '{started.isoformat()}';")
+
+
+def test_disputes_practice_scheduler_checked_before_connect(monkeypatch, capsys):
+    """disputes（specs/sie-dispute-sweep-job）：test 以外必须设 INSIGHT_SIE03；--limit 只收 1–100000；学习服务两个变量
+    只设一个、令牌过短、地址不是本机回环一律退出码 2，不连库。test 用接口桩，dev 都不设时只结案（None）"""
+    from insight.dispute import LearningVerificationScheduler, StubVerificationScheduler
+    from insight.policy import CONFIG_DIR
+
+    async def never(*_a, **_k):
+        raise AssertionError("不应连库")
+    import insight.store
+    monkeypatch.setattr(insight.store, "create_pool", never)
+    monkeypatch.setenv("INSIGHT_DATABASE_URL", "postgresql://u@localhost/x")
+    monkeypatch.setenv("INSIGHT_ENV", "test")
+    for bad in ("0", "100001"):
+        assert jobs_cli.main(["disputes", "--limit", bad]) == 2
+    assert "--limit 必须在 1–100000 之间" in capsys.readouterr().err
+    monkeypatch.setenv("INSIGHT_ENV", "dev")
+    assert jobs_cli.main(["disputes"]) == 2
+    assert "缺少 INSIGHT_SIE03" in capsys.readouterr().err
+    monkeypatch.setenv("INSIGHT_SIE03", str(CONFIG_DIR / "sie03.synthetic.json"))
+    tok = "t" * 32
+    for url, token, msg in (("http://127.0.0.1:8100", "", "必须同时设置或同时不设"), ("", tok, "必须同时设置或同时不设"),
+                            ("http://127.0.0.1:8100", "t" * 31, "少于 32 个字符"),
+                            ("https://learning.example.cn", tok, "只收本机回环地址"), ("http://10.0.0.5:8100", tok, "只收本机回环地址"),
+                            ("http://localhost.example.cn:8100", tok, "只收本机回环地址")):
+        monkeypatch.setenv("INSIGHT_LEARNING_URL", url)
+        monkeypatch.setenv("INSIGHT_LEARNING_TOKEN", token)
+        with pytest.raises(jobs_cli.JobError, match=msg):
+            jobs_cli._practice_scheduler("dev")
+    monkeypatch.setenv("INSIGHT_LEARNING_URL", "http://127.0.0.1:8100/")
+    monkeypatch.setenv("INSIGHT_LEARNING_TOKEN", tok)
+    real = jobs_cli._practice_scheduler("dev")
+    assert isinstance(real, LearningVerificationScheduler)
+    assert isinstance(jobs_cli._practice_scheduler("test"), StubVerificationScheduler)  # test 一律接口桩
+    monkeypatch.delenv("INSIGHT_LEARNING_URL")
+    monkeypatch.delenv("INSIGHT_LEARNING_TOKEN")
+    assert jobs_cli._practice_scheduler("dev") is None
+    monkeypatch.setenv("INSIGHT_LEARNING_URL", "https://learning.example.cn")
+    monkeypatch.setenv("INSIGHT_LEARNING_TOKEN", tok)
+    monkeypatch.setattr(jobs_cli, "_sie03_config", lambda env: object())  # 合成配置在 dev 不收：这里只看学习服务变量的核对
+    assert jobs_cli.main(["disputes"]) == 2  # 连库之前就拒绝
+    assert "只收本机回环地址" in capsys.readouterr().err
+
+
+@pytest.mark.anyio
+async def test_disputes_job_on_local_db(sie03db):
+    """disputes：按已有规则结案（观察期满的“那次只是失误”、判断已推翻的“我其实会”），--limit 按提出时间截断、传到清理；
+    只输出计数；test 用接口桩撤练习；再跑不重复结案"""
+    from sie03_seed import S4, SA4, reset as reset_sie03
+    from support import NODE_A, NODE_B
+    from test_sie03_db import P3, Ops, claim_of, db_now, mr, q, sync
+    from insight.dispute import StubVerificationScheduler
+    db = sie03db
+    env = {"INSIGHT_ENV": "test", "INSIGHT_DATABASE_URL": _url(db, APP_ROLE)}
+    reset_sie03(db)
+    try:
+        now = await db_now(db)
+        await sync(db, [mr(2, NODE_A, "stable", (4, 5), now), mr(1, NODE_B, "execute", (2, 3), now)])
+        cid, cid_b = claim_of(db, NODE_A), claim_of(db, NODE_B)
+        async with Ops(db) as ops:
+            know = await ops.raise_dispute(S4, cid, "i_know", "student", SA4, StubVerificationScheduler(), P3)
+            slip = await ops.raise_dispute(S4, cid_b, "one_off_slip", "student", SA4, StubVerificationScheduler(), P3)
+        await sync(db, [mr(2, NODE_A, "understand", (4, 5, 6), await db_now(db)), mr(1, NODE_B, "execute", (2, 3), now)])
+        assert q(db, f"SELECT status FROM insight.claim WHERE id = '{cid}'") == "refuted"
+        db.psql(f"SET session_replication_role = replica; UPDATE insight.dispute SET created_at = now() - interval '15 days' "
+                f"WHERE id = '{slip.dispute_id}';")
+        base = {"job": "disputes", "slip_rejected": 0, "data_error_rejected": 0, "i_know_stuck": 0,
+                "practice_cancel": "on", "slip_practice_cancel_failed": 0}
+        p = _run("disputes", "--limit", "1", env=env)  # 只取最早的一条：观察期满的“那次只是失误”
+        assert p.returncode == 0, p.stderr
+        assert not UUID_ANY.search(p.stdout) and len(p.stdout.splitlines()) == 1
+        assert json.loads(p.stdout) == {**base, "slip_recorded": 1, "i_know_below_claim": 0, "slip_practice_cancelled": 1}
+        status = "SELECT status || '|' || result_note_code FROM insight.dispute WHERE id = '{}'"
+        assert q(db, status.format(slip.dispute_id)) == "resolved_unsupported|self_statement_recorded"
+        assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{know.dispute_id}'") == "verifying"
+        p = _run("disputes", env=env)
+        assert p.returncode == 0, p.stderr
+        assert json.loads(p.stdout) == {**base, "slip_recorded": 0, "i_know_below_claim": 1, "slip_practice_cancelled": 0}
+        assert q(db, status.format(know.dispute_id)) == "resolved_unsupported|verification_below_claim"
+        again = _run("disputes", env=env)  # 再跑：没有可结的
+        assert json.loads(again.stdout) == {**base, "slip_recorded": 0, "i_know_below_claim": 0, "slip_practice_cancelled": 0}
+        assert jobs_cli.exit_code(json.loads(p.stdout)) == 0
+        assert jobs_cli.exit_code({**base, "i_know_stuck": 3, "slip_practice_cancel_failed": 2}) == 0  # stuck、撤销失败只计数
+    finally:
+        reset_sie03(db)
+
+
+@pytest.mark.anyio
+async def test_disputes_output_reports_practice_cancel(monkeypatch):
+    """disputes 的输出：没有学习服务调度器时 practice_cancel = off（调度器起的这一轮）；撤销计数取自 ops.stats"""
+    from insight import jobs
+
+    async def fake(ops, sie03, scheduler=None, limit=1000):
+        assert limit == 7
+        ops.stats["slip_practice_cancel_failed"] += 2
+        ops.stats["slip_practice_cancelled"] += 1
+        return {"slip_rejected": 0, "slip_recorded": 3, "data_error_rejected": 0, "i_know_below_claim": 0, "i_know_stuck": 1}
+    monkeypatch.setattr(jobs, "sweep_disputes", fake)
+    off = await jobs_cli._disputes(object(), object(), None, 7)
+    assert off == {"job": "disputes", "slip_rejected": 0, "slip_recorded": 3, "data_error_rejected": 0, "i_know_below_claim": 0,
+                   "i_know_stuck": 1, "practice_cancel": "off", "slip_practice_cancelled": 1, "slip_practice_cancel_failed": 2}
+    on = await jobs_cli._disputes(object(), object(), object(), 7)
+    assert on["practice_cancel"] == "on" and jobs_cli.exit_code(on) == 0

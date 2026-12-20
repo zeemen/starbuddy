@@ -49,8 +49,8 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
     # 配置
     "子命令不按身份限定": [(C, "_need(args[0] in ident.commands,", "_need(True,")],
     # 中圈指标静默重算（SIE-05）：insight 身份放行 metrics，其余未放行的子命令仍拒绝
-    "insight 身份不放行 metrics": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\"})", "frozenset({\"sweep\", \"weekly\", \"predict\", \"reconcile\", \"triggers\"})")],
-    "insight 身份连带放行 sync": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"sync\"})")],
+    "insight 身份不放行 metrics": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"disputes\"})", "frozenset({\"sweep\", \"weekly\", \"predict\", \"reconcile\", \"triggers\", \"disputes\"})")],
+    "insight 身份连带放行 sync": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"disputes\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"disputes\", \"sync\"})")],
     "调度器身份也放行 metrics": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\", \"retention-purge\", \"metrics\"})")],
     # 模型调用记录留存删除（specs/plt-model-call-log，迁移 0060）：只放行给调度器身份、每日一次、批量 1000
     "调度器身份不放行留存删除": [(C, "\"spot-check\", \"model-call-purge\",", "\"spot-check\",")],
@@ -58,25 +58,31 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
     "调度器身份不放行分区续建": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"retention-purge\"})")],
     "调度器身份不放行保留期清理": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\"})")],
     # 考试预测（specs/sie-exam-predict-trigger）：只放行给 insight 身份、只带 SIE-03 配置变量、不补跑
-    "insight 身份不放行 predict": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"reconcile\", \"triggers\"})")],
+    "insight 身份不放行 predict": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"disputes\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"reconcile\", \"triggers\", \"disputes\"})")],
     "调度器身份也放行 predict": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\", \"retention-purge\", \"predict\"})")],
     "insight 身份不收 INSIGHT_SIE03": [(C, "\"INSIGHT_WEEKLY_CHECK\", \"INSIGHT_SIE03\"})", "\"INSIGHT_WEEKLY_CHECK\"})")],
     "考试预测可以启动补跑": [(C, "CATCH_UP_COMMANDS = frozenset({\"weekly\"})", "CATCH_UP_COMMANDS = frozenset({\"weekly\", \"predict\"})")],
     "考试预测频率不是每日 23:20（纯配置）": [(Y, "    schedule: daily 23:20\n    identity: insight\n    args: [predict, --all]",
                                   "    schedule: hourly :20\n    identity: insight\n    args: [predict, --all]")],
     # 考后对账（specs/sie-exam-reconcile-trigger）：只放行给 insight 身份、只带 SIE-03 配置变量、不补跑、合成默认每小时 :31
-    "insight 身份不放行 reconcile": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"triggers\"})")],
+    "insight 身份不放行 reconcile": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"disputes\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"triggers\", \"disputes\"})")],
     "调度器身份也放行 reconcile": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\", \"retention-purge\", \"reconcile\"})")],
     "考后对账可以启动补跑": [(C, "CATCH_UP_COMMANDS = frozenset({\"weekly\"})", "CATCH_UP_COMMANDS = frozenset({\"weekly\", \"reconcile\"})")],
     "考后对账频率不是每小时 :31（纯配置）": [(Y, "    schedule: hourly :31\n    identity: insight\n    args: [reconcile, --all]",
                                   "    schedule: daily 23:31\n    identity: insight\n    args: [reconcile, --all]")],
     # 触发规则评估（specs/sie-triggers-evaluate-job）：只放行给 insight 身份、不补跑、合成默认每日 04:50
-    "insight 身份不放行 triggers": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\"})")],
+    "insight 身份不放行 triggers": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"disputes\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"disputes\"})")],
     "调度器身份也放行 triggers": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\", \"retention-purge\", \"triggers\"})")],
     "触发规则评估可以启动补跑": [(C, "CATCH_UP_COMMANDS = frozenset({\"weekly\"})", "CATCH_UP_COMMANDS = frozenset({\"weekly\", \"triggers\"})")],
     "触发规则评估频率不是每日 04:50（纯配置）": [(Y, "    schedule: daily 04:50\n    identity: insight\n    args: [triggers, --all]",
                                     "    schedule: hourly :50\n    identity: insight\n    args: [triggers, --all]")],
-    "insight 身份也放行留存删除": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"model-call-purge\"})")],
+    # 异议定时清理（specs/sie-dispute-sweep-job）：只放行给 insight 身份、不补跑、合成默认每日 02:40、不收学习服务变量
+    "insight 身份不放行 disputes": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"disputes\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\"})")],
+    "调度器身份也放行 disputes": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\", \"retention-purge\", \"disputes\"})")],
+    "异议定时清理可以启动补跑": [(C, "CATCH_UP_COMMANDS = frozenset({\"weekly\"})", "CATCH_UP_COMMANDS = frozenset({\"weekly\", \"disputes\"})")],
+    "异议定时清理频率不是每日 02:40（纯配置）": [(Y, "    schedule: daily 02:40\n    identity: insight\n    args: [disputes]",
+                                      "    schedule: hourly :40\n    identity: insight\n    args: [disputes]")],
+    "insight 身份也放行留存删除": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"disputes\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"disputes\", \"model-call-purge\"})")],
     "留存删除频率不是每日一次": [(Y, "    schedule: daily 04:10\n    identity: scheduler\n    args: [model-call-purge",
                              "    schedule: hourly :10\n    identity: scheduler\n    args: [model-call-purge")],
     "留存删除批量改了": [(Y, "    args: [model-call-purge, --batch, \"1000\"]", "    args: [model-call-purge, --batch, \"10000\"]")],
