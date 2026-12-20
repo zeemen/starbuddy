@@ -1,0 +1,6 @@
+label,student_id,pattern,outcome,answers,answer_replays,start_replays,start_key_refused,abandon_replays,reservations_settled,reservations_released,reservations_other,ledger_reserve,ledger_settle,ledger_release,ledger_other,practice_log,evidence_events
+B01,a7f508d8-aba2-4bf4-8b3b-2510e7a9d9c9,all_correct,completed,7,0,2,0,0,1,0,0,1,1,0,0,0,18
+B02,b863c910-a062-4fd8-bb23-168335c2ce37,systematic_gap,completed,19,0,2,0,0,1,0,0,1,1,0,0,0,42
+B03,2c9ce4df-75fe-4b03-a794-ae55009fb176,same_item_repeat,completed,7,7,2,0,0,1,0,0,1,1,0,0,0,18
+B04,fc04c542-460a-41f4-8429-729bdf7b566d,hint_dependent,completed,7,0,2,0,0,1,0,0,1,1,0,0,0,18
+B05,15a30ae7-0fb0-4247-9874-e9a4a71db95c,interrupted,abandoned,0,0,1,1,1,0,1,0,1,0,1,0,0,0

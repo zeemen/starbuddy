@@ -186,6 +186,7 @@
     },
     "delta": {},
     "every_request_has_usage_id_and_idempotency_key": true,
+    "metering_note": "基线 20 名学生的回放直接调学习服务内部接口、不经 BFF，写入前的计量记录由 learningtest.provision_meter 代建；这里三张计量表的零新增是不经 BFF 的零。经 BFF 的预留、结算、释放与重放见 metering_via_bff",
     "replayed": 132,
     "rerun_requests": 132
    },
@@ -216,6 +217,43 @@
     "unexpected": []
    },
    "name": "db_clients_only_learning_and_admin",
+   "passed": true
+  },
+  {
+   "detail": {
+    "abandon_replays": 1,
+    "abandoned_sessions": 1,
+    "answer_replays": 7,
+    "call_problems": {},
+    "completed_sessions": 4,
+    "db_clients": {
+     "bff_app_connected": true,
+     "unexpected": []
+    },
+    "entitlement_diagnosis_full": {
+     "reserved": 0,
+     "settled": 4
+    },
+    "expected_metering_delta": {
+     "practice_log": 0,
+     "usage_ledger": 10,
+     "usage_reservation": 5
+    },
+    "metering_delta": {
+     "practice_log": 0,
+     "usage_ledger": 10,
+     "usage_reservation": 5
+    },
+    "mismatches": [],
+    "note": "另建 5 名合成切片学生（每种作答模式 1 名，不进 students.csv / events.csv，明细见 bff_slice.csv），家长短信验证码真实登录、经同意接口补合成同意、打开学生模式，经 BFF 开始数学诊断会话（预留 diagnosis_full）→ 探针与作答 → 结束结算；中断模式开始后放弃（预留释放）；同一幂等键重发开始为重放、不新增。BFF 经真实 HTTP 调本机回环上的学习服务，计量全部由 BFF 经计量函数完成；切片期间计量时钟固定在北京时间当天 12:00（避开宵禁），结束后恢复",
+    "replay_phase_delta": {},
+    "reservations_released": 1,
+    "reservations_settled": 4,
+    "start_key_refused_after_release": 1,
+    "start_replays": 9,
+    "students": 5
+   },
+   "name": "metering_via_bff",
    "passed": true
   }
  ],
