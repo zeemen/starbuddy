@@ -24,7 +24,7 @@
  },
  "commit": "3924e1d56565201cc56d2e3d94ec4843a488ca56",
  "contracts": {
-  "learning-internal": "1.1.0",
+  "learning-internal": "1.2.0",
   "plugin-api": "1.0.0",
   "request_contract_version": "1.0.0"
  },

@@ -600,17 +600,19 @@ async def test_route_api_maps_budget_exceeded_to_explicit_problem():
 
 
 def _assert_problem_valid_in_1_0_and_1_1(problem: dict) -> None:
-    """契约审查建议 3：同时按 learning-internal 1.0.0 与 1.1.0 校验。仓库只有一份 v1 文件（info.version = 1.1.0，加载键为 "1.0.0"）；
+    """契约审查建议 3：同时按 learning-internal 1.0.0 与 1.1.0 校验。仓库只有一份 v1 文件（加载键为 "1.0.0"；info.version 现为
+    1.2.0 候选，签字仍停在 1.1.0。1.2.0 只放开验证请求的 reason，Problem 不变，所以按这份文件校验即按 1.1.0 校验）；
     1.0.0 的 Problem 由它去掉 1.1.0 新增的错误码还原（1.1.0 只做增量：新增接口、令牌方案与 Problem 错误码，已有 schema 不变）"""
     from starbuddy_contract.contract import INTERNAL_CONTRACTS, contract_from_doc
 
     from learning.contract import internal_contract
 
     current = internal_contract("1.0.0")
-    assert current.version == "1.1.0", current.version
+    assert current.version == "1.2.0", current.version
     assert current.validate("Problem", problem) == []
     path = INTERNAL_CONTRACTS["1.0.0"]
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert doc["info"]["x-signoff"]["version"] == "1.1.0"
     doc["info"]["version"] = "1.0.0"
     enum = doc["components"]["schemas"]["Problem"]["properties"]["code"]["enum"]
     added_in_1_1 = {"CALLER_MISMATCH", "MASTERY_UNAVAILABLE", "TASK_NOT_FOUND", "PROFILE_UNAVAILABLE"}
