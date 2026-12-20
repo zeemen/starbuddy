@@ -7,6 +7,8 @@
 - 证据事件：aya 232，wenli 140，zhixing 54
 - 节点查询行：214；复测（retest_task 驱动）：0 次
 - 断言：全部通过
+- 经 BFF 的计量切片：另建合成切片学生 5 名（每种作答模式 1 名，明细见 `bff_slice.csv`），数学诊断会话完成 4 个（结算）、放弃 1 个（释放），断言见 checks.json 的 metering_via_bff
+- 基线回放直接调学习服务内部接口，写入前的计量记录由测试库函数代建：rerun_zero_new_rows 里的计量零新增是不经 BFF 的零；经 BFF 的预留、结算、释放与重放由 metering_via_bff 证明。
 
 | 断言 | 结果 |
 |---|---|
@@ -23,6 +25,7 @@
 | rerun_zero_new_rows | 通过 |
 | rerun_same_result | 通过 |
 | db_clients_only_learning_and_admin | 通过 |
+| metering_via_bff | 通过 |
 
 ## 数据文件 SHA-256
 
@@ -30,7 +33,8 @@
 - `events.csv` 5cf29b901add67fab4eb2d9d891ae96ec595c9e8babd7a4d3d79e1b72c555744
 - `nodes.csv` 636a37eed85e6f74d17006f3e2f5308a68a25386f731be566a6bba27497932f3
 - `retests.csv` f9283cf27316e9ea2c1e263f0d88eb8d7ff3d3a28b437d17bf67c8c3ce57a7f4
-- `checks.json` 6eaaab0fcd82005eee0113eb355636e1cd1fc61c876e240991620b2f1c577081
+- `bff_slice.csv` 129e349bd6308a5f9c389cd6d2f658ffc0dffc1e578dc7fd5fd71d323eaf2be6
+- `checks.json` 3c42b1316db8be2deea5ac76f7c183287a4e71c0bf724be3578dd99bd1484522
 
 ## 星图截图
 

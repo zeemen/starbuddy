@@ -1,10 +1,12 @@
-"""合成联调的完整一轮：生成队列 → 起栈 → 建档 → 回放（诊断、批改、retest_task 驱动的复测）→ 断言 → 整轮重跑 → 断言零新增。
+"""合成联调的完整一轮：生成队列 → 起栈 → 建档 → 回放（诊断、批改、retest_task 驱动的复测）→ 断言 → 整轮重跑 → 断言零新增
+→ 经 BFF 的计量切片（bff_slice.py，另建切片学生，断言 metering_via_bff）。
 
 pytest（services/learning/tests/test_e2e_cohort.py）与命令行（python -m e2e_cohort）共用这里；返回的 Report 只含 ID、计数与编码。
 """
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -14,6 +16,7 @@ from . import GENERATOR_VERSION
 from . import checks as C
 from .cohort import Cohort, generate
 from . import mastery as mastery_setup
+from .bff_slice import SliceResult, run_slice
 from .replay import (CallRecord, RetestTaskScheduler, RunLog, build_envelope, load_zhixing_items, replay_cohort, rerun,
                      seed_accounts)
 from .scripted import ScriptedModel
@@ -35,6 +38,7 @@ class Report:
     retests: list[dict]
     metadata: dict
     calls: list[CallRecord] = field(default_factory=list)
+    bff_slice: SliceResult | None = None      # 经 BFF 的计量切片（bff_slice.py）；None = 没有跑（旧调用方）
 
     @property
     def passed(self) -> bool:
@@ -172,7 +176,10 @@ def metadata(cohort: Cohort, procs) -> dict:
     }
 
 
-async def run_synthetic(pg, *, register: bool = True) -> Report:
+async def run_synthetic(pg, *, register: bool = True, strict: bool | None = None) -> Report:
+    """strict：缺 BFF 依赖跳过切片时 metering_via_bff 判失败；不给时按环境变量 LEARNING_TEST_STRICT=1（make … CONTRACT_STRICT=1）"""
+    if strict is None:
+        strict = os.environ.get("LEARNING_TEST_STRICT") == "1"
     zx_items = load_zhixing_items()
     cohort = generate({k: v["points"] for k, v in zx_items.items()})
     model = ScriptedModel(zx_items)
@@ -205,5 +212,8 @@ async def run_synthetic(pg, *, register: bool = True) -> Report:
             results.append(await check_db_clients(conn, st.connlog, (LOGIN_ROLE, "postgres")))
             events = await C.event_counts(conn, pop)
             nodes = await C.node_summary(conn, pop)
+        # 经 BFF 的计量切片（specs/gate0-replay-via-bff）：基线断言（含连库角色）都已算完之后，另建切片学生经 BFF 走诊断会话
+        sliced = await run_slice(st, pg)
+        results.append(C.check_metering_via_bff(sliced, strict=strict))
         meta = metadata(cohort, st.adapters)
-    return Report(cohort, results, events, nodes, log.retests, meta, log.calls)
+    return Report(cohort, results, events, nodes, log.retests, meta, log.calls, sliced)

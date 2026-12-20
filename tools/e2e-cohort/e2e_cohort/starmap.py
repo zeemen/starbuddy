@@ -389,7 +389,9 @@ def seed_logins(pg, phones: dict[str, str]) -> None:
     """一次性库上：BFF 登录角色（只继承 starbuddy_bff）+ 合成家长的 +999 登录号码（同 db/seeds/dev/auth-synthetic.sql 的做法）"""
     _require_ephemeral(pg)
     values = ",\n".join(f"('{g}'::uuid, '{p}', now())" for g, p in sorted(phones.items(), key=lambda kv: kv[1]))
-    pg.psql("CREATE ROLE bff_app LOGIN IN ROLE starbuddy_bff;\n"
+    # 经 BFF 的计量切片（bff_slice.py）在同一一次性库上先建过这个角色：已存在就沿用
+    pg.psql("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bff_app') THEN "
+            "CREATE ROLE bff_app LOGIN IN ROLE starbuddy_bff; END IF; END $$;\n"
             f"INSERT INTO platform.account_contact (account_id, phone_e164, verified_at) VALUES\n{values};")
 
 
