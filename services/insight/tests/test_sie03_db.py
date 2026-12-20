@@ -15,6 +15,7 @@ import dataclasses
 import json
 import uuid
 from datetime import timedelta
+from pathlib import Path
 
 import asyncpg
 import pytest
@@ -33,6 +34,8 @@ from sie03_seed import (AT4, E4, GC, LINK_C4, LINK_C5, M4, M5, S4, S5, SA4, SA5,
                         TEXT_RECONCILE_BAD, TPL_PREDICT, TPL_PREDICT_AGENT, TPL_RECONCILE, TPL_RECONCILE_BAD, reset)
 from support import NODE_A, NODE_B, NODE_C, StaticVerifier, agent_ctx, call, front_ctx, make_policy, running_app
 from test_db import db_now
+
+ROOT = Path(__file__).resolve().parents[3]
 
 pytestmark = pytest.mark.anyio
 P = make_policy()
@@ -271,10 +274,65 @@ async def test_i_know_conflict_stays_verifying(sie03db):
         out = await ops.raise_dispute(S4, cid, "i_know", "student", SA4, StubVerificationScheduler(), P3)
         res = await sync(db, [mr(2, NODE_A, "understand", (4, 5, 6), await db_now(db))])
         assert res.settled == ((out.dispute_id, "conflict"),)
-        # 常规生命周期照走（验证不支持判断所述 → 推翻）；异议没有对应的结案方式，保持验证中并计入 stuck（待人确认）
+        # 常规生命周期照走（验证不支持判断所述 → 推翻）；同步时异议仍在验证中
         assert q(db, f"SELECT status FROM insight.claim WHERE id = '{cid}'") == "refuted"
         assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{out.dispute_id}'") == "verifying"
-        assert (await ops.sweep_disputes(P3))["i_know_stuck"] >= 1
+        # T28 PR 3（迁移 0091）：定时清理以“验证低于判断所述”结案，不再计入 stuck；结案后再清理不重复处理
+        counts = await ops.sweep_disputes(P3)
+        assert counts["i_know_below_claim"] == 1 and counts["i_know_stuck"] == 0
+        assert q(db, f"SELECT status || '|' || result_note_code || '|' || (resolved_at IS NOT NULL) FROM insight.dispute "
+                     f"WHERE id = '{out.dispute_id}'") == "resolved_unsupported|verification_below_claim|true"
+        assert q(db, f"SELECT status FROM insight.claim WHERE id = '{cid}'") == "refuted"            # 判断不再改
+        again = await ops.sweep_disputes(P3)
+        assert again["i_know_below_claim"] == 0 and again["i_know_stuck"] == 0
+
+
+async def test_i_know_below_claim_without_0091_falls_back_to_stuck(sie03db):
+    """洞察服务新镜像先于迁移 0091 上线：守卫拒绝新流转，清理只把这条计入 stuck，其余异议照常处理（整轮不回滚）"""
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    await sync(db, [mr(2, NODE_A, "stable", (4, 5), now), mr(1, NODE_B, "execute", (2, 3), now)])
+    cid, cid_b = claim_of(db, NODE_A), claim_of(db, NODE_B)
+    down = (ROOT / "db" / "migrations" / "0091_insight__dispute_below_claim.down.sql").read_text(encoding="utf-8")
+    up = (ROOT / "db" / "migrations" / "0091_insight__dispute_below_claim.up.sql").read_text(encoding="utf-8")
+    async with Ops(db) as ops:
+        from insight.dispute import StubVerificationScheduler
+        out = await ops.raise_dispute(S4, cid, "i_know", "student", SA4, StubVerificationScheduler(), P3)
+        slip = await ops.raise_dispute(S4, cid_b, "one_off_slip", "student", SA4, StubVerificationScheduler(), P3)
+        await sync(db, [mr(2, NODE_A, "understand", (4, 5, 6), await db_now(db)), mr(1, NODE_B, "execute", (2, 3), now)])
+        assert q(db, f"SELECT status FROM insight.claim WHERE id = '{cid}'") == "refuted"
+        db.psql(f"SET session_replication_role = replica; UPDATE insight.dispute SET created_at = now() - interval '15 days' "
+                f"WHERE id = '{slip.dispute_id}';")
+        db.psql(down)                                           # 只在一次性库：回到 0090 的流转表与守卫
+        try:
+            counts = await ops.sweep_disputes(P3)
+        finally:
+            db.psql(up)
+    assert counts["i_know_below_claim"] == 0 and counts["i_know_stuck"] == 1 and counts["slip_recorded"] == 1
+    assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{out.dispute_id}'") == "verifying"
+    assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{slip.dispute_id}'") == "resolved_unsupported"
+
+
+async def test_i_know_closing_needs_refuted_claim(sie03db):
+    """只有“判断已推翻、异议仍在验证中”才以 verification_below_claim 结案：判断还在待验证时不动；判断被撤回（依据撤下）
+    不是验证的结论，仍只计 stuck（没有对应的结案方式）"""
+    db = sie03db
+    reset(db)
+    now = await db_now(db)
+    await sync(db, [mr(2, NODE_A, "stable", (4, 5), now)])
+    cid = claim_of(db, NODE_A)
+    async with Ops(db) as ops:
+        from insight.dispute import StubVerificationScheduler
+        out = await ops.raise_dispute(S4, cid, "i_know", "student", SA4, StubVerificationScheduler(), P3)
+        counts = await ops.sweep_disputes(P3)                       # 判断待验证：不结案、不算 stuck
+        assert counts["i_know_below_claim"] == 0 and counts["i_know_stuck"] == 0
+        assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{out.dispute_id}'") == "verifying"
+        await sync(db, [])                                          # 依据撤下 → 判断撤回（不是推翻）
+        assert q(db, f"SELECT status FROM insight.claim WHERE id = '{cid}'") == "withdrawn"
+        counts = await ops.sweep_disputes(P3)
+        assert counts["i_know_below_claim"] == 0 and counts["i_know_stuck"] == 1
+        assert q(db, f"SELECT status FROM insight.dispute WHERE id = '{out.dispute_id}'") == "verifying"
 
 
 async def test_dispute_identity_and_existence_hiding(sie03db):

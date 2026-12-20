@@ -49,6 +49,25 @@
 - **对外不变**：洞察服务契约、`next_step = observe_followups`、响应形状都不改，也不对学生说“给你安排了一道练习”。没有新增任何文本，不涉及“粗心”等措辞。
 - 变异测试脚本加了 `INSIGHTMUT_FILTER`（只跑名字含某段文字的变异，对照照跑全部），CI 不设。
 
+## PR 3（2026-12-20）[NEEDS-HUMAN]：迁移 0091——“我其实会”冲突结案
+
+背景：验证结果低于判断所述时，学生的异议不成立，原判断也按常规生命周期推翻（refuted）。0032 的流转表里“验证中”只能到
+resolved_supported（要求判断已推翻、结论码 `verification_supported`）或 resolved_unsupported（要求判断成立、结论码
+`verification_not_supported`），两条都不对，异议只能一直停在验证中，`sweep_disputes` 每轮计一次 `i_know_stuck`（SIE-03 偏离 1）。
+
+做了什么：
+- **迁移 0091 草稿**（`db/migrations/0091_insight__dispute_below_claim.{up,down}.sql`，人执行）：
+  - `insight.dispute_step_allowed` 加一行 `i_know: verifying → resolved_unsupported`，结论码 `verification_below_claim`；其余 16 行、IMMUTABLE、固定 search_path 与授权不变。
+  - `insight.dispute_guard()` 换成按结论码核对判断状态：`verification_not_supported` 仍要求判断 established；`verification_below_claim` 要求判断 refuted。守卫的其余部分与 0072 逐字相同。
+  - 不改表、权限与已有数据。down 发现有按 `verification_below_claim` 结案的异议就中止（check_violation，报条数），没有就把两个函数换回 0032 / 0072 的版本（与原文逐字核对过）。
+- **洞察服务**：`sweep_disputes` 遇到“我其实会”在验证中、判断已 refuted 时，在保存点里改成 resolved_unsupported + `verification_below_claim`，计 `i_know_below_claim`。
+  - 库里还没执行 0091 时守卫拒绝（23514）：保存点回滚，只计 `i_know_stuck`，整轮清理不回滚，所以服务和迁移不受部署先后约束。
+  - 判断撤回（withdrawn）、仍待验证等其他情况照旧计 `i_know_stuck`，不结案（见待人确认 8）。
+  - `dispute.STEPS` 同步加这一行；单元测试改成核对“最新定义流转表的迁移”（0032 与 0091），并核对 0091 down 恢复的正好是 0032 的 16 行。
+- **对外不变**：契约、BFF、前端都不改。异议列表只显示状态码（resolved_unsupported 早已有占位文案键），结论码不显示（`apps/web/src/trust/view.ts`），所以这条终点对学生、家长没有新文本。
+- 部署手册：3.2 副本演练改为九批；3.3 第 2 步说明 0091 不随首批；4.4 新增第 7g 步（plan / up / 核对 / 回滚 `down --to 0090`），第 7f 步改为带 `--to 0090`；核对清单新增 4-12h。
+- 洞察服务的异议定时清理目前没有接进命令行（待人确认 6），所以执行 0091 后不会自动出现这类结案，要等清理有了定时入口。
+
 ## 待人确认（每条都有默认，按默认做了）
 
 1. **内部契约的候选开关**：learning-internal 不按请求选版本，学习服务只有一份契约文件，所以候选门槛放在服务端的取值检查上。
@@ -75,6 +94,11 @@
 6. **`sweep_disputes` 还没有定时入口**：PR 2 之前就没有接进 `jobs_cli`。接入时要把学习服务调度器传进来，否则只结案不撤练习。
    默认不在本 PR 接入（不扩大范围），记在这里。
 7. **“我其实会”撤回时仍不撤验证任务**（3c 的口径不变）；PR 2 只给“那次只是失误”加了撤销。是否也给 `i_know` 撤回加上，留给人定。
+
+8. **判断被撤回（withdrawn）时验证中的“我其实会”**：PR 3 只给判断已推翻（refuted）的情况加了结案，0091 的守卫也只放行 refuted。
+   判断被撤回（例如家长删除了依据）时异议仍停在验证中、每轮计 `i_know_stuck`，这是 PR 3 之前就有的行为。
+   默认维持（不扩大范围）；备选是按“判断不再可见”拒绝（`rejected` + `claim_no_longer_visible`，0032 已有这条流转），同时要撤验证任务。
+9. **0091 的回滚遇到已有 `verification_below_claim` 结案时**：默认中止，由人决定怎么处理这些行（例如改回验证中）后再回滚；down 脚本不改数据。
 
 ## 校验
 

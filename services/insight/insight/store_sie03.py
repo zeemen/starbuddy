@@ -585,8 +585,9 @@ class Sie03Store:
           （self_statement_recorded：只记下学生的说法，判断不变）；两种结案都在提交后撤销还开着的练习（T28 PR 2；
           不给 scheduler 时不撤，失败只计数）；
         - “数据有误”：判断已终结且事实没有更正 → rejected；
-        - “我其实会”：判断已终结而异议仍在验证中 → 计数 stuck（0032 没有对应的结案方式，待人确认）"""
-        counts = {"slip_rejected": 0, "slip_recorded": 0, "data_error_rejected": 0, "i_know_stuck": 0}
+        - “我其实会”：判断已推翻而异议仍在验证中（验证低于判断所述，常规生命周期推翻了判断）→ resolved_unsupported
+          （verification_below_claim，T28 PR 3，迁移 0091）；判断以其他方式终结（撤回）→ 只计数 stuck（没有对应的结案方式）"""
+        counts = {"slip_rejected": 0, "slip_recorded": 0, "data_error_rejected": 0, "i_know_below_claim": 0, "i_know_stuck": 0}
         slips: list[SlipUnit] = []
         async with self.pool.acquire() as conn:
             async with conn.transaction():
@@ -617,6 +618,15 @@ class Sie03Store:
                         await conn.execute("""UPDATE insight.dispute SET status = 'rejected', result_note_code = 'claim_no_longer_visible'
                                                WHERE id = $1""", r["id"])
                         counts["data_error_rejected"] += 1
+                    elif r["kind"] == "i_know" and r["status"] == "verifying" and r["claim_status"] == "refuted":
+                        # 保存点：库里还没执行 0091 时守卫拒绝这条流转（23514），退回只计 stuck，不让整轮清理回滚（不受部署先后约束）
+                        try:
+                            async with conn.transaction():
+                                await conn.execute("""UPDATE insight.dispute SET status = 'resolved_unsupported',
+                                                             result_note_code = 'verification_below_claim' WHERE id = $1""", r["id"])
+                            counts["i_know_below_claim"] += 1
+                        except asyncpg.CheckViolationError:
+                            counts["i_know_stuck"] += 1
                     elif r["kind"] == "i_know" and terminal:
                         counts["i_know_stuck"] += 1
                 closing = await self._closing_slip_units(conn, slips)
