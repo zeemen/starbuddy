@@ -48,8 +48,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.min_group < 1:
             print("--min-group 至少为 1", file=sys.stderr)
             return 2
-    except (LexiconError, SnapshotError, OSError, ValueError) as e:
+    except (LexiconError, SnapshotError) as e:
         print(f"体检无法运行：{e}", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as e:  # 标准库与第三方的错误只记类名（specs/log-no-db-error-text）
+        print(f"体检无法运行（{type(e).__name__}）", file=sys.stderr)
         return 2
     report = lint_dir(args.pages, snapshot=snapshot, baseline_dir=args.baseline, lexicon=lexicon, today=today,
                       min_group=args.min_group)

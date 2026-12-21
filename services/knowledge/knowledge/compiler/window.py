@@ -20,6 +20,7 @@ from typing import Any
 from ..nodeid import is_node_id
 from ..pages.format import serialize
 from .rebuild import CompileResult, basis_atoms, bump
+from .errors import CompilerInputError
 
 REVIEWERS = {"low": 0, "medium": 2, "high": 2}  # 与审核台对账 review_console/pages.py 的 REQUIRED 相等（学习服务测试核对）
 HOLD_FORMAT = "kge-pages-reconcile/1"
@@ -33,22 +34,22 @@ def load_hold(raw: Any, *, now: dt.datetime, max_age: dt.timedelta = DEFAULT_HOL
     """从页面对账报告取“合并窗口跳过的页面”。格式不对、自相矛盾（ok 与 held_pages 不一致）、过期（exported_at 早于
     now - max_age）或时间在将来，一律 ValueError，不当作没有失败。"""
     if not isinstance(raw, dict) or raw.get("format") != HOLD_FORMAT:
-        raise ValueError(f"对账报告的 format 必须是 {HOLD_FORMAT}")
+        raise CompilerInputError(f"对账报告的 format 必须是 {HOLD_FORMAT}")
     held, ok = raw.get("held_pages"), raw.get("ok")
     if not isinstance(held, list) or not isinstance(ok, bool) or any(not isinstance(p, str) or not is_node_id(p) for p in held):
-        raise ValueError("对账报告的 held_pages / ok 写法不对")
+        raise CompilerInputError("对账报告的 held_pages / ok 写法不对")
     if ok != (not held):
-        raise ValueError("对账报告自相矛盾：ok 与 held_pages 不一致")
+        raise CompilerInputError("对账报告自相矛盾：ok 与 held_pages 不一致")
     try:
         exported = dt.datetime.fromisoformat(str(raw.get("exported_at")).replace("Z", "+00:00"))
     except ValueError:
-        raise ValueError("对账报告缺少有效的 exported_at") from None
+        raise CompilerInputError("对账报告缺少有效的 exported_at") from None
     if exported.tzinfo is None or now.tzinfo is None:
-        raise ValueError("对账报告与当前时刻都必须带时区")
+        raise CompilerInputError("对账报告与当前时刻都必须带时区")
     if exported < now - max_age:
-        raise ValueError(f"对账报告已过期（所依据的合并记录导出早于 {max_age} 之前），请重新导出并对账")
+        raise CompilerInputError(f"对账报告已过期（所依据的合并记录导出早于 {max_age} 之前），请重新导出并对账")
     if exported > now + HOLD_FUTURE_SKEW:
-        raise ValueError("对账报告的导出时刻在将来")
+        raise CompilerInputError("对账报告的导出时刻在将来")
     return frozenset(held)
 
 
@@ -58,7 +59,7 @@ def read_hold_report(path: str, *, now: dt.datetime, max_age: dt.timedelta = DEF
     from pathlib import Path
     data = Path(path).read_bytes()
     if len(data) > MAX_HOLD_REPORT_BYTES:
-        raise ValueError("对账报告超过 10 MB")
+        raise CompilerInputError("对账报告超过 10 MB")
     return load_hold(json.loads(data.decode("utf-8")), now=now, max_age=max_age)
 
 

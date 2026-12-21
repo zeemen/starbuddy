@@ -147,8 +147,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         publishers = load_publishers(args.publishers) if args.publishers else None
         m = export(load_snapshot(args.map_snapshot), args.out, publishers)
-    except (ExportError, SnapshotError, OSError) as e:
+    except (ExportError, SnapshotError) as e:
         print(f"节点表导出失败：{e}", file=sys.stderr)
+        return 2
+    except OSError as e:  # 标准库的错误只记类名（specs/log-no-db-error-text）
+        print(f"节点表导出失败（{type(e).__name__}）", file=sys.stderr)
         return 2
     print(f"已导出 {m['subject']} 地图 {m['map_version']}：{m['rows']} 个节点（可打标 {m['taggable_rows']} 个），"
           f"已核对投影 {m['projections']} 条")

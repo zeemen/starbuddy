@@ -1,4 +1,4 @@
-"""log-field-check 异常文字规则（specs/log-no-db-error-text）的变异测试：把 check.py 的规则逐条改坏，断言 --self-test 能发现。
+"""log-field-check 异常文字规则（specs/log-no-db-error-text，含标准错误）的变异测试：把 check.py 的规则逐条改坏，断言 --self-test 能发现。
 
 做法：每个变异在临时目录里按仓库结构放一份 check.py（tools/log-field-check/check.py），services 软链接回仓库（只读，check.py 只解析源码），
 改一处再跑 --self-test 与全量扫描；只有退出码 1 算发现。先跑一次不变异的对照组，必须两项都通过。只用标准库，约 10 秒。
@@ -25,6 +25,10 @@ MUTATIONS: dict[str, tuple[str, str]] = {
                      'SAFE_ATTRS = frozenset({"sqlstate", "code", "status", "__class__", "detail"})'),
     "嵌套 except 丢掉外层的异常名": ("            self.names[node.name] = extra\n", "            self.names = {node.name: extra}\n"),
     "自定义错误的常量属性不核对构造处": ("                if not const:\n", "                if False:\n"),
+    "去掉标准错误规则（print 不查）": (
+        '            self._check(node, list(node.args) + [k.value for k in node.keywords if k.arg != "file"], "写标准错误的 print", stderr=True)\n',
+        "            pass\n"),
+    "本仓错误类放行扩到 Exception": ('    "SystemExit",  ', '    "SystemExit", "Exception",  '),
 }
 
 

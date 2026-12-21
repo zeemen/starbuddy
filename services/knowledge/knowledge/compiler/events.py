@@ -287,8 +287,11 @@ def main(argv: list[str] | None = None) -> int:
         text = json.dumps(plan, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
         if target is not None:
             write_atomic(target, text)
-    except (EventError, SnapshotError, OSError, ValueError) as e:
+    except (EventError, SnapshotError) as e:
         print(f"编入清单无法生成：{e}", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as e:  # 标准库与第三方的错误只记类名（specs/log-no-db-error-text）
+        print(f"编入清单无法生成（{type(e).__name__}）", file=sys.stderr)
         return 2
     if target is not None:
         s = plan["summary"]

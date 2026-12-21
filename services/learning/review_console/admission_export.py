@@ -441,6 +441,8 @@ def _write(path: str, text: str, replace: bool) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     import asyncpg
+
+    from .store import RoleRefused
     p = argparse.ArgumentParser(prog="review_console.admission_export")
     sub = p.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("export", help="从平台导出阿鸦准入决定文件（aya-admission-decisions/1）")
@@ -476,8 +478,11 @@ def main(argv: list[str] | None = None) -> int:
     except NotLocalError as x:  # 规则 9：不连非本机库
         print(f"准入决定导出：{x}", file=sys.stderr)
         return 2
-    except RuntimeError as x:  # 登录角色核对不过（store.expect_role）：不读任何数据
+    except RoleRefused as x:  # 登录角色核对不过（store.expect_role）：不读任何数据
         print(f"准入决定导出：{x}", file=sys.stderr)
+        return 2
+    except RuntimeError as x:  # 别的运行时错误只记类名（specs/log-no-db-error-text）
+        print(f"准入决定导出：运行失败（{x.__class__.__name__}）", file=sys.stderr)
         return 2
     except FileExistsError:
         print("准入决定导出：输出文件已存在（覆盖决定文件与报告须加 --replace）", file=sys.stderr)

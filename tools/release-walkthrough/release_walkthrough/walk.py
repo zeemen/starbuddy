@@ -90,6 +90,21 @@ def admission_plan(item_ids: list[str]) -> list[dict[str, Any]]:
     ]
 
 
+class StepFailed(RuntimeError):
+    """某一步不符合预期：说明是本工具写的（接口与状态码、问题码、本仓命令行的退出码与标准错误末尾——那些命令行同样只写本仓说明与类名），
+    命令行原样写标准错误（specs/log-no-db-error-text）。别的异常只写类名。"""
+
+
+def _problem_code(r: Any) -> str:
+    """问题响应（application/problem+json）里的 code；不是 JSON 对象时写 -（响应正文不进标准错误）"""
+    try:
+        body = r.json()
+    except ValueError:
+        return "-"
+    code = body.get("code") if isinstance(body, dict) else None
+    return code if isinstance(code, str) and code.isascii() and len(code) <= 64 else "-"
+
+
 class Walk:
     def __init__(self, out: Path) -> None:
         self.out = out
@@ -106,7 +121,7 @@ class Walk:
     async def call(self, c, method: str, path: str, who: uuid.UUID | None = None, expect: int = 200, **kw) -> Any:
         r = await c.request(method, path, headers=self.h(who) if who else None, **kw)
         if r.status_code != expect:
-            raise RuntimeError(f"{method} {path} → {r.status_code}（期望 {expect}）：{r.text[:300]}")
+            raise StepFailed(f"{method} {path} → {r.status_code}（期望 {expect}）：问题码 {_problem_code(r)}")
         return r.json()
 
 
@@ -133,7 +148,7 @@ def _db_url(pg, user: str) -> str:
 def _run(cmd: list[str], cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, env={**os.environ, **(env or {})})
     if r.returncode != 0:
-        raise RuntimeError(f"{' '.join(cmd[:4])} … 退出码 {r.returncode}：{r.stderr.strip()[-600:]}")
+        raise StepFailed(f"{' '.join(cmd[:4])} … 退出码 {r.returncode}：{r.stderr.strip()[-600:]}")
     return r
 
 
@@ -179,7 +194,7 @@ async def _review_flow(pg, w: Walk) -> dict[str, Any]:
             cd = await w.call(c, "GET", f"/review/v0/content-versions/{cv['id']}/diff", T1)
             blocking = [x["check_name"] for x in cd["checks"] if x["severity"] == "error"]
             if blocking:
-                raise RuntimeError(f"内容版本发布前提不满足：{blocking}")
+                raise StepFailed(f"内容版本发布前提不满足：{blocking}")
             await w.call(c, "POST", f"/review/v0/content-versions/{cv['id']}/submit", T3, json={"expected_digest": cd["digest"]})
             await w.call(c, "POST", f"/review/v0/content-versions/{cv['id']}/sign", T1,
                          json={"decision": "approved", "expected_digest": cd["digest"]})
@@ -213,7 +228,7 @@ async def _review_flow(pg, w: Walk) -> dict[str, Any]:
             for want in (("map", "review"), ("map", "publish"), ("content_version", "review"), ("content_version", "publish"),
                          ("admission", "review"), ("admission", "apply")):
                 if want not in lines:
-                    raise RuntimeError(f"版本记录里缺少 {want} 行")
+                    raise StepFailed(f"版本记录里缺少 {want} 行")
             return {"content_version_id": cv["id"], "recompute_since": since}
     finally:
         await kp.close()
@@ -244,7 +259,7 @@ def _export_rebuild_verify(pg, w: Walk) -> dict[str, Any]:
     (w.out / "admission-verify.json").write_text(v.stdout, encoding="utf-8")
     w.step("pack_verify", ok=verify["ok"], same=verify["same"], stricter=verify["stricter"], violations=verify["violation_count"])
     if not verify["ok"]:
-        raise RuntimeError("重建后的内容包有比平台宽的准入")
+        raise StepFailed("重建后的内容包有比平台宽的准入")
     summary = {k: pack[k] for k in ("format", "pack_version", "admission_decisions", "curriculum")}
     summary["admission"] = dict(sorted(counts.items()))
     summary["items_with_decision"] = [{k: it.get(k) for k in ("id", "admission", "source", "admission_review")}
