@@ -13,6 +13,21 @@ import { fileURLToPath } from 'node:url';
 const BFF = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPT = join(BFF, 'tests/mutations.sh');
 
+/** 能展开关联数组（declare -A）的 bash 4+：先看 STARBUDDY_BASH 与 PATH 里的，macOS 自带 3.2 时再找 Homebrew 的；都没有返回 null */
+function findBash4(): string | null {
+  for (const bin of [process.env.STARBUDDY_BASH, 'bash', '/opt/homebrew/bin/bash', '/usr/local/bin/bash']) {
+    if (!bin) continue;
+    try {
+      const major = Number(execFileSync(bin, ['-c', 'echo "${BASH_VERSINFO[0]}"'], { encoding: 'utf8' }).trim());
+      if (major >= 4) return bin;
+    } catch { /* 没有这个 bash，试下一个 */ }
+  }
+  return null;
+}
+const BASH4 = findBash4();
+// 本机没有 bash 4+ 时跳过（macOS 可 brew install bash）；CI 上不跳过，找不到就照常用 bash 跑并失败
+const SKIP = BASH4 === null && !process.env.CI ? '需要 bash 4 以上展开 declare -A（macOS 自带 3.2；可 brew install bash）' : false;
+
 /** 只取变异表的定义（SM 数组与 EXPECT_H6 关联数组），交给 bash 展开后按 NUL 分隔输出；不执行脚本的其余部分 */
 function expand(): { sm: string[]; h6: string[] } {
   const src = readFileSync(SCRIPT, 'utf8');
@@ -27,13 +42,13 @@ function expand(): { sm: string[]; h6: string[] } {
   const prog = `${block(/^SM=\($/)}\n${block(/^declare -A EXPECT_H6=\($/)}\n`
     + `printf '%s\\0' "\${SM[@]}"; printf '\\x01'; printf '%s\\0' "\${!EXPECT_H6[@]}"`;
   // 程序经标准输入交给 bash：变异表已超过单个命令行参数的上限（Linux 128 KiB，bash -c 会 E2BIG）
-  const out = execFileSync('bash', ['-s'], { input: prog, encoding: 'utf8' });
+  const out = execFileSync(BASH4 ?? 'bash', ['-s'], { input: prog, encoding: 'utf8' });
   const [sm, h6] = out.split('\x01') as [string, string];
   const items = (s: string) => s.split('\0').filter((x) => x !== '');
   return { sm: items(sm), h6: items(h6) };
 }
 
-test('源码变异的原文都在当前源码里（H6 要求唯一）；H6 变异与 EXPECT_H6 一一对应', () => {
+test('源码变异的原文都在当前源码里（H6 要求唯一）；H6 变异与 EXPECT_H6 一一对应', { skip: SKIP }, () => {
   const { sm, h6 } = expand();
   assert.ok(sm.length > 100, `变异表展开得太少（${sm.length} 条），解析可能出错`);
   const stale: string[] = [];

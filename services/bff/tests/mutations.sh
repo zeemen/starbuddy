@@ -7,6 +7,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
+. "$ROOT/scripts/require-bash43.sh"  # declare -A 要 bash 4+（macOS 自带 3.2）
 cd "$HERE/.."
 
 fr() {  # 函数定义里的文本替换；找不到模式时让变异本身失败

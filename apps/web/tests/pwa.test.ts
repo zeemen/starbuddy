@@ -5,7 +5,7 @@
 //   - 占位图标 PNG 的结构与颜色；manifest 字段；UA 识别；文案占位与禁语；离线页与 copy.ts 逐字一致、无脚本无外链；
 //   - 构建号读取与 next.config.ts 的输出目录一致；登出表单带清缓存；镜像带上 public/。
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -207,9 +207,10 @@ test('message：登出清缓存——删掉全部缓存（含构建产物），�
 });
 
 // ---------- 路由、构建号、manifest、图标 ----------
-test('构建号：输出目录与 next.config.ts 的 distDirFor 一致；只收构建号字符集，读不到返回 null', () => {
+test('构建号：输出目录与 next.config.ts 的 distDirFor 一致；只收构建号字符集，读不到返回 null', (t) => {
   for (const env of [{}, { STARBUDDY_NEXT_DIST_DIR: '.next-e2e' }, { STARBUDDY_NEXT_DIST_DIR: '../etc' }]) assert.equal(distDirOf(env), distDirFor(env));
   const dir = mkdtempSync(join(tmpdir(), 'sb-pwa-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));  // 断言失败也删，不在 $TMPDIR 里越积越多
   assert.equal(buildVersion({}, dir), null);
   mkdirSync(join(dir, '.next'));
   writeFileSync(join(dir, '.next', 'BUILD_ID'), 'Syn_build-01\n');

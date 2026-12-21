@@ -16,5 +16,8 @@ try {
 } catch {
   r.spawn = "denied";
 }
-r.env = Object.keys(process.env).length === 0 ? "empty" : "visible";
+// macOS 的 CoreFoundation 在进程启动时自己写入 __CF_USER_TEXT_ENCODING（由 uid 与系统默认编码算出，不来自父进程），
+// 空环境下也会出现，不算泄露；只在 macOS 上豁免这一个名字，其余任何变量出现都算看得到运行者的环境
+const OS_INJECTED = process.platform === "darwin" ? new Set(["__CF_USER_TEXT_ENCODING"]) : new Set<string>();
+r.env = Object.keys(process.env).filter((k) => !OS_INJECTED.has(k)).length === 0 ? "empty" : "visible";
 process.stdout.write(JSON.stringify(r));

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -321,7 +321,7 @@ test('诊断学习服务调用的重试有整体总时限（与再练对齐）�
   assert.deepEqual([unlimited.kind, n], ['unknown', 3], '没到总时限照常重试完');
 });
 
-test('配置：仓库里的 config/concurrency.json 合格、三科齐全、有 _doc 且标“待人确认”、single_instance 缺省 false；上下界、缺科、多余学科与字段都拒绝', () => {
+test('配置：仓库里的 config/concurrency.json 合格、三科齐全、有 _doc 且标“待人确认”、single_instance 缺省 false；上下界、缺科、多余学科与字段都拒绝', (t) => {
   const c = loadConcurrencyConfig();
   assert.deepEqual(Object.keys(c.subjects).sort(), [...GATE_SUBJECTS].sort());
   assert.equal(c.singleInstance, false);
@@ -329,6 +329,7 @@ test('配置：仓库里的 config/concurrency.json 合格、三科齐全、有 
   const raw = JSON.parse(readFileSync(CONCURRENCY_CONFIG_PATH, 'utf8')) as Record<string, any>;
   assert.match(String(raw['_doc']), /待人确认/);
   const dir = mkdtempSync(join(tmpdir(), 'starbuddy-gate-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));  // 断言失败也删，不在 $TMPDIR 里越积越多
   const good = { max_inflight: 4, max_queue: 8, queue_timeout_ms: 500, retry_after_s: 2, per_student_max: 2 };
   const write = (subjects: unknown, single: unknown = false): string => {
     const p = join(dir, `${randomBytes(4).toString('hex')}.json`);

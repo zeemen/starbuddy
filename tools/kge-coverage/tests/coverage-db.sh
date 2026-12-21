@@ -19,7 +19,7 @@ q() { as_pg "$PGBIN/psql" -h "$WORK" -U postgres -d starbuddy_test -X -At -v ON_
 
 # psql 出错的退出码也是 3，与“没有 Postgres”混淆：以下失败一律转成 1
 apply "$ROOT/db/bootstrap/roles.sql" || fail "角色 bootstrap 执行出错"
-mapfile -t UPS < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
+pg_ephemeral_migrations  # 读迁移列表到 UPS、DOWNS（bash 3.2 没有 mapfile）
 apply "${UPS[@]}" || fail "迁移执行出错"
 apply "$ROOT/db/tests/partition-window.sql" || fail "分区窗口执行出错"
 
