@@ -51,4 +51,5 @@
 - A5 核心节点清单与门槛由教研签字；本报表只核对格式，不核对签字（准入记录的 `signed` 只用于留出集）。
 - A6 **M1 报告里没有地图快照摘要**（只有 subject 与 map_version），M2 无法核对“M1 用的快照”与“M2 读的快照”是同一份内容：现在只核对
   学科与地图版本一致（核心节点清单、题目清单、Top-1 同样只比版本号）。要不要在 M1 报告里加快照的 sha256 或 canonical 摘要（改 M1，本任务未改）。
+  （2026-12-21 核对：已由 `specs/kge06-weekly-revision`（T33）补上——M1 报告记 `map.snapshot_digest` 与 `manifest_sha256`，M2 用同一函数 `knowledge.m1.snapshot_digest` 核对，见 `services/knowledge/README.md`。）
 - A7 留出集执行人角色的枚举现在只有“教研负责人”；如需授权他人执行，由人补充枚举。
