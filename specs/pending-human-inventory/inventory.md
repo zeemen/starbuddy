@@ -7,17 +7,18 @@
 - 状态说明：“已处理”含两类——条目已决定/已落实，以及条目只是登记现状、没有提出待决问题（标“仅登记”）。“迁移草稿已写好、只差人执行”的，设计部分记已处理，执行统一归入“迁移执行”一条。
 - 注意：许多“仍待人”条目已按默认实现，只等人认可或签字。简述是压缩写法，细节以来源行为准。必停类和产品类先按条目涉及的类别（迁移、契约、计量、人设……）归类，再人工复核了一部分，个别可能偏严。
 - 源行号写法：`目录:行号` 指 `specs/<目录>/lessons.md` 的行；`（正文）` 表示不在“待人确认”一节、而在正文里标了“待人确认”。
+- 2026-12-21 复核：第三节逐条对后续 spec 与代码核对，17 条改判为已处理（另 1 条移到第二节、1 条移到第一节契约组）；第七节同时复核，6 条改判为已处理、3 条移到第一节。原盘点只看条目所在的 lessons，这次补搜了后续 spec、lessons、技术债批次（W13、tech-debt-batch1–3）与代码。汇总表已按此更新。
 
 ## 汇总
 
 | 状态 | 合并后条目 | 原始登记 |
 |---|---:|---:|
-| 仍待人·必停类 | 489 | 662 |
-| 仍待人·产品/口径决定 | 125 | 134 |
-| 构建方可自行处理 | 67 | 71 |
-| 已处理（含仅登记） | 303 | 317 |
+| 仍待人·必停类 | 493 | 666 |
+| 仍待人·产品/口径决定 | 126 | 136 |
+| 构建方可自行处理 | 48 | 51 |
+| 已处理（含仅登记） | 326 | 340 |
 | 被取代 | 6 | 6 |
-| 不确定 | 10 | 10 |
+| 不确定 | 1 | 1 |
 | 无新增（只写“无”或“无新增”的节，不计入条目） | 23 | 23 |
 | **合计（不含无新增）** | **1000** | **1200** |
 
@@ -26,8 +27,8 @@
 | 主题 | 条目 |
 |---|---:|
 | 迁移执行 | 2 |
-| 迁移/RLS/权限（新增设计） | 61 |
-| 契约（变更与签字） | 55 |
+| 迁移/RLS/权限（新增设计） | 64 |
+| 契约（变更与签字） | 56 |
 | 计量与权益 | 35 |
 | 判分与掌握参数 | 33 |
 | SIE 判断、词表与可见范围 | 54 |
@@ -51,7 +52,7 @@
 - 迁移草稿演练与执行：0007、0011、0016–0019、0023、0030、0031、0032–0035、0037、0042–0044、0053、0054、0057–0059、0061–0063、0067–0091 等文件头都是草稿，须先在副本演练 up/down 再由人执行；多处有“迁移先于/后于某镜像”的上线顺序约束｜来源：b17-guardian-evidence-scope:33；b22-in-process-state:52；b22-in-process-state:56；b22-in-process-state:60；evidence-attributes-sprint1:43；evidence-attributes-sprint1:56；family-goals-monthly-plan:29；kge-01-skeleton-import:44；kge-04-mastery-step2:55；kge-04-mastery-step2:255；kge-04-mastery-step2:256-262；kge-profile-check-jit:24；launch-lt04-learning-internal-v1:33；launch-lt06-internal-test-ops:36；learning-ingest-sprint1:14；plt-db-raise-redaction:29；plt23-data-maintenance:55,:63；plugin-api-v1.0-step2:31；release-gate-sprint4:33；release-gate-sprint4:416；review-queue-sprint2:78；sie-02a-math-diagnosis:115-124；sie-02b-claims-first-report:115,sie-02b-claims-first-report:122；sie-03-dispute-reconcile:45；sie-guardian-item-deletion:139；t28-dispute-followups:103；today-plan-snapshot-plt15:66（另见 today-plan-snapshot-plt15:（正文）78)；today-plan-snapshot-plt15:98；unified-shell-sprint4:43；unified-shell-sprint4:87；unified-shell-sprint4:151｜依据：CLAUDE.md 必停“db/migrations 下任何文件（数据迁移先在副本演练）”；docs/gates/human-checklist.md P0“迁移演练与执行（最新到 0091）”
 - 0085（审核台两人审核）执行条件是审核台新镜像上线且在职 staff ≥2；0086、0087、0088 按编号排在其后只能跟着等。先执行 0085、还是重排编号，待人定｜来源：b06-route-meter-check:27；b12-review-two-person:29；b16-student-self-data-rights:121；b18-observation-evidence-level:28；release-gate-sprint4:65-67；release-gate-sprint4:155｜依据：迁移执行 + 人员条件；四个 lessons 指向同一件事
 
-### 迁移/RLS/权限（新增设计）（61）
+### 迁移/RLS/权限（新增设计）（64）
 
 - 试点真实导出的 SECURITY DEFINER 函数与授权（成本看板、KGE-09 地图校准、KGE-10 IRT）另起 [NEEDS-HUMAN] PR，合并前不做真实导出｜来源：cost-dashboard-plt17:34；kge09-map-calibration:32,kge09-map-calibration:81；kge10-irt-pilot:33｜依据：必停“RLS 与权限策略”；human-checklist P1
 - version_record等不核staff返回签字人ID是否要求staff；余额视图now()；同类另见 1 处｜来源：household-pentest-sprint3:109-111；release-gate-sprint4:376｜依据：lessons 原文要人定（标注：迁移/权限）
@@ -75,10 +76,13 @@
 - kge_read加platform.item(admission)列权限｜来源：kge-03-compile-layer:99｜依据：lessons 原文要人定（标注：迁移/权限）
 - 改名合并拆分旧单元已迁移标记｜来源：kge-04-mastery-step2:136｜依据：lessons 原文要人定（标注：迁移）
 - 学习服务读insight.dispute列权限｜来源：kge-04-mastery-step2:202｜依据：lessons 原文要人定（标注：迁移）
+- 补偿撤销也失败时的孤儿任务兜底对账｜来源：kge-04-mastery-step2:204｜依据：仍只计数（t28-dispute-followups/lessons.md:46；sie-dispute-sweep-job/spec.md:57）；retest_task 没有异议引用列、学习服务读不到异议表，兜底要加列或授权（迁移，与上一条同源）。2026-12-21 复核由第七节移入
 - 教材原句与verified关系｜来源：kge-daofa-slice-sprint4:67 （另见正文 51,53,87)｜依据：lessons 原文要人定（标注：迁移/法务）
 - 页码回填staff逐条签函数｜来源：kge-daofa-slice-sprint4:71｜依据：lessons 原文要人定（标注：迁移）
 - 时政摘要入库｜来源：kge-daofa-slice-sprint4:74｜依据：lessons 原文要人定（标注：迁移）
 - 核心节点清单来源进库｜来源：kge-m2-gate-sprint5:47｜依据：lessons 原文要人定（标注：迁移/产品）
+- item_tag 的地图版本与题目内容版本一致性约束（KGE-02）｜来源：kge-schema-v0.9:124｜依据：0024 及之后的迁移未见该约束（db/migrations/0024_kge__tagging.up.sql 只核学科与节点）；加约束属迁移。2026-12-21 复核由第七节移入
+- platform.item.skill_local_id 改指能力视图还是退役｜来源：kge-schema-v0.9:125｜依据：ADR 11 待签字；skill_local_id 在 0003、0004 原样，掌握仍按它计算；改 platform.item 属迁移。2026-12-21 复核由第七节移入
 - 投影随骨架冻结｜来源：kge-schema-v0.9:130｜依据：lessons 原文要人定（标注：产品/迁移）
 - item.canonical_id/irt_params/curriculum_refs缺项｜来源：kge-schema-v0.9:136｜依据：lessons 原文要人定（标注：迁移）
 - 改标为任意节点｜来源：kge06-weekly-revision:20｜依据：lessons 原文要人定（标注：迁移）
@@ -115,7 +119,7 @@
 - 写入守卫拒旧形状｜来源：today-plan-snapshot-plt15:99｜依据：lessons 原文要人定（标注：产品/迁移）
 - 审核表两人签名入库｜来源：variant-draft-pipeline:61｜依据：lessons 原文要人定（标注：迁移）
 
-### 契约（变更与签字）（55）
+### 契约（变更与签字）（56）
 
 - 信任界面表格显示名称需洞察契约；同类另见 2 处｜来源：practice-retest-list-polish:30；trust-tables-mobile:36；trust-ui-sprint5:81-83｜依据：lessons 原文要人定（标注：契约）
 - 考试预测与对账卡的第⑤环：学生、家长读取通道（以及端到端覆盖）需契约或迁移，另立任务包｜来源：sie-exam-predict-trigger:20；sie-exam-reconcile-trigger:28；tech-debt-batch2:61｜依据：必停“packages/contracts 任何变更”/迁移；human-checklist P1
@@ -158,6 +162,7 @@
 - rubric_version来源｜来源：practice-loop-stage1:47｜依据：lessons 原文要人定（标注：契约）
 - quote/verify接口随首个生成引语功能｜来源：quote-verbatim-guard:62｜依据：lessons 原文要人定（标注：契约）
 - retest/check、replay并入learning-internal｜来源：retest-delivery-kge05:41｜依据：learning-internal.v1.yaml 未见 /retest/check、replay，并入属契约变更
+- 预测区间分数上限改为引用考情政策库满分：请求 full_score 已放宽到 1–300，响应 low / high / actual_score 仍封顶 150；scope_node_ids 契约 400、库里 64｜来源：service-openapi-v0.9:141｜依据：要改 insight-service 契约（必停）；投票表 I-6“只登记，未改契约”（docs/reviews/contract-v1.0-ballot.md:185）；packages/contracts/openapi/insight-service.v0.9.yaml:630、:651-652、:680；另见 sie-03-dispute-reconcile:61-62。2026-12-21 复核由第三节移入
 - purpose加diagnosis｜来源：sie-02a-math-diagnosis:113｜依据：lessons 原文要人定（标注：契约）
 - item.search翻页｜来源：sie-02a-math-diagnosis:127｜依据：lessons 原文要人定（标注：契约）
 - 策略加载上限120 vs契约80/60｜来源：sie-02b-claims-first-report:118｜依据：lessons 原文要人定（标注：契约/构建方）
@@ -589,6 +594,7 @@
 
 - 题型编码暂写,待考情库词表｜来源：adapter-aya-methods-sprint4:106｜依据：题型码词表仍是占位（specs/mock-exam-plt18/lessons.md:34、39）
 - teach v0不做披露转介；平台人设层先做｜来源：adapter-aya-methods-sprint4:107｜依据：lessons 原文要人定（标注：产品）
+- make contract-test 缺省改为 CONTRACT_STRICT=1（本地显式设 0 才跳过）｜来源：adapter-aya-sprint1:42；sie-02a-math-diagnosis:125｜依据：流程变更由人定：W13 2.8 列为须签字的流程项（docs/gates/w13-debt-and-decisions.md:291），tech-debt-batch1 T04 明确不改默认（specs/tech-debt-batch1/spec.md:6）；Makefile:8 仍是 CONTRACT_STRICT ?= 0。2026-12-21 复核由第三节移入
 - unseen节点排diagnose与否口径统一｜来源：adapter-zhixing-wenli-methods-sprint4:61｜依据：lessons 原文要人定（标注：产品/编排）
 - 改稿自动提交是否保留｜来源：b12-review-two-person:28｜依据：lessons 原文要人定（标注：产品）
 - 编译页面是否走提交审核｜来源：b12-review-two-person:30｜依据：lessons 原文要人定（标注：产品）
@@ -717,75 +723,58 @@
 
 工程上能直接做、不需要人拍板（或决定已有、只差落实）。“触必停”一栏标出会不会碰到必停类文件；碰到的仍要按 `[NEEDS-HUMAN]` 走。
 
+2026-12-21 复核：逐条对后续 spec、lessons、技术债批次（W13、tech-debt-batch1–3）与代码核对。17 条已由后续任务做完，移到第四节末“复核后改判（2026-12-21）”；“CONTRACT_STRICT 缺省”移到第二节（流程决定），“预测区间分数上限”移到第一节契约组（投票表 I-6 只登记、须改契约）。余下各条在“依据”末尾写了复核结论。
+
 | 建议小任务 | 大小 | 触必停 | 来源 | 依据 |
 |---|---|---|---|---|
-| 把 Makefile 的 CONTRACT_STRICT 缺省改为 1（本地显式设 0 才跳过） | 小 | 流程变更，需人点头 | adapter-aya-sprint1:42；sie-02a-math-diagnosis:125 | .github/workflows/check.yml 全组 CONTRACT_STRICT=1；本地缺省仍 0（见 s2a-16） |
-| 知行核对请求 scoring_points 时也比对 node_ids 与 partial_credit | 小 | 判分输入校验，可能被视为判分逻辑 | adapter-zhixing-sprint2:68 | 只比对 point_id 与分值的核对可补 node_ids、partial_credit |
-| 把知行 idempotency.test.ts 的时序用例改为“等桩收到两次调用再发第三个请求” | 小 | 不触 | adapter-zhixing-wenli-methods-sprint4:65 | lessons 已写明可另起或建议另起 |
-| 导出包接近 8 MB 时分批或按时间段导出（上线后视量再做） | 中 | 可能触迁移（导出函数在库里） | b16-export-raw-answers:45 | lessons 已写明可另起或建议另起 |
-| 学习服务作答写入后自动回填探针关联，BFF 显式关联改为兜底 | 中 | 可能触迁移/契约（洞察服务 BehaviorEvent） | behavior-events-sprint2:48 | lessons 已写明可另起或建议另起 |
-| 把 services/bff/scripts/check_event_lexicon.py 并入 make sie-dictionary-check；删掉 web-visual 前多余的生产构建 | 小 | 不触 | behavior-events-sprint2:49 | lessons 已写明可另起或建议另起 |
-| 一致性测试按契约 schema 自动生成 body 内字段的反例 | 中 | 不改契约，只加测试 | contract-conformance-sprint1:51 | lessons 已写明可另起或建议另起 |
-| 补“前端路由拿到整包后浏览器断开”的下载兜底（另起规格） | 中 | 不触 | export-download-voucher:49 | lessons 已写明可另起或建议另起 |
-| 月度计划读取时也核判断修订标记（与周报一致） | 小 | 不触 | family-goals-monthly-plan:103 | lessons 已写明可另起或建议另起 |
-| 账号注销流程出现时给 family_goals 表定 ON DELETE 处理 | 中 | 触迁移 | family-goals-monthly-plan:23 | lessons 已写明可另起或建议另起 |
-| 核实并补断言：让“信任：周报收已撤回的判断”“报告：不核对受众”两条变异在副本带 docs/ 时被发现 | 小 | 不触 | family-goals-monthly-plan:35 | 两条变异（services/bff/tests/mutations.sh:223、:249）仍在；是否已补断言未运行核实 |
-| 洞察服务实现“预测中值 MAE”时复用 basis.predicted_median（落实时做） | 小 | 不触 | gate1-evidence-sie04:33 | lessons 已写明可另起或建议另起 |
-| kge-import 支持一次构建多个专题、地图版本 ID 不撞（真实骨架待教研） | 中 | 不触 | kge-01-skeleton-import:48 | 工程可先做多专题构建；真实专题骨架要教研给（kge-02-atoms-tagging/spec.md:72） |
-| apps/web 开关表加 profile（档案页展示） | 小 | 不触 | kge-04-mastery-step2:252 | lessons 已写明可另起或建议另起 |
-| 周报对每生每科调 ensure 改为分批或并发（与调度器任务级超时一起） | 中 | 不触 | kge-04-mastery-step2:254；profile-page-weekly-compile:70 | kge-04 AD、profile-page-weekly-compile 4 同一件事 |
-| 重生旧版 M1 报告，使 M2 能取到快照摘要 | 小 | 不触 | kge06-weekly-revision:22 | lessons 已写明可另起或建议另起 |
-| 审核工作单处理成功后给页面级成功提示 | 小 | 不触 | kge06-weekly-revision:23 | lessons 已写明可另起或建议另起 |
-| 前端开关在非 dev/test 误设时改为记日志不生效，而不是抛错 | 小 | 不触 | kge06-weekly-revision:24 | lessons 已写明可另起或建议另起 |
-| 热切换指针文件目录权限检查向上逐级核对 | 小 | 不触 | kge06-weekly-revision:25 | lessons 已写明可另起或建议另起 |
-| 编译层 relations() 区分“递进”与“前置”边（开始编语文能力点页前） | 中 | 不触 | kge07-chinese-slice:27 | lessons 已写明可另起或建议另起 |
-| 取消验证任务与 admission_recompute 也过处理判据（keep_allowed） | 小 | 可能触迁移（若判据在库函数里） | launch-lt06-internal-test-ops:46 | lessons 已写明可另起或建议另起 |
-| 加强跨服务测试“周报无档案页调用”的断言（给调度器测试环境配学习服务桩） | 小 | 不触 | launch-lt06-internal-test-ops:48 | lessons 已写明可另起或建议另起 |
-| 为“旧注册经更新检查换成自毁版”补端到端或更强的单测 | 小 | 不触 | launch-lt07-mobile-pwa:34 | lessons 已写明可另起或建议另起 |
-| 把模型路由熔断与学科并发闸门的进程内状态移到共享存储或按实例比例配置（部署形态定后做） | 中 | 依赖 ADR 10 部署形态；不触必停文件 | load-cost-baseline-sprint5:70；model-router-sprint1:31；subject-concurrency-plt16:30 | 工程可做，但依赖部署形态（ADR 10） |
-| 掌握路径压测多轮重复取统计，给闸门阈值建议值 | 中 | 不触 | loadtest-mastery-path-plt22:32 | lessons 已写明可另起或建议另起 |
-| --no-mastery 对照档的复测 404 单设口径、不计 SLO 错误 | 小 | 不触 | loadtest-mastery-path-plt22:34 | lessons 已写明可另起或建议另起 |
-| 把 metering-schema spec 与实现的文字差异（settled_at/finished_at、adjust）在 spec 或设计文档里对齐 | 小 | 不触 | metering-schema-sprint1:92 | 文档对齐 |
-| 核心包与对照文档第八节的描述对齐 | 小 | 不触 | metering-v2:56 | 文档对齐 |
-| CI 核对路由表里的供应商都在 vendors.md 且已批准（首家真实供应商登记时做） | 小 | 不触 | model-router-sprint1:44 | lessons 已写明可另起或建议另起 |
-| 迁移 lint 禁止 ALTER ROLE/DATABASE … SET log_* | 小 | 改迁移检查脚本，不改迁移本身 | plt-db-log-redaction:26 | lessons 已写明可另起或建议另起 |
-| 约定并加检查：应用日志只记 SQLSTATE 与异常类名、不记数据库错误 detail | 小 | 不触 | plt-db-raise-redaction:31 | lessons 已写明可另起或建议另起 |
-| 审核台扩展调用守卫前，复核 store.py 透传 23514 主消息（加测试钉住） | 小 | 不触 | plt-db-raise-redaction:32 | lessons 已写明可另起或建议另起 |
-| 模型调用记录模板白名单与提示词登记表同步检查（已有测试兜底，补自动核对） | 小 | 不触 | plt-model-call-log:35 | lessons 已写明可另起或建议另起 |
-| 用 make gate0-evidence 重生证据包样例，替换手工改的哈希 | 小 | 不触 | plt-model-call-log:38 | lessons 已写明可另起或建议另起 |
-| 排查其他服务日志是否记录幂等键或 usage_id 原文并改为摘要 | 中 | 不触 | plt-model-call-log:39 | lessons 已写明可另起或建议另起 |
-| 数据权利页、今日计划“不在初中年级”两条前端用例补渲染级测试 | 小 | 不触 | policy-decisions-v0.9.1:69 | lessons 已写明可另起或建议另起 |
-| PLT-01 建审计表时为届别更正、考情发布撤下补审计触发器 | 中 | 触迁移 | policy-schema-v0.9:71 | lessons 已写明可另起或建议另起 |
-| 学科目录表建成后把 policy.subject_code 改外键 | 中 | 触迁移 | policy-schema-v0.9:72 | lessons 已写明可另起或建议另起 |
-| Gate 0 统计工具读覆盖率报告时识别 read_only_methods（present_item 不计入分母） | 小 | 不触 | present-item-contract:39 | lessons 已写明可另起或建议另起 |
-| 调度器核对服务间令牌字符集（拒绝换行等），失败给出明确错误 | 小 | 触服务间鉴权（安全审阅） | profile-page-weekly-compile:74 | lessons 已写明可另起或建议另起 |
-| PLT-01/4-H 时把 platform.staff_session 并入 auth_session（origin=staff） | 大 | 触迁移、鉴权 | release-gate-sprint4:158 | lessons 已写明可另起或建议另起 |
-| 把 admission-recompute 接入调度器（时间表频率由人签字） | 小 | 改签字时间表骨架 | release-gate-sprint4:418 | 未见调度器 admission-recompute 任务（schedule.skeleton.yaml） |
-| 统一时政过期判定与 0026 只读角色可见性的“当天”口径 | 小 | 可能触迁移（若改 0026 侧） | release-gate-sprint4:422 | lessons 已写明可另起或建议另起 |
-| 审核台内容版本页准入表单分页（阿鸦 721 题） | 小 | 不触 | release-gate-sprint4:423 | lessons 已写明可另起或建议另起 |
-| 发布前预览准入的导出选项 | 小 | 不触 | release-gate-sprint4:458 | lessons 已写明可另起或建议另起 |
-| 跟进 test_mastery_profile_db degree_escalation 偶发超时 | 小 | 不触 | release-gate-sprint4:463 | lessons 已写明可另起或建议另起 |
-| 补并发领取复核任务的双会话测试（SELECT … FOR UPDATE） | 小 | 不触 | review-queue-sprint2:77 | lessons 已写明可另起或建议另起 |
-| 加测试防 BFF runExpiry/runRenewal 与 insight _meter_loop 语义漂移 | 小 | 不触 | scheduler-plt13:39 | lessons 已写明可另起或建议另起 |
-| 把审核台本机核对抽成纯标准库模块，调度器 venv 不再带洞察服务整套依赖 | 中 | 不触 | scheduler-plt13:40 | lessons 已写明可另起或建议另起 |
-| 预测区间分数上限改为引用考情政策库满分 | 中 | 触契约（insight-service） | service-openapi-v0.9:141 | lessons 已写明可另起或建议另起 |
-| 词表定稿后补完整繁简转换 | 小 | 不触 | sie-00-field-dictionary:99 | lessons 已写明可另起或建议另起 |
-| 端到端改接真实洞察服务（需 0044 在一次性库执行） | 中 | 不触 | sie-02b-claims-first-report:164 | lessons 已写明可另起或建议另起 |
-| 修 79p：清单谓词被改坏（AND false）时也能发现 | 小 | 改 db/tests | sie-03-dispute-reconcile:356 | lessons 已写明可另起或建议另起 |
-| 函数越权矩阵从 platform 扩到 insight schema（给 onboarding_view 加特例） | 中 | 改 db/tests（RLS 测试） | sie-03-dispute-reconcile:67 | lessons 已写明可另起或建议另起 |
-| triggers 评估 --limit 改为按游标续跑或按学生分片 | 中 | 不触 | sie-triggers-evaluate-job:27 | lessons 已写明可另起或建议另起 |
-| services/learning/README.md 的 HISTFILE 写法改正（迁移 0020 注释另起 NEEDS-HUMAN） | 小 | README 不触；改 0020 注释触迁移 | staff-totp-enroll-helper:59 | lessons 已写明可另起或建议另起 |
-| 讲评课重放支持任意一问（按问记幂等键的子表，不存文字） | 中 | 触迁移 | stage-lesson-session:101 | lessons 已写明可另起或建议另起 |
-| 学习服务下发前用 Python 复刻 packages/stage src/text.ts 文字安全规则并加一致性检查 | 中 | 不触 | stage-lesson-session:143 | lessons 已写明可另起或建议另起 |
-| 字体与浏览器版本固定后把 make web-visual 放进 CI | 中 | 不触 | star-map-sprint3:130 | lessons 已写明可另起或建议另起 |
-| CI 改用固定版本的 Playwright 官方容器或内部镜像，替代 npx playwright install | 小 | 不触 | star-map-sprint3:141 | CI 仍用 npx playwright install 下载浏览器（check.yml:114、:176），未改固定容器 |
-| 给 packages/contracts 构建也加 build-requirements.lock + --no-build-isolation（同 jieba-hashed-build 做法） | 小 | 不触 | tech-debt-batch1:33 | lessons 已写明可另起或建议另起 |
-| 清理重复的 knowledge-mutation 修复分支 claude/festive-turing-m6rdvh（只留已合并的一个） | 小 | 远端分支操作需人许可 | test-time-robustness:74 | lessons 已写明可另起或建议另起 |
-| 若页面确实不用 data: 图片，CSP img-src 收紧为 self | 小 | 不触 | unified-shell-sprint4:152 | lessons 已写明可另起或建议另起 |
-| 接上假洞察服务后做陈述—判断一致性的全站爬取 | 中 | 不触 | unified-shell-sprint4:239 | lessons 已写明可另起或建议另起 |
-| 真实洞察服务接上后补“预测与对账卡考试编号归属”的跨对象契约测试 | 小 | 不触 | unified-shell-sprint4:405 | lessons 已写明可另起或建议另起 |
-| 补审核台页面（staff 会话）的 CSP 逐页爬取 | 小 | 不触 | unified-shell-sprint4:408 | lessons 已写明可另起或建议另起 |
-| 按计数情况加 process-diagnose-backfill 补跑命令 | 小 | 不触 | zhixing-process-diagnose-trigger:56 | lessons 已写明可另起或建议另起 |
+| 知行核对请求 scoring_points 时也比对 node_ids 与 partial_credit | 小 | 判分输入校验，可能被视为判分逻辑 | adapter-zhixing-sprint2:68 | 只比对 point_id 与分值的核对可补 node_ids、partial_credit；2026-12-21 复核：未见后续处理（adapters/zhixing/src/adapter.ts:532-535 仍只比对 point_id 与分值；specs 里搜“scoring_points”“partial_credit”无后续） |
+| 导出包接近 8 MB 时分批或按时间段导出（上线后视量再做） | 中 | 可能触迁移（导出函数在库里） | b16-export-raw-answers:45 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（搜了 specs 的“8 MB”“分批”“按时间段”，只有 b16-export-raw-answers/spec.md:79、:104 记另起；0081 单包 ≤ 8 MB 未变） |
+| 学习服务作答写入后自动回填探针关联，BFF 显式关联改为兜底 | 中 | 可能触迁移/契约（洞察服务 BehaviorEvent） | behavior-events-sprint2:48 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（insight.link_probe_attempt 仍只由 BFF 调（services/bff/src/diagnosis/service.ts:446、src/events/query.ts:141），学习服务无回填） |
+| 一致性测试按契约 schema 自动生成 body 内字段的反例 | 中 | 改 packages/contracts/conformance（必停：同 t03-conformance-other-methods 先例，PR 首行 [NEEDS-HUMAN]），不改契约文本 | contract-conformance-sprint1:51 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（packages/contracts/conformance/test_conformance.py:92-129 的 _negatives 仍只改 context 与顶层字段；specs 搜“反例”“坏请求”无后续） |
+| 补“前端路由拿到整包后浏览器断开”的下载兜底（另起规格） | 中 | 不触 | export-download-voucher:49 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（export-download-voucher/lessons.md:49 仍写建议另起；specs 搜“断开”“兜底”无对应规格） |
+| 月度计划读取时也核判断修订标记（与周报一致） | 小 | 不触 | family-goals-monthly-plan:103 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（只有周报记 claim_revision（services/insight/insight/weekly.py:256）；monthly.py、store_monthly.py 无修订标记核对） |
+| 账号注销流程出现时给 family_goals 表定 ON DELETE 处理 | 中 | 触迁移 | family-goals-monthly-plan:23 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（账号注销流程仍未出现（b16-erasure-coverage-gaps/spec.md:133 记随 PLT 账号注销）；0053 的 guardian_account_id 仍无 ON DELETE（0053_insight__guardian_goal.up.sql:92）） |
+| 洞察服务实现“预测中值 MAE”时复用 basis.predicted_median（落实时做） | 小 | 不触 | gate1-evidence-sie04:33 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/insight 与 specs 搜“MAE”“predicted_median”，洞察服务尚未实现该指标（落实时做）） |
+| kge-import 支持一次构建多个专题、地图版本 ID 不撞（真实骨架待教研） | 中 | 不触 | kge-01-skeleton-import:48 | 工程可先做多专题构建；真实专题骨架要教研给（kge-02-atoms-tagging/spec.md:72）；2026-12-21 复核：未见后续处理（导入构建仍一次一个专题（tools/kge-inventory/src/import/build.ts:1、:150）；tools/kge-import/src/map-version.ts:3 只做了读多个种子；W13 T32 记未做） |
+| apps/web 开关表加 profile（档案页展示） | 小 | 不触 | kge-04-mastery-step2:252 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/src/shell/features.ts:19 的开关表仍无 profile，前端没有档案页展示） |
+| 周报对每生每科调 ensure 改为分批或并发（与调度器任务级超时一起） | 中 | 不触 | kge-04-mastery-step2:254；profile-page-weekly-compile:70 | kge-04 AD、profile-page-weekly-compile 4 同一件事；2026-12-21 复核：未见后续处理（profile-page-weekly-compile/lessons.md:70-71（待人确认 4）仍记串行调 ensure、随调度器 ADR 03 / 10 定） |
+| 审核工作单处理成功后给页面级成功提示 | 小 | 不触 | kge06-weekly-revision:23 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/src/app/review/tag-candidates/page.tsx 仍无成功提示（searchParams 只有筛选与分页）） |
+| 前端开关在非 dev/test 误设时改为记日志不生效，而不是抛错 | 小 | 不触 | kge06-weekly-revision:24 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/src/lib/review-features.ts:17-18 仍抛错） |
+| 热切换指针文件目录权限检查向上逐级核对 | 小 | 不触 | kge06-weekly-revision:25 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/knowledge/knowledge/service/hotswap.py:88-91 仍只查 path.parent） |
+| 编译层 relations() 区分“递进”与“前置”边（开始编语文能力点页前） | 中 | 不触 | kge07-chinese-slice:27 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/knowledge/knowledge/compiler/templates.py:64-68 仍不分强弱（注释记 KGE-07 未改）） |
+| 取消验证任务与 admission_recompute 也过处理判据（keep_allowed） | 小 | 可能触迁移（若判据在库函数里） | launch-lt06-internal-test-ops:46 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（admission_recompute 调的 recompute_item（services/learning/learning/mastery/recompute.py:352-366）无 student_processing_allowed 过滤；只有 sweep_students 有（mastery/jobs.py:27-43）） |
+| 为“旧注册经更新检查换成自毁版”补端到端或更强的单测 | 小 | 不触 | launch-lt07-mobile-pwa:34 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/e2e/pwa-off.spec.ts:3、:31 仍以“按旧注册路径重新注册”近似，更新检查那一步未覆盖） |
+| 把模型路由熔断与学科并发闸门的进程内状态移到共享存储或按实例比例配置（部署形态定后做） | 中 | 依赖 ADR 10 部署形态；不触必停文件 | load-cost-baseline-sprint5:70；model-router-sprint1:31；subject-concurrency-plt16:30 | 工程可做，但依赖部署形态（ADR 10）；2026-12-21 复核：未见后续处理（W13 T37 复核记熔断状态共享“等部署形态”（docs/gates/w13-debt-and-decisions.md 2026-11-09 核对表 T37 行）；ADR 10 未签） |
+| 掌握路径压测多轮重复取统计，给闸门阈值建议值 | 中 | 不触 | loadtest-mastery-path-plt22:32 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（tools/loadtest 与 specs 无多轮统计或阈值建议） |
+| --no-mastery 对照档的复测 404 单设口径、不计 SLO 错误 | 小 | 不触 | loadtest-mastery-path-plt22:34 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（tools/loadtest/loadtest/driver.py:328 写路径接上后复测 404 照常按错误计，--no-mastery 无单独口径） |
+| 核心包与对照文档第八节的描述对齐 | 小 | 不触 | metering-v2:56 | 文档对齐；2026-12-21 复核：未见后续处理（specs/plan-v2-alignment/spec.md:288-295 仍只记“英语搁置期间可拆、试点期不可拆”，未写实现口径（Plus 及以上开放全部已上线核心科）） |
+| 迁移 lint 禁止 ALTER ROLE/DATABASE … SET log_* | 小 | 改迁移检查脚本，不改迁移本身 | plt-db-log-redaction:26 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（Makefile 与 tools/ 下没有迁移 lint 目标或脚本） |
+| 约定并加检查：应用日志只记 SQLSTATE 与异常类名、不记数据库错误 detail | 小 | 不触 | plt-db-raise-redaction:31 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（日志白名单仍收 detail（services/learning/learning/obs.py:366、services/bff/src/observability/log.ts:15），未见“只记 SQLSTATE 与类名”的检查） |
+| 审核台扩展调用守卫前，复核 store.py 透传 23514 主消息（加测试钉住） | 小 | 不触 | plt-db-raise-redaction:32 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning/tests/test_review_console.py:401-409 只钉了“只回传 RAISE 主消息”，没钉 DETAIL 不外传；审核台仍未调这些守卫（条件未触发）） |
+| 数据权利页、今日计划“不在初中年级”两条前端用例补渲染级测试 | 小 | 不触 | policy-decisions-v0.9.1:69 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/tests/shell.test.ts:141-158 仍是源码与文案静态检查） |
+| PLT-01 建审计表时为届别更正、考情发布撤下补审计触发器 | 中 | 触迁移 | policy-schema-v0.9:71 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（PLT-01 审计表未建（db/migrations 无审计表）；W13 T43 记未做） |
+| 学科目录表建成后把 policy.subject_code 改外键 | 中 | 触迁移 | policy-schema-v0.9:72 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（学科目录表未建，policy.subject_code 仍无外键（0013）；W13 T43 记未做） |
+| 调度器核对服务间令牌字符集（拒绝换行等），失败给出明确错误 | 小 | 触服务间鉴权（安全审阅） | profile-page-weekly-compile:74 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（profile-page-weekly-compile 本轮只修了 S1/S2/S3/S5/S7，S4 仍列待人（该目录 lessons.md:73-74）；services/insight/insight/service/config.py:112 仍只核对长度） |
+| PLT-01/4-H 时把 platform.staff_session 并入 auth_session（origin=staff） | 大 | 触迁移、鉴权 | release-gate-sprint4:158 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（PLT-01 未立项，staff_session 仍独立（0020）） |
+| 把 admission-recompute 接入调度器（时间表频率由人签字） | 小 | 改签字时间表骨架 | release-gate-sprint4:418 | 未见调度器 admission-recompute 任务（schedule.skeleton.yaml）；2026-12-21 复核：未见后续处理（调度器白名单有意不收 admission-recompute（services/scheduler/scheduler/config.py:11、:95；变异 scripts/mutations.py:93-94），等签字时间表与 ADR 03 / 10） |
+| 统一时政过期判定与 0026 只读角色可见性的“当天”口径 | 小 | 可能触迁移（若改 0026 侧） | release-gate-sprint4:422 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning/review_console/__main__.py:19 仍按“valid_until 早于当天”下架，0026 侧未改） |
+| 审核台内容版本页准入表单分页（阿鸦 721 题） | 小 | 不触 | release-gate-sprint4:423 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/src/app/review/content/[id]/page.tsx 仍无分页） |
+| 发布前预览准入的导出选项 | 小 | 不触 | release-gate-sprint4:458 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning/review_console/admission_export.py:447-450 仍只有 --pack、--out、--report、--replace） |
+| 加测试防 BFF runExpiry/runRenewal 与 insight _meter_loop 语义漂移 | 小 | 不触 | scheduler-plt13:39 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（只有洞察服务单侧 services/insight/tests/test_scheduled_cli.py:102（test_meter_loop_semantics），没有与 BFF services/bff/src/metering/jobs.ts 对照的测试） |
+| 把审核台本机核对抽成纯标准库模块，调度器 venv 不再带洞察服务整套依赖 | 中 | 不触 | scheduler-plt13:40 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/scheduler/requirements.txt 仍 -r ../insight/requirements.txt；scheduler/runner.py:85 仍导入 review_console.__main__） |
+| 词表定稿后补完整繁简转换 | 小 | 不触 | sie-00-field-dictionary:99 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（禁用推断词表仍是 v0 草稿未定稿，繁简仍只覆盖常用字） |
+| 端到端改接真实洞察服务（需 0044 在一次性库执行） | 中 | 不触 | sie-02b-claims-first-report:164 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/scripts/e2e.sh:128-137、:199-211 仍接 scripts/fake-insight.ts） |
+| triggers 评估 --limit 改为按游标续跑或按学生分片 | 中 | 不触 | sie-triggers-evaluate-job:27 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/insight/insight/jobs_cli.py:9、:282 仍只有 --limit，无游标或分片） |
+| services/learning/README.md 的 HISTFILE 写法改正（迁移 0020 注释另起 NEEDS-HUMAN） | 小 | README 不触；改 0020 注释触迁移 | staff-totp-enroll-helper:59 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning/README.md:253 仍是 HISTFILE=/dev/null 原句） |
+| 讲评课重放支持任意一问（按问记幂等键的子表，不存文字） | 中 | 触迁移 | stage-lesson-session:101 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（0064 讲评课会话仍只记最近一问的键，无按问子表） |
+| 学习服务下发前用 Python 复刻 packages/stage src/text.ts 文字安全规则并加一致性检查 | 中 | 不触 | stage-lesson-session:143 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning 无 packages/stage/src/text.ts 规则的 Python 版（T03 接入的 verify_output 是插件输出核对，不是 DSL 文字规则）） |
+| 字体与浏览器版本固定后把 make web-visual 放进 CI | 中 | 不触 | star-map-sprint3:130 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（.github/workflows/check.yml 仍无 web-visual） |
+| CI 改用固定版本的 Playwright 官方容器或内部镜像，替代 npx playwright install | 小 | 不触 | star-map-sprint3:141 | CI 仍用 npx playwright install 下载浏览器（check.yml:114、:176），未改固定容器；2026-12-21 复核：未见后续处理（.github/workflows/check.yml:114、:176 仍是 npx --no-install playwright install） |
+| 给 packages/contracts 构建也加 build-requirements.lock + --no-build-isolation（同 jieba-hashed-build 做法） | 小 | 触 packages/contracts（新增构建锁文件；ci-supply-chain-pins 加 requirements-dev.lock 时按必停、待人审） | tech-debt-batch1:33 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（scripts/bootstrap-deps.sh:95-97 与 services/learning/Dockerfile:44 装契约共享库时构建依赖仍未锁） |
+| 清理重复的 knowledge-mutation 修复分支 claude/festive-turing-m6rdvh（只留已合并的一个） | 小 | 远端分支操作需人许可 | test-time-robustness:74 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（远端分支 origin/claude/festive-turing-m6rdvh 仍在（git ls-remote，68a0fc6）） |
+| 真实洞察服务接上后补“预测与对账卡考试编号归属”的跨对象契约测试 | 小 | 不触 | unified-shell-sprint4:405 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（端到端仍接假洞察服务（apps/web/scripts/e2e.sh:199-211）；tech-debt-batch2/lessons.md:51 记 T21 未覆盖考试与对账卡） |
+| 补审核台页面（staff 会话）的 CSP 逐页爬取 | 小 | 不触 | unified-shell-sprint4:408 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/e2e/crawl-pages.ts:79-83 仍把审核台页面排除在爬取外） |
+| 按计数情况加 process-diagnose-backfill 补跑命令 | 小 | 不触 | zhixing-process-diagnose-trigger:56 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（specs/zhixing-process-diagnose-staging/spec.md:57 仍记“看 staging 计数再说”；learning.jobs 无 process-diagnose-backfill） |
 
 ## 四、已处理（含仅登记）
 
@@ -1422,6 +1411,37 @@
 
 - Gate0证据包正文附注 12-20｜来源：zhixing-process-diagnose:51-52｜依据：条目自身标已处理/已定/按默认确认（见来源行）
 
+**复核后改判（2026-12-21）**
+
+原列第三节（构建方可自行处理），复核发现已由后续任务处理：
+
+- 知行 idempotency.test.ts 时序用例改为等桩收到调用再发请求｜来源：adapter-zhixing-wenli-methods-sprint4:65｜依据：W13 T09 已做（specs/tech-debt-batch1/lessons.md:11）；adapters/zhixing/tests/idempotency.test.ts:165-176 两次调用都到达桩后才发第三个请求，:118-158 同法
+- check_event_lexicon.py 并入 make sie-dictionary-check；删掉 web-visual 前多余的生产构建｜来源：behavior-events-sprint2:49｜依据：W13 T26（specs/tech-debt-batch3/lessons.md:42-43）；Makefile:150-154、:583
+- BFF 两条漏检变异（周报收已撤回的判断、报告不核对受众）补断言｜来源：family-goals-monthly-plan:35｜依据：specs/bff-mutation-lexicon-fix（2026-10-12）：services/bff/tests/mutations.sh:906-909 所有副本一律链 docs/；周报补待验证判断的断言、报告补受众不一致的断言，全量 319 个变异全部发现（该目录 lessons.md 交付节）
+- 重生旧版 M1 报告，使 M2 能取到快照摘要｜来源：kge06-weekly-revision:22｜依据：M1 已写 map.snapshot_digest（services/knowledge/knowledge/m1.py:169；specs/kge06-weekly-revision/lessons.md:9）；仓库里没有真实 M1 报告可重生（docs/gates/gate-0-evidence.md:82），执行人跑 M1 即得新格式，仓库内无待做对象
+- 加强跨服务测试“周报无档案页调用”（调度器测试配学习服务）｜来源：launch-lt06-internal-test-ops:48｜依据：specs/profile-page-weekly-compile（6618b16，#225）：services/scheduler/tests/test_db_e2e.py:79-152 起进程内真实学习服务加记录器，配与不配两种都断言（该目录 lessons.md:14-16）
+- metering-schema spec 与实现的文字差异（settled_at/finished_at、adjust）对齐｜来源：metering-schema-sprint1:92｜依据：设计文档已按实现写（docs/design/metering-schema.md:77、:81 用 finished_at，:267 升级追加 adjust 流水）；spec 作历史规格不改，差异留在该 lessons 第 11 条
+- CI 核对路由表里的供应商都在 vendors.md 且状态一致｜来源：model-router-sprint1:44｜依据：LT-02 已做（specs/launch-lt02-model-provider/spec.md:18）：services/learning/learning/model_router/registry.py；services/learning/tests/test_model_router_staging.py:241 核对登记表与路由表，随 learning-test 跑
+- 模型调用记录模板白名单与提示词登记表同步核对｜来源：plt-model-call-log:35｜依据：已有自动核对 services/learning/tests/test_model_call_log.py:191（登记表新增 Prompt 而白名单没同步即失败），随 learning-test 跑，不需另做
+- 用 make gate0-evidence 重生证据包样例，替换手工改的哈希｜来源：plt-model-call-log:38｜依据：2026-12-20 在干净工作区重生（提交 38c15c8）；tools/e2e-cohort/sample/run_metadata.json:25 提交 2e24542、:47 worktree_dirty false
+- 排查其他服务日志是否记录幂等键或 usage_id 原文｜来源：plt-model-call-log:39｜依据：specs/plt-db-log-redaction（2026-10-27，来源即本条）lessons.md:6：应用日志字段白名单与 UUID 遮盖已覆盖，未发现原文；缺口在 RDS 服务端日志，由该任务处理
+- Gate 0 统计工具识别 read_only_methods（present_item 不计入分母）｜来源：present-item-contract:39｜依据：覆盖率报告本身已把只读方法排除出 of / implemented / passed（packages/contracts/conformance/support.py:47、:112-135）；仓库内没有另算分母的统计工具（tools/ 下无读取方）。仅登记
+- 跟进 test_mastery_profile_db degree_escalation 偶发超时｜来源：release-gate-sprint4:463｜依据：同一用例 test_blocked_compile_falls_back_and_records（services/learning/tests/test_mastery_profile_db.py:235）；测试侧已去计时（#184，specs/kge-04-mastery-step2/lessons.md AF 第 260 行），库侧 JIT 根因由 specs/kge-profile-check-jit 的迁移 0084 草稿处理（执行归“迁移执行”）
+- 补并发领取复核任务的双会话测试（SELECT … FOR UPDATE）｜来源：review-queue-sprint2:77｜依据：W13 T19（specs/tech-debt-batch1/lessons.md:11）；db/tests/run.sh:156-163 场景 3b，变异“复核队列：领取不加行锁”
+- 修 79p：清单谓词被改坏（AND false）时也能发现｜来源：sie-03-dispute-reconcile:356｜依据：W13 T20（specs/tech-debt-batch1/lessons.md:12；specs/b16-erasure-coverage-gaps/spec.md:35）；db/tests/79p_erasure.sql:259-261、:317-318 两名学生各写探针并直查，变异 db/tests/mutations.sh:829-830
+- 函数越权矩阵从 platform 扩到 insight schema（onboarding_view 特例）｜来源：sie-03-dispute-reconcile:67｜依据：W13 T17（specs/tech-debt-batch3/lessons.md:8-16）；db/tests/80_attack_surface.sql:7、:118 按 t.app_schemas()，:340-397 的 t.function_matrix_null_ok 含 insight.onboarding_view
+- CSP img-src 收紧为 self｜来源：unified-shell-sprint4:152｜依据：W13 T46（specs/tech-debt-batch2）；apps/web/src/lib/csp.ts:15 为 img-src 'self'
+- 接上假洞察服务后做陈述—判断一致性的全站爬取｜来源：unified-shell-sprint4:239｜依据：W13 T21（specs/tech-debt-batch2/lessons.md:7-20）：apps/web/e2e/claim-binding.ts 接入四套端到端；没覆盖的“为什么”页与考试对账卡见该 lessons 第 51 行（对账卡一项仍在第三节“真实洞察服务接上后……”）
+
+原列第七节（不确定），复核后确认已处理：
+
+- make conformance 按学科拆｜来源：contract-conformance-sprint1:62｜依据：按 lessons 的第二种做法“各加一段”：Makefile:462-505 参考适配器、阿鸦、知行、文砺各一段，缺依赖时只跳过本科，各出覆盖率报告
+- 选择卡无科目去处 PR3 规格确认｜来源：diandian-entry-intent:95｜依据：2026-12-07 用户经菜单确认引到科目选择（diandian-entry-intent/lessons.md:101），实现为 /learn（同文件 :195）
+- 判断状态变化后档案页旧引用读取时重核｜来源：kge-04-mastery-step2:83｜依据：PR 4（2026-10-02）学习服务 read 读取时按判断现状重核，Agent 版同（specs/kge-04-mastery-step2/lessons.md:217）；BFF 读视图后再按身份重核（同文件 :223；services/bff/src/http/trust-routes.ts:8）
+- 撤下只经函数；已发布内容版本只引用已发布地图｜来源：kge-schema-v0.9:119｜依据：设计已落进迁移草稿：0019 发布与撤下只经函数（db/migrations/0019_kge__review_signoff.up.sql:6、:172-192）；0039 发布内容版本时地图版本必须已发布并加共享锁（0039_platform__content_release.up.sql:321-330）；执行归“迁移执行”
+- build:lessons 按契约核对标题｜来源：lesson-catalog:51｜依据：adapters/aya/src/lessons.ts:13-14、:46-48、:107：构建时按插件契约 1.1.0 口径核对标题与台词，不合格整包失败
+- erase / export 契约差异｜来源：sie-03-dispute-reconcile:56-62｜依据：确认码、撤回、同步与异步三处按 B15 定为 BFF 直接调库函数、两个工具移出洞察契约草稿（docs/reviews/contract-v1.0-ballot.md:188 I-9；specs/b15-export-erase-wiring/spec.md:28-34）；exam_type 由洞察服务映射；剩下的分数上限 150 与 scope_node_ids 400 / 64 见第一节契约组“预测区间分数上限”一条；uploads 回执随上传管道
+
 ## 五、被取代
 
 - 准入降级不同步,走发布流程｜来源：adapter-aya-sprint1:38｜依据：准入由 4-G 发布闸门与审核台准入流程接管（release-gate-sprint4）
@@ -1437,13 +1457,6 @@ bff-mutation-anchors、boundary-check、ci-actions-node24、diagnosis-e2e-flake�
 
 ## 七、不确定
 
-- make conformance按学科拆｜来源：contract-conformance-sprint1:62｜理由：make conformance 是否已按学科参数化未核对；t03 扩了方法但未见按 SUBJECT 拆分的证据
-- 选择卡无科目去处 PR3规格确认｜来源：diandian-entry-intent:95｜理由：PR 3 规格是否确认“引到科目选择”未逐条核对
-- 判断状态变化后档案页旧引用读取时重核｜来源：kge-04-mastery-step2:83｜理由：档案页对学生家长只读陈述视图 + insight.explain 渲染（b13 lessons:56-57），似已在读取时按判断现状过滤，但未逐条核对 Agent 版
-- 补偿撤销失败孤儿任务对账｜来源：kge-04-mastery-step2:204｜理由：孤儿任务兜底对账：t28/sie-dispute-sweep-job 只计数 i_know_stuck 与撤销失败，未见专门对账
-- 撤下只经函数；内容版本只引用已发布地图｜来源：kge-schema-v0.9:119｜理由：撤下已改由 staff 函数（release-gate-sprint4），但“已发布内容版本只能引用已发布地图版本”是否落库未核对
-- item_tag地图版本与内容版本一致(KGE-02)｜来源：kge-schema-v0.9:124｜理由：KGE-02 是否加了 item_tag 地图版本一致性约束未核对
-- 题目主考点两处存放 skill_local_id｜来源：kge-schema-v0.9:125｜理由：ADR 11 #0 定“能力坐标只作能力视图”，但 platform.item.skill_local_id 改指能力视图还是退役未见明确落实
-- build:lessons按契约核对标题,另起小PR｜来源：lesson-catalog:51｜理由：用户 11-28 定“另起小 PR 在 build:lessons 按契约核对标题”，未找到对应实现证据
-- erase/export契约差异｜来源：sie-03-dispute-reconcile:56-62｜理由：B15（specs/b15-export-erase-wiring）接上导出与删除路径，但契约差异（确认码、异步导出等）是否全部消解未核对
-- 变异组CI在PLT-23/24合并前跑｜来源：tech-debt-batch3:67,tech-debt-batch3:71｜理由：变异组是否已在 PLT-23/24 合并前手动跑过，仓库里无记录
+2026-12-21 复核：原 10 条中 6 条确认已处理，移到第四节末“复核后改判（2026-12-21）”；3 条确认未处理且要改迁移或等 ADR，移到第一节“迁移/RLS/权限”（孤儿任务对账、item_tag 地图版本一致、skill_local_id 去向）。剩 1 条。
+
+- 变异组CI在PLT-23/24合并前跑｜来源：tech-debt-batch3:67,tech-debt-batch3:71｜理由：变异组是否已在 PLT-23/24 合并前手动跑过，仓库里无记录；2026-12-21 复核：W13 记变异组 2026-11-11、11-16 在 CI 跑过（docs/gates/w13-debt-and-decisions.md:363），但本仓历史已压平（最早 d2e81fc），对不上 PLT-23/24 合并时刻，仍不确定；事过境迁，建议人确认后关闭
