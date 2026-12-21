@@ -913,5 +913,9 @@ psql_run </dev/null -c "DELETE FROM insight.behavior_event WHERE student_id = '$
 # 学生自述、异议、整档删除的两会话并发测试（specs/sie-deletion-generation 第 1 步）。放在最后：删除竞态会真的删掉一名专用合成学生
 . "$ROOT/db/tests/race_sie.sh"
 
+# 员工 TOTP 注册助手（tools/staff-enroll，specs/staff-totp-enroll-helper）的库上对拍：助手写出的 psql 脚本在本实例执行，
+# 用助手算的码调 platform.staff_login；脚本关掉了本会话的语句日志
+. "$ROOT/db/tests/staff_enroll_tool.sh"
+
 n=$(grep -c 'ok - ' "$OUT" || true)
 echo "db-test: 通过（${n} 项断言）"

@@ -251,6 +251,8 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
   `ALTER ROLE <签字登录角色> SET log_statement = 'none';`、`SET log_min_duration_statement = -1;`、`SET log_parameter_max_length = 0;`、
   `SET log_parameter_max_length_on_error = 0;`。人工执行 `platform.staff_enroll` / `staff_reset` 时，先在本会话关掉语句日志，
   并用不写历史文件的 psql（`HISTFILE=/dev/null`），见迁移 0020 的用法注释。执行者须是超级用户或 BYPASSRLS 角色。
+  可用 `tools/staff-enroll` 在执行人本机生成 TOTP 密钥（终端显示 base32、`otpauth://` 链接与二维码，当面交给教研）与 0600 的 psql 脚本
+  （先关本会话日志、`\prompt` 由教研本人输入口令；先 `check` 核对 App 上的码再执行，用完删除），用法见 `tools/staff-enroll/README.md`。
 - **staging 库名不能以 `starbuddy_dev` 或 `starbuddy_test` 开头**：合成种子只认这两类库名，里面的合成凭据很好猜。
 - 走 https；前端设 `STARBUDDY_ENV=staging`（会话 cookie 用 `__Host-sb_staff`、Secure）；不设 `STARBUDDY_DEV_PAGES`（开发专用页面只在开发与测试构建里）。
   `STARBUDDY_ENV` 误设成 dev / test 会让会话 cookie 失去 Secure 与 `__Host-` 前缀，上线检查要核对。
