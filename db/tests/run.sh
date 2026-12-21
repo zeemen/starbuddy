@@ -23,8 +23,7 @@ if [ -z "$DBTEST_PY" ] || ! "$DBTEST_PY" -c 'import yaml' 2>/dev/null; then
   exit 1
 fi
 
-mapfile -t UPS < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
-mapfile -t DOWNS < <(ls "$ROOT"/db/migrations/*.down.sql | sort -r)
+pg_ephemeral_migrations  # 读迁移列表到 UPS、DOWNS（bash 3.2 没有 mapfile）
 [ "${#UPS[@]}" -eq "${#DOWNS[@]}" ] || { echo "db-test: 失败（up 与 down 脚本数量不一致）"; exit 1; }
 
 apply_or_exit() { apply "$@" || exit 1; }

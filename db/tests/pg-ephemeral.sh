@@ -54,6 +54,15 @@ pg_ephemeral_start() {  # 成功返回 0；没有 Postgres 返回 3
   as_pg "$PGBIN/createdb" -h "$WORK" -U postgres starbuddy_test
 }
 
+# 迁移脚本列表：UPS 按文件名升序，DOWNS 倒序（全局数组，供 apply "${UPS[@]}" 使用）。
+# 不用 mapfile：macOS 自带的 /bin/bash 是 3.2，没有这个内建命令。
+pg_ephemeral_migrations() {
+  local f
+  UPS=(); DOWNS=()
+  while IFS= read -r f; do UPS+=("$f"); done < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
+  while IFS= read -r f; do DOWNS+=("$f"); done < <(ls "$ROOT"/db/migrations/*.down.sql | sort -r)
+}
+
 pg_ephemeral_stop() {
   [ -n "${WORK:-}" ] || return 0
   as_pg "$PGBIN/pg_ctl" -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true
@@ -66,9 +75,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   [ $# -gt 0 ] || { echo "用法：bash db/tests/pg-ephemeral.sh -- <命令…>"; exit 2; }
   pg_ephemeral_start || exit $?
   apply "$ROOT/db/bootstrap/roles.sql"
-  # 不用 mapfile：macOS 自带的 /bin/bash 是 3.2，没有这个内建命令
-  UPS=()
-  while IFS= read -r f; do UPS+=("$f"); done < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
+  pg_ephemeral_migrations
   apply "${UPS[@]}"
   apply "$ROOT/db/tests/partition-window.sql"  # 分区窗口：相当于续建定时任务已按时运行（specs/test-time-robustness）
   if [ -n "${PGEPHEMERAL_EXTRA_SQL:-}" ]; then

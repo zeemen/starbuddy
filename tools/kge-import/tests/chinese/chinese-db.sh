@@ -20,7 +20,7 @@ rc=0; pg_ephemeral_start || rc=$?
 TMP="$(mktemp -d)"; chmod 755 "$TMP"
 trap 'rm -rf "$TMP"; pg_ephemeral_stop' EXIT
 apply "$ROOT/db/bootstrap/roles.sql" || fail "角色 bootstrap 出错"
-mapfile -t UPS < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
+pg_ephemeral_migrations  # 读迁移列表到 UPS、DOWNS（bash 3.2 没有 mapfile）
 apply "${UPS[@]}" || fail "迁移执行出错"
 
 # 从标准输入读 SQL，只输出查询结果（-q 不打印命令标签）
