@@ -29,6 +29,7 @@
 2. 0061 与 0010–0060 一起由人在副本演练后执行；四个计量函数只改文本，是否仍需计量负责人单独签字。
 3. 写入幂等的主消息不再带写入方法（grade / diagnose 也移到 DETAIL），排障是否需要保留。
 4. 标识进了 DETAIL：目前应用代码不读取、不记录数据库错误的 detail；以后若把整个错误对象写进应用日志，标识会经应用日志带出（BFF 日志白名单允许 `detail` 字段，UUID 会被遮盖，非 UUID 幂等键不会）。建议约定应用日志只记 SQLSTATE 与异常类名。
+   **已处理（2026-12-21，specs/log-no-db-error-text）**：约定写进学习服务 `obs.py` 与 BFF `observability/log.ts` 的文件头；白名单里的 `detail` 保留（现有用途是固定编码）。加了两道静态检查：`tools/log-field-check/check.py` 拦 Python 三个服务、审核台与调度器在 except 处理块里把异常文字写进 `log.<级别>(…)` 与经日志写出的 record；`services/bff/tests/log-no-error-text.test.ts` 拦 BFF `catch` 绑定的错误对象以 message、detail、hint、stack、String()、模板串等写进日志调用。只放行类名、`sqlstate` / `code` / `status`。顺带改了两处：BFF 启动连库核对失败只记类名与错误码；知识服务热切换失败日志只记类名。
 5. 审核台（`services/learning/review_console/store.py`）会把 23514 的主消息透传给客户端；现在不调用这些守卫，以后扩展时须复核。
 6. RDS 未设 `log_min_error_statement`（缺省 ERROR，会记出错语句）；两个驱动走扩展协议，语句里只有占位符，但若有调用方把标识拼成字面量仍会进日志（plt-db-log-redaction 待人确认 5）。
 7. 扫描局限：参数里带分号的字符串字面量会截断；`$$` 格式串、经别的函数间接拼进主消息、名字不含标识词的变量扫不到。

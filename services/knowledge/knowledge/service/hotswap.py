@@ -185,8 +185,9 @@ class SnapshotSwapper:
             except SnapshotLoadError as e:
                 self.stats.failures += 1
                 self.stats.last_error = str(e)
+                # 日志只记异常类名，不记说明文字（specs/log-no-db-error-text）；说明留在 stats.last_error
                 log.error("page snapshot reload failed, keeping commit=%s (failures=%d): %s",
-                          (self.stats.commit or "-")[:12], self.stats.failures, e)
+                          (self.stats.commit or "-")[:12], self.stats.failures, type(e).__name__)
                 return False
             except Exception as e:  # noqa: BLE001 任何意外都不能让旧快照停止服务；不记异常消息（可能带出路径）
                 self.stats.failures += 1

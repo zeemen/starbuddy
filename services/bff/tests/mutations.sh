@@ -707,6 +707,10 @@ SM=(
   $'闸门日志：汇总不带计数\tsrc/gate/subject-gate.ts\tcounts: statsForLog(gate.stats())\tcounts: {}'
   $'闸门日志：汇总按原名写计数\tsrc/gate/subject-gate.ts\tcounts: statsForLog(gate.stats())\tcounts: gate.stats()'
   $'闸门日志：学生散列与知识点同行\tsrc/observability/log.ts\t  if (\'student\' in out || \'account\' in out) for (const k of NOT_WITH_PERSON) delete out[k];\t'
+  # 日志不记异常文字（specs/log-no-db-error-text）：跑 tests/log-no-error-text.test.ts（BFFMUT_FILTER=日志异常文字：）
+  $'日志异常文字：放行 x.message\ttests/log-no-error-text.test.ts\tconst SAFE_PROP = new Set([\'code\', \'name\']);\tconst SAFE_PROP = new Set([\'code\', \'name\', \'message\']);'
+  $'日志异常文字：豁免不核对 try 块碰库\ttests/log-no-error-text.test.ts\t      if (tryTouchesDb(code, b.catchAt)) badExempt.push(catchLine);\\n      else { exempt.push(catchLine); continue; }\t      exempt.push(catchLine); continue;'
+  $'日志异常文字：探针关联失败记库报错消息\tsrc/diagnosis/service.ts\tprobe_link_failed_${(e as { code?: string }).code ?? \'unknown\'}\tprobe_link_failed_${(e as { message?: string }).message ?? \'unknown\'}'
   # 内测前整改 P1（畸形请求不得让进程退出，src/http/server.ts）：跑 tests/malformed-request.test.ts（BFFMUT_FILTER=畸形请求：）
   $'畸形请求：路径解析不兜底\tsrc/http/server.ts\t    } catch {\\n      return false;\\n    }\\n    const hit = table\t    } catch (e) {\\n      throw e;\\n    }\\n    const hit = table'
   $'畸形请求：处理链不兜底\tsrc/http/server.ts\t    }).catch((e: unknown) => {\\n\t    }).catch((e: unknown) => {\\n      throw e;\\n'
@@ -884,6 +888,7 @@ star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑�
   [[ "${2:-}" == 节点名：* ]] && tests="tests/node-names.test.ts tests/node-names.integration.test.ts"
   [[ "${2:-}" == 数据库超时：* ]] && tests="tests/db-timeouts.test.ts"
   [[ "${2:-}" == 闸门日志：* ]] && tests="tests/gate-log-fields.test.ts"
+  [[ "${2:-}" == 日志异常文字：* ]] && tests="tests/log-no-error-text.test.ts"
   [[ "${2:-}" == 提醒计时：* ]] && tests="tests/shell-units.test.ts tests/shell-pages.integration.test.ts"
   [[ "${2:-}" == 不是本人：* ]] && tests="tests/diagnosis.integration.test.ts tests/events.integration.test.ts tests/route-matrix.integration.test.ts"
   [[ "${2:-}" == OTP：* ]] && tests="tests/staging-otp-units.test.ts tests/staging-otp.integration.test.ts tests/shell-startup.test.ts tests/star-map-v1.test.ts"

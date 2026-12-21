@@ -77,6 +77,13 @@ export async function getStarMap(pool: Pool, accountId: string, studentId: strin
  * 同时继承别的应用角色）会让 RLS 整体失效。只允许“继承 starbuddy_bff、别的应用角色一个都不继承”的普通角色。
  */
 export async function assertBffRole(pool: Pool): Promise<void> {
+  const refusal = await bffRoleRefusal(pool);
+  if (refusal !== null) throw new Error(refusal);
+}
+
+/** 同 assertBffRole，不抛错：合格返回 null，否则返回拒绝说明（本仓写的固定文字加角色名）。main.ts 启动时用它，
+ *  好把“角色不合格”与“库报错”分开：库报错只记类名与 SQLSTATE（specs/log-no-db-error-text） */
+export async function bffRoleRefusal(pool: Pool): Promise<string | null> {
   const { rows } = await pool.query<{ ok: boolean; who: string }>(
     `SELECT current_user AS who,
             NOT r.rolsuper AND NOT r.rolbypassrls
@@ -86,5 +93,5 @@ export async function assertBffRole(pool: Pool): Promise<void> {
             AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'platform'::regnamespace AND c.relowner = r.oid) AS ok
        FROM pg_roles r WHERE r.rolname = current_user`,
   );
-  if (!rows[0]?.ok) throw new Error(`BFF 连接角色 ${rows[0]?.who ?? '?'} 不合格：必须只继承 starbuddy_bff，不能是超级用户、BYPASSRLS 或表属主`);
+  return rows[0]?.ok ? null : `BFF 连接角色 ${rows[0]?.who ?? '?'} 不合格：必须只继承 starbuddy_bff，不能是超级用户、BYPASSRLS 或表属主`;
 }

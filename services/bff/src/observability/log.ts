@@ -7,6 +7,9 @@
 // - 字符串里的手机号（允许空格、连字符分隔）、邮箱、身份证号、Bearer / JWT / 密钥样式串、连接串替换为 [redacted]，UUID 替换为 [uuid]
 //   （request_id 字段除外：只收 UUID 原样）；超长文本截断；结构限深限长。
 // 只记元数据的既有约束不变：调用方本来就只放元数据，这里是最后一道防线。
+// 调用方约定（specs/log-no-db-error-text）：应用日志只记 SQLSTATE（错误的 code）与异常类名（name / constructor.name），不记数据库错误的
+// 消息、DETAIL、HINT、堆栈——迁移 0061 起幂等键、usage_id 等标识在库报错的 DETAIL 里，这里的脱敏只遮 UUID。别的错误同样不记 message。
+// tests/log-no-error-text.test.ts 静态核对 src 里 catch 绑定的错误对象进日志调用（emit、note、observe、refuse、log、warn、console.*）的写法。
 export const REDACTED = '[redacted]';
 export const UUID_MARK = '[uuid]';
 export const MAX_TEXT = 300;

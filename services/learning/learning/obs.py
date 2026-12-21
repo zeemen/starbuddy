@@ -20,6 +20,9 @@
 - 集中脱敏 scrub：嵌套结构里的禁止字段（作答、内容、手机号、邮箱、身份证、令牌 / 口令 / 密钥 / 会话、姓名、文本、地址、标识等）丢掉；
   字符串里的手机号（允许空格、连字符分隔）、邮箱、身份证号、Bearer / JWT / 密钥样式串、连接串替换为 [redacted]，UUID 替换为 [uuid]
   （request_id 字段除外）；超长文本截断。只记元数据的既有约束不变。
+- 调用方约定（specs/log-no-db-error-text）：应用日志只记 SQLSTATE（e.sqlstate）与异常类名（type(e).__name__），不记数据库错误的
+  消息、DETAIL、HINT——迁移 0061 起幂等键、usage_id 等标识在库报错的 DETAIL 里，脱敏只遮 UUID。别的异常同样不记 str(e)、e.args 等文字。
+  tools/log-field-check/check.py（make log-field-check）静态核对三个服务、审核台与调度器；BFF 见 src/observability/log.ts 文件头。
 """
 # ---- 以下在 learning/learning/obs.py、insight/insight/service/obs.py、knowledge/knowledge/service/obs.py 三处逐字相同
 # ---- （各服务各带一份、不跨服务导入；deploy/tests/test_obs_shared.py 核对）
