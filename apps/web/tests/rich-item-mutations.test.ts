@@ -32,6 +32,8 @@ function checks(m: Mod): Record<string, boolean> {
     // 危险命令即使哪天被加进可排版命令表，LATEX_RE 这道禁用表也要拦住（两道各自成立）
     危险命令禁用表: ['\\href{x}{y}', '\\url{x}', '\\def\\a{1}', '\\input{f}'].every((s) => !m.LATEX_RE.test(s)),
     认不出的命令拒绝: m.pickRich(para([{ type: 'math', latex: '\\unknown{x}' }]), []) === null && m.latexToText('\\unknown{x}') === null,
+    原型链上的名字不当命令: ['toString', 'constructor', 'hasOwnProperty'].every((n) => m.latexToText(`\\${n}`) === null
+      && m.pickRich(para([{ type: 'math', latex: `\\${n}` }]), []) === null),
     公网图片拒绝: m.pickRich(para([{ type: 'image', image_ref: 'https://x.invalid/a.png' }]), []) === null,
     选项键对不上拒绝: m.pickRich({ stem: STEM, options: OPTIONS }, ['A', 'C']) === null,
     正好8000字可以: m.pickRich(full(8000), []) !== null,
@@ -47,6 +49,7 @@ const MUTATIONS: [name: string, from: string, to: string][] = [
   ['文字允许双向控制符与零宽字符', '\\u007F-\\u009F\\u200B-\\u200F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]{1,2000}$/u;', '\\u007F]{1,2000}$/u;'],
   ['图片说明允许不可见字符', '\\u007F-\\u009F\\u200B-\\u200F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]{1,200}$/u;', '\\u007F]{1,200}$/u;'],
   ['公式允许 \\href', '(?:href|url|', '(?:url|'],
+  ['符号表查找沿原型链（in 代替 Object.hasOwn）', '} else if (Object.hasOwn(SYMBOL, name)) {', '} else if (name in SYMBOL) {'],
   ['认不出的命令只留命令名', '        return null;                                                // 认不出的命令：不渲染', '        out += name;'],
   ['白名单不核对公式能不能排版', "\n      && latexToText(v['latex']) !== null)", ')'],
   ['图片允许公网地址', 'const IMAGE_REF_RE = /^objstore:\\/\\/', 'const IMAGE_REF_RE = /^(?:objstore|https):\\/\\/'],
