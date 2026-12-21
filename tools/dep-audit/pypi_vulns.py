@@ -16,7 +16,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-LOCK_GLOBS = ["packages/*/requirements*.lock", "services/*/requirements*.lock", "services/*/build-requirements.lock"]
+LOCK_GLOBS = ["packages/*/requirements*.lock", "services/*/requirements*.lock", "services/*/build-requirements.lock",
+              "tools/*/requirements*.lock"]
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s;\\]+)")
 
 

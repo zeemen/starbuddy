@@ -7,7 +7,7 @@ make dep-audit
 ```
 
 - Node：对 `Makefile` 里 `NPM_AUDIT_DIRS` 列出的每个带锁文件的包跑 `npm audit`（新增 Node 包时把目录加进去）。
-- Python：`tools/dep-audit/pypi_vulns.py` 读 `packages/*`、`services/*` 下的 `requirements*.lock` 与 `build-requirements.lock`，
+- Python：`tools/dep-audit/pypi_vulns.py` 读 `packages/*`、`services/*`、`tools/*` 下的 `requirements*.lock` 与 `build-requirements.lock`，
   逐个查 PyPI JSON 接口的 `vulnerabilities` 字段（数据来自 OSV / GitHub 通告库），列出未撤回的通告。只用标准库，不装 `pip-audit`。
   走代理的环境按代理的 CA 包设 `SSL_CERT_FILE`。`--self-test` 只验解析，不联网。
 - 退出码：全部为 0 才是 0；有通告或查询失败为非零（查询失败不当作“没有漏洞”）。

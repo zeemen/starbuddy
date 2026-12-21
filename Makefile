@@ -45,7 +45,7 @@ CHECK_GROUP_CONTRACTS := contract-test contract-mutation taxonomy-check attack-s
 CHECK_GROUP_AYA := adapter-aya-test adapter-aya-mutation
 CHECK_GROUP_ADAPTERS := adapter-zhixing-test adapter-wenli-test adapter-client-mutation zhixing-rubric-check daofa-grading-eval-test content-register-test lesson-acceptance-check lesson-acceptance-mutation
 CHECK_GROUP_LEARNING_A := learning-test page-reconcile-test model-router-mutation diagnosis-mutation mastery-mutation practice-mutation
-CHECK_GROUP_LEARNING_B := internal-v1-mutation review-replace-mutation retest-mutation today-mutation entry-mutation review-console-mutation release-walkthrough loadtest-test cost-dashboard-test cost-dashboard-mutation mock-exam-test mock-exam-mutation deploy-check staging-mutation
+CHECK_GROUP_LEARNING_B := internal-v1-mutation review-replace-mutation retest-mutation today-mutation entry-mutation review-console-mutation release-walkthrough loadtest-test cost-dashboard-test cost-dashboard-mutation mock-exam-test mock-exam-mutation deploy-check staging-mutation staff-enroll-test staff-enroll-mutation
 CHECK_GROUP_BFF_WEB := bff-test bff-mutation internal-test-tool-test web-test web-claims-mutation stage-test stage-mutation
 CHECK_GROUP_KGE_TOOLS := kge-inventory-test kge-import-test kge-items-test kge-coverage-test kge-tagging-eval-test kge-daofa-import-test kge-chinese-import kge-chinese-mutation kge-dedupe-test kge-dedupe-mutation
 CHECK_GROUP_KGE_MODEL := kge-calibrate-test kge-calibrate-mutation kge-irt-test kge-irt-mutation
@@ -1174,6 +1174,29 @@ kge-irt-mutation:
 	  echo "kge-irt-mutation: 跳过（没有安装洞察服务依赖；见 services/insight/README.md）"; \
 	  if [ "$(CONTRACT_STRICT)" = "1" ]; then exit 1; else exit 0; fi; fi
 	@$(call skip_rest,$(KGE_CALIBRATE_MISSING))PYTHONDONTWRITEBYTECODE=1 $(KGE_CALIBRATE_PY) tools/kge-irt/mutations.py; rc=$$?; \
+	  if [ $$rc -eq 3 ] && [ "$(CONTRACT_STRICT)" != "1" ]; then exit 0; else exit $$rc; fi
+
+# 员工 TOTP 注册助手（specs/staff-totp-enroll-helper，全程合成数据，离线、不连数据库）：tools/staff-enroll 生成密钥、给验证器 App 的
+# base32 / otpauth 链接 / 终端二维码与 0600 的 psql 脚本。依赖按 tools/staff-enroll/requirements-dev.lock 装在 tools/staff-enroll/.venv
+# （scripts/bootstrap-deps.sh；运行依赖只有 qrcode，见 requirements.lock）。
+# staff-enroll-test：RFC 6238 向量、base32 与 otpauth 格式、脚本 0600 / 不覆盖 / 无口令 / 先关日志、check 的容差与格式、输出不含十六进制密钥、
+#   没装 qrcode 时降级（几秒）。库上对拍（脚本在一次性库执行、用助手算的码调 staff_login）在 db-test（db/tests/staff_enroll_tool.sh）
+# staff-enroll-mutation：步长、位数、容差、0600、关日志、打印密钥等逐条改坏，断言测试能发现（约半分钟）
+# 缺 venv、pytest 或 qrcode 时非严格跳过、严格失败
+STAFF_ENROLL_PY := tools/staff-enroll/.venv/bin/python
+STAFF_ENROLL_MISSING = [ ! -x $(STAFF_ENROLL_PY) ] || ! $(STAFF_ENROLL_PY) -c "import pytest, qrcode" 2>/dev/null
+.PHONY: staff-enroll-test staff-enroll-mutation
+staff-enroll-test:
+	@if $(STAFF_ENROLL_MISSING); then \
+	  echo "staff-enroll-test: 跳过（没有安装依赖；bash scripts/bootstrap-deps.sh，见 tools/staff-enroll/README.md）"; \
+	  if [ "$(CONTRACT_STRICT)" = "1" ]; then exit 1; else exit 0; fi; fi
+	@$(call guard,$(STAFF_ENROLL_MISSING))cd tools/staff-enroll && PYTHONDONTWRITEBYTECODE=1 '$(abspath $(STAFF_ENROLL_PY))' -m pytest -q -p no:cacheprovider --rootdir '$(abspath tools/staff-enroll)' '$(abspath tools/staff-enroll/tests)' && echo "staff-enroll-test: 通过"
+
+staff-enroll-mutation:
+	@if $(STAFF_ENROLL_MISSING); then \
+	  echo "staff-enroll-mutation: 跳过（没有安装依赖；bash scripts/bootstrap-deps.sh，见 tools/staff-enroll/README.md）"; \
+	  if [ "$(CONTRACT_STRICT)" = "1" ]; then exit 1; else exit 0; fi; fi
+	@$(call skip_rest,$(STAFF_ENROLL_MISSING))PYTHONDONTWRITEBYTECODE=1 $(STAFF_ENROLL_PY) tools/staff-enroll/mutations.py; rc=$$?; \
 	  if [ $$rc -eq 3 ] && [ "$(CONTRACT_STRICT)" != "1" ]; then exit 0; else exit $$rc; fi
 
 # 依赖已知漏洞核对（W13 技术债 T53，specs/npm-audit-fixes、specs/py-audit-fixes）：每月或升级依赖前手动跑，要联网，不进 check / CI。

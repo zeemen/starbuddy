@@ -140,6 +140,7 @@ py_locked services/learning contracts-editable # learning-test 及大量 *-mutat
 py_locked services/insight                     # insight-test、gate1-test、kge-calibrate/irt、web e2e
 py_locked services/knowledge                   # knowledge-*、kge-compile-eval-test
 py_locked services/scheduler                   # scheduler-test（锁文件引用 insight 的锁）
+py_locked tools/staff-enroll                    # staff-enroll-test / -mutation（锁文件引用本目录的 requirements.lock：qrcode）
 
 for d in adapters/aya adapters/zhixing adapters/wenli services/bff apps/web tools/kge-inventory tools/kge-coverage; do
   npm_locked "$d"

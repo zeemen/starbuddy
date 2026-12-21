@@ -1,0 +1,11 @@
+# 员工 TOTP 注册助手的运行依赖（specs/staff-totp-enroll-helper 第二节 2，规则 10 供应链）。安装：pip install --require-hashes --only-binary=:all: -r requirements.lock
+# 只有一个可选依赖 qrcode（终端字符画二维码；不装 pillow / pypng 扩展）。哈希取自 PyPI 的发布文件（2026-12-21 核对），预编译包与源码包都列上。
+#   qrcode 8.2（2025-05-01 发布）：BSD-3-Clause；Linux / macOS 无运行时依赖。
+#   colorama 0.4.6：BSD-3-Clause；只在 Windows 上由 qrcode 引入（环境标记），--require-hashes 要求它也带哈希，所以一并锁上。
+# 改版本时按 tools/dep-audit/README.md 的做法只替换版本行与哈希行，再用 pip install --require-hashes 装一遍核对，并复核许可证。
+qrcode==8.2 \
+    --hash=sha256:16e64e0716c14960108e85d853062c9e8bba5ca8252c0b4d0231b9df4060ff4f \
+    --hash=sha256:35c3f2a4172b33136ab9f6b3ef1c00260dd2f66f858f24d88418a015f446506c
+colorama==0.4.6 ; sys_platform == "win32" \
+    --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44 \
+    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6

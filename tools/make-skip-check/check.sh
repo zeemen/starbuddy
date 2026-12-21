@@ -23,7 +23,7 @@ TARGETS=(adapter-aya-test adapter-aya-mutation adapter-zhixing-test adapter-wenl
   release-walkthrough model-router-mutation diagnosis-mutation practice-mutation adapter-client-mutation mastery-mutation
   bff-test bff-mutation web-test web-visual kge-inventory-test kge-items-test kge-coverage-test kge-daofa-import-test
   kge-import-test knowledge-test kge-compile-eval-test eval-persona insight-test e2e-cohort loadtest-baseline
-  degradation-test cost-report)
+  degradation-test cost-report staff-enroll-test staff-enroll-mutation)
 
 # ---------- 1. 空目录 ----------
 EMPTY="$T/empty"; mkdir -p "$EMPTY"
