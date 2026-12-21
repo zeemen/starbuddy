@@ -66,7 +66,7 @@
 4. 谁建凭据、何时发放（`specs/release-gate-sprint4/lessons.md` PR 4 待人确认 1）仍由人定；助手只是工具。
 5. `docs/security/attack-surface.md` 与 `docs/security/pentest/scope.md` 没有“凭据建立路径”的列表（M3 只登记登录；scope.md 的函数表不含
    `staff_enroll` / `staff_reset`），所以没有补行。是否在 M3 或另立条目登记“凭据由人经本助手建立”，由人定（新条目编号要同步渗透测试 spec）。
-6. spec 第六节 6：PR 前跑一次 security-reviewer 并把结论附在 PR 描述里——由提交 PR 的人（主会话）做，本任务没有跑。
+6. ~~spec 第六节 6：PR 前跑一次 security-reviewer 并把结论附在 PR 描述里。~~ **已处理（2026-12-21）**：安全审查无阻断、固定清单 6 项全部通过，9 条建议按用户决定全部改（见下节），结论附在 PR 描述里。
 
 ## 安全审查意见处理（2026-12-21，9 条全改）
 安全审查：没有阻断项，固定清单 6 项全通过；9 条加固建议由人决定全部改。逐条如下（行号为改后的 `tools/staff-enroll/staff_enroll.py`）。
