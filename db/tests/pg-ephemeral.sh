@@ -18,6 +18,13 @@ if [ -z "$PGBIN" ] && command -v pg_config >/dev/null 2>&1; then PGBIN="$(pg_con
 # initdb 不允许以 root 运行：root 时切到 postgres 用户
 as_pg() { if [ "$(id -u)" = "0" ]; then runuser -u postgres -- "$@"; else "$@"; fi; }
 
+# 起服务端（initdb、pg_ctl start）走这里。macOS 上环境里没有有效的区域设置（LANG、LC_ALL 都空）时，
+# postmaster 启动即报“became multithreaded during startup”退出；本机设成 zh_CN 等区域时，全文检索配置与报错语言
+# 又会跟着变。macOS 上固定为 C.UTF-8：与 CI（ubuntu-24.04 默认 C.UTF-8）的排序、大小写、全文检索配置一致。
+as_pg_server() {
+  if [ "$(uname -s)" = "Darwin" ]; then as_pg env LC_ALL=C.UTF-8 "$@"; else as_pg "$@"; fi
+}
+
 psql_run() {  # 从标准输入读 SQL；出错即停
   as_pg "$PGBIN/psql" -h "$WORK" -U postgres -d starbuddy_test -X -q -v ON_ERROR_STOP=1 "$@"
 }
@@ -41,8 +48,8 @@ pg_ephemeral_start() {  # 成功返回 0；没有 Postgres 返回 3
   chmod 700 "$WORK"
   # PGEPHEMERAL_KEEP=1：实例在脚本退出后继续运行（渗透测试环境 db/pentest/up.sh 用），由调用方负责销毁
   if [ "${PGEPHEMERAL_KEEP:-0}" != "1" ]; then trap pg_ephemeral_stop EXIT; fi
-  as_pg "$PGBIN/initdb" -D "$WORK/data" -A trust -U postgres -E UTF8 --no-sync >/dev/null
-  as_pg "$PGBIN/pg_ctl" -D "$WORK/data" -w -l "$WORK/pg.log" \
+  as_pg_server "$PGBIN/initdb" -D "$WORK/data" -A trust -U postgres -E UTF8 --no-sync >/dev/null
+  as_pg_server "$PGBIN/pg_ctl" -D "$WORK/data" -w -l "$WORK/pg.log" \
     -o "-k $WORK -c listen_addresses='' -c fsync=off -c timezone=UTC -c max_connections=200" start >/dev/null
   as_pg "$PGBIN/createdb" -h "$WORK" -U postgres starbuddy_test
 }
@@ -59,7 +66,9 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   [ $# -gt 0 ] || { echo "用法：bash db/tests/pg-ephemeral.sh -- <命令…>"; exit 2; }
   pg_ephemeral_start || exit $?
   apply "$ROOT/db/bootstrap/roles.sql"
-  mapfile -t UPS < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
+  # 不用 mapfile：macOS 自带的 /bin/bash 是 3.2，没有这个内建命令
+  UPS=()
+  while IFS= read -r f; do UPS+=("$f"); done < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
   apply "${UPS[@]}"
   apply "$ROOT/db/tests/partition-window.sql"  # 分区窗口：相当于续建定时任务已按时运行（specs/test-time-robustness）
   if [ -n "${PGEPHEMERAL_EXTRA_SQL:-}" ]; then
