@@ -259,8 +259,11 @@ def main(argv: list[str] | None = None) -> int:
         lint = json.loads(Path(args.lint_report).read_text(encoding="utf-8")) if args.lint_report else None
         rep = build_report(doc, page_snapshot_dir=args.page_snapshot, lint_report=lint, data_source=source)
         md, js = write_report(rep, args.out)
-    except (M1InputError, SnapshotError, OSError, ValueError) as e:
+    except (M1InputError, SnapshotError) as e:
         print(f"M1 报表无法生成：{e}", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as e:  # 标准库与第三方的错误只记类名（specs/log-no-db-error-text）
+        print(f"M1 报表无法生成（{type(e).__name__}）", file=sys.stderr)
         return 2
     print(f"已生成：{md.name}、{js.name}")
     return 0

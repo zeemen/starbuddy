@@ -24,13 +24,13 @@ def affected_from_plan(path: str, map_version: str) -> list[str]:
     """编入清单里的受影响页。清单的目标地图版本必须等于 --map-snapshot 的版本（清单按别的版本编出来的不能拿来定范围）"""
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or raw.get("format") != PLAN_FORMAT or not isinstance(raw.get("jobs"), list):
-        raise ValueError(f"--affected 必须是编入清单（{PLAN_FORMAT}）")
+        raise InputError(f"--affected 必须是编入清单（{PLAN_FORMAT}）")
     ids = [j.get("page_id") for j in raw["jobs"] if isinstance(j, dict)]
     if len(ids) != len(raw["jobs"]) or any(not is_node_id(p) for p in ids):
-        raise ValueError("编入清单里的 page_id 不合规范")
+        raise InputError("编入清单里的 page_id 不合规范")
     to = raw.get("to_map_version")
     if (to is None and ids) or (to is not None and to != map_version):
-        raise ValueError(f"编入清单的目标地图版本（{to}）与 --map-snapshot（{map_version}）不一致")
+        raise InputError(f"编入清单的目标地图版本（{to}）与 --map-snapshot（{map_version}）不一致")
     return ids
 
 
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         if not Path(args.pages).is_dir():
-            raise ValueError("需要一个存在的页面目录")
+            raise InputError("需要一个存在的页面目录")
         snapshot = load_snapshot(args.map_snapshot)
         lexicon = Lexicon.from_json(Path(args.lexicon).read_text(encoding="utf-8")) if args.lexicon else default_lexicon()
         scope = load_scope(args.scope_vocab) if args.scope_vocab else None
@@ -63,9 +63,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.affected_pages is not None:
             affected = [p for p in args.affected_pages.split(",") if p]
             if any(not is_node_id(p) for p in affected):
-                raise ValueError("--affected-pages 里有不合规范的页面 ID")
-    except (SnapshotError, LexiconError, InputError, LevelsError, OSError, ValueError) as e:
+                raise InputError("--affected-pages 里有不合规范的页面 ID")
+    except (SnapshotError, LexiconError, InputError, LevelsError) as e:
         print(f"语义体检无法运行：{e}", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as e:  # 标准库与第三方的错误只记类名（specs/log-no-db-error-text）
+        print(f"语义体检无法运行（{type(e).__name__}）", file=sys.stderr)
         return 2
     res = lint_semantic_dir(args.pages, snapshot=snapshot, lexicon=lexicon, scope_vocab=scope, style=style, terms=terms, levels=levels,
                             affected=affected)

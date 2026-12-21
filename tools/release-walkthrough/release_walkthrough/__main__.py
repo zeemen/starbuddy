@@ -17,7 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .walk import NORMALIZED, main_run, normalize_dir
+from .walk import NORMALIZED, StepFailed, main_run, normalize_dir
 
 
 def out_not_usable(out: Path) -> str | None:
@@ -46,8 +46,11 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(a.out) if a.out else Path(tempfile.mkdtemp(prefix="release-walkthrough."))
     try:
         rc = main_run(out)
-    except Exception as e:  # 任何一步失败：给出步骤里的说明，不回显库里的数据
-        print(f"release-walkthrough: 失败（{e.__class__.__name__}：{str(e)[:600]}）", file=sys.stderr)
+    except StepFailed as e:  # 某一步不符合预期：给出步骤里的说明（本工具写的）
+        print(f"release-walkthrough: 失败（{str(e)[:600]}）", file=sys.stderr)
+        return 2
+    except Exception as e:  # 别的异常（库、驱动、子进程）只写类名，不回显错误文字（specs/log-no-db-error-text）
+        print(f"release-walkthrough: 失败（{e.__class__.__name__}）", file=sys.stderr)
         return 2
     if rc:
         return rc

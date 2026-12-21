@@ -21,6 +21,7 @@ from pathlib import Path
 
 from ..atoms import SnapshotError, load_snapshot
 from ..lint.lexicon import Lexicon, LexiconError
+from .errors import CompilerInputError
 from .output import compile_render, load_repo, write_merge_requests
 from .rebuild import CST
 from .window import DEFAULT_HOLD_MAX_AGE, plan_window, read_hold_report
@@ -50,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         if now.tzinfo is None:
             now = now.replace(tzinfo=CST)
         if not args.hold_max_age_hours > 0:
-            raise ValueError("--hold-max-age-hours 必须大于 0")
+            ap.error("--hold-max-age-hours 必须大于 0")
         held: frozenset[str] = frozenset()
         if args.hold_report:
             held = read_hold_report(args.hold_report, now=now, max_age=dt.timedelta(hours=args.hold_max_age_hours))
@@ -64,8 +65,11 @@ def main(argv: list[str] | None = None) -> int:
         jobs, results = compile_render(repo, old, new, now)
         mrs = plan_window(results, published, held)
         summaries = write_merge_requests(repo, mrs, new, args.out, lexicon)
-    except (SnapshotError, LexiconError, ValueError, OSError) as e:
+    except (SnapshotError, LexiconError, CompilerInputError) as e:
         print(f"编译无法运行：{e}", file=sys.stderr)
+        return 2
+    except (ValueError, OSError) as e:  # 标准库与第三方的错误只记类名（specs/log-no-db-error-text）
+        print(f"编译无法运行（{type(e).__name__}）", file=sys.stderr)
         return 2
     print(f"编入：{len(jobs)} 个编译任务；有变化 {sum(not r.unchanged for r in results)} 页；合并请求 {len(mrs)} 个")
     skipped = sorted({r.page_id for r in results if not r.unchanged and r.page_id in held})

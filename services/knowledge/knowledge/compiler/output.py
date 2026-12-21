@@ -26,6 +26,7 @@ from ..pages.format import Page
 from .jobs import CompileJob, plan_jobs
 from .rebuild import CompileResult, render_rebuild
 from .window import MergeRequest
+from .errors import CompilerInputError
 
 RISK_ZH = {"low": "低", "medium": "中", "high": "高"}
 
@@ -46,7 +47,7 @@ def load_repo(pages_dir: str | Path) -> PageRepo:
     files = {}
     for pf in load_files(root):
         if pf.page is None:
-            raise ValueError(f"页面无法解析，先修好再编译：{pf.rel}")
+            raise CompilerInputError(f"页面无法解析，先修好再编译：{pf.rel}")
         files[pf.page.page_id] = (pf.rel, pf.page, pf.text)
     return PageRepo(root, files)
 
@@ -120,9 +121,9 @@ def write_merge_requests(repo: PageRepo, mrs: list[MergeRequest], snapshot: Snap
                          lexicon: Lexicon | None = None, today: dt.date | None = None) -> list[dict[str, Any]]:
     out = Path(out_dir)
     if out.resolve() == repo.root.resolve() or repo.root.resolve() in out.resolve().parents:
-        raise ValueError("输出目录不能在页面目录里")
+        raise CompilerInputError("输出目录不能在页面目录里")
     if out.exists() and any(out.iterdir()):
-        raise ValueError("输出目录已存在且不是空目录")
+        raise CompilerInputError("输出目录已存在且不是空目录")
     summaries = []
     for mr in mrs:
         report = lint_merge_request(repo, mr, snapshot, lexicon, today or mr.day)

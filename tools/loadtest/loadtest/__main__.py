@@ -29,6 +29,7 @@ from .cost import CONFIG
 from .cost import run as run_cost
 from .faults import MODES
 from .scenarios import NEEDS_PRACTICE, parse_journeys
+from .errors import ConfigInputError
 
 MAX_SAFE = 20  # 开发期规模上限：超过需显式 --i-know（完整分阶段只在人手动传参时跑）
 
@@ -129,8 +130,11 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         profile, peak_note = build_profile(args)
-    except ValueError as e:
+    except ConfigInputError as e:
         print(f"loadtest: {e}", file=sys.stderr)
+        return 2
+    except ValueError as e:  # 标准库与第三方的错误只写类名（specs/log-no-db-error-text）
+        print(f"loadtest: 参数不可用（{type(e).__name__}）", file=sys.stderr)
         return 2
     if args.cmd == "plan":
         arr = plan(profile)
@@ -142,8 +146,11 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         slo_cfg = slo_mod.load(Path(args.slo) if args.slo else None)
-    except (ValueError, OSError) as e:
+    except ConfigInputError as e:
         print(f"loadtest: SLO 配置不可用：{e}", file=sys.stderr)
+        return 2
+    except (ValueError, OSError) as e:  # 标准库与第三方的错误只写类名（specs/log-no-db-error-text）
+        print(f"loadtest: SLO 配置不可用（{type(e).__name__}）", file=sys.stderr)
         return 2
     if args.slo_strict and not slo_cfg.signed:
         print("--slo-strict 只在通过线已签字（signed_by、signed_at）后可用；现在是：" + (slo_cfg.status or "未签字"), file=sys.stderr)
@@ -196,9 +203,9 @@ def build_profile(args) -> tuple[Profile, str | None]:
     journeys = parse_journeys(args.journeys)
     if args.profile == "peak2x":
         if args.stages is not None:
-            raise ValueError("--profile peak2x 与 --stages 二选一")
+            raise ConfigInputError("--profile peak2x 与 --stages 二选一")
         if args.peak_concurrency is not None and args.peak_concurrency < 1:
-            raise ValueError("--peak-concurrency 必须是正整数")
+            raise ConfigInputError("--peak-concurrency 必须是正整数")
         from . import peak
 
         cfg = peak.load(Path(args.peak_config) if args.peak_config else None)
@@ -208,7 +215,7 @@ def build_profile(args) -> tuple[Profile, str | None]:
             journeys = cfg.journeys
     else:
         if args.peak_config is not None or args.peak_concurrency is not None:
-            raise ValueError("--peak-config / --peak-concurrency 只配 --profile peak2x")
+            raise ConfigInputError("--peak-config / --peak-concurrency 只配 --profile peak2x")
         stages = parse_stages(args.stages or "small")
     practice = args.with_practice or bool(NEEDS_PRACTICE & set(journeys))
     return Profile(seed=args.seed, stages=stages, mean_session_s=args.mean_session_s, think_mean_s=args.think_s,

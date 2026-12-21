@@ -90,10 +90,14 @@ async def role_facts(conn) -> dict[str, Any]:
     return dict(r)
 
 
+class RoleRefused(RuntimeError):
+    """登录角色核对不过：说明只写应该继承哪个角色（本仓文字，命令行可以原样写标准错误，specs/log-no-db-error-text）"""
+
+
 def expect_role(facts: dict[str, Any], role: str) -> None:
     """启动检查（安全审查 B-3）：不是超级用户、不绕过 RLS，恰好只继承一个应用角色。迁移里的断言只在执行那一刻有效。"""
     if facts["rolsuper"] or facts["rolbypassrls"] or list(facts["app_roles"]) != [role]:
-        raise RuntimeError(f"登录角色必须只继承 {role}，且不能是超级用户或绕过 RLS")
+        raise RoleRefused(f"登录角色必须只继承 {role}，且不能是超级用户或绕过 RLS")
 
 
 class KgeStore:

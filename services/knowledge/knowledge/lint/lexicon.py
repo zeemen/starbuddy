@@ -97,10 +97,10 @@ def load_from_repo(root: Path) -> Lexicon:
     root = Path(root)
     if not (root / REGISTRY).is_file():
         raise LexiconError(f"找不到 {REGISTRY}（人设词表的来源）")
-    export_kge, load_context, config_error = _guard(root)
+    export_kge, load_context, PersonaConfigError = _guard(root)  # noqa: N806 本仓人设治理组件的错误类（log-field-check 按类名认）
     try:
         exp = export_kge(load_context(root))
-    except config_error as e:
+    except PersonaConfigError as e:
         raise LexiconError(f"人设治理组件的词表不合法：{e}") from e
     forbidden = [Rule(x["id"], x["cls"], x["regex"], x["source"], tuple(x["subjects"])) for x in exp["forbidden"] if x["cls"] in KGE_CLASSES]
     for cls, subjects in KGE_CLASSES.items():

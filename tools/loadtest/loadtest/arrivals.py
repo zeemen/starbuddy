@@ -17,6 +17,7 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 
 from .scenarios import DEFAULT_MIX, EXTRAS, JOURNEYS, NEEDS_PRACTICE, PlannedRequest, journey_steps, keyed
+from .errors import ConfigInputError
 
 NS = uuid.UUID("7d1b8a52-5c0e-4f31-9a55-000000000505")
 RUN_ID = re.compile(r"[A-Za-z0-9-]{1,32}")
@@ -50,17 +51,17 @@ class Profile:
 
     def __post_init__(self) -> None:
         if not self.stages or any(s.concurrency < 1 or s.duration_s <= 0 for s in self.stages):
-            raise ValueError("stages must be non-empty with positive concurrency and duration")
+            raise ConfigInputError("stages must be non-empty with positive concurrency and duration")
         if self.mean_session_s <= 0 or self.think_mean_s < 0:
-            raise ValueError("session and think times must be positive")
+            raise ConfigInputError("session and think times must be positive")
         if not self.mix or any(k not in JOURNEYS or w < 0 for k, w in self.mix) or sum(w for _, w in self.mix) <= 0:
-            raise ValueError("mix must name known journeys with non-negative weights")
+            raise ConfigInputError("mix must name known journeys with non-negative weights")
         if any(j not in EXTRAS for j in self.journeys) or list(self.journeys) != [k for k in EXTRAS if k in self.journeys]:
-            raise ValueError("journeys must be known extras in scenarios.EXTRAS order without duplicates")
+            raise ConfigInputError("journeys must be known extras in scenarios.EXTRAS order without duplicates")
         if self.run_id and not RUN_ID.fullmatch(self.run_id):
-            raise ValueError("run_id must be 1-32 characters of [A-Za-z0-9-]")
+            raise ConfigInputError("run_id must be 1-32 characters of [A-Za-z0-9-]")
         if NEEDS_PRACTICE & set(self.journeys) and not self.practice:
-            raise ValueError("practice_answer needs practice=True (the answer follows the practice / retest next steps)")
+            raise ConfigInputError("practice_answer needs practice=True (the answer follows the practice / retest next steps)")
 
 
 # 预置档：small 用于样例与开发（并发 ≤ 20、时长 ≤ 30 s）；full 是 spec 的 10 → 50 → 100 → 200（只在人手动传参时跑）
@@ -76,9 +77,9 @@ PEAK2X_STEPS = ((0.5, "0.5×"), (1.0, "1×"), (2.0, "2×"), (2.0, "2× 保持"))
 def peak2x_stages(peak: int, ramp_s: float, hold_s: float) -> tuple[Stage, ...]:
     """0.5×（向上取整，至少 1）→ 1× → 2× 各 ramp_s 秒，最后 2× 保持 hold_s 秒"""
     if not isinstance(peak, int) or isinstance(peak, bool) or peak < 1:
-        raise ValueError("peak concurrency must be a positive integer")
+        raise ConfigInputError("peak concurrency must be a positive integer")
     if ramp_s <= 0 or hold_s <= 0:
-        raise ValueError("stage durations must be positive")
+        raise ConfigInputError("stage durations must be positive")
     out = []
     for i, (m, label) in enumerate(PEAK2X_STEPS):
         c = max(1, -(-peak // 2)) if m == 0.5 else int(peak * m)

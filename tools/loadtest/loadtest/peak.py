@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .arrivals import Stage, peak2x_stages
 from .scenarios import parse_journeys
+from .errors import ConfigInputError
 
 CONFIG = Path(__file__).resolve().parents[1] / "config"
 FORMAT = "loadtest-peak2x/1"
@@ -27,24 +28,24 @@ class PeakConfig:
 
 def _num(v, what: str) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
-        raise ValueError(f"{what} must be a positive number")
+        raise ConfigInputError(f"{what} must be a positive number")
     return float(v)
 
 
 def parse(doc: dict) -> PeakConfig:
     if not isinstance(doc, dict) or doc.get("format") != FORMAT:
-        raise ValueError(f"peak config format must be {FORMAT}")
+        raise ConfigInputError(f"peak config format must be {FORMAT}")
     extra = set(doc) - KEYS
     if extra:
-        raise ValueError(f"unknown keys in peak config: {sorted(extra)}")
+        raise ConfigInputError(f"unknown keys in peak config: {sorted(extra)}")
     peak = doc.get("peak_concurrency")
     if isinstance(peak, bool) or not isinstance(peak, int) or peak < 1:
-        raise ValueError("peak_concurrency must be a positive integer")
+        raise ConfigInputError("peak_concurrency must be a positive integer")
     if not isinstance(doc.get("confirmed"), bool):
-        raise ValueError("confirmed must be true or false")
+        raise ConfigInputError("confirmed must be true or false")
     journeys = doc.get("journeys") or []
     if not isinstance(journeys, list):
-        raise ValueError("journeys must be a list")
+        raise ConfigInputError("journeys must be a list")
     return PeakConfig(peak, _num(doc.get("ramp_seconds"), "ramp_seconds"), _num(doc.get("hold_seconds"), "hold_seconds"),
                       doc["confirmed"], str(doc.get("basis") or ""), parse_journeys(journeys))
 

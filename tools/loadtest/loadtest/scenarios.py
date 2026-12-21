@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from .errors import ConfigInputError
 
 STUDENT_STEPS = (
     "login.otp_request", "login.otp_verify", "login.student_session", "today",
@@ -66,7 +67,7 @@ def parse_journeys(text: str | Iterable[str] | None) -> tuple[str, ...]:
         parts = [k for k in EXTRAS if k not in NOT_IN_ALL] + [p for p in parts if p != "all"]
     unknown = sorted(set(parts) - set(EXTRAS))
     if unknown:
-        raise ValueError(f"unknown journeys: {unknown}; known: {sorted(EXTRAS)} or 'all'")
+        raise ConfigInputError(f"unknown journeys: {unknown}; known: {sorted(EXTRAS)} or 'all'")
     return tuple(k for k in EXTRAS if k in parts)
 
 

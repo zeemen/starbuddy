@@ -21,27 +21,31 @@ import sys
 from pathlib import Path
 
 
+class PlaceError(RuntimeError):
+    """核对不过：说明是本脚本写的（命令行原样写标准错误，specs/log-no-db-error-text）"""
+
+
 def place(source: Path) -> Path:
     from starbuddy_contract import contract as c
 
     # 符号链接一律拒绝（源目录、源文件、目标目录、目标文件）：防止把别处的文件当契约放进去，或经目标处的链接写到别处
     if source.is_symlink():
-        raise RuntimeError(f"源目录是符号链接：{source}")
+        raise PlaceError(f"源目录是符号链接：{source}")
     src = source.resolve()
     names = sorted(p.name for p in src.glob("*.yaml"))
     if not names:
-        raise RuntimeError(f"{source} 下没有 *.yaml")
+        raise PlaceError(f"{source} 下没有 *.yaml")
     links = [n for n in names if (src / n).is_symlink()]
     if links:
-        raise RuntimeError(f"源文件是符号链接：{'、'.join(links)}")
+        raise PlaceError(f"源文件是符号链接：{'、'.join(links)}")
     dst = c.OPENAPI
     if dst.is_symlink():
-        raise RuntimeError(f"目标目录是符号链接：{dst}")
+        raise PlaceError(f"目标目录是符号链接：{dst}")
     if dst.resolve() != src:
         dst.mkdir(parents=True, exist_ok=True)
         links = [n for n in names if (dst / n).is_symlink()]
         if links:
-            raise RuntimeError(f"目标处已有符号链接：{'、'.join(links)}")
+            raise PlaceError(f"目标处已有符号链接：{'、'.join(links)}")
         for n in names:
             shutil.copyfile(src / n, dst / n, follow_symlinks=False)
     verify()
@@ -55,10 +59,10 @@ def verify() -> None:
 
     for path in [*c.PLUGIN_CONTRACTS.values(), *c.INTERNAL_CONTRACTS.values()]:
         if not path.is_file():
-            raise RuntimeError(f"契约文件不在：{path}")
+            raise PlaceError(f"契约文件不在：{path}")
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
         if not isinstance(doc, dict) or "components" not in doc:
-            raise RuntimeError(f"契约文件不是 OpenAPI 文档：{path}")
+            raise PlaceError(f"契约文件不是 OpenAPI 文档：{path}")
     c.plugin_contract()
     c.internal_contract()
     c.internal_contract("1.0.0")
@@ -73,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         dst = place(args.source)
-    except RuntimeError as e:
+    except PlaceError as e:
         print(f"place_contract_yaml: 核对失败：{e}", file=sys.stderr)
         return 1
     print(f"place_contract_yaml: 契约已就位并核对通过：{dst}")

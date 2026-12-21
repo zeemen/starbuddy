@@ -88,7 +88,7 @@ import { httpTodayOrchClient, parseTodayOrchFeature } from './shell/today-orch.t
 import { httpDisputeClient } from './trust/clients.ts';
 import { parseTrustFeatures } from './trust/features.ts';
 import { httpInsightReadClient } from './trust/report.ts';
-import { assertBffRole } from './star-map/query.ts';
+import { bffRoleRefusal } from './star-map/query.ts';
 import { parseStarMapFeatures } from './star-map/features.ts';
 import { httpStarMapClient } from './star-map/nodes-client.ts';
 import { parsePracticeFeature } from './practice/features.ts';
@@ -173,7 +173,7 @@ try {
     }
     emit('warn', decision.warning);
   }
-} catch (e) {
+} catch (e) {  // log-text-ok: 启动配置拒绝，消息是本仓写的配置说明（环境变量、配置文件），try 块里不碰库
   refuse((e as Error).message);
   process.exit(2);
 }
@@ -193,7 +193,7 @@ const port = Number(process.env['PORT'] ?? 8787);
 let mport: number | null = null;
 try {
   mport = metricsPort(process.env['BFF_METRICS_PORT'], shellDeps.env, port);
-} catch (e) {
+} catch (e) {  // log-text-ok: 启动配置拒绝，消息是本仓写的配置说明（环境变量、配置文件），try 块里不碰库
   refuse((e as Error).message);
   process.exit(2);
 }
@@ -203,20 +203,28 @@ const pool = new pg.Pool(requestPoolConfig(url, 10));
 pool.on('error', (e: Error & { code?: unknown }) => {
   emit('warn', { event: 'db_pool_idle_client_error', ...(typeof e.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code) ? { sqlstate: e.code } : {}) });
 });
+let dbRefusal: string | null = null;
 try {
-  await assertBffRole(pool);  // 连接角色配错会让 RLS 整体失效：拒绝启动
+  dbRefusal = await bffRoleRefusal(pool);  // 连接角色配错会让 RLS 整体失效：拒绝启动
   // 已退出档案的统一判据（LT-06 决定记录（续）第 4 条）：迁移 0059 执行之后无条件生效（不挂内测开关）；内测开关打开而 0059 没执行时拒绝启动
-  shellDeps.exitGuard = await exitGuardAvailable((sql, args) => pool.query(sql, args));
-  if (shellDeps.internalTest?.enabled === true && !shellDeps.exitGuard) throw new Error('STARBUDDY_INTERNAL_TEST 需要先执行迁移 0059');
+  if (dbRefusal === null) shellDeps.exitGuard = await exitGuardAvailable((sql, args) => pool.query(sql, args));
 } catch (e) {
-  refuse((e as Error).message);
+  // 连不上库、库报错：只记异常类名与错误码（SQLSTATE 或 Node 的 E 开头系统错误码），不记消息——库的报错文字可能带标识
+  // （specs/log-no-db-error-text）。角色不合格、缺迁移 0059 是本仓写的说明，不经异常，照原样记
+  const code = (e as { code?: unknown } | null)?.code;
+  const tag = typeof code === 'string' && /^(?:[0-9A-Z]{5}|E[A-Z0-9_]{2,31})$/.test(code) ? ` ${code}` : '';
+  dbRefusal = `启动时连库核对失败（${e instanceof Error ? e.constructor.name : typeof e}${tag}）`;
+}
+if (dbRefusal === null && shellDeps.internalTest?.enabled === true && !shellDeps.exitGuard) dbRefusal = 'STARBUDDY_INTERNAL_TEST 需要先执行迁移 0059';
+if (dbRefusal !== null) {
+  refuse(dbRefusal);
   await pool.end();
   process.exit(2);
 }
 let learning: ReturnType<typeof learningTokens> = null;
 try {
   learning = learningTokens(shellDeps.env);
-} catch (e) {
+} catch (e) {  // log-text-ok: 启动配置拒绝，消息是本仓写的配置说明（环境变量、配置文件），try 块里不碰库
   refuse((e as Error).message);
   await pool.end();
   process.exit(2);

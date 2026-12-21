@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .metrics import NON_ERROR, Sample, percentile
 from .scenarios import ENDPOINTS
+from .errors import ConfigInputError
 
 CONFIG = Path(__file__).resolve().parents[1] / "config"
 FORMAT = "loadtest-slo/1"
@@ -47,41 +48,41 @@ class SloConfig:
 
 def parse(doc: dict) -> SloConfig:
     if not isinstance(doc, dict) or doc.get("format") != FORMAT:
-        raise ValueError(f"slo config format must be {FORMAT}")
+        raise ConfigInputError(f"slo config format must be {FORMAT}")
     extra = set(doc) - KEYS
     if extra:
-        raise ValueError(f"unknown keys in slo config: {sorted(extra)}")
+        raise ConfigInputError(f"unknown keys in slo config: {sorted(extra)}")
     for k in ("signed_by", "signed_at"):
         if doc.get(k) is not None and not isinstance(doc[k], str):
-            raise ValueError(f"{k} must be a string or null")
+            raise ConfigInputError(f"{k} must be a string or null")
     if not isinstance(doc.get("enforce", False), bool):
-        raise ValueError("enforce must be true or false")
+        raise ConfigInputError("enforce must be true or false")
     raw = doc.get("groups")
     if not isinstance(raw, dict) or not raw:
-        raise ValueError("groups must be a non-empty mapping")
+        raise ConfigInputError("groups must be a non-empty mapping")
     seen: dict[str, str] = {}
     groups = []
     for name, g in raw.items():
         if not isinstance(g, dict) or set(g) - {"steps", "limits"}:
-            raise ValueError(f"group {name}: only steps and limits")
+            raise ConfigInputError(f"group {name}: only steps and limits")
         steps = g.get("steps")
         if not isinstance(steps, list) or not steps or not all(isinstance(s, str) for s in steps):
-            raise ValueError(f"group {name}: steps must be a non-empty list")
+            raise ConfigInputError(f"group {name}: steps must be a non-empty list")
         for s in steps:
             if s not in ENDPOINTS:
-                raise ValueError(f"group {name}: unknown step {s}")
+                raise ConfigInputError(f"group {name}: unknown step {s}")
             if s in seen:
-                raise ValueError(f"step {s} is in both {seen[s]} and {name}")
+                raise ConfigInputError(f"step {s} is in both {seen[s]} and {name}")
             seen[s] = name
         limits = g.get("limits") or {}
         if not isinstance(limits, dict) or set(limits) - set(LIMIT_KEYS):
-            raise ValueError(f"group {name}: limits keys must be among {LIMIT_KEYS}")
+            raise ConfigInputError(f"group {name}: limits keys must be among {LIMIT_KEYS}")
         clean: dict[str, float | None] = {}
         for k in LIMIT_KEYS:
             v = limits.get(k)
             if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0
                                   or (k.endswith("_rate") and v > 1)):
-                raise ValueError(f"group {name}: {k} must be null, a non-negative number (rates ≤ 1)")
+                raise ConfigInputError(f"group {name}: {k} must be null, a non-negative number (rates ≤ 1)")
             clean[k] = None if v is None else float(v)
         groups.append(Group(str(name), tuple(steps), clean))
     return SloConfig(str(doc.get("status") or ""), doc.get("signed_by"), doc.get("signed_at"), bool(doc.get("enforce", False)),
