@@ -26,6 +26,7 @@ from typing import Any, Awaitable, Callable, Iterable, Mapping, Sequence
 
 import asyncpg
 
+from .. import processing
 from ..store import learning_tx
 from . import store as S
 from .config import MasteryConfig
@@ -350,16 +351,24 @@ async def recompute_student(engine: MasteryEngine, student: str, subject: str, *
 
 
 async def recompute_item(engine: MasteryEngine, subject: str, item_id: str, *, now: datetime | None = None) -> Counter:
-    """4-G 题目准入变化时调用：重算做过这道题的学生、这道题涉及的单元。"""
+    """4-G 题目准入变化时调用：重算做过这道题的学生、这道题涉及的单元。
+    库层处理判据（迁移 0059）在就过滤选人（specs/recompute-processing-gate）：退出、删除、没有有效同意的学生不重算、不写，
+    按学生记 skipped_not_allowed（有被跳过的学生才出现这个键）；判据不在时查询与原来逐字节一致。"""
     c: Counter = Counter()
     if engine.config(subject) is None:
         return Counter(skipped_no_config=1)
+    gate = await processing.available(engine.pool)
     async with learning_tx(engine.pool) as conn:
         rows = await conn.fetch(
-            """SELECT student_id::text, array_agg(attempt_id::text) FROM platform.attempt
+            "SELECT student_id::text, array_agg(attempt_id::text)"
+            + (", " + processing.FILTER_SQL.format(col="student_id") if gate else "")
+            + """ FROM platform.attempt
                 WHERE subject = $1::platform.subject AND item_id = $2 GROUP BY student_id ORDER BY student_id""",
             subject, item_id)
-    for student, attempts in rows:
+    for student, attempts, *allowed in rows:
+        if allowed and not allowed[0]:     # 判据可用时多取的一列：判据为假的学生跳过
+            c["skipped_not_allowed"] += 1
+            continue
         units, pre = await _student_units(engine, student, subject, attempt_ids=list(attempts))
         c.update(await recompute_units(engine, student, subject, units, now=now, preloaded=pre))
         c["students"] += 1
@@ -369,23 +378,31 @@ async def recompute_item(engine: MasteryEngine, subject: str, item_id: str, *, n
 async def recompute_map(engine: MasteryEngine, subject: str, from_version: str, to_version: str,
                         *, now: datetime | None = None) -> Counter:
     """地图版本切换（4-G / KGE-01 发布流程调用）：to_version 必须是当前已发布版本。按 id_migration 迁移后，
-    重算证据或当前记录涉及旧版本的学生的全部单元（每个单元一个事务）。"""
+    重算证据或当前记录涉及旧版本的学生的全部单元（每个单元一个事务）。
+    库层处理判据（迁移 0059）在就过滤选人，口径同 recompute_item（skipped_not_allowed 按学生计）；判据不在时查询逐字节不变。"""
     if engine.config(subject) is None:
         return Counter(skipped_no_config=1)
+    gate = await processing.available(engine.pool)
     async with learning_tx(engine.pool) as conn:
         cur = await conn.fetchval(
             "SELECT id::text FROM kge.map_version WHERE subject = $1::platform.subject AND status = 'published'", subject)
         if cur != to_version:
             raise MasteryUnavailable("to_version is not the published map version")
-        students = [r[0] for r in await conn.fetch(
+        rows = await conn.fetch(
+            ("SELECT u.s, " + processing.FILTER_SQL.format(col="u.s::uuid") + " FROM (" if gate else "") +
             """SELECT student_id::text FROM platform.evidence_event
                 WHERE subject = $1::platform.subject AND map_version_id = $2::uuid
                UNION
                SELECT student_id::text FROM platform.mastery_estimate
-                WHERE subject = $1::platform.subject AND is_current AND map_version_id = $2::uuid
-               ORDER BY 1""", subject, from_version)]
+                WHERE subject = $1::platform.subject AND is_current AND map_version_id = $2::uuid"""
+            + (") u(s) ORDER BY 1" if gate else """
+               ORDER BY 1"""), subject, from_version)
     c: Counter = Counter()
-    for s in students:
+    for r in rows:
+        if gate and not r[1]:              # 判据为假的学生跳过（不重算、不写）
+            c["skipped_not_allowed"] += 1
+            continue
+        s = r[0]
         c.update(await recompute_student(engine, s, subject, now=now))
         c["students"] += 1
     return c
