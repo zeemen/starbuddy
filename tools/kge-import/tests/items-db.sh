@@ -17,7 +17,7 @@ source "$REPO/db/tests/pg-ephemeral.sh"
 pg_ephemeral_start || exit $?
 TMP="$(mktemp -d)"; chmod 755 "$TMP"; trap 'rm -rf "$TMP"; pg_ephemeral_stop' EXIT
 apply "$ROOT/db/bootstrap/roles.sql"
-mapfile -t UPS < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
+pg_ephemeral_migrations  # 读迁移列表到 UPS、DOWNS（bash 3.2 没有 mapfile）
 apply "${UPS[@]}"
 apply "$ROOT/db/tests/partition-window.sql"
 fail() { echo "kge-items-db: 失败：$*"; exit 1; }

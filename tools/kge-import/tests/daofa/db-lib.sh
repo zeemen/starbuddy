@@ -17,7 +17,7 @@ daofa_db_start() {  # 成功 0；没有 Postgres 返回 3；其余失败返回 1
   TMP="$(mktemp -d)"; chmod 755 "$TMP"
   trap 'rm -rf "$TMP"; pg_ephemeral_stop' EXIT
   apply "$ROOT/db/bootstrap/roles.sql" || return 1
-  mapfile -t UPS < <(ls "$ROOT"/db/migrations/*.up.sql | sort)
+  pg_ephemeral_migrations  # 读迁移列表到 UPS、DOWNS（bash 3.2 没有 mapfile）
   apply "${UPS[@]}" || return 1
   apply "$ROOT/db/tests/partition-window.sql" || return 1
   (cd "$REPO/adapters/zhixing" && node --no-warnings ../../tools/content-register/zhixing.ts) | psql_run >/dev/null || return 1

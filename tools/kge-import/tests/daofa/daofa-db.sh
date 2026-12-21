@@ -62,7 +62,8 @@ if daofa rubric-check --pack "$TMP/pack-mut.json" --export "$TMP/export.json" >/
 echo "ok - 原子层导出（export-scoring-points.sql）与内容包逐字段一致；改过的内容包被发现"
 
 # ---------- 3. 时政 ----------
-TODAY="$(date -u +%F)"; d() { date -u -d "$TODAY $1 day" +%F; }
+# d ±N：今天前后 N 天（参数带符号，如 -1、+60）。先 GNU date -d，macOS 再用 BSD date -j -v
+TODAY="$(date -u +%F)"; d() { date -u -d "$TODAY $1 day" +%F 2>/dev/null || date -u -j -v"$1"d -f %F "$TODAY" +%F; }
 cat > "$TMP/affairs.yaml" <<YAML
 format: kge-daofa-current-affairs/1
 synthetic: true

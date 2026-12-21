@@ -3,6 +3,7 @@
 # 证明 RLS 测试和约束测试确实在守这些规则，而不是恰好通过。
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/../../scripts/require-bash43.sh"  # declare -A 与 wait -n 要 bash 4.3+（macOS 自带 3.2）
 
 declare -A M=(
   ["计量v2：分钟类可跨进宵禁"]="DO \$\$ DECLARE d text := pg_get_functiondef('platform.meter_reserve_impl(uuid, text, text, text, numeric, text, text, boolean)'::regprocedure); BEGIN IF position('AND p_quantity > platform.meter_minutes_until_curfew(p_student, v_now) THEN' IN d) = 0 THEN RAISE EXCEPTION 'pattern not found'; END IF; EXECUTE replace(d, 'AND p_quantity > platform.meter_minutes_until_curfew(p_student, v_now) THEN', 'AND false THEN'); END \$\$;"
