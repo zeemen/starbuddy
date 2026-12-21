@@ -12,7 +12,8 @@
   INSIGHT_POLICY                 判断策略配置（JSON；缺省 config/claims.synthetic.json，合成占位只允许 test 环境）
   INSIGHT_REPORT_CHECK           首份报告一致性检查词表（缺省 config/report-check.synthetic.json，合成占位只允许 test 环境）
   INSIGHT_SIE03                  SIE-03 配置：异议、预测与对账、触发规则参数与占位文案（缺省 config/sie03.synthetic.json，合成占位只允许 test）
-  INSIGHT_LEARNING_URL           学习服务地址（https 或本机回环）：“我其实会”的验证任务经学习服务 POST /internal/v1/verification 建
+  INSIGHT_LEARNING_URL           学习服务地址（https 或本机回环，staging 另收内网 IPv4 的 http；口径见 learning_endpoint，insight.jobs 共用）：
+                                 “我其实会”的验证任务经学习服务 POST /internal/v1/verification 建，周报前的学情档案页编译调 profile-page/ensure
   INSIGHT_LEARNING_TOKEN         洞察服务 → 学习服务验证任务接口的令牌（≥ 32 字符；学习服务侧 LEARNING_INSIGHT_CLIENT_TOKEN），与调用方令牌各不相同。
                                  两个都设才启用真实验证任务；只设一个拒绝启动。非 test 环境不设 = i_know 回 501；test 环境用接口桩
   INSIGHT_MONTHLY_PLAN           月度计划配置（PLT-14 第 2 步；JSON；缺省 config/monthly-plan.synthetic.json，合成占位只允许 test 环境）
@@ -54,6 +55,64 @@ def private_ipv4(host: str) -> bool:
     except ValueError:
         return False
     return str(ip) == host and any(ip in n for n in _PRIVATE_V4)
+
+
+class LearningEndpointError(RuntimeError):
+    """INSIGHT_LEARNING_URL / INSIGHT_LEARNING_TOKEN 不合规（服务拒绝启动；insight.jobs 退出码 2）"""
+
+
+_LEARNING_LOOPBACK = frozenset({"127.0.0.1", "localhost", "[::1]"})
+# 主机部分：方括号 IPv6 字面量或 [A-Za-z0-9.-]；端口 1–5 位数字（范围另核 1–65535）。netloc 整段必须是这个形状：没有 userinfo（@）
+_LEARNING_NETLOC = re.compile(r"(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(?::(\d{1,5}))?")
+_LEARNING_BAD_CHARS = re.compile(r"[\s\x00-\x1f\x7f?#@\\]")
+
+
+def learning_url_ok(url: str, env: str) -> bool:
+    """INSIGHT_LEARNING_URL 的形状（安全审查 S1、S5）：urlsplit 严格核对，https 与 http 走同一套——
+    整串没有空白、控制字符、?、#、@、反斜杠；scheme 只能是小写 https，或小写 http 且主机是本机回环（staging 另收 RFC 1918 内网 IPv4 字面量）；
+    没有 userinfo；path 只能为空或 /，query、fragment 为空；主机不能为空；端口不写或在 1–65535。https 的主机不设白名单（待人确认）"""
+    from urllib.parse import urlsplit
+    if _LEARNING_BAD_CHARS.search(url):
+        return False
+    try:
+        u = urlsplit(url)
+        port = u.port
+    except ValueError:
+        return False
+    if u.username is not None or u.password is not None or "@" in u.netloc:
+        return False
+    if u.path not in ("", "/") or u.query or u.fragment or not u.hostname:
+        return False
+    m = _LEARNING_NETLOC.fullmatch(u.netloc)
+    if m is None or (m.group(2) is not None and (port is None or not 1 <= port <= 65535)):
+        return False
+    host = m.group(1)
+    if url.startswith("https://") and u.scheme == "https":
+        return True
+    if not (url.startswith("http://") and u.scheme == "http"):
+        return False
+    staging_private = env == STAGING and private_ipv4(host)
+    return host in _LEARNING_LOOPBACK or staging_private
+
+
+def learning_endpoint(url: str | None, token: str | None, env: str) -> tuple[str, str] | None:
+    """学习服务地址与令牌的唯一口径（specs/profile-page-weekly-compile 第二节 3）：服务配置（Settings.from_env）与
+    insight.jobs 的 weekly（档案页编译）、disputes（撤练习）共用，不另写一套。
+    - 两个变量同设同不设：都不设返回 None（不调学习服务）；只设一个拒绝；
+    - 令牌至少 32 字符；
+    - 地址形状见 learning_url_ok：https，或本机回环的 http（127.0.0.1、localhost、[::1]），staging 另收 RFC 1918 内网 IPv4 字面量的 http
+      （LT-01 决定记录第 1 条）；都不许带 userinfo、路径、查询与片段，端口 1–65535。
+    返回 (去掉末尾 / 的地址, 令牌)。报错只说哪个变量不合规，不带变量的值"""
+    url, token = url or "", token or ""
+    if bool(url) != bool(token):
+        raise LearningEndpointError("INSIGHT_LEARNING_URL 与 INSIGHT_LEARNING_TOKEN 必须同时设置或同时不设")
+    if not url:
+        return None
+    if len(token) < 32:
+        raise LearningEndpointError("INSIGHT_LEARNING_TOKEN 少于 32 个字符")
+    if not learning_url_ok(url, env):
+        raise LearningEndpointError("INSIGHT_LEARNING_URL 必须是 https，或本机回环地址（staging 另收内网 IPv4）；不能带用户信息、路径、查询或片段")
+    return url.rstrip("/"), token
 
 
 # 连库 TLS（LT-03 决定记录（续）第 6 条；与 learning/netpolicy.py 同一口径，deploy/tests/test_health_shared.py 核对一致）
@@ -173,21 +232,9 @@ class Settings:
             raise RuntimeError("至少要配置一个调用方令牌（INSIGHT_TOKEN_BFF / _ORCHESTRATOR）")
         if len(set(tokens.values())) != len(tokens):
             raise RuntimeError("各调用方的令牌必须各不相同")
-        learning = None
-        l_url, l_tok = e.get("INSIGHT_LEARNING_URL") or "", e.get("INSIGHT_LEARNING_TOKEN") or ""
-        if bool(l_url) != bool(l_tok):
-            raise RuntimeError("INSIGHT_LEARNING_URL 与 INSIGHT_LEARNING_TOKEN 必须同时设置或同时不设")
-        if l_url:
-            if len(l_tok) < 32:
-                raise RuntimeError("INSIGHT_LEARNING_TOKEN 少于 32 个字符")
-            if l_tok in tokens.values():
-                raise RuntimeError("INSIGHT_LEARNING_TOKEN 不能与调用方令牌相同")
-            m = re.match(r"http://(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?/?$", l_url)
-            staging_private = env == STAGING and m is not None and private_ipv4(m.group(1))
-            if not (l_url.startswith("https://") or re.match(r"http://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?/?$", l_url)
-                    or staging_private):
-                raise RuntimeError("INSIGHT_LEARNING_URL 必须是 https，或本机回环地址（staging 另收内网 IPv4）")
-            learning = (l_url.rstrip("/"), l_tok)
+        learning = learning_endpoint(e.get("INSIGHT_LEARNING_URL"), e.get("INSIGHT_LEARNING_TOKEN"), env)
+        if learning is not None and learning[1] in tokens.values():  # 服务独有的核对：命令行没有调用方令牌
+            raise LearningEndpointError("INSIGHT_LEARNING_TOKEN 不能与调用方令牌相同")
         port_raw = e.get("INSIGHT_PORT", str(DEFAULT_PORT))
         if not port_raw.isdigit() or not 0 < int(port_raw) < 65536:
             raise RuntimeError("INSIGHT_PORT 不合法")

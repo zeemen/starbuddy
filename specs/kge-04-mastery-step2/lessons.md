@@ -248,6 +248,7 @@ contract-test 通过；contract-mutation 194 个全部被发现；learning-test 
 - **Y**：`claims_digest` 口径（偏差 2）。
 - **Z**：学生、家长版没有衔接语（偏差 3）；如需显示，要再改迁移暴露衔接语列。
 - **AA**：会话开始由谁调 ensure。spec #6 默认是 BFF 壳；实现按契约改为编排层（BFF 没有调学习服务内部接口的凭据与路径），编排层未实现，所以目前档案页只会在周报时编译，而周报的 `profile_pages` 参数也还没有调度入口传入（`jobs.weekly_reports`）。在两者接上之前，BFF 路由会一直返回 `page: null`。
+  **周报这一半已按 specs/profile-page-weekly-compile 接上（2026-12-21）**：`insight.jobs weekly` 设了学习服务的地址与令牌就传 `profile_pages`，调度器的 weekly 任务声明了这两个变量；会话开始的那一半仍待编排层。
 - **AB**：`apps/web` 的开关表还没加 `profile`；页面展示留给 H5 或信任界面。
 - **AC**：归节配置与衔接短语都是合成值，待教研与产品负责人审（第一步 #20，必停）。
 - **AD**：周报对每个学生、每个可见学科串行调 ensure（每次最多约 5 秒），学生多时总耗时线性增长；分批或并发随调度器（ADR 03 / 10）一起定。

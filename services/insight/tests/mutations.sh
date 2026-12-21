@@ -257,7 +257,7 @@ M=(
   $'命令行不核对服务端地址\tinsight/jobs_cli.py\t        await check_server_local(conn, env)\t        pass\ttests/test_jobs_cli.py'
   # LT-01（决定记录第 1、5、9 条）：staging 运行环境、监听地址与学习服务地址的内网口径、月度计划开关
   $'staging 监听地址不限内网\tinsight/service/config.py\t    if host != DEFAULT_HOST and not private_ipv4(host):\t    if False:\ttests/test_staging_env.py'
-  $'staging 学习服务地址收任意 http\tinsight/service/config.py\t            staging_private = env == STAGING and m is not None and private_ipv4(m.group(1))\t            staging_private = env == STAGING\ttests/test_staging_env.py'
+  $'staging 学习服务地址收任意 http\tinsight/service/config.py\t    staging_private = env == STAGING and private_ipv4(host)\t    staging_private = env == STAGING\ttests/test_staging_env.py tests/test_weekly_profile_cli.py'
   $'内网判断放过公网\tinsight/service/config.py\t    return str(ip) == host and any(ip in n for n in _PRIVATE_V4)\t    return True\ttests/test_staging_env.py'
   $'月度计划在 staging 缺省开\tinsight/service/config.py\t                        monthly_enabled=env in ALLOWED_ENVS or bool(e.get("INSIGHT_MONTHLY_PLAN")),\t                        monthly_enabled=True,\ttests/test_staging_env.py'
   $'月度计划关也加载配置\tinsight/service/app.py\t    monthly_on = settings.monthly_enabled or monthly is not None\t    monthly_on = True\ttests/test_staging_env.py'
@@ -418,9 +418,27 @@ M=(
   $'清理包装不传 limit\tinsight/jobs.py\t    return await ops.sweep_disputes(sie03, limit=limit, scheduler=scheduler)\t    return await ops.sweep_disputes(sie03, scheduler=scheduler)\ttests/test_jobs_cli.py'
   $'清理命令行不读 SIE-03 配置\tinsight/jobs_cli.py\t_SIE03_CMDS = frozenset({*_ALL_SQL, "disputes"})\t_SIE03_CMDS = frozenset({*_ALL_SQL})\ttests/test_jobs_cli.py'
   $'清理命令行 test 不用接口桩\tinsight/jobs_cli.py\t    if env == TEST_ENV:\n        return StubVerificationScheduler()\t    if False:\n        return StubVerificationScheduler()\ttests/test_jobs_cli.py'
-  $'清理命令行学习服务变量只设一个也放行\tinsight/jobs_cli.py\t    if bool(url) != bool(tok):\t    if False:\ttests/test_jobs_cli.py'
-  $'清理命令行学习服务令牌不核对长度\tinsight/jobs_cli.py\t    if len(tok) < 32:\n        raise JobError("INSIGHT_LEARNING_TOKEN 少于 32 个字符")\t    if False:\n        raise JobError("INSIGHT_LEARNING_TOKEN 少于 32 个字符")\ttests/test_jobs_cli.py'
-  $'清理命令行学习服务地址不核对本机\tinsight/jobs_cli.py\t    if not _LOOPBACK_URL.match(url):\t    if False:\ttests/test_jobs_cli.py'
+  # 学习服务变量的共用口径（specs/profile-page-weekly-compile 第二节 3：service.config.learning_endpoint，服务与 insight.jobs 的 weekly、disputes 共用）
+  $'学习服务变量只设一个也放行\tinsight/service/config.py\t    if bool(url) != bool(token):\t    if False:\ttests/test_jobs_cli.py tests/test_weekly_profile_cli.py'
+  $'学习服务令牌不核对长度\tinsight/service/config.py\t    if len(token) < 32:\t    if False:\ttests/test_jobs_cli.py tests/test_weekly_profile_cli.py'
+  $'学习服务地址校验放宽到任意 http\tinsight/service/config.py\t    return host in _LEARNING_LOOPBACK or staging_private\t    return True\ttests/test_weekly_profile_cli.py tests/test_jobs_cli.py'
+  $'学习服务地址允许带路径\tinsight/service/config.py\t    if u.path not in ("", "/") or u.query or u.fragment or not u.hostname:\t    if u.query or u.fragment or not u.hostname:\ttests/test_weekly_profile_cli.py'
+  # 安全审查 S1、S5（2026-12-21）：urlsplit 严格核对
+  $'学习服务地址不查空白与控制字符\tinsight/service/config.py\t_LEARNING_BAD_CHARS = re.compile(r"[\\s\\x00-\\x1f\\x7f?#@\\\\]")\t_LEARNING_BAD_CHARS = re.compile(r"[?#@\\\\]")\ttests/test_weekly_profile_cli.py'
+  $'学习服务地址端口不核对 1–65535\tinsight/service/config.py\t(m.group(2) is not None and (port is None or not 1 <= port <= 65535))\tFalse\ttests/test_weekly_profile_cli.py'
+  $'学习服务地址 scheme 不限小写\tinsight/service/config.py\t    if url.startswith("https://") and u.scheme == "https":\t    if u.scheme == "https":\ttests/test_weekly_profile_cli.py'
+  # 安全审查 S7：客户端的 repr 不带令牌
+  $'档案页客户端 repr 带令牌\tinsight/profile_pages.py\t    token: str = field(repr=False)\t    token: str\ttests/test_weekly_profile_cli.py'
+  $'验证任务客户端 repr 带令牌\tinsight/dispute.py\t    token: str = field(repr=False)\t    token: str\ttests/test_weekly_profile_cli.py'
+  $'服务配置不核对学习服务令牌与调用方令牌相同\tinsight/service/config.py\t        if learning is not None and learning[1] in tokens.values():\t        if False:\ttests/test_weekly_profile_cli.py tests/test_kge04_db.py'
+  $'清理命令行不用共用口径核对学习服务变量\tinsight/jobs_cli.py\t    learning = _learning(env)\n    if env == TEST_ENV:\t    url = os.environ.get("INSIGHT_LEARNING_URL") or ""\n    learning = (url.rstrip("/"), os.environ.get("INSIGHT_LEARNING_TOKEN") or "") if url else None\n    if env == TEST_ENV:\ttests/test_jobs_cli.py'
+  $'清理命令行 test 环境跳过学习服务变量核对\tinsight/jobs_cli.py\t    learning = _learning(env)\n    if env == TEST_ENV:\n        return StubVerificationScheduler()\t    if env == TEST_ENV:\n        return StubVerificationScheduler()\n    learning = _learning(env)\ttests/test_jobs_cli.py'
+  # 周报命令行接上档案页编译（specs/profile-page-weekly-compile 第四节 1）
+  $'周报命令行不传档案页编译\tinsight/jobs_cli.py\tjobs.weekly_reports(store, week, policy, weekly, check, env=env, profile_pages=profile_pages)\tjobs.weekly_reports(store, week, policy, weekly, check, env=env)\ttests/test_weekly_profile_cli.py'
+  $'周报命令行不构造档案页编译\tinsight/jobs_cli.py\t    pages = _profile_pages(env) if cmd == "weekly" else None\t    pages = None\ttests/test_weekly_profile_cli.py'
+  $'周报命令行没编译也报 on\tinsight/jobs_cli.py\t"profile_pages_trigger": "on" if profile_pages is not None else "off"}\t"profile_pages_trigger": "on"}\ttests/test_weekly_profile_cli.py'
+  $'周报命令行不核对学习服务变量\tinsight/jobs_cli.py\t    return learning_profile_pages(_learning(env))\t    u, t = os.environ.get("INSIGHT_LEARNING_URL"), os.environ.get("INSIGHT_LEARNING_TOKEN")\n    return learning_profile_pages((u, t) if u and t else None)\ttests/test_weekly_profile_cli.py'
+  $'周报命令行 test 环境总用学习服务（没设也连）\tinsight/jobs_cli.py\t    return learning_profile_pages(_learning(env))\t    return learning_profile_pages(_learning(env) or ("http://127.0.0.1:9", "x" * 32))\ttests/test_weekly_profile_cli.py'
   $'清理命令行没有调度器也报 on\tinsight/jobs_cli.py\t"practice_cancel": "on" if scheduler is not None else "off",\t"practice_cancel": "on",\ttests/test_jobs_cli.py'
   $'清理命令行不报撤销失败\tinsight/jobs_cli.py\t            "slip_practice_cancel_failed": ops.stats["slip_practice_cancel_failed"]}\t            "slip_practice_cancel_failed": 0}\ttests/test_jobs_cli.py'
   # 降负·中断的真实活动查询（库测试 test_reduce_load_break_reads_real_activity）

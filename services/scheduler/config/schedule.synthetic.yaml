@@ -40,12 +40,13 @@ jobs:
     $comment: >-
       异议定时清理（insight.jobs disputes → jobs.sweep_disputes；specs/sie-dispute-sweep-job）：观察期满或判断已终结的“那次只是失误”、
       判断已终结且事实没有更正的“数据有误”、判断已推翻而仍在验证中的“我其实会”（迁移 0091）按已有规则结案。读 SIE-03 配置（INSIGHT_SIE03）。
-      学习服务的地址与令牌不在白名单里：这一轮只结案、不撤练习（输出 practice_cancel = off）。排在 sweep（02:30）之后；
+      声明学习服务的地址与令牌（specs/profile-page-weekly-compile 第六节 2）：调度器环境设了就传，结案后撤“那次只是失误”的练习
+      （practice_cancel = on；test 环境用接口桩）；没设时只结案、不撤（practice_cancel = off）。排在 sweep（02:30）之后；
       频率与时刻（合成默认每日 02:40）待人签字
     schedule: daily 02:40
     identity: insight
     args: [disputes]
-    env: [INSIGHT_SIE03]
+    env: [INSIGHT_SIE03, INSIGHT_LEARNING_URL, INSIGHT_LEARNING_TOKEN]
   mastery-sweep:
     $comment: 掌握对账（learning.jobs mastery-sweep）；有失败单元或 stale_estimate 时退出码 1，记 alert
     schedule: daily 02:30
@@ -138,9 +139,11 @@ jobs:
   weekly:
     $comment: >-
       上一周的家长周报与学生成长手记（insight.jobs weekly → jobs.weekly_reports）；周报配置未签字时 test 以外不生成。
+      声明学习服务的地址与令牌（specs/profile-page-weekly-compile）：调度器环境设了就传，每个学生生成周报前按可见学科调学习服务
+      编译学情档案页（profile_pages_trigger = on；失败只计数、不阻塞周报）；没设时不编译（off）。
       catch_up：调度器启动时补跑一次（周一 03:00 错过时补上一周；已生成的不重写，由子命令幂等兜底）；其他任务不补跑
     schedule: weekly mon 03:00
     identity: insight
     args: [weekly]
     catch_up: true
-    env: [INSIGHT_POLICY, INSIGHT_WEEKLY_POLICY, INSIGHT_WEEKLY_CHECK]
+    env: [INSIGHT_POLICY, INSIGHT_WEEKLY_POLICY, INSIGHT_WEEKLY_CHECK, INSIGHT_LEARNING_URL, INSIGHT_LEARNING_TOKEN]

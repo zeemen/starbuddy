@@ -34,7 +34,7 @@ SCHEDULER_ENV=dev <各身份的变量> .venv/bin/python -m scheduler            
 | expire-affairs | daily 02:30 | kge | `review_console expire-affairs` |
 | spot-check | daily 02:30 | scheduler | `insight.scheduled spot-check`（`platform.review_sample_spot_checks`，比例 0.1，回看 26 小时） |
 | metrics | daily 03:20（频率待人确认，SIE-05） | insight | `insight.jobs metrics --all --skip persistence`（中圈指标静默重算，只写 agent 可见的指标判断；暂不重算学习持续性，与迁移 0025 的关系待人确认） |
-| weekly | weekly mon 03:00（启动时补跑一次） | insight | `insight.jobs weekly`（上一周的周报） |
+| weekly | weekly mon 03:00（启动时补跑一次） | insight | `insight.jobs weekly`（上一周的周报；调度器环境设了学习服务的地址与令牌时，每个学生生成周报前按可见学科调学习服务编译学情档案页，失败只计数、不阻塞周报，输出 `profile_pages` 与 `profile_pages_trigger`：on / off；specs/profile-page-weekly-compile） |
 | model-call-purge | daily 04:10（默认值，待人签字） | scheduler | `insight.scheduled model-call-purge --batch 1000`（`platform.model_call_log_purge`，迁移 0060：只删 180 天前的模型调用记录，每批一个事务，一批不满即停；到了批次上限退出码 1、下一轮接着删；只删行不删分区）。staging 只收签字时间表，写进 `schedule.signed.yaml` 才启用 |
 
 表达式：`every <N>m`（N 整除 1440）、`hourly[ :MM]`、`daily HH:MM`、`weekly <周几> HH:MM`。
@@ -44,7 +44,7 @@ SCHEDULER_ENV=dev <各身份的变量> .venv/bin/python -m scheduler            
 | 身份 | 可调用的子命令 | 运行环境变量 | 连接串变量 | 可声明的附加变量（显式白名单） | 子进程“拒绝”退出码 |
 |---|---|---|---|---|---|
 | scheduler | meter-expire、meter-renew、erasures、freeze、spot-check、model-call-purge | `SCHEDULER_ENV` | `SCHEDULER_DATABASE_URL`（登录角色只继承 starbuddy_scheduler） | 无 | 2 |
-| insight | sweep、weekly、metrics | `INSIGHT_ENV` | `INSIGHT_DATABASE_URL` | `INSIGHT_POLICY`、`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK` | 2 |
+| insight | sweep、weekly、metrics、predict、reconcile、triggers、disputes | `INSIGHT_ENV` | `INSIGHT_DATABASE_URL` | `INSIGHT_POLICY`、`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`、`INSIGHT_SIE03`、`INSIGHT_LEARNING_URL`（登记的服务地址）、`INSIGHT_LEARNING_TOKEN` | 2 |
 | learning | mastery-sweep、review-replace | `LEARNING_ENV` | `LEARNING_DATABASE_URL` | 前缀 `LEARNING_MASTERY_CONFIG_*` | 2 |
 | kge | expire-affairs | `REVIEW_CONSOLE_ENV` | `REVIEW_CONSOLE_KGE_DATABASE_URL` | 无 | 1、2 |
 
@@ -52,7 +52,14 @@ SCHEDULER_ENV=dev <各身份的变量> .venv/bin/python -m scheduler            
 
 子进程环境 = 固定的 `PATH=/usr/bin:/bin`、`PYTHONDONTWRITEBYTECODE`、`PYTHONIOENCODING`、`LANG` + 该身份的两个变量 + 任务声明的附加变量。
 附加变量只认上表的精确名或登记的前缀，不按“前缀 + 黑词”放行；名字以 `_URL`、`_DSN`、`_DATABASE_URL` 结尾的变量只认本身份的连接串变量，
-通配也匹配不到这类名字（如 `LEARNING_MASTERY_CONFIG_X_URL`）。
+通配也匹配不到这类名字（如 `LEARNING_MASTERY_CONFIG_X_URL`）。唯一的例外是身份另外登记的服务地址（`Identity.service_urls`：精确名、
+也在白名单里、不能以 `_DATABASE_URL` / `_DSN` 结尾）——目前只有 insight 身份的 `INSIGHT_LEARNING_URL`。
+
+学习服务的地址与令牌（specs/profile-page-weekly-compile）：按子命令限定（`Identity.command_extras`，安全审查 S2），只有 weekly 与 disputes 能声明 `INSIGHT_LEARNING_URL`、`INSIGHT_LEARNING_TOKEN`，别的子命令声明即拒绝启动（签字时间表同样）；启动核对另对地址做粗核对（以 http:// 或 https:// 开头、不能是连接串，S3）。
+令牌只传给这两个子进程；调度器环境没设时不传，weekly 不编译档案页（`profile_pages_trigger: off`）、disputes 只结案不撤练习（`practice_cancel: off`）。
+地址口径由子命令核对，与洞察服务同一个函数（`insight.service.config.learning_endpoint`：同设同不设、令牌 ≥ 32 字符、https 或本机回环，
+staging 另收内网 IPv4 的 http），不合规时子命令连库前退出码 2（`refused`，记 alert）。调度器父进程因此多持有一个服务间令牌
+（父进程本来就持有四个身份的连接串，见 specs/scheduler-plt13 待人确认 7）；日志、计数与 `--dry-run` 只出现变量名、不出现值。
 审核台命令行（review_console）以 `SystemExit("说明")` 拒绝时退出码是 1：kge 身份下 1 与 2 都按 `refused` 记（调度器退出码 2）。
 
 传给子进程的连接串追加 `statement_timeout`（任务超时的 90%，默认 540 秒）：asyncpg 把连接串里不认识的查询参数当作服务端设置，

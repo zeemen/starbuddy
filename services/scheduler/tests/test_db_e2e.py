@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import asyncpg
@@ -73,6 +74,127 @@ def _need_children() -> None:
 def db(schedulerdb):
     _need_children()
     return schedulerdb
+
+
+# ---------------------------------------------------------------- 学习服务（specs/profile-page-weekly-compile）
+# 周报前的学情档案页编译要调学习服务 POST /internal/v1/profile-page/ensure：这里在本机回环上起一个进程内的真实学习服务
+# （learning.app.create_app，learning_app 角色连同一个一次性库，合成档案页配置），外面包一层记录器：记下每个请求的路径、
+# 是否带洞察服务令牌、学生与学科（只在测试进程内存里，断言用）。调度器起的 insight.jobs 子进程经 INSIGHT_LEARNING_URL 连它
+LEARNING_TOKEN = "synthetic-scheduler-insight-to-learning-0001"   # 合成令牌（≥ 32 字符），只在一次性环境里
+LEARNING_BFF_TOKEN = "synthetic-scheduler-bff-to-learning-000001"
+
+
+class Recorder:
+    """ASGI 包装：记录 HTTP 请求（路径、令牌对不对、student_ref、subject、trigger），请求体原样转交"""
+
+    def __init__(self, app) -> None:
+        self.app = app
+        self.calls: list[tuple[str, bool, str | None, str | None, str | None]] = []
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        chunks, more = [], True
+        while more:
+            m = await receive()
+            chunks.append(m.get("body", b""))
+            more = m.get("more_body", False)
+        body = b"".join(chunks)
+        try:
+            doc = json.loads(body)
+        except ValueError:
+            doc = {}
+        auth = dict(scope["headers"]).get(b"authorization", b"").decode()
+        self.calls.append((scope["path"], auth == f"Bearer {LEARNING_TOKEN}", doc.get("student_ref"), doc.get("subject"), doc.get("trigger")))
+        sent = False
+
+        async def replay():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+        await self.app(scope, replay, send)
+
+
+def _profile_config():
+    """学习服务的合成档案页配置，归节改用洞察服务合成策略的模板键（衔接短语取周报一致性检查的占位短语表；同 insight tests/test_kge04_db.py）"""
+    from learning.mastery.config import CONFIG_DIR
+    from learning.mastery.profile import parse_profile_config
+    from support import make_policy
+    p = make_policy()
+    doc = json.loads((CONFIG_DIR / "profile-page.synthetic.json").read_text(encoding="utf-8"))
+    check = json.loads((ROOT / "services" / "insight" / "config" / "weekly-check.synthetic.json").read_text(encoding="utf-8"))
+    doc["sections"] = {p.templates["node_mastery"].key: {"by_gate": {"transfer": "mastered", "retain": "mastered"}, "default": "working_on"},
+                       p.templates["node_transfer"].key: {"section": "mastered"}}
+    doc["connectives"] = {k: check["connective_phrases"][0] for k in doc["connectives"]}
+    return parse_profile_config(doc, check, env="test")
+
+
+@pytest.fixture(scope="module")
+def learning(schedulerdb):
+    """本机回环上的进程内真实学习服务（uvicorn，独立线程与事件循环）；返回 (地址, 记录器)"""
+    import socket
+    import threading
+    _need_children()
+    for extra in (ROOT / "services" / "learning", ROOT / "packages" / "contracts" / "python"):
+        if str(extra) not in sys.path:
+            sys.path.insert(0, str(extra))
+    import uvicorn
+    from learning.app import create_app
+    from learning.config import Settings as LearningSettings
+    from learning.mastery.profile import ProfilePages
+    from pginsight import LEARNING_ROLE
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        port = sk.getsockname()[1]
+    box: dict = {}
+    cfg = _profile_config()
+
+    async def serve():
+        pool = await asyncpg.create_pool(**schedulerdb.connect_kwargs(LEARNING_ROLE), min_size=1, max_size=4)
+        try:
+            app = create_app(LearningSettings(env="test", database_url="unused", service_credential=LEARNING_BFF_TOKEN,
+                                              insight_client_credential=LEARNING_TOKEN), pool=pool, profile=ProfilePages(pool, cfg))
+            box["recorder"] = rec = Recorder(app)
+            box["server"] = server = uvicorn.Server(uvicorn.Config(rec, host="127.0.0.1", port=port, log_level="warning", lifespan="on"))
+            await server.serve()
+        finally:
+            await pool.close()
+    t = threading.Thread(target=lambda: asyncio.run(serve()), daemon=True)
+    t.start()
+    for _ in range(200):
+        if box.get("server") is not None and box["server"].started:
+            break
+        time.sleep(0.05)
+    else:
+        raise AssertionError("进程内学习服务没有起来")
+    yield f"http://127.0.0.1:{port}", box["recorder"]
+    box["server"].should_exit = True
+    t.join(10)
+
+
+def with_learning(db, url: str) -> dict[str, str]:
+    return {**environ(db), "INSIGHT_LEARNING_URL": url, "INSIGHT_LEARNING_TOKEN": LEARNING_TOKEN}
+
+
+def _claims_student(db) -> dict[str, str]:
+    """一个有对学生与家长可见的节点判断的合成学生（周报候选）：判断同步要求依据是该学生自己的当前掌握行，
+    以超级用户在复制模式下写三条，只为夹具"""
+    import uuid
+
+    from pginsight import E
+    from support import NODE_A, NODE_B, NODE_C
+    s = SD.new_student(db)
+    basis = [str(uuid.uuid4()) for _ in range(3)]
+    db.psql("SET session_replication_role = replica;\n" + "\n".join(
+        f"""INSERT INTO platform.mastery_estimate (id, student_id, subject, skill_local_id, state, p_mastery, confidence, algorithm_version,
+              evidence_ids, is_current) VALUES ('{m}', '{s['student']}', 'aya', 'SYN-EX-0{i}', 'stable', 0.8, 0.8,
+              'kge-mastery@0.1.0.syn', '{{{E[i]}}}', true);""" for i, m in enumerate(basis)))
+    _sync_claims(db, s["student"], [(basis[0], NODE_A, "execute", (0, 1)), (basis[1], NODE_B, "stable", (2, 3, 4)),
+                                    (basis[2], NODE_C, "transfer", (5, 6))])
+    assert int(q(db, f"SELECT count(*) FROM insight.claim WHERE student_id = '{s['student']}'")) >= 1, "夹具：有判断"
+    return s
 
 
 def test_meter_expire(db):
@@ -201,12 +323,53 @@ def test_weekly(db):
     c = log["counts"]
     last_monday = q(db, "SELECT (date_trunc('week', (now() AT TIME ZONE 'Asia/Shanghai')::date) - interval '7 days')::date")
     assert c["job"] == "weekly" and c["week_start"] == last_monday and c["outcomes"]["failed"] == 0
+    # 调度器环境没设学习服务（specs/profile-page-weekly-compile）：不编译档案页，计数为空
+    assert c["profile_pages_trigger"] == "off" and c["profile_pages"] == {"ok": 0, "failed": 0}
     assert q(db, f"SELECT string_agg(audience || ':' || status, ',' ORDER BY audience) FROM insight.weekly_report "
                  f"WHERE student_id = '{S1}' AND week_start = '{last_monday}'") == "guardian:generated,student:generated"
     rc, log = once(db, "weekly")
     again = log["counts"]["outcomes"]
     assert rc == 0 and again["generated"] == 0 and again["withheld"] == 0 and again["exists"] >= 2 and log["counts"]["sampled"] == 0
     assert q(db, f"SELECT count(*) FROM insight.weekly_report WHERE student_id = '{S1}'") == "2"
+
+
+def test_weekly_compiles_profile_pages_when_learning_configured(db, learning):
+    """specs/profile-page-weekly-compile：调度器环境设了学习服务的地址与令牌，weekly 任务把它们传给 insight.jobs weekly，
+    周报前按学生、按可见学科调学习服务 ensure（洞察服务令牌、trigger = weekly）；跑完 platform.profile_page 有该生该科一行，
+    计数非空、profile_pages_trigger = on；再跑一轮判断没变不重编（仍是一行）。令牌与地址不出现在调度器日志（once 的泄露检查）"""
+    url, rec = learning
+    s = _claims_student(db)
+    page = f"SELECT count(*) FROM platform.profile_page WHERE student_id = '{s['student']}' AND subject = 'aya'"
+    assert q(db, page) == "0"
+    n0 = len(rec.calls)
+    rc, log = once(db, "weekly", with_learning(db, url))
+    assert (rc, log["outcome"]) == (0, "ok"), log
+    c = log["counts"]
+    assert c["profile_pages_trigger"] == "on" and c["profile_pages"]["ok"] >= 1 and c["outcomes"]["failed"] == 0, c
+    mine = [x for x in rec.calls[n0:] if x[2] == s["student"]]
+    assert mine == [("/internal/v1/profile-page/ensure", True, s["student"], "aya", "weekly")]       # 每生每科一次，带洞察服务令牌
+    assert all(x[0] == "/internal/v1/profile-page/ensure" and x[1] and x[4] == "weekly" for x in rec.calls[n0:])
+    assert q(db, page) == "1"
+    compiled = q(db, f"SELECT compiled_at FROM platform.profile_page WHERE student_id = '{s['student']}' AND subject = 'aya'")
+    rc, log = once(db, "weekly", with_learning(db, url))
+    assert rc == 0 and log["counts"]["profile_pages"]["ok"] >= 1 and log["counts"]["outcomes"]["generated"] == 0
+    assert q(db, page) == "1"
+    assert q(db, f"SELECT compiled_at FROM platform.profile_page WHERE student_id = '{s['student']}' AND subject = 'aya'") == compiled
+
+
+def test_learning_vars_reach_only_declaring_jobs(db, learning):
+    """weekly 与 disputes 声明了学习服务变量：地址不合规时子命令连库前拒绝（退出码 2 → refused）；没声明的 insight 任务（sweep）
+    即使调度器环境里有同样的值也拿不到，照常跑。disputes 在 test 环境用接口桩撤练习（practice_cancel = on）。令牌不进日志"""
+    url, _ = learning
+    bad = {**with_learning(db, url), "INSIGHT_LEARNING_URL": "http://10.0.0.5:8788"}
+    for job in ("weekly", "disputes"):
+        rc, log = once(db, job, bad)
+        assert (rc, log["outcome"], log["child_exit"]) == (2, "refused", 2), log
+        assert "INSIGHT_LEARNING_URL" in log["reason"] and LEARNING_TOKEN not in json.dumps(log)
+    rc, log = once(db, "sweep", bad)
+    assert (rc, log["outcome"]) == (0, "ok"), log
+    rc, log = once(db, "disputes", with_learning(db, url))
+    assert (rc, log["outcome"]) == (0, "ok") and log["counts"]["practice_cancel"] == "on", log
 
 
 def test_sweep(db):
@@ -306,10 +469,10 @@ def test_review_replace_recomputes_mastery(db):
     assert q(db, f"SELECT count(*) {rows}") == "1"
 
 
-def test_exited_students_untouched_by_batch_jobs(db):
+def test_exited_students_untouched_by_batch_jobs(db, learning):
     """LT-06 决定记录（续）第 4 条（跨服务）：家长让孩子退出内部测试之后，判分抽检、掌握对账、中圈指标、周报各跑一轮，
-    这些学生没有任何新行（复核任务、掌握记录、复测任务、指标判断、周报 / 成长手记），周报也不触发档案页编译（无对外调用）；
-    同一轮里没退出的学生照常处理（判据只拦退出的）"""
+    这些学生没有任何新行（复核任务、掌握记录、复测任务、指标判断、周报 / 成长手记）；周报配了学习服务时也不为他们触发档案页编译
+    （没有发给学习服务的请求、没有档案页）；同一轮里没退出的学生照常处理（判据只拦退出的）"""
     import uuid
 
     from pginsight import E
@@ -335,6 +498,7 @@ def test_exited_students_untouched_by_batch_jobs(db):
         SD.exit_internal_test(db, s)
         assert q(db, f"SELECT platform.student_processing_allowed('{s['student']}')") == "f"
     claims_before = q(db, f"SELECT count(*) FROM insight.claim WHERE student_id = '{weekly['student']}'")
+    stay = _claims_student(db)                                               # 同一轮里没退出的周报候选
     picked = f"FROM platform.grade_result g WHERE g.student_id = '{spot['student']}' AND {PICKED.format(ratio=0.1)}"
     assert int(q(db, f"SELECT count(*) {picked}")) >= 1, "夹具：没退出的话会被抽中"
 
@@ -352,11 +516,24 @@ def test_exited_students_untouched_by_batch_jobs(db):
     assert (rc, log["outcome"]) == (0, "ok"), log
     assert q(db, f"SELECT count(*) FROM insight.claim WHERE student_id = '{metric['student']}' AND target_type = 'metric'") == "0"
 
+    # 周报两种都跑（specs/profile-page-weekly-compile）：没配学习服务时不编译、计数为空；配了时照常编译没退出的学生（计数非空），
+    # 退出的学生没有周报、没有发给学习服务的请求、也没有档案页
     rc, log = once(db, "weekly")
     assert (rc, log["outcome"]) == (0, "ok"), log
     assert q(db, f"SELECT count(*) FROM insight.weekly_report WHERE student_id = '{weekly['student']}'") == "0"
     assert q(db, f"SELECT count(*) FROM insight.claim WHERE student_id = '{weekly['student']}'") == claims_before
-    assert log["counts"]["profile_pages"] in ({}, {"ok": 0, "failed": 0}), "周报不触发档案页编译（不调学习服务）"
+    assert log["counts"]["profile_pages_trigger"] == "off" and log["counts"]["profile_pages"] == {"ok": 0, "failed": 0}
+    url, rec = learning
+    n0 = len(rec.calls)
+    rc, log = once(db, "weekly", with_learning(db, url))
+    assert (rc, log["outcome"]) == (0, "ok"), log
+    c = log["counts"]
+    assert c["profile_pages_trigger"] == "on" and c["profile_pages"]["ok"] + c["profile_pages"]["failed"] >= 1, c
+    sent = {x[2] for x in rec.calls[n0:]}
+    assert stay["student"] in sent and weekly["student"] not in sent, "退出的学生不发给学习服务"
+    assert q(db, f"SELECT count(*) FROM insight.weekly_report WHERE student_id = '{weekly['student']}'") == "0"
+    assert q(db, f"SELECT count(*) FROM platform.profile_page WHERE student_id = '{weekly['student']}'") == "0"
+    assert q(db, f"SELECT count(*) FROM platform.profile_page WHERE student_id = '{stay['student']}'") == "1"
 
 
 # ---------------------------------------------------------------- 退出码映射（真实子进程）

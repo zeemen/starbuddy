@@ -415,10 +415,15 @@ def _declared_job_env() -> set[str]:
     return out
 
 
+# 学习服务的地址与令牌（specs/profile-page-weekly-compile）：不是签字配置文件，是可选的服务间连接——没设时周报不编译档案页、
+# 异议清理只结案（子命令照常跑，不退回合成配置）。staging 是否给调度器配它们（令牌经密钥注入）由人决定，这里不要求
+OPTIONAL_JOB_ENV = frozenset({"INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN"})
+
+
 def _missing_job_env(env: dict[str, str]) -> list[str]:
-    """声明了却没设（或没指向 /run/config 下签字文件）的变量；通配声明至少要有一个匹配的变量"""
+    """声明了却没设（或没指向 /run/config 下签字文件）的变量；通配声明至少要有一个匹配的变量；可选的服务间连接变量不算"""
     bad = []
-    for name in sorted(_declared_job_env()):
+    for name in sorted(_declared_job_env() - OPTIONAL_JOB_ENV):
         if name.endswith("*"):
             if not any(k.startswith(name[:-1]) and str(v).startswith("/run/config/") for k, v in env.items()):
                 bad.append(name)
