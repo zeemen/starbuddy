@@ -39,7 +39,8 @@ ENV = {"SCHEDULER_ENV": "test", "SCHEDULER_DATABASE_URL": SOCK,
        "PGPASSWORD": "synthetic",
        # 带白名单前缀但是连接串类的名字：通配也不能匹配到
        "LEARNING_MASTERY_CONFIG_DATABASE_URL": "postgresql://u@db.example.cn/x", "LEARNING_MASTERY_CONFIG_X_URL": "http://x",
-       "LEARNING_MASTERY_CONFIG_X_DSN": "x", "LEARNING_ADAPTER_AYA_URL": "http://x", "INSIGHT_LEARNING_URL": "http://x",
+       "LEARNING_MASTERY_CONFIG_X_DSN": "x", "LEARNING_ADAPTER_AYA_URL": "http://x", "INSIGHT_LEARNING_URL": "http://127.0.0.1:8788",
+       "INSIGHT_LEARNING_TOKEN": "synthetic-runner-learning-credential-0001", "INSIGHT_LEARNING_DSN": "x",
        "REVIEW_CONSOLE_REVIEW_DATABASE_URL": "postgresql://review_app@localhost/x"}
 UUID_ANY = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 BAD_URLS = ("postgresql://u@db.example.cn/x", "postgresql://u@10.0.0.5/x", "mysql://u@localhost/x",
@@ -142,7 +143,8 @@ async def test_lock_connection_checks_server_is_local(monkeypatch):
     ("kge", ("REVIEW_CONSOLE_REVIEW_DATABASE_URL",)), ("kge", ("REVIEW_CONSOLE_R*",)), ("kge", ("REVIEW_CONSOLE_*",)),
     ("learning", ("LEARNING_ADAPTER_*",)), ("learning", ("LEARNING_*",)), ("learning", ("LEARNING_MASTERY_CONFIG_AYA",)),
     ("learning", ("LEARNING_MASTERY_*",)), ("learning", ("LEARNING_DATABASE_URL",)),
-    ("insight", ("INSIGHT_LEARNING_URL",)), ("insight", ("INSIGHT_*",)), ("insight", ("INSIGHT_POLICY*",)),
+    ("insight", ("INSIGHT_LEARNING_DSN",)), ("insight", ("INSIGHT_LEARNING_*",)), ("insight", ("INSIGHT_*",)), ("insight", ("INSIGHT_POLICY*",)),
+    ("learning", ("INSIGHT_LEARNING_URL",)), ("scheduler", ("INSIGHT_LEARNING_TOKEN",)), ("kge", ("INSIGHT_LEARNING_URL",)),
     ("insight", ("LEARNING_MASTERY_CONFIG_*",)),                       # 别的身份登记的前缀
 ])
 async def test_undeclarable_extra_env_refused(identity, extra):
@@ -150,6 +152,48 @@ async def test_undeclarable_extra_env_refused(identity, extra):
     r, o, _ = runner(locks=lk)
     res = await r.run(job("env", identity=identity, extra=extra))
     assert (res.outcome, res.exit_code, res.level) == ("refused", 2, "alert") and lk.calls == []
+
+
+async def test_learning_vars_only_reach_jobs_that_declare_them():
+    """学习服务的地址与令牌（specs/profile-page-weekly-compile）：只传给声明了它们的 insight 任务（weekly、disputes）；
+    没声明的 insight 任务、别的身份都拿不到；日志行里没有它们的值（只有子进程实际收到的变量名）"""
+    tok = ENV["INSIGHT_LEARNING_TOKEN"]
+    declared = job("env", identity="insight", extra=("INSIGHT_POLICY", "INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN"))
+    env = child_env(declared, ENV)
+    assert env["INSIGHT_LEARNING_URL"] == ENV["INSIGHT_LEARNING_URL"] and env["INSIGHT_LEARNING_TOKEN"] == tok
+    assert "INSIGHT_LEARNING_DSN" not in env and "INSIGHT_TOKEN_BFF" not in env
+    for undeclared in (job("env", identity="insight", extra=("INSIGHT_POLICY",)), job("env", identity="learning"), job("env")):
+        assert not {"INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN"} & set(child_env(undeclared, ENV))
+    r, o, _ = runner()
+    res = await r.run(declared)
+    assert res.outcome == "ok" and {"INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN"} <= set(res.counts["env"])
+    line = o.getvalue()
+    assert tok not in line and ENV["INSIGHT_LEARNING_URL"] not in line
+    # 没设的可选变量不传（子命令据此不编译、只结案）
+    assert not {"INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN"} & set(
+        child_env(declared, {k: v for k, v in ENV.items() if not k.startswith("INSIGHT_LEARNING_")}))
+
+
+@pytest.mark.parametrize("value", ["postgresql://insight_app@localhost/x", "postgres://u@127.0.0.1/x", "ftp://127.0.0.1:8788",
+                                   "127.0.0.1:8788", "localhost", "https://evil.example/postgresql://u@db.example.cn/x", "HTTP://x"])
+async def test_service_url_value_checked_in_preflight(value):
+    """安全审查 S3（纵深防御）：登记的服务地址变量设了就必须是 http(s) 地址、不能是连接串；不合规按启动核对不过处理（refused，
+    不取锁、不起子进程），原因只写变量名、不写值"""
+    lk = Locks()
+    r, o, _ = runner(env={**ENV, "INSIGHT_LEARNING_URL": value}, locks=lk)
+    res = await r.run(job("env", identity="insight", extra=("INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN")))
+    assert (res.outcome, res.exit_code, res.level) == ("refused", 2, "alert") and lk.calls == []
+    assert "INSIGHT_LEARNING_URL" in res.reason and value not in o.getvalue() and ENV["INSIGHT_LEARNING_TOKEN"] not in o.getvalue()
+    # 没声明它的任务不受影响（变量不传，也就不核对）
+    res = await r.run(job("env", identity="insight", extra=("INSIGHT_POLICY",)))
+    assert res.outcome == "ok"
+
+
+@pytest.mark.parametrize("value", ["http://127.0.0.1:8788", "https://learning.example.cn", "http://172.28.0.10:8788/"])
+def test_service_url_value_accepted_in_preflight(value):
+    env = preflight(job("env", identity="insight", extra=("INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN")),
+                    {**ENV, "INSIGHT_LEARNING_URL": value}, Path(sys.executable))
+    assert env["INSIGHT_LEARNING_URL"] == value                           # 原样传给子进程（细的口径由子命令核对）
 
 
 def test_wildcard_never_matches_connection_strings():
@@ -455,7 +499,13 @@ def test_cli_dry_run_lists_plan_without_values(capsys):
     assert by["reconcile"]["next"][0].endswith(":31:00+08:00")
     assert by["reconcile"]["env"] == by["predict"]["env"]
     assert by["triggers"]["next"][0].endswith("04:50:00+08:00") and by["triggers"]["env"] == by["predict"]["env"]
-    assert by["disputes"]["next"][0].endswith("02:40:00+08:00") and by["disputes"]["env"] == by["predict"]["env"]
+    # 学习服务的地址与令牌（specs/profile-page-weekly-compile）：只列给声明了它们的 disputes 与 weekly，只列名字、不列值
+    learn = {"INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN"}
+    assert by["disputes"]["next"][0].endswith("02:40:00+08:00")
+    assert by["disputes"]["env"] == sorted(set(by["predict"]["env"]) | learn)
+    assert by["weekly"]["env"] == sorted(set(BASE_ENV) | {"INSIGHT_ENV", "INSIGHT_DATABASE_URL", "INSIGHT_POLICY"} | learn)
+    assert sorted(j for j, p in by.items() if learn & set(p["env"])) == ["disputes", "weekly"]
+    assert FULL_ENV["INSIGHT_LEARNING_TOKEN"] not in out and "8788" not in out
 
 
 def test_cli_bad_schedule_file(tmp_path, capsys):

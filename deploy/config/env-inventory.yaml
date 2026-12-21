@@ -76,8 +76,8 @@ services:
       - {name: INSIGHT_SIE03, purpose: SIE-03 配置（staging 须签字）, secret: false, default: config/sie03.synthetic.json, envs: all, required_in_staging: true}
       - {name: INSIGHT_MONTHLY_PLAN, purpose: 月度计划配置；staging 下兼作开关（不设 = 关）, secret: false, default: config/monthly-plan.synthetic.json, envs: all}
       - {name: INSIGHT_MONTHLY_TEMPLATES, purpose: 月度计划模板库, secret: false, default: templates/monthly_plan.v0.yaml, envs: all}
-      - {name: INSIGHT_LEARNING_URL, purpose: 学习服务地址（验证任务）, secret: false, default: null, envs: all}
-      - {name: INSIGHT_LEARNING_TOKEN, purpose: 洞察服务 → 学习服务验证任务令牌, secret: true, default: null, envs: all}
+      - {name: INSIGHT_LEARNING_URL, purpose: 学习服务地址（验证任务；insight.jobs weekly 的档案页编译与 disputes 的撤练习也用，同一口径）, secret: false, default: null, envs: all}
+      - {name: INSIGHT_LEARNING_TOKEN, purpose: 洞察服务 → 学习服务令牌（验证任务、撤练习、档案页编译）, secret: true, default: null, envs: all}
       - {name: INSIGHT_CONTRACT_DIR, purpose: 契约目录覆盖（测试用；staging 设了拒绝启动）, secret: false, default: null, envs: local}
       - {name: STARBUDDY_IMAGE_ENV, purpose: 镜像固化的环境标记（设了须与运行环境一致）, secret: false, default: null, envs: all}
       - {name: INSIGHT_WEEKLY_POLICY, purpose: 周报策略（insight.jobs weekly）, secret: false, default: null, envs: all}

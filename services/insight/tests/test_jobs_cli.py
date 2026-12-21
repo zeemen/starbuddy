@@ -274,7 +274,8 @@ def test_triggers_job_on_local_db(sie03db):
 
 def test_disputes_practice_scheduler_checked_before_connect(monkeypatch, capsys):
     """disputes（specs/sie-dispute-sweep-job）：test 以外必须设 INSIGHT_SIE03；--limit 只收 1–100000；学习服务两个变量
-    只设一个、令牌过短、地址不是本机回环一律退出码 2，不连库。test 用接口桩，dev 都不设时只结案（None）"""
+    按服务同一口径核对（service.config.learning_endpoint，specs/profile-page-weekly-compile）：只设一个、令牌过短、地址不是 https /
+    本机回环（staging 另收内网 IPv4 的 http）一律退出码 2，不连库，test 环境也核对。test 用接口桩，dev 都不设时只结案（None）"""
     from insight.dispute import LearningVerificationScheduler, StubVerificationScheduler
     from insight.policy import CONFIG_DIR
 
@@ -292,27 +293,35 @@ def test_disputes_practice_scheduler_checked_before_connect(monkeypatch, capsys)
     assert "缺少 INSIGHT_SIE03" in capsys.readouterr().err
     monkeypatch.setenv("INSIGHT_SIE03", str(CONFIG_DIR / "sie03.synthetic.json"))
     tok = "t" * 32
-    for url, token, msg in (("http://127.0.0.1:8100", "", "必须同时设置或同时不设"), ("", tok, "必须同时设置或同时不设"),
-                            ("http://127.0.0.1:8100", "t" * 31, "少于 32 个字符"),
-                            ("https://learning.example.cn", tok, "只收本机回环地址"), ("http://10.0.0.5:8100", tok, "只收本机回环地址"),
-                            ("http://localhost.example.cn:8100", tok, "只收本机回环地址")):
+    bad_url = "必须是 https，或本机回环地址"
+    for env in ("dev", "test"):
+        for url, token, msg in (("http://127.0.0.1:8100", "", "必须同时设置或同时不设"), ("", tok, "必须同时设置或同时不设"),
+                                ("http://127.0.0.1:8100", "t" * 31, "少于 32 个字符"),
+                                ("http://10.0.0.5:8100", tok, bad_url), ("http://learning.example.cn", tok, bad_url),
+                                ("http://localhost.example.cn:8100", tok, bad_url), ("http://127.0.0.1:8100/x", tok, bad_url)):
+            monkeypatch.setenv("INSIGHT_LEARNING_URL", url)
+            monkeypatch.setenv("INSIGHT_LEARNING_TOKEN", token)
+            with pytest.raises(jobs_cli.JobError, match=msg):
+                jobs_cli._practice_scheduler(env)
+    for url in ("http://127.0.0.1:8100/", "https://learning.example.cn"):   # 与服务同一口径：https 也收（原先只收本机回环）
         monkeypatch.setenv("INSIGHT_LEARNING_URL", url)
-        monkeypatch.setenv("INSIGHT_LEARNING_TOKEN", token)
-        with pytest.raises(jobs_cli.JobError, match=msg):
-            jobs_cli._practice_scheduler("dev")
-    monkeypatch.setenv("INSIGHT_LEARNING_URL", "http://127.0.0.1:8100/")
-    monkeypatch.setenv("INSIGHT_LEARNING_TOKEN", tok)
-    real = jobs_cli._practice_scheduler("dev")
-    assert isinstance(real, LearningVerificationScheduler)
+        monkeypatch.setenv("INSIGHT_LEARNING_TOKEN", tok)
+        real = jobs_cli._practice_scheduler("dev")
+        assert isinstance(real, LearningVerificationScheduler) and real.base_url == url.rstrip("/") and real.token == tok
     assert isinstance(jobs_cli._practice_scheduler("test"), StubVerificationScheduler)  # test 一律接口桩
+    monkeypatch.setenv("INSIGHT_LEARNING_URL", "http://172.28.0.10:8788")             # 内网 IPv4 的 http 只收 staging
+    with pytest.raises(jobs_cli.JobError, match=bad_url):
+        jobs_cli._practice_scheduler("dev")
+    assert isinstance(jobs_cli._practice_scheduler("staging"), LearningVerificationScheduler)
     monkeypatch.delenv("INSIGHT_LEARNING_URL")
     monkeypatch.delenv("INSIGHT_LEARNING_TOKEN")
     assert jobs_cli._practice_scheduler("dev") is None
-    monkeypatch.setenv("INSIGHT_LEARNING_URL", "https://learning.example.cn")
+    monkeypatch.setenv("INSIGHT_LEARNING_URL", "http://10.0.0.5:8100")
     monkeypatch.setenv("INSIGHT_LEARNING_TOKEN", tok)
     monkeypatch.setattr(jobs_cli, "_sie03_config", lambda env: object())  # 合成配置在 dev 不收：这里只看学习服务变量的核对
     assert jobs_cli.main(["disputes"]) == 2  # 连库之前就拒绝
-    assert "只收本机回环地址" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert bad_url in err and "10.0.0.5" not in err and tok not in err   # 报错不带变量的值
 
 
 @pytest.mark.anyio

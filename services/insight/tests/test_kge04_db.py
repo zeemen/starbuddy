@@ -411,6 +411,58 @@ async def test_weekly_trigger_compiles_profile_page_once_via_real_learning(kge04
         db.psql(f"SET session_replication_role = replica; DELETE FROM platform.profile_page WHERE student_id = '{S4}';")
 
 
+async def test_weekly_command_compiles_profile_page_via_real_learning(kge04db, monkeypatch):
+    """specs/profile-page-weekly-compile 端到端：`insight.jobs weekly` 的同一入口（jobs_cli._run）设了学习服务的地址与令牌，
+    周报跑完后 platform.profile_page 有该生该科一行（学习服务编译、写入；陈述引用洞察服务写的判断），输出 on 与计数；
+    没设时不编译、没有这一行。学习服务是进程内真实实现（learning.app，learning_app 角色连同一个库），经 ASGI 传输接到命令行构造的
+    LearningProfilePages 上（地址与令牌仍来自环境变量与共用核对）"""
+    from insight import jobs_cli, profile_pages  # noqa: PLC0415
+    from learning.mastery.profile import ProfilePages  # noqa: PLC0415
+    db = kge04db
+    reset(db)
+    started = q(db, "SELECT now()")
+    page = f"SELECT count(*) FROM platform.profile_page WHERE student_id = '{S4}' AND subject = 'aya'"
+    db.psql(f"SET session_replication_role = replica; DELETE FROM platform.profile_page WHERE student_id = '{S4}';")
+    await sync(db, await _rows(db))
+    kw = db.connect_kwargs(APP_ROLE)
+    monkeypatch.setenv("INSIGHT_ENV", "test")
+    monkeypatch.setenv("INSIGHT_DATABASE_URL", f"postgresql://{kw['user']}@/{kw['database']}?host={kw['host']}")
+    for k in ("INSIGHT_POLICY", "INSIGHT_WEEKLY_POLICY", "INSIGHT_WEEKLY_CHECK", "INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    lpool = await asyncpg.create_pool(**db.connect_kwargs(LEARNING_ROLE), min_size=1, max_size=4)
+    pages = ProfilePages(lpool, _profile_config())
+    lapp = learning_app(LearningSettings(env="test", database_url="unused", service_credential=LEARNING_BFF_TOKEN,
+                                         insight_client_credential=INSIGHT_TOKEN), pool=lpool, profile=pages)
+    real = profile_pages.learning_profile_pages
+
+    def via_asgi(learning):
+        t = real(learning)
+        if t is not None:
+            t.transport = httpx.ASGITransport(app=lapp)
+        return t
+    monkeypatch.setattr(profile_pages, "learning_profile_pages", via_asgi)
+    try:
+        async with lapp.router.lifespan_context(lapp):
+            off = await jobs_cli._run("weekly", [], False, 1000)                      # 没设：不编译
+            assert off["profile_pages_trigger"] == "off" and off["profile_pages"] == {"ok": 0, "failed": 0}
+            assert q(db, page) == "0" and pages.stats["compiled"] == 0
+            monkeypatch.setenv("INSIGHT_LEARNING_URL", "http://127.0.0.1:8788")
+            monkeypatch.setenv("INSIGHT_LEARNING_TOKEN", INSIGHT_TOKEN)
+            on = await jobs_cli._run("weekly", [], False, 1000)
+            assert on["profile_pages_trigger"] == "on" and on["profile_pages"]["ok"] >= 1, on
+            assert q(db, page) == "1" and pages.stats["compiled"] >= 1
+            refs = q(db, f"""SELECT string_agg(i ->> 'claim_id', ',') FROM platform.profile_page p, jsonb_array_elements(p.sections) s,
+                               jsonb_array_elements(s -> 'statements') i WHERE p.student_id = '{S4}'""")
+            assert refs == claim_of(db, NODE_A)                                       # 陈述引用洞察服务写的判断
+            assert on["outcomes"]["generated"] == 0 and on["outcomes"]["failed"] == 0  # 周报本身照常（第一轮已生成的不重写）
+    finally:
+        await lpool.close()
+        db.psql(f"""SET session_replication_role = replica;
+            DELETE FROM platform.profile_page WHERE student_id = '{S4}' OR compiled_at >= '{started}';
+            DELETE FROM platform.review_task WHERE source_kind = 'weekly_report' AND created_at >= '{started}';
+            DELETE FROM insight.weekly_report WHERE generated_at >= '{started}';""")
+
+
 # ---------- T28 PR 2：“那次只是失误”的同单元练习（slip_followup）----------
 SLIP_TASKS = f"SELECT coalesce(string_agg(reason || '|' || node_id || '|' || cognitive_level || '|' || status, ',' ORDER BY created_at), '') " \
              f"FROM platform.retest_task WHERE student_id = '{S4}'"

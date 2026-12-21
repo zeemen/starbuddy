@@ -5,7 +5,7 @@
 - 语句超时：传给子进程的连接串追加 statement_timeout（任务超时的 90%，至少 1 秒）。asyncpg 把连接串里不认识的查询参数当作
   服务端设置，四个子命令都用这一个连接串连库，所以每条语句都受限，不用改子命令。
 - 启动核对：身份的运行环境变量只收 dev / test；所有 *_DATABASE_URL 都必须是本机（复用审核台命令行的 local_only）；
-  子进程解释器必须存在。不过即 refused（退出码 2，alert）。
+  身份登记的服务地址变量（service_urls）设了就必须以 http:// 或 https:// 开头、不能是连接串（安全审查 S3）；子进程解释器必须存在。不过即 refused（退出码 2，alert）。
 - 互斥：按该任务身份的连接取 pg_try_advisory_lock（键由任务名派生），连上后先核对服务端地址（check_server_local）；取不到就跳过本轮
   （skipped_locked）。锁是会话级的，要求直连 Postgres。子进程运行期间每 PROBE_SECONDS 秒对锁连接 SELECT 1 探活：连接丢了（锁随之释放，
   别的实例可能已经开跑）就立刻杀掉子进程组，记 lock_lost（alert）。
@@ -103,6 +103,11 @@ async def check_server_local(conn: Any, env: str | None = None) -> None:
         raise PreflightError("连上的服务端不是本机（规则 9；staging 另收内网 IPv4）") from None
 
 
+def service_url_ok(value: str) -> bool:
+    """登记的服务地址变量（Identity.service_urls）的粗核对：以 http:// 或 https:// 开头，且不含 postgres 连接串"""
+    return value.startswith(("http://", "https://")) and not _URLISH.search(value)
+
+
 def child_env(job: Job, environ: Mapping[str, str]) -> dict[str, str]:
     """子进程环境 = 基础变量 + 该身份的运行环境与连接串 + 任务声明的附加变量（白名单）；缺必填变量即拒"""
     out = dict(BASE_ENV)
@@ -133,6 +138,9 @@ def preflight(job: Job, environ: Mapping[str, str], interpreter: Path) -> dict[s
     for k, v in env.items():
         if k.endswith("_DATABASE_URL"):
             check_local_url(k, v, run)
+        elif k in job.identity.service_urls and not service_url_ok(v):
+            # 纵深防御（安全审查 S3）：登记的服务地址只能是 http(s) 地址、不能是连接串；细的口径由子命令核对。报错只写变量名
+            raise PreflightError(f"任务 {job.name} 的 {k} 必须是 http:// 或 https:// 开头的服务地址，不能是连接串")
     if not interpreter.exists():
         raise PreflightError(f"任务 {job.name} 的子进程解释器不存在（services/{job.identity.service}/.venv）")
     url = job.identity.url_var

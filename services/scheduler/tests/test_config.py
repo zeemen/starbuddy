@@ -6,10 +6,11 @@ import copy
 import pytest
 import yaml
 
-from scheduler.config import (DEFAULT_SCHEDULE, IDENTITIES, ConfigError, env_name_ok, is_url_name, load_config, matched_name_ok,
-                              parse_config)
+from scheduler.config import (DEFAULT_SCHEDULE, IDENTITIES, ConfigError, Identity, command_env_ok, env_name_ok, is_url_name,
+                              load_config, matched_name_ok, parse_config)
 
 DOC = yaml.safe_load(DEFAULT_SCHEDULE.read_text(encoding="utf-8"))
+LEARNING_VARS = ("INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN")
 
 
 def test_default_schedule_matches_spec():
@@ -63,10 +64,17 @@ def test_default_schedule_matches_spec():
     tr = cfg.jobs["triggers"]
     assert tr.args == ("triggers", "--all") and tr.extra_env == ("INSIGHT_SIE03",) and tr.catch_up is False
     assert tr.required_env == ("INSIGHT_ENV", "INSIGHT_DATABASE_URL") and "待人签字" in DOC["jobs"]["triggers"]["$comment"]
-    # 异议定时清理（specs/sie-dispute-sweep-job）：只带 SIE-03 配置变量（学习服务地址与令牌不在白名单里）、不补跑；频率待人签字
+    # 异议定时清理（specs/sie-dispute-sweep-job）：带 SIE-03 配置变量与学习服务的地址、令牌（specs/profile-page-weekly-compile 第六节 2：
+    # 设了就撤“那次只是失误”的练习）、不补跑；频率待人签字
     dp = cfg.jobs["disputes"]
-    assert dp.args == ("disputes",) and dp.extra_env == ("INSIGHT_SIE03",) and dp.catch_up is False
+    assert dp.args == ("disputes",) and dp.extra_env == ("INSIGHT_SIE03",) + LEARNING_VARS and dp.catch_up is False
     assert dp.required_env == ("INSIGHT_ENV", "INSIGHT_DATABASE_URL") and "待人签字" in DOC["jobs"]["disputes"]["$comment"]
+    # 周报（specs/profile-page-weekly-compile）：三份周报配置之外声明学习服务的地址与令牌（设了就在周报前编译学情档案页）
+    wk = cfg.jobs["weekly"]
+    assert wk.args == ("weekly",) and wk.catch_up is True
+    assert wk.extra_env == ("INSIGHT_POLICY", "INSIGHT_WEEKLY_POLICY", "INSIGHT_WEEKLY_CHECK") + LEARNING_VARS
+    # 学习服务的令牌只给这两个任务（别的任务的子进程拿不到）
+    assert {n for n, j in cfg.jobs.items() if set(LEARNING_VARS) & set(j.extra_env)} == {"weekly", "disputes"}
     assert all(j.timeout_seconds == 600 for j in cfg.jobs.values())  # 任务级超时默认 10 分钟
     assert cfg.jobs["mastery-sweep"].extra_env == ("LEARNING_MASTERY_CONFIG_*",)
     # 复核结案后写出判分（specs/review-replace-schedule）：learning 身份、不带 --since 与 --subject（全量、三科）、不补跑；
@@ -127,8 +135,18 @@ def bad(mut) -> None:
     lambda d: d["jobs"]["triggers"].update(args=["triggers", "--all", "--limit", "1; rm"]),
     lambda d: d["jobs"]["disputes"].update(identity="scheduler"),                # 异议定时清理只授 insight 身份
     lambda d: d["jobs"]["disputes"].update(catch_up=True),
-    lambda d: d["jobs"]["disputes"].update(env=["INSIGHT_LEARNING_TOKEN"]),      # 学习服务令牌与地址不收
-    lambda d: d["jobs"]["disputes"].update(env=["INSIGHT_LEARNING_URL"]),
+    lambda d: d["jobs"]["disputes"].update(env=["INSIGHT_LEARNING_TOKEN_X"]),    # 学习服务令牌与地址只收这两个精确名
+    lambda d: d["jobs"]["disputes"].update(env=["INSIGHT_LEARNING_*"]),
+    lambda d: d["jobs"]["weekly"].update(env=["INSIGHT_LEARNING_DATABASE_URL"]),
+    lambda d: d["jobs"]["metrics"].update(env=["LEARNING_INSIGHT_CLIENT_TOKEN"]),  # 学习服务那一侧的令牌不在 insight 身份的白名单里
+    lambda d: d["jobs"]["review-replace"].update(env=["INSIGHT_LEARNING_URL"]),   # 学习服务地址只在 insight 身份的白名单里
+    # 安全审查 S2：学习服务的地址与令牌只许 weekly、disputes 声明，insight 身份的其他子命令声明一律拒
+    lambda d: d["jobs"]["sweep"].update(env=["INSIGHT_POLICY", "INSIGHT_LEARNING_URL"]),
+    lambda d: d["jobs"]["sweep"].update(env=["INSIGHT_LEARNING_TOKEN"]),
+    lambda d: d["jobs"]["metrics"].update(env=["INSIGHT_POLICY", "INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN"]),
+    lambda d: d["jobs"]["predict"].update(env=["INSIGHT_SIE03", "INSIGHT_LEARNING_TOKEN"]),
+    lambda d: d["jobs"]["reconcile"].update(env=["INSIGHT_LEARNING_URL"]),
+    lambda d: d["jobs"]["triggers"].update(env=["INSIGHT_SIE03", "INSIGHT_LEARNING_TOKEN"]),
     lambda d: d["jobs"]["disputes"].update(args=["disputes", "--limit", "1; rm"]),
     lambda d: d["jobs"]["metrics"].update(catch_up=True),                        # 只有周报可以启动补跑
     lambda d: d["jobs"]["metrics"].update(env=["INSIGHT_DATABASE_URL"]),
@@ -150,7 +168,7 @@ def bad(mut) -> None:
     lambda d: d["jobs"]["sweep"].update(env=["INSIGHT_TOKEN_BFF"]),               # 凭据字样
     lambda d: d["jobs"]["sweep"].update(env=["INSIGHT_*"]),                       # 只有前缀的通配
     lambda d: d["jobs"]["sweep"].update(env=["PYTHONPATH"]),
-    lambda d: d["jobs"]["sweep"].update(env=["INSIGHT_LEARNING_URL"]),            # 别的服务的地址
+    lambda d: d["jobs"]["sweep"].update(env=["INSIGHT_LEARNING_DSN"]),            # 连接串类名字（不是登记的服务地址）
     lambda d: d["jobs"]["sweep"].update(env=["INSIGHT_EXTRA"]),                   # 带前缀但不在白名单
     lambda d: d["jobs"]["expire-affairs"].update(env=["REVIEW_CONSOLE_REVIEW_DATABASE_URL"]),
     lambda d: d["jobs"]["expire-affairs"].update(env=["REVIEW_CONSOLE_R*"]),
@@ -170,7 +188,8 @@ def test_identity_table_is_fixed():
             for i in IDENTITIES.values()} == {
         "scheduler": ("insight", "insight.scheduled", "SCHEDULER_ENV", "SCHEDULER_DATABASE_URL", frozenset(), (), frozenset({2})),
         "insight": ("insight", "insight.jobs", "INSIGHT_ENV", "INSIGHT_DATABASE_URL",
-                    frozenset({"INSIGHT_POLICY", "INSIGHT_WEEKLY_POLICY", "INSIGHT_WEEKLY_CHECK", "INSIGHT_SIE03"}), (), frozenset({2})),
+                    frozenset({"INSIGHT_POLICY", "INSIGHT_WEEKLY_POLICY", "INSIGHT_WEEKLY_CHECK", "INSIGHT_SIE03", *LEARNING_VARS}), (),
+                    frozenset({2})),
         "learning": ("learning", "learning.jobs", "LEARNING_ENV", "LEARNING_DATABASE_URL", frozenset(), ("LEARNING_MASTERY_CONFIG_",),
                      frozenset({2})),
         "kge": ("learning", "review_console", "REVIEW_CONSOLE_ENV", "REVIEW_CONSOLE_KGE_DATABASE_URL", frozenset(), (), frozenset({1, 2})),
@@ -183,13 +202,52 @@ def test_identity_table_is_fixed():
         "learning": frozenset({"mastery-sweep", "review-replace"}),
         "kge": frozenset({"expire-affairs"}),
     }
-    for i in IDENTITIES.values():                                  # 白名单里没有连接串类名字
-        assert not any(is_url_name(n) for n in i.extra_names) and not any(is_url_name(p) for p in i.extra_prefixes)
+    # 白名单里没有连接串类名字：以 _URL 结尾的只有登记的服务地址（insight 身份的学习服务地址，specs/profile-page-weekly-compile）
+    assert {i.name: i.service_urls for i in IDENTITIES.values() if i.service_urls} == {"insight": frozenset({"INSIGHT_LEARNING_URL"})}
+    for i in IDENTITIES.values():
+        assert {n for n in i.extra_names if is_url_name(n)} == i.service_urls and not any(is_url_name(p) for p in i.extra_prefixes)
+
+
+def test_learning_vars_limited_to_weekly_and_disputes():
+    """安全审查 S2：子命令限定登记在身份表里（签字时间表也经 parse_config 解析，同样受限）；weekly、disputes 可以声明，别的不行"""
+    ins = IDENTITIES["insight"]
+    assert dict(ins.command_extras) == {"INSIGHT_LEARNING_URL": frozenset({"weekly", "disputes"}),
+                                        "INSIGHT_LEARNING_TOKEN": frozenset({"weekly", "disputes"})}
+    assert all(not i.command_extras for n, i in IDENTITIES.items() if n != "insight")
+    for cmd in sorted(ins.commands):
+        for var in ("INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN"):
+            assert command_env_ok(ins, cmd, var) is (cmd in ("weekly", "disputes"))
+        assert command_env_ok(ins, cmd, "INSIGHT_POLICY")                # 没登记的变量不受子命令限定
+    doc = copy.deepcopy(DOC)
+    doc["jobs"]["weekly-again"] = {**copy.deepcopy(DOC["jobs"]["weekly"]), "catch_up": False}
+    assert parse_config(doc).jobs["weekly-again"].extra_env[-2:] == ("INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN")
+
+
+@pytest.mark.parametrize("extras", [{"X_OTHER": frozenset({"sweep"})}, {"X_POLICY": frozenset({"weekly"})}])
+def test_command_extras_must_be_whitelisted_and_known_commands(extras):
+    with pytest.raises(ConfigError):
+        Identity("x", "insight", "insight.jobs", "X_ENV", "X_DATABASE_URL", frozenset({"sweep"}),
+                 extra_names=frozenset({"X_POLICY"}), command_extras=extras)
+    Identity("x", "insight", "insight.jobs", "X_ENV", "X_DATABASE_URL", frozenset({"sweep"}),
+             extra_names=frozenset({"X_POLICY"}), command_extras={"X_POLICY": frozenset({"sweep"})})
+
+
+@pytest.mark.parametrize("names", [frozenset({"X_DATABASE_URL"}), frozenset({"X_DSN"}), frozenset({"X_SERVICE_URL"})])
+def test_service_urls_must_be_whitelisted_non_dsn(names):
+    """服务地址变量必须也在白名单里，且不能是数据库连接串类名字（_DATABASE_URL / _DSN）"""
+    with pytest.raises(ConfigError):
+        Identity("x", "insight", "insight.jobs", "X_ENV", "X_DATABASE_URL", frozenset({"sweep"}),
+                 extra_names=frozenset({"X_POLICY"}) | (names - {"X_SERVICE_URL"}), service_urls=names)
+    ok = Identity("x", "insight", "insight.jobs", "X_ENV", "X_DATABASE_URL", frozenset({"sweep"}),
+                  extra_names=frozenset({"X_SERVICE_URL"}), service_urls=frozenset({"X_SERVICE_URL"}))
+    assert env_name_ok(ok, "X_SERVICE_URL") and not env_name_ok(ok, "X_OTHER_URL")
 
 
 @pytest.mark.parametrize("identity, name, ok", [
     ("learning", "LEARNING_MASTERY_CONFIG_*", True), ("learning", "LEARNING_*", False), ("learning", "LEARNING_ADAPTER_*", False),
-    ("kge", "REVIEW_CONSOLE_R*", False), ("kge", "REVIEW_CONSOLE_REVIEW_DATABASE_URL", False), ("insight", "INSIGHT_LEARNING_URL", False),
+    ("kge", "REVIEW_CONSOLE_R*", False), ("kge", "REVIEW_CONSOLE_REVIEW_DATABASE_URL", False), ("insight", "INSIGHT_LEARNING_URL", True),
+    ("insight", "INSIGHT_LEARNING_TOKEN", True), ("learning", "INSIGHT_LEARNING_URL", False), ("scheduler", "INSIGHT_LEARNING_TOKEN", False),
+    ("insight", "INSIGHT_LEARNING_DATABASE_URL", False), ("insight", "INSIGHT_TOKEN_BFF", False),
     ("insight", "INSIGHT_POLICY", True), ("insight", "INSIGHT_DATABASE_URL", False), ("scheduler", "SCHEDULER_ENV", False),
 ])
 def test_env_whitelist(identity, name, ok):

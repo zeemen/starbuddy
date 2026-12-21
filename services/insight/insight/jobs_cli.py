@@ -19,8 +19,11 @@
 - weekly（PLT-13 第一步，specs/scheduler-plt13）：每周家长周报与学生成长手记（jobs.weekly_reports，不改其逻辑）：缺省为上一个已结束的周
   （上海时区，按数据库日期）；学生取“有对学生或家长可见的节点判断的全部学生”。判断策略同 sync（INSIGHT_POLICY），周报配置
   INSIGHT_WEEKLY_POLICY（缺省 config/weekly.synthetic.json）、一致性检查词表 INSIGHT_WEEKLY_CHECK（缺省 config/weekly-check.synthetic.json）；
-  合成占位只允许 test，未签字的周报配置在 test 以外不生成（jobs.weekly_reports 的守卫）。不触发学情档案页编译（不配学习服务，
-  profile_pages 为空，与服务没配学习服务时同一行为）。重复运行同一周不重写；有学生被库里守卫拒收（failed）时退出码 1。
+  合成占位只允许 test，未签字的周报配置在 test 以外不生成（jobs.weekly_reports 的守卫）。学情档案页编译（specs/profile-page-weekly-compile）：
+  同时设了 INSIGHT_LEARNING_URL 与 INSIGHT_LEARNING_TOKEN（与服务同一口径，见下）就在每个学生生成周报前、按周报可见学科调学习服务
+  POST /internal/v1/profile-page/ensure（trigger = weekly，profile_pages.learning_profile_pages）；编译失败不阻塞周报、只计数（profile_pages）；
+  都没设时不编译（与服务没配学习服务时同一行为）。test 环境同样按变量决定（ensure 没有接口桩；没设就不发任何请求）。
+  输出另有 profile_pages_trigger（on / off：这一轮有没有触发编译）。重复运行同一周不重写；有学生被库里守卫拒收（failed）时退出码 1。
 - predict（specs/sie-exam-predict-trigger）：考试预测（jobs.predict_plans，不改 Sie03Store.predict 的算法、模板、可见范围与冻结规则）：
   对当前、未到冻结时间、有范围的考试安排逐份生成或更新预测，写考试判断与 insight.exam_prediction 行（判断的可见范围取签字配置与模板上限的交集，本任务不改）；
   考试当天零点之后由调度器的 freeze 任务冻结，本任务不再改。配置 INSIGHT_SIE03（与洞察服务同一份签字配置）：test 以外必须设、
@@ -41,10 +44,12 @@
 - disputes（specs/sie-dispute-sweep-job）：异议定时清理（jobs.sweep_disputes → Sie03Store.sweep_disputes，结案规则、观察天数、结论码不改）：
   观察期满或判断已终结的“那次只是失误”、判断已终结且事实没有更正的“数据有误”、判断已推翻而仍在验证中的“我其实会”（迁移 0091）各自结案。
   不按学生（按提出时间取最早的 --limit 条未结束异议），不过处理判据（结案只改异议状态，不生成判断）。配置 INSIGHT_SIE03 同 predict。
-  结案后撤销“那次只是失误”还开着的练习（T28 PR 2）：test 用接口桩；dev 同时设了 INSIGHT_LEARNING_URL 与 INSIGHT_LEARNING_TOKEN
-  （与服务同一口径，令牌至少 32 字符；规则 9：地址只收本机回环）就调学习服务；都没设时只结案、不撤（调度器起的这一轮就是这样：
-  它的变量白名单不收令牌与地址）。输出按结案方式计数，另有 slip_practice_cancelled / slip_practice_cancel_failed 与
-  practice_cancel（on / off：这一轮能不能撤练习）。i_know_stuck 与撤销失败只计数、不改退出码。
+  结案后撤销“那次只是失误”还开着的练习（T28 PR 2）：test 用接口桩（与服务 default_scheduler 同一口径）；test 以外同时设了
+  INSIGHT_LEARNING_URL 与 INSIGHT_LEARNING_TOKEN 就调学习服务，都没设时只结案、不撤。输出按结案方式计数，另有
+  slip_practice_cancelled / slip_practice_cancel_failed 与 practice_cancel（on / off：这一轮能不能撤练习）。i_know_stuck 与撤销失败只计数、不改退出码。
+- 学习服务变量（weekly 与 disputes 共用，specs/profile-page-weekly-compile 第二节 3）：口径就是服务配置的 service.config.learning_endpoint——
+  同设同不设、令牌至少 32 字符、地址是 https 或本机回环的 http，staging 另收内网 IPv4 的 http；只设一个、令牌过短、地址不合规一律退出码 2
+  （连库之前核对，test 环境也核对）。调度器的 insight 身份白名单收这两个变量，weekly 与 disputes 声明了它们（令牌只传给这两个子进程）。
 --all 取“有当前节点键掌握行的全部学生”（platform.mastery_estimate，0028 已授洞察服务只读）。
 LT-06：--all 与点名的学生、周报的候选，都只留库层处理判据 platform.student_processing_allowed 为真的（迁移 0059：已退出内部测试、
 已删除、没有有效同意的学生不再同步、不算指标、不出周报）；判据函数不在时（0059 未执行）不过滤。
@@ -72,7 +77,7 @@ from typing import Any, Sequence
 
 from . import processing
 from .policy import CONFIG_DIR, PolicyError, load_check_config, load_policy
-from .service.config import SERVICE_ENVS
+from .service.config import SERVICE_ENVS, LearningEndpointError, learning_endpoint
 from .shared import forbidden_matcher  # noqa: F401  先导入 shared：把 services/learning 加进 sys.path（复用审核台的本机核对）
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -93,7 +98,6 @@ CLAIM_STUDENTS_SQL = """SELECT DISTINCT c.student_id::text AS student_id FROM in
                          WHERE c.status IN ('hypothesis', 'established') AND c.expires_at > now() ORDER BY 1"""
 _ALL_SQL = {"predict": PLAN_STUDENTS_SQL, "reconcile": SCORED_STUDENTS_SQL, "triggers": CLAIM_STUDENTS_SQL}
 _SIE03_CMDS = frozenset({*_ALL_SQL, "disputes"})  # 读 INSIGHT_SIE03 的子命令
-_LOOPBACK_URL = re.compile(r"https?://(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?/?$")
 
 
 class JobError(Exception):
@@ -177,7 +181,24 @@ def _weekly_configs(env: str) -> tuple[Any, Any]:
     return weekly, check
 
 
-async def _weekly(store: Any, conn_pool: Any, env: str, week: date | None, policy: Any, weekly: Any, check: Any) -> dict[str, Any]:
+def _learning(env: str) -> tuple[str, str] | None:
+    """INSIGHT_LEARNING_URL / INSIGHT_LEARNING_TOKEN：与服务配置同一个核对函数（learning_endpoint）；不合规转成退出码 2。
+    都没设返回 None"""
+    try:
+        return learning_endpoint(os.environ.get("INSIGHT_LEARNING_URL"), os.environ.get("INSIGHT_LEARNING_TOKEN"), env)
+    except LearningEndpointError as e:
+        raise JobError(str(e)) from None
+
+
+def _profile_pages(env: str) -> Any:
+    """weekly 的学情档案页编译触发：设了学习服务就用 learning_profile_pages 构造（每个学生、每个可见学科调一次 ensure），
+    没设返回 None（不编译、不发请求）。test 环境同样按变量决定：ensure 没有接口桩，没设就不连任何地址"""
+    from .profile_pages import learning_profile_pages
+    return learning_profile_pages(_learning(env))
+
+
+async def _weekly(store: Any, conn_pool: Any, env: str, week: date | None, policy: Any, weekly: Any, check: Any,
+                  profile_pages: Any = None) -> dict[str, Any]:
     from . import jobs
     from .store_sie03 import Unavailable
     from .weekly import week_of
@@ -191,12 +212,13 @@ async def _weekly(store: Any, conn_pool: Any, env: str, week: date | None, polic
     except ValueError:
         raise JobError("周只接受已结束、35 天内的周一") from None
     try:
-        run = await jobs.weekly_reports(store, week, policy, weekly, check, env=env)
+        run = await jobs.weekly_reports(store, week, policy, weekly, check, env=env, profile_pages=profile_pages)
     except Unavailable:
         raise JobError("周报配置未签字：test 以外不生成") from None
     statuses = ("generated", "withheld", "empty", "exists", "failed")
     return {"job": "weekly", "week_start": week.isoformat(), "students": len({o.student_id for o in run.outcomes}),
-            "outcomes": {s: run.count(s) for s in statuses}, "sampled": run.sampled, "profile_pages": dict(run.profile_pages)}
+            "outcomes": {s: run.count(s) for s in statuses}, "sampled": run.sampled, "profile_pages": dict(run.profile_pages),
+            "profile_pages_trigger": "on" if profile_pages is not None else "off"}
 
 
 def _sie03_config(env: str) -> Any:
@@ -213,22 +235,14 @@ def _sie03_config(env: str) -> Any:
 
 
 def _practice_scheduler(env: str) -> Any:
-    """disputes 撤练习用的学习服务调度器：test 用接口桩（与服务 default_scheduler 同一口径）；dev 两个变量同时设才用真实学习服务
-    （令牌至少 32 字符，地址只收本机回环，规则 9），同时不设返回 None（只结案、不撤）；只设一个、令牌过短、地址不是本机一律退出码 2"""
+    """disputes 撤练习用的学习服务调度器：先按 learning_endpoint 核对变量（任何环境；不合规退出码 2）；test 用接口桩
+    （与服务 default_scheduler 同一口径）；test 以外设了就用真实学习服务，都没设返回 None（只结案、不撤）"""
     from .dispute import LearningVerificationScheduler, StubVerificationScheduler
     from .policy import TEST_ENV
+    learning = _learning(env)
     if env == TEST_ENV:
         return StubVerificationScheduler()
-    url, tok = os.environ.get("INSIGHT_LEARNING_URL") or "", os.environ.get("INSIGHT_LEARNING_TOKEN") or ""
-    if bool(url) != bool(tok):
-        raise JobError("INSIGHT_LEARNING_URL 与 INSIGHT_LEARNING_TOKEN 必须同时设置或同时不设")
-    if not url:
-        return None
-    if len(tok) < 32:
-        raise JobError("INSIGHT_LEARNING_TOKEN 少于 32 个字符")
-    if not _LOOPBACK_URL.match(url):
-        raise JobError("INSIGHT_LEARNING_URL 只收本机回环地址（定时任务只连本机）")
-    return LearningVerificationScheduler(url.rstrip("/"), tok)
+    return LearningVerificationScheduler(*learning) if learning is not None else None
 
 
 async def _disputes(pool: Any, sie03: Any, scheduler: Any, limit: int) -> dict[str, Any]:
@@ -286,6 +300,7 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
     weekly_cfg = _weekly_configs(env) if cmd == "weekly" else None  # 连库之前先核对周报配置
     sie03 = _sie03_config(env) if cmd in _SIE03_CMDS else None  # 连库之前先核对 SIE-03 配置
     practice = _practice_scheduler(env) if cmd == "disputes" else None  # 连库之前先核对学习服务变量
+    pages = _profile_pages(env) if cmd == "weekly" else None          # 同上（weekly 的档案页编译）
     pool = await create_pool(url)  # 角色断言：只继承 starbuddy_insight，否则关闭池并报错
     try:
         async with pool.acquire() as conn:
@@ -303,7 +318,7 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int, we
             return {"job": "sweep", "to_verify": to_verify, "deleted_exams": await jobs.sweep_deleted_exams(Sie03Store(pool), limit)}
         if cmd == "weekly":
             assert weekly_cfg is not None
-            return await _weekly(store, pool, env, week, policy, *weekly_cfg)
+            return await _weekly(store, pool, env, week, policy, *weekly_cfg, profile_pages=pages)
         if cmd == "predict":
             assert sie03 is not None
             return await _predict(pool, sie03, students, limit)

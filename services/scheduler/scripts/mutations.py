@@ -4,7 +4,8 @@
 做法同 services/learning/scripts/practice_mutations.py：每个变异在临时目录里复制一份 services/scheduler（仓库其余部分软链接回去，
 保持目录结构：子进程解释器、审核台的本机核对、洞察服务的一次性库都按相对位置找），改一处源码再跑测试；只有“测试失败”（退出码 1）
 算发现，原文找不到或不唯一、收集错误（退出码 2 及以上）算变异本身写错。先跑一次不变异的对照组，必须通过。
-SIE-05 起包括中圈指标静默重算：insight 身份放行 metrics、其余未放行子命令仍拒绝、每日一次、库上 --all 真实写出 agent 可见的指标判断。两组：
+SIE-05 起包括中圈指标静默重算：insight 身份放行 metrics、其余未放行子命令仍拒绝、每日一次、库上 --all 真实写出 agent 可见的指标判断。
+specs/profile-page-weekly-compile 起包括学习服务的地址与令牌：白名单、服务地址登记、weekly 与 disputes 的声明、库上周报真实编译档案页。两组：
 - 纯函数与运行器：tests/test_schedule.py、test_config.py、test_runner.py，不连库（子进程用假模块）；
 - 库上：tests/test_db_e2e.py，一次性 Postgres（每个变异起一个库）；没有本机 Postgres 或子进程的 venv 时退出码 3（Makefile 决定是否算失败）。
 """
@@ -60,7 +61,7 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
     # 考试预测（specs/sie-exam-predict-trigger）：只放行给 insight 身份、只带 SIE-03 配置变量、不补跑
     "insight 身份不放行 predict": [(C, "frozenset({\"sweep\", \"weekly\", \"metrics\", \"predict\", \"reconcile\", \"triggers\", \"disputes\"})", "frozenset({\"sweep\", \"weekly\", \"metrics\", \"reconcile\", \"triggers\", \"disputes\"})")],
     "调度器身份也放行 predict": [(C, "\"partition-ensure\", \"retention-purge\"})", "\"partition-ensure\", \"retention-purge\", \"predict\"})")],
-    "insight 身份不收 INSIGHT_SIE03": [(C, "\"INSIGHT_WEEKLY_CHECK\", \"INSIGHT_SIE03\"})", "\"INSIGHT_WEEKLY_CHECK\"})")],
+    "insight 身份不收 INSIGHT_SIE03": [(C, "\"INSIGHT_WEEKLY_CHECK\", \"INSIGHT_SIE03\",\n", "\"INSIGHT_WEEKLY_CHECK\",\n")],
     "考试预测可以启动补跑": [(C, "CATCH_UP_COMMANDS = frozenset({\"weekly\"})", "CATCH_UP_COMMANDS = frozenset({\"weekly\", \"predict\"})")],
     "考试预测频率不是每日 23:20（纯配置）": [(Y, "    schedule: daily 23:20\n    identity: insight\n    args: [predict, --all]",
                                   "    schedule: hourly :20\n    identity: insight\n    args: [predict, --all]")],
@@ -103,10 +104,35 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
                              "    schedule: hourly :20\n    identity: insight\n    args: [metrics, --all, --skip, persistence]")],
     "定时作业不跳过学习持续性（纯配置）": [(Y, "    args: [metrics, --all, --skip, persistence]", "    args: [metrics, --all]")],
     # 附加环境变量：每个身份的显式白名单；连接串类名字只认本身份的
-    "声明的附加变量不查白名单（同前缀都收）": [(C, "    return name in identity.extra_names and not is_url_name(name)",
+    "声明的附加变量不查白名单（同前缀都收）": [(C, "    return name in identity.extra_names and (not is_url_name(name) or name in identity.service_urls)",
                                   "    return name.startswith(identity.env_var.rsplit(\"_\", 1)[0] + \"_\") and not is_url_name(name)")],
-    "白名单收连接串类名字": [(C, "    return name in identity.extra_names and not is_url_name(name)",
+    "白名单收连接串类名字": [(C, "    return name in identity.extra_names and (not is_url_name(name) or name in identity.service_urls)",
                         "    return name in identity.extra_names or is_url_name(name)")],
+    # 学习服务的地址与令牌（specs/profile-page-weekly-compile）：insight 身份白名单收这两个精确名，weekly 与 disputes 声明
+    "insight 身份白名单漏学习服务令牌": [(C, "\"INSIGHT_LEARNING_URL\", \"INSIGHT_LEARNING_TOKEN\"}),", "\"INSIGHT_LEARNING_URL\"}),")],
+    "白名单漏登记学习服务地址（_URL 名字一律拒）": [(C, "service_urls=frozenset({\"INSIGHT_LEARNING_URL\"}),", "service_urls=frozenset(),")],
+    "服务地址变量可以是连接串类名字": [(C, "        if not self.service_urls <= self.extra_names or any(n.endswith((\"_DATABASE_URL\", \"_DSN\")) for n in self.service_urls):",
+                                "        if not self.service_urls <= self.extra_names:")],
+    "服务地址变量不必在白名单里": [(C, "        if not self.service_urls <= self.extra_names or any(",
+                              "        if False or any(")],
+    "weekly 未声明学习服务变量（纯配置）": [(Y, "    env: [INSIGHT_POLICY, INSIGHT_WEEKLY_POLICY, INSIGHT_WEEKLY_CHECK, INSIGHT_LEARNING_URL, INSIGHT_LEARNING_TOKEN]",
+                                     "    env: [INSIGHT_POLICY, INSIGHT_WEEKLY_POLICY, INSIGHT_WEEKLY_CHECK]")],
+    "disputes 未声明学习服务变量（纯配置）": [(Y, "    env: [INSIGHT_SIE03, INSIGHT_LEARNING_URL, INSIGHT_LEARNING_TOKEN]", "    env: [INSIGHT_SIE03]")],
+    # 安全审查 S2：学习服务的地址与令牌按子命令限定（只许 weekly、disputes 声明）
+    "学习服务变量不按子命令限定": [(C, "    _need(all(command_env_ok(ident, args[0], e) for e in env),", "    _need(True,")],
+    "子命令限定形同虚设": [(C, "    return allowed is None or command in allowed", "    return allowed is None or bool(allowed)")],
+    "sweep 也可声明学习服务令牌": [(C, "\"INSIGHT_LEARNING_TOKEN\": frozenset({\"weekly\", \"disputes\"})}),",
+                               "\"INSIGHT_LEARNING_TOKEN\": frozenset({\"weekly\", \"disputes\", \"sweep\"})}),")],
+    "子命令限定的变量与子命令不核对": [(C, "        if not set(self.command_extras) <= self.extra_names or any(not c <= self.commands for c in self.command_extras.values()):",
+                                "        if False:")],
+    # 安全审查 S3：登记的服务地址变量在启动核对里再粗核一次
+    "服务地址变量不做启动核对": [(R, "        elif k in job.identity.service_urls and not service_url_ok(v):", "        elif False:")],
+    "服务地址粗核对不查连接串": [(R, "    return value.startswith((\"http://\", \"https://\")) and not _URLISH.search(value)",
+                              "    return value.startswith((\"http://\", \"https://\"))")],
+    "服务地址粗核对不查 scheme": [(R, "    return value.startswith((\"http://\", \"https://\")) and not _URLISH.search(value)",
+                               "    return not _URLISH.search(value)")],
+    "学习服务令牌也传给 metrics（纯配置）": [(Y, "    args: [metrics, --all, --skip, persistence]\n    env: [INSIGHT_POLICY]",
+                                     "    args: [metrics, --all, --skip, persistence]\n    env: [INSIGHT_POLICY, INSIGHT_LEARNING_TOKEN]")],
     "通配声明不查登记的前缀": [(C, "        return name[:-1] in identity.extra_prefixes", "        return True")],
     "通配匹配收连接串类名字": [(C, "and bool(_ENV_NAME.fullmatch(name)) and not is_url_name(name) and not any(",
                           "and bool(_ENV_NAME.fullmatch(name)) and not any(")],
@@ -235,6 +261,10 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     "review-replace 库上不传掌握配置（写出后不重算）": [(Y, "    args: [review-replace]\n    env: [LEARNING_MASTERY_CONFIG_*]\n",
                                                "    args: [review-replace]\n")],
     "传给子进程的语句超时不生效": [(R, "    q.append((\"statement_timeout\", str(ms)))", "    q.append((\"statement_timeout_ms\", str(ms)))")],
+    # 周报前编译学情档案页（specs/profile-page-weekly-compile）：库上 weekly 真的调到进程内学习服务、写出档案页
+    "weekly 未声明学习服务变量（库上不编译）": [(Y, "    env: [INSIGHT_POLICY, INSIGHT_WEEKLY_POLICY, INSIGHT_WEEKLY_CHECK, INSIGHT_LEARNING_URL, INSIGHT_LEARNING_TOKEN]",
+                                       "    env: [INSIGHT_POLICY, INSIGHT_WEEKLY_POLICY, INSIGHT_WEEKLY_CHECK]")],
+    "运行时不传声明的精确名附加变量（库上）": [(R, "        elif environ.get(pattern):\n            out[pattern] = environ[pattern]", "        elif False:\n            pass")],
 }
 
 

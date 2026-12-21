@@ -136,7 +136,7 @@ class LearningVerificationScheduler:
     - cancel：事务回滚后的补偿，调 `/internal/v1/verification/cancel`，失败只计数、不抛出；
     - 不跟随重定向、不读代理环境变量；日志不记学生与异议 ID"""
     base_url: str
-    token: str
+    token: str = field(repr=False)  # 安全审查 S7：repr / 日志里不带令牌
     transport: Any = None
     total_timeout: float = 5.0
     stub: bool = field(default=False, init=False)

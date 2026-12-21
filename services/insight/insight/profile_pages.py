@@ -26,7 +26,7 @@ class ProfilePageTrigger(Protocol):
 @dataclass
 class LearningProfilePages:
     base_url: str
-    token: str
+    token: str = field(repr=False)  # 安全审查 S7：repr / 日志里不带令牌
     transport: Any = None
     total_timeout: float = 5.0
     counts: dict[str, int] = field(default_factory=lambda: {"ok": 0, "failed": 0})
