@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { request, type IncomingMessage } from 'node:http';
 import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { loadAuthConfig } from '../src/http/config.ts';
 import { P } from '../src/http/problems.ts';
 import type { Route } from '../src/http/routes.ts';
@@ -962,7 +963,7 @@ test('禁用推断：BFF 不生成关于学生的文字——信任界面的源�
       .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && !/throw new Error\(/.test(l))  // 启动时的配置错误不是给学生、家长看的文字
       .map((l) => l.replace(/\/\/.*$/, '')).join('\n');
     const strings = code.match(/(['"`])(?:\\.|(?!\1).)*\1/g) ?? [];
-    for (const s of strings) assert.ok(!/[一-鿿]/.test(s), `${f.pathname}: ${s}`);
+    for (const s of strings) assert.ok(!/[一-鿿]/.test(s), `${fileURLToPath(f)}: ${s}`);
   }
 });
 
