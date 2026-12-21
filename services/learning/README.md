@@ -198,7 +198,7 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
   `classify_atom`（采分点高、题目族引用低、时政中、题目标签高）、`classify_policy`（一律高、两人）、`classify_content`（一律高）。中风险在阶段 0 按高审（spec 待人确认 #7）。
 - **内容版本**（`content.py` 差异；迁移 0042 的只读函数读登记与发布记录）：`GET /review/v0/content-versions?subject=`、`GET …/{id}/diff`（与同前五段上一已发布版本比：能力视图、题目登记、准入；
   发布前提：所指地图版本已发布、（地区, 届别）有已发布考情方案——后者只警告）、`POST …/{id}/sign|publish|retire`、`POST /review/v0/admission/sign`、`POST /review/v0/admission/apply`。
-  执行准入后返回 `recompute_since`：掌握重算由学习服务身份执行 `python -m learning.jobs admission-recompute --since <recompute_since>`（读 `platform.admission_change_log`，逐题调 KGE-04 的 `recompute_item`）；
+  执行准入后返回 `recompute_since`：掌握重算由学习服务身份执行 `python -m learning.jobs admission-recompute --since <recompute_since>`（读 `platform.admission_change_log`，逐题调 KGE-04 的 `recompute_item`；迁移 0059 的处理判据在就跳过退出、删除、没有有效同意的学生，计数多一个 `skipped_not_allowed`，地图版本重算 `recompute_map` 同口径）；
   审核台的两个库身份都不能写个人层，所以不在审核台进程里重算。
 - **考情**：`GET /review/v0/policy?city=`（方案与待签的来源文件、招录行、学校）、`GET /review/v0/policy/schemes/{id}`（与同城同届上一版本、与上一届已发布方案的差异；`validate_scheme` 逐条）、
   `POST …/schemes/{id}/sign|publish`、`POST /review/v0/policy/records/{id}/sign`（`object_type`：来源文件、招录行、学校，迁移 0047 起加控制线 `control_line`；

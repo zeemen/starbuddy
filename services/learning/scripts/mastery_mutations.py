@@ -321,6 +321,11 @@ DB_MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "复核确认不看取代关系": [(ST, "AND t.resolution_code IN ('upheld', 'regrade_required') AND o.superseded_by = g.id",
                              "AND t.resolution_code IN ('upheld', 'regrade_required')")],
     "读取层不传复核确认": [(ST, "occurred_at=row.occurred_at, review_confirmed=row.review_confirmed)", "occurred_at=row.occurred_at)")],
+    # 两条重算也过处理判据（specs/recompute-processing-gate；判据函数与授权本身的变异在 db/tests/mutations.sh，
+    # 掌握对账选人与各写入入口的在 scripts/internal_v1_mutations.py）
+    "处理判据：按题重算选人不过滤": [(R, '            + (", " + processing.FILTER_SQL.format(col="student_id") if gate else "")\n', "")],
+    "处理判据：地图重算选人不过滤": [(R, "        if gate and not r[1]:", "        if False:")],
+    "处理判据：按题重算判据写反": [(R, "        if allowed and not allowed[0]:", "        if allowed and allowed[0]:")],
 }
 
 

@@ -21,6 +21,7 @@ import pytest
 
 from conftest import CREDENTIAL, FIXTURE_SQL, FakeAdapter, env, grade_body, grant_consents, register_admin, settings, to_v1_body, unregister_admin
 from learning import jobs as jobs_cli
+from learning import processing
 from learning.app import create_app
 from learning.mastery import explain_gates, parse_config, replay, star_lit
 from learning.mastery import recompute as R
@@ -1150,3 +1151,210 @@ async def test_admission_recompute_twice_same_since_writes_once(mpools, student)
     out = await jobs_cli.run(argv, environ, pool=app_pool)
     assert out["subjects"]["aya"].get("written", 0) == 0 and jobs_cli.exit_code(out) == 0
     assert await written() == settled
+
+
+# ---------- 两条重算也过处理判据（specs/recompute-processing-gate；LT-06 待人确认 11） ----------
+BLOCKED_KINDS = ("exited", "erased", "no_consent")
+
+
+async def new_student(admin, *, consent: bool = True) -> str:
+    acct, guardian, household, sid = (str(uuid.uuid4()) for _ in range(4))
+    async with admin.acquire() as c:
+        await c.execute("INSERT INTO platform.account (id, kind) VALUES ($1::uuid, 'guardian'), ($2::uuid, 'student')", guardian, acct)
+        await c.execute("INSERT INTO platform.household (id, created_by_account) VALUES ($1::uuid, $2::uuid)", household, guardian)
+        await c.execute("""INSERT INTO platform.student_profile (id, account_id, household_id, grade, region, textbook_version, birth_year_month)
+                           VALUES ($1::uuid, $2::uuid, $3::uuid, 9, 'nanjing', 'suke-2024', '2012-03-01')""", sid, acct, household)
+        if consent:
+            await grant_consents(c, sid, guardian)
+    return sid
+
+
+async def block(admin, students: dict[str, str]) -> None:
+    """已退出内部测试、已执行删除（以超级用户直接写，同 tests/test_processing_gate.py、test_today_snapshot.py）；
+    没有有效同意的学生建档时就不签同意（new_student(consent=False)）"""
+    async with admin.acquire() as c:
+        g = await c.fetchval("SELECT guardian_account_id FROM platform.consent_record WHERE student_id = $1::uuid LIMIT 1", students["exited"])
+        await c.execute("INSERT INTO platform.internal_test_exit (student_id, requested_by) VALUES ($1::uuid, $2::uuid)", students["exited"], g)
+        await c.execute("UPDATE platform.student_profile SET erased_at = now() WHERE id = $1::uuid", students["erased"])
+        for s in students.values():
+            assert await c.fetchval("SELECT platform.student_processing_allowed($1::uuid)", s) is False
+
+
+async def personal_rows(admin, students) -> dict:
+    """掌握记录与复测任务的全部行（含历史），用来断言被跳过的学生一行都没动"""
+    async with admin.acquire() as c:
+        return {s: ([tuple(r) for r in await c.fetch(
+                    """SELECT id::text, node_id, state::text, is_current, superseded_by::text, map_version_id::text, computed_at
+                         FROM platform.mastery_estimate WHERE student_id = $1::uuid ORDER BY id""", s)],
+                    [tuple(r) for r in await c.fetch(
+                        "SELECT id::text, status, due_at FROM platform.retest_task WHERE student_id = $1::uuid ORDER BY id", s)])
+                for s in students}
+
+
+async def gate_off(_pool) -> bool:
+    return False
+
+
+async def test_recompute_item_skips_students_not_allowed(mpools, student, monkeypatch):
+    """准入变化后的按题重算：允许的学生照常重算（撤销准入的题按未准入计，写一条新记录），已退出、已删除、没有有效同意的学生
+    不重算、掌握与任务行一行不动，按学生计 skipped_not_allowed；admission-recompute 命令行输出带同一个计数。
+    判据不可用（模拟迁移 0059 未执行）时与原来一样：这些学生照旧进重算（已删除的由 0067 删除封口在库里拒绝写入，记 failed），
+    没有 skipped_not_allowed。"""
+    app_pool, admin = mpools
+    eng = engine(app_pool)
+    blocked = {k: await new_student(admin, consent=k != "no_consent") for k in BLOCKED_KINDS}
+    everyone = [student, *blocked.values()]
+    shared = await item(admin, "aya", V1, N1, family=f"{student[:8]}-gate-shared", item_type="syn-solve")
+    for s in everyone:
+        await answer(admin, s, "aya", shared, T0)
+        own = await item(admin, "aya", V1, N1, family=f"{s[:8]}-gate-own", item_type="syn-choice")
+        await answer(admin, s, "aya", own, T0 + 5 * MIN)
+        await rc(eng, s, now=T0 + 5 * MIN)
+        assert (await current(admin, s))["state"] == "execute"        # 两道不同族、不同题型的题：执行
+    await block(admin, blocked)
+    staff = str(uuid.uuid4())
+    since = datetime.now(timezone.utc) + 30 * DAY                      # 只读到本用例写的执行记录（其他用例取 since ≤ 现在 + 1 天）
+    async with admin.acquire() as c, c.transaction():
+        await c.execute("INSERT INTO platform.account (id, kind) VALUES ($1::uuid, 'staff')", staff)
+        await c.execute("SET LOCAL session_replication_role = replica")
+        await c.execute("UPDATE platform.item SET admission = 'rejected', admitted_at = NULL WHERE subject = 'aya' AND item_id = $1", shared)
+        rid = await c.fetchval(
+            """INSERT INTO platform.release_record (line, action, curriculum_version_id, subject, item_id, decision, digest, from_admission,
+                 to_admission, source_type, license_status, signer, decided_at)
+               VALUES ('admission', 'review', $1::uuid, 'aya', $2, 'approved', repeat('a', 64), 'admitted', 'rejected', 'unknown',
+                       'unverified', $3::uuid, $4) RETURNING id""", CV_AYA, shared, staff, since)
+        await c.execute(
+            """INSERT INTO platform.release_record (line, action, curriculum_version_id, subject, item_id, decision, digest, from_admission,
+                 to_admission, source_type, license_status, applies_review_id, signer, decided_at)
+               VALUES ('admission', 'apply', $1::uuid, 'aya', $2, 'approved', repeat('a', 64), 'admitted', 'rejected', 'unknown',
+                       'unverified', $3, $4::uuid, $5)""", CV_AYA, shared, rid, staff, since + timedelta(seconds=1))
+    try:
+        before = await personal_rows(admin, blocked.values())
+        prev = {s: (await current(admin, s))["id"] for s in everyone}
+        now = T0 + 10 * MIN
+        out = await R.recompute_item(eng, "aya", shared, now=now)
+        assert out["students"] == 1 and out["skipped_not_allowed"] == 3 and out["written"] == 1, out
+        assert (await current(admin, student))["id"] != prev[student]    # 允许的学生照常重算：写了一条新记录
+        assert await personal_rows(admin, blocked.values()) == before    # 被跳过的学生一行不动
+        # 命令行入口（learning/jobs.py）：输出带 skipped_not_allowed
+        environ = {"LEARNING_ENV": "test", "LEARNING_MASTERY_CONFIG_AYA": str(CONFIG_DIR / "synthetic-test.json")}
+        cli = await jobs_cli.run(["admission-recompute", "--since", since.isoformat(), "--now", now.isoformat()], environ, pool=app_pool)
+        assert cli["job"] == "admission-recompute" and jobs_cli.exit_code(cli) == 0
+        aya = cli["subjects"]["aya"]
+        assert aya["items"] == 1 and aya["students"] == 1 and aya["skipped_not_allowed"] == 3, cli
+        assert await personal_rows(admin, blocked.values()) == before
+        # 判据不可用（迁移 0059 未执行）：与原来一样逐个重算，没有新计数
+        monkeypatch.setattr(processing, "available", gate_off)
+        off = await R.recompute_item(eng, "aya", shared, now=now)
+        assert "skipped_not_allowed" not in off and off["students"] == 4 and off["failed"] == 1, off
+        for k in ("exited", "no_consent"):
+            assert (await current(admin, blocked[k]))["id"] != prev[blocked[k]]
+        assert (await current(admin, blocked["erased"]))["id"] == prev[blocked["erased"]]   # 删除封口（0067）拒绝
+    finally:
+        async with admin.acquire() as c, c.transaction():           # 执行记录只追加（触发器）；一次性库里以复制模式清掉本用例的两条
+            await c.execute("SET LOCAL session_replication_role = replica")
+            await c.execute("DELETE FROM platform.release_record WHERE item_id = $1 AND line = 'admission'", shared)
+
+
+async def test_recompute_map_skips_students_not_allowed(mpools, student, monkeypatch):
+    """地图版本切换的重算：同一判据，口径同按题重算。改名的节点（N3 → N3R）上，允许的学生得到新版本的记录；
+    已退出、已删除、没有有效同意的学生不重算、行不动，按学生计 skipped_not_allowed；判据不可用时照旧进重算
+    （已删除的由 0067 删除封口在库里拒绝写入，记 failed）。"""
+    app_pool, admin = mpools
+    eng = engine(app_pool)
+    blocked = {k: await new_student(admin, consent=k != "no_consent") for k in BLOCKED_KINDS}
+    old, new = Unit(ZN["N3"], LEVEL), Unit(ZN["N3R"], LEVEL)
+    for s in (student, *blocked.values()):
+        it = await item(admin, "zhixing", Z1, old.node_id, family=f"{s[:8]}-gate-map")
+        await answer(admin, s, "zhixing", it, T0, version=Z1)
+        await rc(eng, s, old, "zhixing", now=T0)
+        assert (await current(admin, s, old, "zhixing"))["mv"] == Z1
+    await block(admin, blocked)
+    before = await personal_rows(admin, blocked.values())
+    async with admin.acquire() as c, c.transaction():
+        await c.execute("SET LOCAL session_replication_role = replica")
+        await c.execute("UPDATE kge.map_version SET status = 'retired' WHERE id = $1::uuid", Z1)
+        await c.execute("UPDATE kge.map_version SET status = 'published', published_at = '2026-11-20T00:00:00Z' WHERE id = $1::uuid", Z2)
+    try:
+        now = T0 + DAY
+        out = await R.recompute_map(eng, "zhixing", Z1, Z2, now=now)
+        assert out["skipped_not_allowed"] == 3 and out["students"] >= 1, out
+        cur = await current(admin, student, new, "zhixing")
+        assert cur is not None and cur["mv"] == Z2                        # 允许的学生照常迁到新版本
+        assert await personal_rows(admin, blocked.values()) == before    # 被跳过的学生一行不动
+        for s in blocked.values():
+            assert await current(admin, s, new, "zhixing") is None
+        # 判据不可用（迁移 0059 未执行）：与原来一样，这些学生也迁到新版本，没有新计数
+        monkeypatch.setattr(processing, "available", gate_off)
+        off = await R.recompute_map(eng, "zhixing", Z1, Z2, now=now + HOUR)
+        assert "skipped_not_allowed" not in off and off["students"] >= 4 and off["failed"] >= 1, off
+        for k in ("exited", "no_consent"):
+            assert (await current(admin, blocked[k], new, "zhixing"))["mv"] == Z2
+        assert await current(admin, blocked["erased"], new, "zhixing") is None   # 删除封口（0067）拒绝
+    finally:
+        async with admin.acquire() as c, c.transaction():
+            await c.execute("SET LOCAL session_replication_role = replica")
+            await c.execute("UPDATE kge.map_version SET status = 'retired' WHERE id = $1::uuid", Z2)
+            await c.execute("UPDATE kge.map_version SET status = 'published' WHERE id = $1::uuid", Z1)
+        # 恢复后旧单元重新有效：对账把任务对齐（同 test_map_version_switch；判据仍按本用例的开关）
+        await mastery_sweep(eng, subjects=["zhixing"], now=T0 + 21 * DAY)
+
+
+class _SqlSpy:
+    """不连库：记录重算选人查询的原文，核对判据不可用时与加判据之前逐字节一致"""
+
+    def __init__(self, published: str | None = None) -> None:
+        self.sql: list[str] = []
+        self.published = published
+
+    def acquire(self):
+        spy = self
+
+        class _Acq:
+            async def __aenter__(self):
+                return spy
+
+            async def __aexit__(self, *_a):
+                return False
+        return _Acq()
+
+    def transaction(self):
+        return self.acquire()
+
+    async def execute(self, *_a):
+        return None
+
+    async def fetchval(self, sql, *_a):
+        return self.published
+
+    async def fetch(self, sql, *_a):
+        self.sql.append(sql)
+        return []
+
+
+# 加判据之前的原文（specs/recompute-processing-gate 要求判据不可用时逐字节一致）
+ITEM_SQL_BEFORE = """SELECT student_id::text, array_agg(attempt_id::text) FROM platform.attempt
+                WHERE subject = $1::platform.subject AND item_id = $2 GROUP BY student_id ORDER BY student_id"""
+MAP_SQL_BEFORE = """SELECT student_id::text FROM platform.evidence_event
+                WHERE subject = $1::platform.subject AND map_version_id = $2::uuid
+               UNION
+               SELECT student_id::text FROM platform.mastery_estimate
+                WHERE subject = $1::platform.subject AND is_current AND map_version_id = $2::uuid
+               ORDER BY 1"""
+
+
+async def test_recompute_select_sql_unchanged_without_gate(monkeypatch):
+    monkeypatch.setattr(processing, "available", gate_off)
+    spy = _SqlSpy(published=Z2)
+    eng = R.MasteryEngine(spy, SIGNED, clock=lambda: T0)
+    assert await R.recompute_item(eng, "aya", "SYN-ANY") == {}
+    assert await R.recompute_map(eng, "zhixing", Z1, Z2) == {}
+    assert spy.sql == [ITEM_SQL_BEFORE, MAP_SQL_BEFORE]
+
+    async def gate_on(_pool) -> bool:
+        return True
+    monkeypatch.setattr(processing, "available", gate_on)
+    spy.sql.clear()
+    await R.recompute_item(eng, "aya", "SYN-ANY")
+    await R.recompute_map(eng, "zhixing", Z1, Z2)
+    assert all("platform.student_processing_allowed(" in q for q in spy.sql) and len(spy.sql) == 2
