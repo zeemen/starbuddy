@@ -35,7 +35,14 @@ test('票据：往返一致；换学生、换密钥、篡改、再练票据、�
   assert.ok(!sealed.includes(content.ticket) && !sealed.includes(content.sessionId), '不透明');
   assert.equal(openLessonTicket(key, randomUUID(), sealed), null);
   assert.equal(openLessonTicket(randomBytes(32), S, sealed), null);
-  assert.equal(openLessonTicket(key, S, sealed.slice(0, -2) + (sealed.endsWith('A') ? 'BB' : 'AA')), null);
+  // 篡改：解码后在 IV（首字节）、密文（中间）、认证标签（末字节）各翻转一位再编码。不能只改结尾字符：
+  // base64url 末位字符里有填充位，Node 解码时忽略，改了可能解出同样的字节（旧写法约 1/900 偶发通过）
+  const raw = Buffer.from(sealed.slice(LESSON_SEALED_PREFIX.length), 'base64url');
+  for (const i of [0, Math.floor(raw.length / 2), raw.length - 1]) {
+    const flipped = Buffer.from(raw);
+    flipped[i] ^= 0x01;
+    assert.equal(openLessonTicket(key, S, LESSON_SEALED_PREFIX + flipped.toString('base64url')), null, `改第 ${i} 字节`);
+  }
   const practice = sealTicket(key, S, { ticket: 'pt1.a.b', subject: 'aya', entryId: randomUUID(), expiresAt: new Date().toISOString(), format: 'fill',
                                          optionKeys: [] });
   assert.equal(openLessonTicket(key, S, practice), null);
