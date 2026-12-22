@@ -54,7 +54,7 @@ BFF 调用的授权再核对（`ActorVerifier`）：`create_app` 缺省用 `DbAc
 
 定时任务命令行（只连本机数据库，不接生产调度，由人接调度）：
 `INSIGHT_ENV=dev INSIGHT_DATABASE_URL=postgresql://...@localhost/... python -m insight.jobs sync (--student <uuid> ... | --all)`、
-`... sweep [--limit 1000]`、`... metrics (--student <uuid> ... | --all)`、`... weekly [--week-start <周一>]`、`... predict (--student <uuid> ... | --all) [--limit 1000]`、`... reconcile (--student <uuid> ... | --all) [--limit 1000]`、`... triggers (--student <uuid> ... | --all) [--limit 1000]`、`... disputes [--limit 1000]`（`insight/jobs_cli.py`；输出一行 JSON，只有计数）。
+`... sweep [--limit 1000]`、`... metrics (--student <uuid> ... | --all)`、`... weekly [--week-start <周一>]`、`... predict (--student <uuid> ... | --all) [--limit N]`、`... reconcile (--student <uuid> ... | --all) [--limit N]`、`... triggers (--student <uuid> ... | --all) [--limit N]`、`... disputes [--limit 1000]`（`insight/jobs_cli.py`；输出一行 JSON，只有计数）。predict、reconcile、triggers 的 `--limit` 缺省不限，一次处理全部。
 `weekly` 与 `disputes` 读学习服务的 `INSIGHT_LEARNING_URL` / `INSIGHT_LEARNING_TOKEN`（specs/profile-page-weekly-compile），核对口径与服务配置是同一个函数
 `insight.service.config.learning_endpoint`（同设同不设、令牌 ≥ 32 字符、https 或本机回环，staging 另收内网 IPv4 的 http；urlsplit 严格核对：不许 userinfo、路径、查询、片段、空白与控制字符，端口 1–65535（安全审查 S1、S5）；不合规连库前退出码 2，
 test 环境也核对）：`weekly` 设了就在每个学生生成周报前按周报可见学科调学习服务 `POST /internal/v1/profile-page/ensure`（trigger = weekly）编译学情档案页，

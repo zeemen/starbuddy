@@ -764,7 +764,7 @@
 | 把审核台本机核对抽成纯标准库模块，调度器 venv 不再带洞察服务整套依赖 | 中 | 不触 | scheduler-plt13:40 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/scheduler/requirements.txt 仍 -r ../insight/requirements.txt；scheduler/runner.py:85 仍导入 review_console.__main__） |
 | 词表定稿后补完整繁简转换 | 小 | 不触 | sie-00-field-dictionary:99 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（禁用推断词表仍是 v0 草稿未定稿，繁简仍只覆盖常用字） |
 | 端到端改接真实洞察服务（需 0044 在一次性库执行） | 中 | 不触 | sie-02b-claims-first-report:164 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/scripts/e2e.sh:128-137、:199-211 仍接 scripts/fake-insight.ts） |
-| triggers 评估 --limit 改为按游标续跑或按学生分片 | 中 | 不触 | sie-triggers-evaluate-job:27 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/insight/insight/jobs_cli.py:9、:282 仍只有 --limit，无游标或分片） |
+| triggers 评估 --limit 改为按游标续跑或按学生分片 | 中 | 不触 | sie-triggers-evaluate-job:27 | lessons 已写明可另起或建议另起；2026-12-22 已处理：缺省不限、一次处理全部，不做续跑或分片（specs/insight-jobs-no-starve） |
 | services/learning/README.md 的 HISTFILE 写法改正（迁移 0020 注释另起 NEEDS-HUMAN） | 小 | README 不触；改 0020 注释触迁移 | staff-totp-enroll-helper:59 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning/README.md:253 仍是 HISTFILE=/dev/null 原句） |
 | 讲评课重放支持任意一问（按问记幂等键的子表，不存文字） | 中 | 触迁移 | stage-lesson-session:101 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（0064 讲评课会话仍只记最近一问的键，无按问子表） |
 | 学习服务下发前用 Python 复刻 packages/stage src/text.ts 文字安全规则并加一致性检查 | 中 | 不触 | stage-lesson-session:143 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning 无 packages/stage/src/text.ts 规则的 Python 版（T03 接入的 verify_output 是插件输出核对，不是 DSL 文字规则）） |
