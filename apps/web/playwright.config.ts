@@ -16,10 +16,10 @@ const STARMAP_SPECS = /(star-map-v1|visual-v1)\.spec\.ts$/;
 // （trust-off 里另核对演示页 404、BFF 路由不注册）。
 const reportPort = Number(process.env['WEB_REPORT_PORT'] ?? 3103);
 const REPORT_SPECS = /first-report\.spec\.ts$/;
-// 审核台内部测试问题反馈（LT-06，specs/review-feedback-e2e，e2e/review-feedback.spec.ts）也在这一套前端：另开 STARBUDDY_INTERNAL_TEST=internal_test
+// 审核台内部测试问题反馈与退出状态（LT-06，specs/review-feedback-e2e、review-exits-e2e，e2e/review-{feedback,exits}.spec.ts）也在这一套前端：另开 STARBUDDY_INTERNAL_TEST=internal_test
 // （审核台后端由 scripts/e2e.sh 打开同名开关）。放这一套是因为它不经过会多出“问题反馈”入口的学生壳与家长孩子页；另六套前端都关
 // （trust-off 里的 review-feedback-off.spec.ts 核对页面 404）。
-const REVIEW_FEEDBACK_SPECS = /(^|\/)review-feedback\.spec\.ts$/;
+const REVIEW_INTERNAL_TEST_SPECS = /(^|\/)review-(feedback|exits)\.spec\.ts$/;
 // 第五套（错题再练学生端页面，specs/practice-loop-stage1 PR 4）：practice-on 连 scripts/e2e.sh 起的第五个 BFF（STARBUDDY_PRACTICE=practice，
 // 学习服务是合成桩 scripts/fake-learning-practice.ts），前端只开 practice；只跑 practice.spec.ts（含 @visual）。另四套前端的 practice 都关
 // （trust-off 里的 practice-off.spec.ts 核对入口不出现、页面 404、BFF 路由不注册）。
@@ -131,11 +131,11 @@ export default defineConfig({
   },
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.001, animations: 'disabled' } },
   projects: [
-    { name: 'trust-off', testIgnore: [/trust-on\.spec\.ts$/, STARMAP_SPECS, REPORT_SPECS, PRACTICE_SPECS, FAMILY_SPECS, REVIEW_KGE06_SPECS, REVIEW_FEEDBACK_SPECS, MOBILE_ONLY_SPECS, PWA_OFF_SPECS] },
+    { name: 'trust-off', testIgnore: [/trust-on\.spec\.ts$/, STARMAP_SPECS, REPORT_SPECS, PRACTICE_SPECS, FAMILY_SPECS, REVIEW_KGE06_SPECS, REVIEW_INTERNAL_TEST_SPECS, MOBILE_ONLY_SPECS, PWA_OFF_SPECS] },
     { name: 'pwa-off', testMatch: PWA_OFF_SPECS, use: { baseURL: `http://127.0.0.1:${pwaOffPort}` } },
     { name: 'trust-on', testMatch: /trust-on\.spec\.ts$/, use: { baseURL: `http://127.0.0.1:${trustPort}` } },
     { name: 'starmap-on', testMatch: STARMAP_SPECS, use: { baseURL: `http://127.0.0.1:${starmapPort}` } },
-    { name: 'report-on', testMatch: [REPORT_SPECS, REVIEW_FEEDBACK_SPECS], use: { baseURL: `http://127.0.0.1:${reportPort}` } },
+    { name: 'report-on', testMatch: [REPORT_SPECS, REVIEW_INTERNAL_TEST_SPECS], use: { baseURL: `http://127.0.0.1:${reportPort}` } },
     { name: 'practice-on', testMatch: [PRACTICE_SPECS, REVIEW_KGE06_SPECS], use: { baseURL: `http://127.0.0.1:${practicePort}` } },
     { name: 'family-on', testMatch: FAMILY_SPECS, use: { baseURL: `http://127.0.0.1:${familyPort}` } },
     ...MOBILE_DEVICES.map((d) => ({ name: d.name, testMatch: MOBILE_SPECS, use: { ...d.use, baseURL: `http://127.0.0.1:${port}` } })),
