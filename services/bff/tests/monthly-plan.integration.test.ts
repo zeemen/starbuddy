@@ -151,10 +151,12 @@ before(async () => {
                            ($3, 1, 'exam', ARRAY['agent', 'student', 'guardian'], interval '60 days', '（合成模板）对账', 'approved', 'synthetic', now())
                     ON CONFLICT DO NOTHING`, [TPL.mastery, TPL.hidden, TPL.exam]);
     const claim = (id: string, target: string, kind: string, tpl: string, vis: string[]) => replica(
-      `INSERT INTO insight.claim (id, student_id, subject, target_type, target_id, template_key, template_version, confidence, source_type, status,
+      `INSERT INTO insight.claim (id, student_id, subject, target_type, target_id, template_key, template_version, value, confidence, source_type, status,
                                   change_reason, visibility, expires_at, basis_kind, basis_id, model_version, evidence_ids, created_at, updated_at)
-       VALUES ($1, $2, 'aya', $3, $4, $5, 1, 0.7, 'inferred', 'established', 'created', $6, now() + interval '30 days', 'mastery_estimate',
-               gen_random_uuid(), 'algo:sie-claims@0.1.0', ARRAY[gen_random_uuid()], now(), now())`, [id, ID.x1, kind, target, tpl, vis]);
+       VALUES ($1, $2, 'aya', $3, $4, $5, 1, $7, 0.7, 'inferred', 'established', 'created', $6, now() + interval '30 days', 'mastery_estimate',
+               gen_random_uuid(), 'algo:sie-claims@0.1.0', ARRAY[gen_random_uuid()], now(), now())`, [id, ID.x1, kind, target, tpl, vis,
+        // 节点判断的值与洞察服务写的同形（层次与快照条目一致、门槛低于“迁移”）：视图读时核这两项（迁移 0092）
+        JSON.stringify(kind === 'node' ? { level: 'apply', gate: 'execute' } : {})]);
     await claim(ID.c1, NODES[0]!, 'node', TPL.mastery, ['agent', 'student', 'guardian']);
     await claim(ID.c2, NODES[1]!, 'node', TPL.mastery, ['agent', 'guardian']);
     await claim(ID.c3, NODES[2]!, 'node', TPL.hidden, ['agent', 'student', 'guardian']);
