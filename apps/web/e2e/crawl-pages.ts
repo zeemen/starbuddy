@@ -94,7 +94,7 @@ export const CRAWL: Record<string, CrawlPage | Excluded> = {
   'review/tag-candidates/page.tsx': { excluded: '审核台（staff 登录，不在壳内）：KGE-06 低置信工作单，开关 STARBUDDY_REVIEW_FEATURES 默认关；关时 404 由 e2e/review-kge06-off.spec.ts、开时由 e2e/review-kge06.spec.ts 核对（含 axe）' },
   // LT-06（specs/launch-lt06-internal-test-ops）：开关 STARBUDDY_INTERNAL_TEST 默认关（关时 404）；开着时需要 staff 会话
   'review/feedback/page.tsx': { excluded: '审核台（staff 登录，不在壳内）：LT-06 内部测试问题反馈，开关 STARBUDDY_INTERNAL_TEST 默认关；关时 404 由 e2e/review-feedback-off.spec.ts、开时由 e2e/review-feedback.spec.ts 核对（含 axe），接口由 services/learning/tests/test_review_internal_test.py 核对' },
-  'review/internal-test/page.tsx': { excluded: '审核台（staff 登录，不在壳内）：LT-06 内部测试退出状态，开关 STARBUDDY_INTERNAL_TEST 默认关；关时 404 由 e2e/review-feedback-off.spec.ts 核对，开时的页面只有 tests/internal-test.test.ts 静态核对，接口由 services/learning/tests/test_review_internal_test.py 核对' },
+  'review/internal-test/page.tsx': { excluded: '审核台（staff 登录，不在壳内）：LT-06 内部测试退出状态，开关 STARBUDDY_INTERNAL_TEST 默认关；关时 404 由 e2e/review-feedback-off.spec.ts、开时由 e2e/review-exits.spec.ts 核对（含 axe），接口由 services/learning/tests/test_review_internal_test.py 核对' },
   'review/map-versions/[id]/preflight/page.tsx': { excluded: '审核台（staff 登录，不在壳内）：KGE-06 修订发布预检，开关 STARBUDDY_REVIEW_FEATURES 默认关；关时 404 由 e2e/review-kge06-off.spec.ts、开时由 e2e/review-kge06.spec.ts 核对（含 axe）' },
 };
 
