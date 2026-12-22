@@ -36,6 +36,43 @@ const axe = async (page: Page) => {
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 };
 
+/**
+ * 导出下载时浏览器一侧中途断开（specs/export-browser-cut）：响应头 200 已到，读内容失败（只这一次；真断开时 blob() 就是抛 TypeError）。
+ * 此时 BFF 已写完、凭据已作废：立即提示重新生成，不保存残缺文件，也没有未处理的页面错误；重新生成后提示消失，由调用方接着正常下载
+ */
+async function cutDownloadOnce(page: Page, path: string): Promise<void> {
+  const exp = page.getByTestId('export-form');
+  const generate = async () => {
+    await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), exp.getByRole('button').click()]);
+    await expect(exp).toHaveAttribute('aria-busy', 'false');
+    await expect(exp.getByRole('status')).toHaveAttribute('data-code', 'ready');
+  };
+  const errors: string[] = [];
+  const downloads: string[] = [];
+  const onError = (e: Error) => errors.push(e.message);
+  const onDownload = (d: { suggestedFilename(): string }) => downloads.push(d.suggestedFilename());
+  page.on('pageerror', onError);
+  page.on('download', onDownload);
+  await generate();
+  await expect(page.getByTestId('export-gone')).toHaveCount(0);
+  await page.evaluate(() => {
+    const real = Response.prototype.blob;
+    Response.prototype.blob = function () {
+      Response.prototype.blob = real;
+      return Promise.reject(new TypeError('Failed to fetch'));
+    };
+  });
+  const [r] = await Promise.all([page.waitForResponse((x) => x.url().endsWith(path)), page.getByTestId('download').click()]);
+  expect(r.status()).toBe(200);
+  await expect(page.getByTestId('export-gone')).toBeVisible();
+  expect(errors).toEqual([]);
+  expect(downloads).toEqual([]);
+  page.off('pageerror', onError);
+  page.off('download', onDownload);
+  await generate();
+  await expect(page.getByTestId('export-gone')).toHaveCount(0);
+}
+
 /** 信任界面区域的每个文本节点：文案、判断句（data-claim-id）或数值（data-value），别的一律算违规 */
 async function onlyCopyOrClaims(page: Page): Promise<void> {
   const roots = await page.locator('[data-trust-root], [data-trust-nav]').count();
@@ -261,8 +298,7 @@ test('家长数据权利：导出（一次性下载、no-store、附件）→ �
   // 导出：生成 → 下载一次（附件、no-store、内容不含凭据）→ 同一凭据再下载：转回本页并提示重新生成
   const exp = page.getByTestId('export-form');
   await expect(exp).toHaveAttribute('data-hydrated', 'true');
-  await exp.getByRole('button').click();
-  await expect(exp.getByRole('status')).toHaveAttribute('data-code', 'ready');
+  await cutDownloadOnce(page, `/family/${GR}/data/download`);  // 中途断开一次 → 提示 → 重新生成
   const [download, response] = await Promise.all([
     page.waitForEvent('download'),
     page.waitForResponse((r) => r.url().endsWith(`/family/${GR}/data/download`)),
@@ -374,8 +410,7 @@ test('学生本人“我的数据”（B16 本人入口，开关 self_data_right
     // 导出：生成 → 下载一次（附件、no-store、nosniff）→ 同一凭据再下载 404，提示重新生成
     const exp = page.getByTestId('export-form');
     await expect(exp).toHaveAttribute('data-hydrated', 'true');
-    await exp.getByRole('button').click();
-    await expect(exp.getByRole('status')).toHaveAttribute('data-code', 'ready');
+    await cutDownloadOnce(page, `/s/${GP}/data/download`);  // 中途断开一次 → 提示 → 重新生成
     const [download, response] = await Promise.all([
       page.waitForEvent('download'),
       page.waitForResponse((r) => r.url().endsWith(`/s/${GP}/data/download`)),

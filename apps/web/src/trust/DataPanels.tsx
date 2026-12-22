@@ -7,7 +7,7 @@
 //     BFF 要求本会话 10 分钟内经验证码登录过，否则提示重新登录（链接到登录页），重新登录后再申请并确认。
 // 一次性下载凭据与删除确认凭据只在客户端内存里（安全审查 1）：按钮 onClick 在 startTransition 里直接调 server action，
 // 不用 <form action>——没有 JS 时表单会整页提交、结果（含凭据）被服务端渲染进 HTML；这里水合之前按钮一律 disabled，没有 JS 就什么也不发生。
-// 凭据不进地址栏、不进 DOM 属性、不写浏览器存储；包送达后即作废（中途断开可在有效期内再点，最多 3 次），之后再点提示重新生成。文字只来自 src/shell/copy.ts（占位）。
+// 凭据不进地址栏、不进 DOM 属性、不写浏览器存储；包由 BFF 写完即作废（BFF 到前端路由之间断开可在有效期内再点，最多 3 次）；浏览器收到一半断开、作废后再点，都提示重新生成。文字只来自 src/shell/copy.ts（占位）。
 // self（B16 本人入口 PR 3）：满 14 周岁学生本人的“我的数据”页共用这两个面板，换成本人那一组 server action 与 /s/{id}/data/download；
 // 二次确认的“近期”是家长 10 分钟内打开过学生模式（不是验证码登录），需要时只提示请家长重新打开学生模式，不给登录链接。
 import { useEffect, useState, useTransition } from 'react';
@@ -49,18 +49,20 @@ export function ExportPanel({ studentId, csrf, self = false }: { studentId: stri
   async function download() {
     if (!job || !ref) return;
     let r: Response | null = null;
+    let blob: Blob | null = null;
     try {
       r = await fetch(self ? `/s/${studentId}/data/download` : `/family/${studentId}/data/download`, {
         method: 'POST', body: formOf({ csrf, job, download_ref: ref }), cache: 'no-store', credentials: 'same-origin', redirect: 'error',
         referrerPolicy: 'same-origin',
       });
-    } catch { /* 网络错误按失效处理 */ }
-    if (!r || !r.ok) {
+      if (r.ok) blob = await r.blob();
+    } catch { /* 网络错误、内容收到一半断开：都按失效处理，不存残缺文件（BFF 可能已写完、凭据已作废，specs/export-browser-cut） */ }
+    if (!blob) {
       if (r?.status === 401) window.location.assign('/login');
       setGone(ref);
       return;
     }
-    const url = URL.createObjectURL(await r.blob());
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `starbuddy-export-${job}.json`;
