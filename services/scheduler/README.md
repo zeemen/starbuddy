@@ -72,6 +72,10 @@ skipped_locked / skipped_running / dry_run）、`exit_code`、`child_exit`、开
 清洗后不含学生 ID）、`reason`（子进程标准错误末行：去掉连接串与 `user=…`，UUID 换成 `uuid`，只留 `[A-Za-z0-9_ .:()-]`，SQLSTATE 保留）。
 非 0 退出、超时（任务级默认 10 分钟）、锁丢失、`stale_estimate > 0`、上一轮未结束一律 `level: alert`。
 
+`triggers`、`predict`、`reconcile` 每次处理全部应处理的学生或考试安排，用时随人数增长（specs/insight-jobs-no-starve）。
+这几个任务出现 `timeout` 时，已处理的都已提交，但下一轮又从头开始，排在后面的会一直轮不到：先在时间表里调大 `timeout_seconds`
+（最多 3600），仍不够再做分片。
+
 ## 互斥、探活与补跑
 
 - 互斥：按该任务身份的连接取 `pg_try_advisory_lock`（键由任务名派生），取不到记 `skipped_locked`。**会话级咨询锁要求直连 Postgres**：

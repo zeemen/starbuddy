@@ -383,3 +383,18 @@ async def test_disputes_output_reports_practice_cancel(monkeypatch):
                    "i_know_stuck": 1, "practice_cancel": "off", "slip_practice_cancelled": 1, "slip_practice_cancel_failed": 2}
     on = await jobs_cli._disputes(object(), object(), object(), 7)
     assert on["practice_cancel"] == "on" and jobs_cli.exit_code(on) == 0
+
+
+@pytest.mark.parametrize("cmd,default", [("triggers", None), ("predict", None), ("reconcile", None), ("sweep", 1000), ("disputes", 1000)])
+def test_limit_defaults_to_unlimited_for_per_student_jobs(monkeypatch, cmd, default):
+    """--limit 缺省（specs/insight-jobs-no-starve）：触发规则、考试预测、考后对账不限（None），免得排在后面的学生一直轮不到；
+    手工指定时照传；sweep 与 disputes 仍是 1000"""
+    seen = []
+
+    async def fake(_cmd, _students, _all, limit, *_a):
+        seen.append(limit)
+        return {"job": cmd, "failed": 0}
+    monkeypatch.setattr(jobs_cli, "_run", fake)
+    argv = [cmd] if cmd in ("sweep", "disputes") else [cmd, "--all"]
+    assert jobs_cli.main(argv) == 0 and jobs_cli.main([*argv, "--limit", "7"]) == 0
+    assert seen == [default, 7]

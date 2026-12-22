@@ -115,6 +115,17 @@ async def reconcile_exam(ops: Sie03Store, student: str, score_record_id: str, si
     return await ops.reconcile_exam(student, score_record_id, sie03, forbidden or forbidden_matcher(), node_results, directions)
 
 
+def _capped(rows: Sequence[Any], limit: int | None) -> tuple[list[Any], bool]:
+    """按 limit 截断，返回（本次处理的, 是否截断）。None 是不限（命令行缺省，specs/insight-jobs-no-starve）：每轮都从头取，
+    有上限时排在后面的会一直轮不到。库里取数用 _fetch_limit 多取一份，正好 limit 份时不误报截断"""
+    return (list(rows), False) if limit is None else (list(rows[:limit]), len(rows) > limit)
+
+
+def _fetch_limit(limit: int | None) -> int | None:
+    """SQL 的 LIMIT：NULL 是不限"""
+    return None if limit is None else limit + 1
+
+
 # ---------- 考试预测定时任务（specs/sie-exam-predict-trigger） ----------
 # 当前、未到冻结时间、有范围的考试安排（0034：raw_score 为空是安排，superseded_at 为空是当前版）。只读 ID、编码、日期与数字
 PREDICT_PLANS_SQL = """
@@ -142,13 +153,14 @@ async def check_prediction_ready(ops: Sie03Store, sie03: Sie03Policy) -> None:
         raise Unavailable("prediction visibility")
 
 
-async def predict_plans(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[str] | None, limit: int,
+async def predict_plans(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[str] | None, limit: int | None,
                         mastery: MasterySource | None = None) -> dict[str, Any]:
     """对当前、未到冻结时间的考试安排逐份生成或更新预测（Sie03Store.predict，算法、模板、可见范围、冻结规则一律沿用）。
-    students 为 None 时取全部有当前考试安排的学生；调用方先过 processing.keep_allowed。只返回计数，不带学生 ID 与分数"""
+    students 为 None 时取全部有当前考试安排的学生，limit 为 None 时不限份数；调用方先过 processing.keep_allowed。只返回计数，不带学生 ID 与分数"""
     source = mastery or DbMasterySource(ops.pool)
     async with ops.pool.acquire() as conn:
-        plans = await conn.fetch(PREDICT_PLANS_SQL, None if students is None else list(students), limit)
+        found = await conn.fetch(PREDICT_PLANS_SQL, None if students is None else list(students), _fetch_limit(limit))
+    plans, truncated = _capped(found, limit)
     counts = dict.fromkeys(PREDICT_REASONS, 0)
     for p in plans:
         exam = {"subject": p["subject"], "exam_type": _CONTRACT_EXAM_TYPE[p["exam_type"]], "exam_date": p["exam_date"],
@@ -167,7 +179,7 @@ async def predict_plans(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[
                 counts["window_closed"] += 1
             else:
                 counts["updated" if p["predicted"] else "written"] += 1
-    return {"plans": len(plans), "truncated": len(plans) >= limit, "outcomes": counts}
+    return {"plans": len(plans), "truncated": truncated, "outcomes": counts}
 
 
 # ---------- 考后对账定时任务（specs/sie-exam-reconcile-trigger） ----------
@@ -231,13 +243,14 @@ async def reconcile_one(ops: Sie03Store, sie03: Sie03Policy, plan: Mapping[str, 
     return "written"
 
 
-async def reconcile_plans(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[str] | None, limit: int,
+async def reconcile_plans(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[str] | None, limit: int | None,
                           forbidden: Forbidden | None = None) -> dict[str, Any]:
     """对预测已冻结、还没有对账卡、已录成绩的考试安排逐份生成对账判断与对账卡（Sie03Store.reconcile_exam，算法、阻断规则、
-    模板、可见范围一律沿用）。students 为 None 时取全部；调用方先过 processing.keep_allowed。只返回计数，不带学生 ID 与分数"""
+    模板、可见范围一律沿用）。students 为 None 时取全部，limit 为 None 时不限份数；调用方先过 processing.keep_allowed。只返回计数，不带学生 ID 与分数"""
     fm = forbidden or forbidden_matcher()
     async with ops.pool.acquire() as conn:
-        plans = await conn.fetch(RECONCILE_PLANS_SQL, None if students is None else list(students), limit)
+        rows = await conn.fetch(RECONCILE_PLANS_SQL, None if students is None else list(students), _fetch_limit(limit))
+    plans, truncated = _capped(rows, limit)
     counts = dict.fromkeys(RECONCILE_REASONS, 0)
     blocked: dict[str, int] = {}
     for p in plans:
@@ -247,7 +260,7 @@ async def reconcile_plans(ops: Sie03Store, sie03: Sie03Policy, students: Sequenc
             blocked[code] = blocked.get(code, 0) + 1
         else:
             counts[reason] += 1
-    return {"plans": len(plans), "truncated": len(plans) >= limit, "outcomes": counts, "blocked": dict(sorted(blocked.items()))}
+    return {"plans": len(plans), "truncated": truncated, "outcomes": counts, "blocked": dict(sorted(blocked.items()))}
 
 
 async def evaluate_triggers(ops: Sie03Store, student: str, sie03: Sie03Policy) -> list[tuple[str, Suggestion]]:
@@ -256,11 +269,11 @@ async def evaluate_triggers(ops: Sie03Store, student: str, sie03: Sie03Policy) -
 
 
 # ---------- 触发规则定时评估（specs/sie-triggers-evaluate-job） ----------
-async def evaluate_students(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[str], limit: int) -> dict[str, Any]:
+async def evaluate_students(ops: Sie03Store, sie03: Sie03Policy, students: Sequence[str], limit: int | None) -> dict[str, Any]:
     """逐个学生评估触发规则（Sie03Store.evaluate_triggers：规则、参数、去重一律沿用），只写建议，不下发。
-    调用方先过 processing.keep_allowed；最多处理 limit 个学生。某个学生被核对拒收（check_suggestions 的 ValueError 或 0033 守卫的
+    调用方先过 processing.keep_allowed；最多处理 limit 个学生（None 不限）。某个学生被核对拒收（check_suggestions 的 ValueError 或 0033 守卫的
     CheckViolationError）时该学生整笔回滚、计 failed，继续下一个。只返回计数，不带学生 ID 与判断 ID"""
-    batch = list(students)[:limit]
+    batch, truncated = _capped(students, limit)
     by_rule: dict[str, int] = {}
     failed = 0
     for s in batch:
@@ -271,7 +284,7 @@ async def evaluate_students(ops: Sie03Store, sie03: Sie03Policy, students: Seque
             continue
         for _id, sug in got:
             by_rule[sug.rule_key] = by_rule.get(sug.rule_key, 0) + 1
-    return {"students": len(batch), "truncated": len(students) > limit, "suggestions": dict(sorted(by_rule.items())), "failed": failed}
+    return {"students": len(batch), "truncated": truncated, "suggestions": dict(sorted(by_rule.items())), "failed": failed}
 
 
 async def dispatch_triggers(ops: Sie03Store, student: str, sie03: Sie03Policy, result_refs: Mapping[str, str] | None = None) -> int:

@@ -4,9 +4,9 @@
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs sweep [--limit 1000]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs metrics (--student <uuid> ... | --all) [--skip <指标名> ...]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs weekly [--week-start 2026-10-05]
-  INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs predict (--student <uuid> ... | --all) [--limit 1000]
-  INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs reconcile (--student <uuid> ... | --all) [--limit 1000]
-  INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs triggers (--student <uuid> ... | --all) [--limit 1000]
+  INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs predict (--student <uuid> ... | --all) [--limit N]
+  INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs reconcile (--student <uuid> ... | --all) [--limit N]
+  INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs triggers (--student <uuid> ... | --all) [--limit N]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs disputes [--limit 1000]
 
 - sync：判断生成接真实掌握（jobs.sync_mastery_from_db）：读该学生全部当前节点键掌握行，生成与流转判断；
@@ -47,6 +47,8 @@
   结案后撤销“那次只是失误”还开着的练习（T28 PR 2）：test 用接口桩（与服务 default_scheduler 同一口径）；test 以外同时设了
   INSIGHT_LEARNING_URL 与 INSIGHT_LEARNING_TOKEN 就调学习服务，都没设时只结案、不撤。输出按结案方式计数，另有
   slip_practice_cancelled / slip_practice_cancel_failed 与 practice_cancel（on / off：这一轮能不能撤练习）。i_know_stuck 与撤销失败只计数、不改退出码。
+- --limit：predict、reconcile、triggers 缺省不限，一次处理全部（specs/insight-jobs-no-starve：每轮都从头取，有上限时排在后面的
+  会一直轮不到）；手工指定 1–100000 时才截断并记 truncated。sweep、disputes 缺省 1000。
 - 学习服务变量（weekly 与 disputes 共用，specs/profile-page-weekly-compile 第二节 3）：口径就是服务配置的 service.config.learning_endpoint——
   同设同不设、令牌至少 32 字符、地址是 https 或本机回环的 http，staging 另收内网 IPv4 的 http；只设一个、令牌过短、地址不合规一律退出码 2
   （连库之前核对，test 环境也核对）。调度器的 insight 身份白名单收这两个变量，weekly 与 disputes 声明了它们（令牌只传给这两个子进程）。
@@ -255,7 +257,7 @@ async def _disputes(pool: Any, sie03: Any, scheduler: Any, limit: int) -> dict[s
             "slip_practice_cancel_failed": ops.stats["slip_practice_cancel_failed"]}
 
 
-async def _predict(pool: Any, sie03: Any, students: list[str], limit: int) -> dict[str, Any]:
+async def _predict(pool: Any, sie03: Any, students: list[str], limit: int | None) -> dict[str, Any]:
     from . import jobs
     from .store_sie03 import Sie03Store, Unavailable
     ops = Sie03Store(pool)
@@ -267,7 +269,7 @@ async def _predict(pool: Any, sie03: Any, students: list[str], limit: int) -> di
     return {"job": "predict", "students": len(students), **run}
 
 
-async def _reconcile(pool: Any, sie03: Any, students: list[str], limit: int) -> dict[str, Any]:
+async def _reconcile(pool: Any, sie03: Any, students: list[str], limit: int | None) -> dict[str, Any]:
     from . import jobs
     from .store_sie03 import Sie03Store, Unavailable
     ops = Sie03Store(pool)
@@ -279,13 +281,13 @@ async def _reconcile(pool: Any, sie03: Any, students: list[str], limit: int) -> 
     return {"job": "reconcile", "students": len(students), **run}
 
 
-async def _triggers(pool: Any, sie03: Any, students: list[str], limit: int) -> dict[str, Any]:
+async def _triggers(pool: Any, sie03: Any, students: list[str], limit: int | None) -> dict[str, Any]:
     from . import jobs
     from .store_sie03 import Sie03Store
     return {"job": "triggers", **await jobs.evaluate_students(Sie03Store(pool), sie03, students, limit)}
 
 
-async def _run(cmd: str, students: list[str], all_students: bool, limit: int, week: date | None = None,
+async def _run(cmd: str, students: list[str], all_students: bool, limit: int | None, week: date | None = None,
                skip: tuple[str, ...] = ()) -> dict[str, Any]:
     from . import jobs
     from .store import InsightStore, create_pool
@@ -376,8 +378,8 @@ def main(argv: list[str] | None = None) -> int:
         if name == "metrics":
             sp.add_argument("--skip", action="append", help="本次不算的指标（可重复；只收 metrics.py CALCULATORS 里的名字）")
         if name in _ALL_SQL:
-            sp.add_argument("--limit", type=int, default=1000,
-                            help="本次最多处理的学生数（1–100000）" if name == "triggers" else "本次最多处理的考试安排份数（1–100000）")
+            sp.add_argument("--limit", type=int, default=None,
+                            help=f"本次最多处理的{'学生数' if name == 'triggers' else '考试安排份数'}（1–100000；缺省不限）")
     sw =sub.add_parser("sweep", help="到期扫描：到期的假设 / 成立判断转待验证；兜底撤回已删考试记录上的判断")
     sw.add_argument("--limit", type=int, default=1000)
     dp = sub.add_parser("disputes", help="异议定时清理：观察期满、判断已终结或已推翻的异议按已有规则结案（结案后尽力撤“那次只是失误”的练习）")
@@ -386,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
     wk.add_argument("--week-start", help="周一日期 YYYY-MM-DD（只接受已结束、35 天内的周）")
     a = p.parse_args(argv)
     try:
-        if a.cmd in ("sweep", *_SIE03_CMDS) and not 1 <= a.limit <= 100_000:
+        if a.cmd in ("sweep", *_SIE03_CMDS) and a.limit is not None and not 1 <= a.limit <= 100_000:
             raise JobError("--limit 必须在 1–100000 之间")
         students = _students(getattr(a, "student", None))
         week = _week_start(getattr(a, "week_start", None))

@@ -985,8 +985,8 @@ async def test_evaluate_students_job_writes_suggestions_only(sie03db):
         capped = await jobs.evaluate_students(ops, P3, [nobody, S4], 1)  # 只处理前 limit 个：没有判断的学生不出建议
         assert capped == {"students": 1, "truncated": True, "suggestions": {}, "failed": 0}
         assert q(db, log) == "0"
-        run = await jobs.evaluate_students(ops, P3, [S4], 100)
-        assert run == {"students": 1, "truncated": False, "suggestions": {"encourage.progress": 1, "reminder.review_due": 1}, "failed": 0}
+        run = await jobs.evaluate_students(ops, P3, [nobody, S4], None)  # 不限：排在后面的学生也处理到
+        assert run == {"students": 2, "truncated": False, "suggestions": {"encourage.progress": 1, "reminder.review_due": 1}, "failed": 0}
         assert q(db, log) == "2"
         again = await jobs.evaluate_students(ops, P3, [S4], 100)  # dedup_days 内不重复
         assert again["suggestions"] == {} and q(db, log) == "2"
@@ -1259,7 +1259,7 @@ async def test_predict_plans_job_writes_updates_and_stops_at_freeze(sie03db):
         none = await jobs.predict_plans(ops, P3, [], 100, few)  # 点名为空（全部被处理判据滤掉）：一份也不处理
         assert none["plans"] == 0 and sum(none["outcomes"].values()) == 0
         assert (await jobs.predict_plans(ops, P3, [nobody], 100, few))["plans"] == 0  # 只处理点名的学生
-        run = await jobs.predict_plans(ops, P3, [S4], 100, few)
+        run = await jobs.predict_plans(ops, P3, [S4], None, few)  # 不限：全部安排都处理到
         assert run["plans"] == 2 and not run["truncated"]
         assert run["outcomes"] == {"written": 1, "updated": 0, "insufficient_evidence": 1, "window_closed": 0, "not_matching": 0}
         row = q(db, f"SELECT p.claim_id || '|' || array_to_string(c.visibility, ',') || '|' || (p.interval_high - p.interval_low) "
@@ -1274,7 +1274,9 @@ async def test_predict_plans_job_writes_updates_and_stops_at_freeze(sie03db):
         assert row2.split("|")[0] == claim_id and float(row2.split("|")[1]) < float(width)
         assert q(db, f"SELECT count(*) FROM insight.exam_prediction WHERE exam_record_id = '{plan}'") == "1"
         capped = await jobs.predict_plans(ops, P3, [S4], 1, many)
-        assert capped["plans"] == 1 and capped["truncated"]
+        assert capped["plans"] == 1 and capped["truncated"] and sum(capped["outcomes"].values()) == 1
+        exact = await jobs.predict_plans(ops, P3, [S4], 2, many)  # 正好 limit 份：没有截断
+        assert exact["plans"] == 2 and exact["truncated"] is False
         assert await freeze_today(db, plan) == 1
         frozen = q(db, f"SELECT interval_low || '|' || interval_high FROM insight.exam_prediction WHERE exam_record_id = '{plan}'")
         after = await jobs.predict_plans(ops, P3, [S4], 100, few)  # 到了冻结时间：不再取这份安排（只剩另一份）
@@ -1341,11 +1343,13 @@ async def test_reconcile_plans_job_writes_cards_and_skips_disagreeing_scores(sie
         assert q(db, cards) == "0"
         capped = await jobs.reconcile_plans(ops, P3, [S4], 1)
         assert capped["plans"] == 1 and capped["truncated"] and capped["outcomes"]["written"] == 1  # 最早录成绩的一份：区间内
-        run = await jobs.reconcile_plans(ops, P3, [S4], 100)
+        run = await jobs.reconcile_plans(ops, P3, [S4], None)  # 不限：剩下的全部处理到
         assert run["plans"] == 4 and not run["truncated"]
         assert run["outcomes"] == {"written": 2, "exists": 0, "scores_disagree": 1, "not_matching": 0}
         assert run["blocked"] == {"no_direction_for_above_interval": 1}
         assert q(db, cards) == "3"
+        exact = await jobs.reconcile_plans(ops, P3, [S4], 2)  # 还剩分数不同与被阻断的两份，正好 limit 份：没有截断
+        assert exact["plans"] == 2 and exact["truncated"] is False
         card = lambda plan: json.loads(q(db, "SELECT to_jsonb(r) FROM insight.exam_reconciliation r JOIN insight.exam_prediction p "  # noqa: E731
                                              f"ON p.id = r.prediction_id WHERE p.exam_record_id = '{plan}'"))
         c_in, c_below, c_same = card(p_in), card(p_below), card(p_same)
