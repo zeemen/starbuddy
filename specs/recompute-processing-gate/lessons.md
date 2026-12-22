@@ -50,4 +50,5 @@
 ## 待人确认
 - 本任务在掌握计算的代码路径上（改的是“对哪些学生运行”，不改证据权重、门槛、BKT 与复测调度），PR 首行按从严口径写 [NEEDS-HUMAN]。
 - `admission-recompute` 仍未接进调度器（频率要人签字，规格“不做”）。
+  （2026-12-22 经用户确认：不接，每日掌握对账已覆盖；见 `specs/admission-recompute-covered-by-sweep/lessons.md`。）
 - `recompute_map` 仍没有生产调用方，接入发布流程时沿用本口径。

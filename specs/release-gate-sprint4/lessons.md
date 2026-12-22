@@ -328,6 +328,7 @@ spec 冲刺 3、4 段已确认（待人确认全部按默认）。迁移从 0038
 5. 除数学外的学科审核等级门槛暂定 Q2。
 6. 受影响的 rubric_version 只取 `kge.scoring_point`，未取 `grade_result` 中的版本。
 7. 学习服务没接 `recompute_item`，只提供 `admission_change_log` 读口；在审核台（PR D）于 `change_admission` 之后调用重算，或 mastery-sweep 接调度之前，准入降级不会立即反映到掌握与星图（`specs/mastery-estimate-sprint4/spec.md` 写的是“4-G 准入变化调 recompute_item”）。
+   （2026-12-22 订正：每日掌握对账 `mastery-sweep` 会按题目当前的准入重算到，最迟下一轮对账反映；见 `specs/admission-recompute-covered-by-sweep/lessons.md`。）
 8. 部分测试夹具用复制模式（spec 待人确认 #12 的另一做法）。
 
 ### 待人确认
@@ -416,6 +417,7 @@ spec 冲刺 3、4 段已确认（待人确认全部按默认）。迁移从 0038
 1. 迁移 0042、0043 依赖 0011、0019、0038、0039，按顺序在副本演练后执行。
 2. 抽检种子由谁、在哪里配置（部署配置，不进仓库）；比例默认 0.1、合并窗口默认 02:00，待教研负责人定（ADR 12 #3）。
 3. `admission-recompute` 接调度（ADR 03 / 10）；之前准入降级不会立即反映到掌握与星图（替代 PR B 差异 #7 的说明）。
+   （2026-12-22 订正：每日掌握对账 `mastery-sweep` 会按题目当前的准入重算到，最迟下一轮对账反映；见 `specs/admission-recompute-covered-by-sweep/lessons.md`。2026-12-22 经用户确认：不接调度器。）
 4. 编译器机器人账号作合并请求作者时不在 staff 对应表，按从严规则无法在线签字；是否另设“非 staff 作者”名单。合并请求上的风险标注由谁生成、提交方能否改写也需明确。
 5. 已下架时政不可逆、重新使用须新建一行，草稿版本例外是否合适。
 6. 编译器与审核台对叙述段风险（中 / 高）的口径是否统一。

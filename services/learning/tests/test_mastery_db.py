@@ -1358,3 +1358,31 @@ async def test_recompute_select_sql_unchanged_without_gate(monkeypatch):
     await R.recompute_item(eng, "aya", "SYN-ANY")
     await R.recompute_map(eng, "zhixing", Z1, Z2)
     assert all("platform.student_processing_allowed(" in q for q in spy.sql) and len(spy.sql) == 2
+
+
+@pytest.mark.parametrize("to_admission", ["rejected", "pending_review"])
+async def test_daily_sweep_covers_admission_change(mpools, student, to_admission):
+    """题目撤销准入后没人跑 admission-recompute：每日掌握对账自己就会重算到（specs/admission-recompute-covered-by-sweep）。
+    只留“有当前掌握记录”那一路选人：作答与判分早于对账的回看窗口（lookback），复测任务也先删掉。
+    之后再跑按题重算没有新写入：两条路写出的结果一致。"""
+    app_pool, admin = mpools
+    eng = engine(app_pool)
+    answers = await normal_path(admin, eng, student, upto=4)
+    assert (await current(admin, student))["state"] == "transfer"
+    async with admin.acquire() as c, c.transaction():
+        await c.execute("SET LOCAL session_replication_role = replica")
+        iid = await c.fetchval("SELECT item_id::text FROM platform.attempt WHERE attempt_id = $1::uuid", answers[3][0])
+        await c.execute("UPDATE platform.item SET admission = $2::platform.admission, admitted_at = NULL WHERE subject = 'aya' AND item_id = $1",
+                        iid, to_admission)
+        await c.execute("DELETE FROM platform.retest_task WHERE student_id = $1::uuid", student)
+    # 回看窗口按 now 算：注入时钟放到真实落库时间的 30 天之后，新作答、新判分两路都选不到这名学生
+    now = datetime.now(timezone.utc) + 30 * DAY
+    async with admin.acquire() as c:
+        recent = await c.fetchval("SELECT count(*) FROM platform.attempt WHERE student_id = $1::uuid AND recorded_at >= $2",
+                                  student, now - DAY)
+    assert recent == 0
+    out = await mastery_sweep(eng, subjects=["aya"], now=now)
+    assert out["aya"]["written"] >= 1 and out["aya"].get("failed", 0) == 0
+    assert (await current(admin, student))["state"] == "stable"         # 亮星退回“稳定”，没跑 admission-recompute
+    again = await R.recompute_item(eng, "aya", iid, now=now)
+    assert again["students"] == 1 and again.get("written", 0) == 0

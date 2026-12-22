@@ -15,6 +15,7 @@ review-replace（specs/review-upheld-replacement-grade、specs/review-regrade；
 admission-recompute（4-G 第二部分 PR D）：审核台执行题目准入变化（platform.change_admission）后，读 platform.admission_change_log(since)
 逐题调 recompute_item（KGE-04 已有的按题重算，不改算法）；since 取审核台返回的 recompute_since。库层处理判据（迁移 0059）在就
 跳过退出、删除、没有有效同意的学生，计数多一个 skipped_not_allowed（按学生，有被跳过的才出现；specs/recompute-processing-gate）。
+不进调度器：每日 mastery-sweep 会按题目当前的准入重算到，这条命令只用于要立即生效的时候（specs/admission-recompute-covered-by-sweep）。
 
 掌握对账（KGE-04 第二步，specs/kge-04-mastery-step2/spec.md 第 2 节；learning/mastery/jobs.py）。以只继承 starbuddy_learning 的登录角色运行
 （第一步待人确认 #7）；接入调度器等 ADR 03 / 10。环境变量：
