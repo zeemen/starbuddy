@@ -67,13 +67,18 @@ test('准入表单分页与筛选；第 2 页签字后仍在第 2 页，执行�
   await expect(forms).toHaveCount(50);
   // 差异表不分页：60 题的新增都在
   await expect(page.getByTestId('cv-changes').locator('tr[data-object="item"]')).toHaveCount(60);
+  // 差异表比页面宽：滚动区有角色与名称（引用表格标题），键盘能聚焦、能横向滚动（specs/table-scroll-focus）
+  const region = page.getByRole('region', { name: '与上一已发布版本相比的变化' });
+  await expect(region).toHaveAttribute('tabindex', '0');
+  await region.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
 
   await page.getByRole('link', { name: '下一页' }).click();
   await expect(page).toHaveURL(/item_page=2#h-cv-admission$/);
   await expect(forms).toHaveCount(10);
   await hydrated(page);
-  // 只查准入这一段：差异表的横向滚动区键盘聚焦不到，是原有问题（specs/review-admission-paging/lessons.md 待人确认 1）
-  const axe = await new AxeBuilder({ page }).include('section[aria-labelledby="h-cv-admission"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
 
   // 在第 2 页签一道题、执行：仍在第 2 页，状态更新

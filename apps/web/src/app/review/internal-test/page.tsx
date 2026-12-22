@@ -5,6 +5,7 @@ import { notFound, redirect } from 'next/navigation';
 import { internalTestEnabled } from '../../../internal-test/features.ts';
 import { currentSession } from '../../../lib/review-session.ts';
 import { formatTime, listInternalTestExits } from '../../../lib/review.ts';
+import { TableScroll } from '../TableScroll.tsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,9 +29,9 @@ export default async function InternalTestExitsPage() {
       ) : r.value.items.length === 0 ? (
         <p data-testid="exits-empty">没有退出的档案</p>
       ) : (
-        <div className="table-scroll">
+        <TableScroll captionId="exits-caption">
           <table className="review-table" data-testid="exits-list">
-            <caption>退出内部测试的档案</caption>
+            <caption id="exits-caption">退出内部测试的档案</caption>
             <thead>
               <tr>
                 <th scope="col">学生指针</th><th scope="col">退出时间</th><th scope="col">撤回的同意</th><th scope="col">仍有有效同意</th>
@@ -51,7 +52,7 @@ export default async function InternalTestExitsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
     </main>
   );
