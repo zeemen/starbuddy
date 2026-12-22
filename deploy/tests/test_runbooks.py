@@ -72,7 +72,7 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "up --dsn-env PRIMARY_DSN --target-label staging --to 0074 --confirm staging:up:<个数>:0074" in s33
     assert "一次到 0066" not in t and "最后版本 0066" not in t
     migs = sorted(p.name[:4] for p in (ROOT / "db" / "migrations").glob("*.up.sql"))
-    assert migs[-1] == "0091", "新增迁移后同步手册 3.2、3.3、第 4 节第 7 / 7a / 7b / 7c / 7d / 7e / 7f / 7g 步与核对清单 D2、4-12a、4-12b、4-12c、4-12d、4-12e、4-12f、4-12g、4-12h"
+    assert migs[-1] == "0092", "新增迁移后同步手册 3.2、3.3、第 4 节第 7 / 7a / 7b / 7c / 7d / 7e / 7f / 7g / 7h 步与核对清单 D2、4-12a、4-12b、4-12c、4-12d、4-12e、4-12f、4-12g、4-12h、4-12i"
     for v in migs[66:74]:  # 0067–0074 在 3.3 第 2 步逐个说明
         assert v in s33, v
     assert "0079" in s33 and "执行之前删除的二次确认一律出错" in s33, "0079 与当前 BFF 镜像的依赖写在 3.3 第 2 步"
@@ -93,7 +93,8 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "--to 0088 --confirm staging-replica:up:<个数>:0088" in s32 and "'requested_by_kind', 'SELECT'" in s32
     assert "--to 0089 --confirm staging-replica:up:<个数>:0089" in s32 and "0089 authz" in s32
     assert "--to 0090 --confirm staging-replica:up:<个数>:0090" in s32 and "slip_followup" in s32
-    assert "--confirm staging-replica:up:<个数>:0091" in s32 and "分九批" in s32 and "verification_below_claim" in s32
+    assert "--to 0091 --confirm staging-replica:up:<个数>:0091" in s32 and "verification_below_claim" in s32
+    assert "--confirm staging-replica:up:<个数>:0092" in s32 and "分十批" in s32 and "insight.monthly_live_node" in s32
     # 0085（B12 两人审核）不随 0075–0084：审核台新镜像上线、在职 staff 至少两名之后单独执行（第 7a 步，2026-12-17）
     assert "0085（审核台两人审核" in s33 and "不随这一批" in s33
     assert "--to 0084 --confirm staging:up:<个数>:0084" in s4[step:]
@@ -130,9 +131,15 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "rollout restart" not in tail90 and "retest_task_reason_check" in tail90 and "中止" in tail90
     # 0091（T28 异议流转表加“验证低于判断所述”结案）排在 0090 之后：0090 执行之后单独执行（第 7g 步），镜像不用换、不受部署先后约束
     assert "0091（异议流转表加“验证低于判断所述”结案" in s33 and "不受部署先后约束" in s33
-    tail91 = s4[step91:s4.index("7. **服务间 readyz", step91)]
-    assert "--confirm staging:up:<个数>:0091" in tail91 and "--to 0090 --confirm staging:down:<个数>:0090" in tail91
+    step92 = s4.index("**迁移 0092")
+    tail91 = s4[step91:step92]
+    assert "--to 0091 --confirm staging:up:<个数>:0091" in tail91 and "--to 0090 --confirm staging:down:<个数>:0090" in tail91
     assert "rollout restart" not in tail91 and "verification_below_claim" in tail91 and "中止" in tail91
+    # 0092（月度计划读时复核门槛）排在 0091 之后：0091 执行之后单独执行（第 7h 步），镜像不用换、不受部署先后约束
+    assert "0092（月度计划读时复核门槛" in s33 and "不受部署先后约束" in s33
+    tail92 = s4[step92:s4.index("7. **服务间 readyz", step92)]
+    assert "--confirm staging:up:<个数>:0092" in tail92 and "--to 0091 --confirm staging:down:<个数>:0091" in tail92
+    assert "rollout restart" not in tail92 and "insight.monthly_live_node" in tail92
     assert "这一题的答案家长能看到，也能删掉。" in s4[step:]
     page = (ROOT / "apps" / "web" / "src" / "app" / "onboarding" / "[studentId]" / "page.tsx").read_text(encoding="utf-8")
     assert "这一题的答案家长能看到，也能删掉。" in page, "手册核对的页面提示要与前端一致"
@@ -141,7 +148,7 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     assert "--to 0074" in row311 and "最后版本 0074" in row311, "核对清单 3-11 与手册 3.3 一致"
     row = re.search(r"^\| 4-12a \|([^\n]*)$", cl, re.M)
     assert row and "0075" in row.group(1) and "0076" in row.group(1) and "0077" in row.group(1) and "0078" in row.group(1) and "0079" in row.group(1) and "0080" in row.group(1) and "0081" in row.group(1) and "0082" in row.group(1) and "0083" in row.group(1) and "0084" in row.group(1) and "这一题的答案家长能看到，也能删掉。" in row.group(1)
-    assert cl.index("| 4-12 |") < cl.index("| 4-12a |") < cl.index("| 4-12b |") < cl.index("| 4-12c |") < cl.index("| 4-12d |") < cl.index("| 4-12e |") < cl.index("| 4-12f |") < cl.index("| 4-12g |") < cl.index("| 4-12h |") < cl.index("| 4-13 |")
+    assert cl.index("| 4-12 |") < cl.index("| 4-12a |") < cl.index("| 4-12b |") < cl.index("| 4-12c |") < cl.index("| 4-12d |") < cl.index("| 4-12e |") < cl.index("| 4-12f |") < cl.index("| 4-12g |") < cl.index("| 4-12h |") < cl.index("| 4-12i |") < cl.index("| 4-13 |")
     row85 = re.search(r"^\| 4-12b \|([^\n]*)$", cl, re.M).group(1)
     assert "0085" in row85 and "至少两名" in row85 and "--to 0085 --confirm staging:up:<个数>:0085" in row85
     row86 = re.search(r"^\| 4-12c \|([^\n]*)$", cl, re.M).group(1)
@@ -155,7 +162,9 @@ def test_first_deploy_migrates_to_0074_then_0075_after_web():
     row90 = re.search(r"^\| 4-12g \|([^\n]*)$", cl, re.M).group(1)
     assert "0090" in row90 and "0089 已执行" in row90 and "--to 0090 --confirm staging:up:<个数>:0090" in row90 and "slip_followup" in row90
     row91 = re.search(r"^\| 4-12h \|([^\n]*)$", cl, re.M).group(1)
-    assert "0091" in row91 and "0090 已执行" in row91 and "staging:up:<个数>:0091" in row91 and "verification_below_claim" in row91
+    assert "0091" in row91 and "0090 已执行" in row91 and "--to 0091 --confirm staging:up:<个数>:0091" in row91 and "verification_below_claim" in row91
+    row92 = re.search(r"^\| 4-12i \|([^\n]*)$", cl, re.M).group(1)
+    assert "0092" in row92 and "0091 已执行" in row92 and "staging:up:<个数>:0092" in row92 and "insight.monthly_live_node" in row92
 
 
 def test_rehearsal_targets_replica_with_tls():

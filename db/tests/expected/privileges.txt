@@ -625,6 +625,7 @@ func|insight.monthly_gap_band(numeric)|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.monthly_int(jsonb,integer,integer)|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.monthly_keys(jsonb,text[])|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.monthly_live_claim(uuid,text,text,integer,text)|starbuddy_authz|EXECUTE|SUPERUSER
+func|insight.monthly_live_node(uuid,jsonb,text[])|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.monthly_live_student_plan(jsonb,uuid,text)|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.monthly_num(jsonb,numeric)|starbuddy_authz|EXECUTE|SUPERUSER
 func|insight.monthly_plan_entitled(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
