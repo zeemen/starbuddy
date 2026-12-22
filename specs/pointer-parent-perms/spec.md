@@ -1,6 +1,6 @@
 # 快照热切换：上级目录权限逐级核对
 
-状态：2026-12-22 起草，待确认。
+状态：2026-12-22 起草，同日用户确认核对范围用甲（指针文件和快照目录都查），已实现。
 来源：`specs/kge06-weekly-revision/lessons.md` 待人确认 8；`specs/pending-human-inventory/inventory.md` 同一条。
 只改知识服务载入页面快照前的路径核对与测试。不触 `[NEEDS-HUMAN]`。
 
@@ -41,5 +41,5 @@ staging 的 `/run/snapshot` 上级只有 `/` 和 `/run`，一般是 755，应当
 - 去掉或放宽各项核对时，单测会失败；知识服务全部测试与 `make check-fast` 通过。
 - `services/knowledge/README.md` 写明新要求，并给出排查命令（`namei -l <路径>`）。
 
-## 五、待确认
-1. 核对范围用甲还是乙（默认甲）。
+## 五、已确认
+1. 核对范围用甲（2026-12-22）。
