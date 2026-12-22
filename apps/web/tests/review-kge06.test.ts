@@ -8,21 +8,45 @@ import { BUMP_LABEL, LAYER_LABEL, ROLE_LABEL, TAG_RESULT_LABEL, isConfidence, is
 
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
-test('开关：缺省关；只在 dev / test 能开（别的环境设了即报错）；不认识的名字报错（与后端一致）', () => {
-  assert.equal(reviewFeatures({}).size, 0);
-  assert.equal(reviewFeatures({ STARBUDDY_ENV: 'test' }).size, 0);
-  assert.equal(reviewFeatures({ STARBUDDY_ENV: 'production', STARBUDDY_REVIEW_FEATURES: ' , ' }).size, 0);  // 空 = 全关
-  for (const env of ['staging', 'pilot', 'production', '']) {
-    assert.throws(() => reviewFeatures({ STARBUDDY_ENV: env, STARBUDDY_REVIEW_FEATURES: 'tag_worklist' }), /dev \/ test/, env);
-  }
-  assert.throws(() => reviewFeatures({ STARBUDDY_REVIEW_FEATURES: 'tag_worklist' }));  // 没有环境 = 正式环境
-  for (const bad of ['tag-worklist', 'tag_worklist,everything', 'TAG_WORKLIST']) {
-    assert.throws(() => reviewFeatures({ STARBUDDY_ENV: 'dev', STARBUDDY_REVIEW_FEATURES: bad }), /不认识/, bad);
-  }
-  const on = reviewFeatures({ STARBUDDY_ENV: 'dev', STARBUDDY_REVIEW_FEATURES: ' tag_worklist ,revision_preflight' });
-  assert.deepEqual([...on].sort(), ['revision_preflight', 'tag_worklist']);
-  assert.ok(reviewFeatureEnabled('revision_preflight', { STARBUDDY_ENV: 'test', STARBUDDY_REVIEW_FEATURES: 'revision_preflight' }));
-  assert.ok(!reviewFeatureEnabled('tag_worklist', { STARBUDDY_ENV: 'test', STARBUDDY_REVIEW_FEATURES: 'revision_preflight' }));
+/** 收走 console.error 的输出，返回写了哪些行（误设告警写标准错误） */
+function captured(fn: () => void): string[] {
+  const lines: string[] = [];
+  const real = console.error;
+  console.error = (...args: unknown[]) => { lines.push(args.map(String).join(' ')); };
+  try { fn(); } finally { console.error = real; }
+  return lines;
+}
+
+test('开关：缺省关；dev / test 正常打开；dev / test 里不认识的名字报错（与后端一致）；这几种都不记日志', () => {
+  const lines = captured(() => {
+    assert.equal(reviewFeatures({}).size, 0);
+    assert.equal(reviewFeatures({ STARBUDDY_ENV: 'test' }).size, 0);
+    assert.equal(reviewFeatures({ STARBUDDY_ENV: 'production', STARBUDDY_REVIEW_FEATURES: ' , ' }).size, 0);  // 空 = 全关
+    for (const bad of ['tag-worklist', 'tag_worklist,everything', 'TAG_WORKLIST']) {
+      assert.throws(() => reviewFeatures({ STARBUDDY_ENV: 'dev', STARBUDDY_REVIEW_FEATURES: bad }), /不认识/, bad);
+    }
+    const on = reviewFeatures({ STARBUDDY_ENV: 'dev', STARBUDDY_REVIEW_FEATURES: ' tag_worklist ,revision_preflight' });
+    assert.deepEqual([...on].sort(), ['revision_preflight', 'tag_worklist']);
+    assert.ok(reviewFeatureEnabled('revision_preflight', { STARBUDDY_ENV: 'test', STARBUDDY_REVIEW_FEATURES: 'revision_preflight' }));
+    assert.ok(!reviewFeatureEnabled('tag_worklist', { STARBUDDY_ENV: 'test', STARBUDDY_REVIEW_FEATURES: 'revision_preflight' }));
+  });
+  assert.deepEqual(lines, []);
+});
+
+test('误设（dev / test 以外设了）：不报错、一律按关；每个进程只记一条告警，只写变量名不写取值', () => {
+  const lines = captured(() => {
+    for (const env of ['staging', 'pilot', 'production', '', undefined]) {
+      for (const value of ['tag_worklist', 'tag_worklist,revision_preflight', 'synthetic-typo']) {
+        const e = { STARBUDDY_ENV: env, STARBUDDY_REVIEW_FEATURES: value };
+        assert.equal(reviewFeatures(e).size, 0, `${env} ${value}`);
+        for (const f of REVIEW_FEATURES) assert.ok(!reviewFeatureEnabled(f, e), `${env} ${f}`);
+      }
+    }
+  });
+  assert.equal(lines.length, 1);
+  const { ts, ...rest } = JSON.parse(lines[0]!) as Record<string, unknown>;
+  assert.ok(!Number.isNaN(Date.parse(String(ts))));
+  assert.deepEqual(rest, { level: 'warning', service: 'web', event: 'flag_ignored', reason: 'env_not_allowed', detail: 'STARBUDDY_REVIEW_FEATURES' });
 });
 
 test('功能名与后端 REVIEW_CONSOLE_FEATURES 一致', () => {
