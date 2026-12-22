@@ -9,7 +9,7 @@ import {
   LAYER_LABEL, ROLE_LABEL, STATUS_LABEL, SUBJECTS, TAG_RESULT_LABEL, isConfidence, isSubject, isVersionId, listTagCandidates,
   worklistQuery, type SubjectCode,
 } from '../../../lib/review.ts';
-import { ActionForm } from '../ActionForm.tsx';
+import { Worklist, WorklistForm } from '../Worklist.tsx';
 import { decideTagAction } from '../actions.ts';
 
 export const dynamic = 'force-dynamic';
@@ -42,6 +42,7 @@ export default async function TagCandidatesPage({ searchParams }: { searchParams
           </a>
         ))}
       </nav>
+      <Worklist action={decideTagAction} labels={TAG_RESULT_LABEL}>
       {!r.ok ? (
         <p className="review-result error">读取失败（{r.problem.code}）</p>
       ) : r.value.items.length === 0 ? (
@@ -68,7 +69,7 @@ export default async function TagCandidatesPage({ searchParams }: { searchParams
                     <td><code>{c.node_id}</code>{c.node_name ? ` · ${c.node_name}` : ''}</td>
                     <td>{LAYER_LABEL[c.layer] ?? c.layer}<span className="muted">（{c.tagger_version}{c.model_version ? `；${c.model_version}` : ''}）</span></td>
                     <td>
-                      <ActionForm action={decideTagAction} labels={TAG_RESULT_LABEL} testId={`decide-${c.id}`}>
+                      <WorklistForm entryId={c.id} label={`${c.item_id} · ${c.node_name ?? c.node_id}`} testId={`decide-${c.id}`}>
                         <input type="hidden" name="candidate" value={c.id} />
                         <button type="submit" name="decision" value="accept">接受 {c.node_id}</button>{' '}
                         <button type="submit" name="decision" value="reject">驳回 {c.node_id}</button>
@@ -83,7 +84,7 @@ export default async function TagCandidatesPage({ searchParams }: { searchParams
                             <button type="submit" name="decision" value="relabel">改标</button>
                           </>
                         ) : null}
-                      </ActionForm>
+                      </WorklistForm>
                     </td>
                   </tr>
                 ))}
@@ -92,6 +93,7 @@ export default async function TagCandidatesPage({ searchParams }: { searchParams
           </div>
         </>
       )}
+      </Worklist>
       <p>
         {paged ? <><a href={link({ after_confidence: undefined, after_id: undefined })}>回到第一页</a>{' '}</> : null}
         {r.ok && r.value.next ? (

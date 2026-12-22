@@ -515,7 +515,9 @@ test('控制线：待签列表里有控制线草稿 → 两名教研各批准一
   await hydrated(page);
   const form = page.getByTestId(`policy-record-${CL_LINE}`);
   await form.getByRole('button', { name: '批准' }).click();
-  await expect(form.getByRole('status')).toHaveAttribute('data-code', 'signed');
+  // 成功写在页面级提示里（specs/review-done-notice）；第一名批准后这条还在列表里
+  await expect(page.getByTestId('worklist-notice')).toHaveText('控制线 · batch_1 · quota_allocation · 98.5：已签字');
+  await expect(item).toHaveAttribute('data-approvals', '1');
 
   const other = await browser.newContext();
   const p2 = await other.newPage();
@@ -528,6 +530,8 @@ test('控制线：待签列表里有控制线草稿 → 两名教研各批准一
   // 第二名批准即发布：页面重新渲染，这条控制线从待签列表里消失（表单随之消失）
   await p2.getByTestId(`policy-record-${CL_LINE}`).getByRole('button', { name: '批准' }).click();
   await expect(p2.locator('li[data-object="control_line"]')).toHaveCount(0);
+  await expect(p2.getByTestId('worklist-notice')).toHaveText('控制线 · batch_1 · quota_allocation · 98.5：已发布');
+  await axe(p2);
   await p2.reload();
   await expect(p2.locator('li[data-object="control_line"]')).toHaveCount(0);
   await other.close();

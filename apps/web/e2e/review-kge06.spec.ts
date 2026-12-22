@@ -123,10 +123,20 @@ test('低置信工作单：按置信度升序；接受与改标后候选状态�
 
   // 接受最没把握的那条（草稿版本：写回题目标签）
   const f3 = page.getByTestId(`decide-${C3}`);
+  // 矮窗口：处理靠下的行时页面已滚动，提示粘在视口顶部，不用滚回去也看得见
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.width, height: 260 });
   await f3.getByRole('button', { name: '接受 MORAL.KX.T.A' }).click();
   // 成功后页面重新渲染，已处理的候选从工作单里消失（这一行与它的结果区一起卸载）
   await expect(rows).toHaveCount(2);
   await expect(page.locator(`tr[data-candidate="${C3}"]`)).toHaveCount(0);
+  // 行没了，页面级提示写明是哪一条、什么结果（specs/review-done-notice）
+  const notice = page.getByTestId('worklist-notice');
+  await expect(notice).toHaveText('SYN-K6E-I2 · 合成节点甲：已处理：已写回草稿版本的题目标签');
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.setViewportSize(viewport);
+  await axe(page);
   expect(state(C3)).toBe(`accepted|${K6}`);
   expect(psql(`SELECT main_node_id || '|' || tag_source FROM kge.item_tag WHERE map_version_id = '${VD}' AND item_id = 'SYN-K6E-I2'`).trim())
     .toBe('MORAL.KX.T.A|human');
@@ -136,9 +146,21 @@ test('低置信工作单：按置信度升序；接受与改标后候选状态�
   await hydrated(page);
   await expect(rows).toHaveCount(2);
   const f1 = page.getByTestId(`decide-${C1}`);
+  await expect(notice).toHaveText('');  // 刷新后不留旧提示
+  // 失败：把改标目标换成已处理的 C3，后端拒绝——提示在这一行，页面级提示不出现，候选仍待处理
+  await f1.getByLabel('改标为').evaluate((el, id) => { (el as HTMLSelectElement).options[0]!.value = id; }, C3);
+  await f1.getByRole('button', { name: '改标' }).click();
+  await expect(f1.getByRole('status')).toHaveAttribute('data-code', /^[A-Z_]+$/);
+  await expect(f1.getByRole('status')).not.toHaveText('');
+  await expect(notice).toHaveText('');
+  await expect(page.locator('form.review-form [role="status"]:not([data-code=""])')).toHaveCount(1);  // 别的行没有
+  expect(state(C1)).toBe('open|-');
+  await page.reload();
+  await hydrated(page);
   await f1.getByLabel('改标为').selectOption(C2);
   await f1.getByRole('button', { name: '改标' }).click();
   await expect(page.getByTestId('tag-empty')).toBeVisible();  // 两条都已处理
+  await expect(notice).toHaveText('SYN-K6E-I1 · 合成节点甲：已处理：已写回草稿版本的题目标签');  // 列表变空，提示还在
   expect(state(C2)).toBe(`accepted|${K6}`);
   expect(state(C1)).toBe(`rejected|${K6}`);
   await page.reload();

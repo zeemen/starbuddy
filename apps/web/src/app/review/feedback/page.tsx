@@ -9,7 +9,7 @@ import {
   FEEDBACK_CATEGORY_NAME, FEEDBACK_RESULT_LABEL, FEEDBACK_SOURCE_LABEL, FEEDBACK_STATUSES, FEEDBACK_STATUS_LABEL, feedbackQuery, formatTime,
   isCursor, isFeedbackStatus, isVersionId, listFeedback, type FeedbackFilter,
 } from '../../../lib/review.ts';
-import { ActionForm } from '../ActionForm.tsx';
+import { Worklist, WorklistForm } from '../Worklist.tsx';
 import { feedbackStatusAction } from '../actions.ts';
 
 export const dynamic = 'force-dynamic';
@@ -37,6 +37,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
           <a key={s} href={link({ status: s })} aria-current={s === status ? 'page' : undefined}>{FEEDBACK_STATUS_LABEL[s]}</a>
         ))}
       </nav>
+      <Worklist action={feedbackStatusAction} labels={FEEDBACK_RESULT_LABEL}>
       {!r.ok ? (
         <p className="review-result error">读取失败（{r.problem.code}）</p>
       ) : r.value.items.length === 0 ? (
@@ -61,7 +62,8 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
                   <td>{x.route_template ? <code>{x.route_template}</code> : '—'}</td>
                   <td>{x.student_ref ? <code>{x.student_ref}</code> : '—'}</td>
                   <td>
-                    <ActionForm action={feedbackStatusAction} labels={FEEDBACK_RESULT_LABEL} testId={`feedback-status-${x.id}`}>
+                    <WorklistForm entryId={x.id} testId={`feedback-status-${x.id}`}
+                      label={`${formatTime(x.created_at)} · ${FEEDBACK_CATEGORY_NAME[x.category] ?? x.category}`}>
                       <input type="hidden" name="feedback" value={x.id} />
                       <label htmlFor={`fs-${x.id}`}>状态</label>{' '}
                       <select id={`fs-${x.id}`} name="status" defaultValue={x.status}>
@@ -69,7 +71,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
                       </select>{' '}
                       <button type="submit">改状态</button>
                       {x.status_changed_at ? <span className="muted">（{formatTime(x.status_changed_at)} 改过）</span> : null}
-                    </ActionForm>
+                    </WorklistForm>
                   </td>
                 </tr>
               ))}
@@ -77,6 +79,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
           </table>
         </div>
       )}
+      </Worklist>
       <p>
         {paged ? <><a href={link({ status })}>回到第一页</a>{' '}</> : null}
         {r.ok && r.value.next ? (

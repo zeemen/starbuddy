@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { currentSession } from '../../../lib/review-session.ts';
 import { POLICY_OBJECT_LABEL, RESULT_LABEL, STATUS_LABEL, formatTime, isCity, listPolicy } from '../../../lib/review.ts';
-import { ActionForm } from '../ActionForm.tsx';
+import { Worklist, WorklistForm } from '../Worklist.tsx';
 import { signPolicyRecordAction } from '../actions.ts';
 
 export const dynamic = 'force-dynamic';
@@ -41,24 +41,26 @@ export default async function PolicyPage({ searchParams }: { searchParams: Promi
             </table>
           )}
           <h2>待签的来源文件、招录行、学校、控制线</h2>
+          <Worklist action={signPolicyRecordAction} labels={RESULT_LABEL}>
           {r.value.drafts.length === 0 ? <p data-testid="no-policy-drafts">没有待签的记录</p> : (
             <ul className="review-list" data-testid="policy-drafts">
               {r.value.drafts.map((x) => (
                 <li key={x.id} data-object={x.object_type} data-approvals={x.approvals}>
                   <p>{POLICY_OBJECT_LABEL[x.object_type] ?? x.object_type} · <code>{x.city}</code>{x.cohort ? ` ${x.cohort}` : ''} · {x.label}
                     {' '}· 已有 {x.approvals} / 2 名批准 · 摘要 <code>{x.digest.slice(0, 12)}</code></p>
-                  <ActionForm action={signPolicyRecordAction} labels={RESULT_LABEL} testId={`policy-record-${x.id}`}>
+                  <WorklistForm entryId={x.id} label={`${POLICY_OBJECT_LABEL[x.object_type] ?? x.object_type} · ${x.label}`} testId={`policy-record-${x.id}`}>
                     <input type="hidden" name="object_id" value={x.id} />
                     <input type="hidden" name="object_type" value={x.object_type} />
                     <input type="hidden" name="expected_digest" value={x.digest} />
                     {x.approvals >= 1 ? <p className="muted">你若批准，就是第二名：库会在同一步发布；发布被拒时整笔回滚，你的签字不会保存。</p> : null}
                     <button type="submit" name="decision" value="approved">批准</button>{' '}
                     <button type="submit" name="decision" value="rejected">驳回</button>
-                  </ActionForm>
+                  </WorklistForm>
                 </li>
               ))}
             </ul>
           )}
+          </Worklist>
         </>
       )}
     </main>

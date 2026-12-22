@@ -163,6 +163,11 @@ a { color: inherit; }
 .review-form button, .review-form select, .review-form input { font: inherit; min-height: 44px; }
 .review-result { min-height: 1.5em; }
 .review-result.error { font-weight: 700; }
+/* 待处理列表的页面级提示（specs/review-done-notice）：粘在视口顶部，处理靠下的条目时也看得见；控件留出滚动边距，键盘聚焦时不被它盖住 */
+.worklist-notice { position: sticky; top: 0; z-index: 1; margin: 0; background: var(--bg); overflow-wrap: anywhere; }
+.worklist-notice:not(:empty) { border: 1px solid currentColor; border-radius: 4px; padding: 8px 12px; }
+.worklist-notice.error { font-weight: 700; }
+.worklist :is(a, button, select, input) { scroll-margin-top: 96px; }
 .answer-text { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; margin: 0.5em 0; padding: 0.5em; border: 1px solid currentColor; }
 .review-list { list-style: none; padding: 0; }
 .payload { font-size: 0.8rem; white-space: pre-wrap; }
