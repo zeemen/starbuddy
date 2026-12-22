@@ -20,6 +20,8 @@ import { internalTestEnabled } from '../../internal-test/features.ts';
 export interface ActionState {
   code: string;
   detail?: string;
+  /** 待处理列表（Worklist）用：处理的是哪一条。条目离开列表后，页面级提示靠它写明是哪一条 */
+  entry?: { id: string; label: string };
 }
 
 const INVALID: ActionState = { code: 'INVALID_PARAMETER' };
@@ -27,6 +29,9 @@ const text = (f: FormData, k: string): string => {
   const v = f.get(k);
   return typeof v === 'string' ? v : '';
 };
+
+/** 条目名由列表页放在表单里、原样带回，只作显示 */
+const entryOf = (f: FormData, id: string): Pick<ActionState, 'entry'> => ({ entry: { id, label: text(f, 'entry_label').slice(0, 200) } });
 
 const staff = currentSession;
 
@@ -316,7 +321,9 @@ export async function signPolicyRecordAction(_: ActionState | null, f: FormData)
   if (!isVersionId(id) || !isPolicyRecordType(type) || !isDigest(digest) || !isDecision(decision)) {
     return INVALID;
   }
-  return doneAt(await signPolicyRecord(who, id, { object_type: type, decision, expected_digest: digest }), 'signed', '/review/policy');
+  const r = await signPolicyRecord(who, id, { object_type: type, decision, expected_digest: digest });
+  // 第二名批准时库在同一步发布，记录随即离开待签列表：提示“已发布”，不是“已签字”
+  return { ...doneAt(r, r.ok && r.value.status === 'published' ? 'published' : 'signed', '/review/policy'), ...entryOf(f, id) };
 }
 
 // ---------- 官方来源清单（迁移 0048）：新增（或重新启用）、下线。是否有 policy_source_admin、主机名是否合格都由库函数核对 ----------
@@ -347,12 +354,10 @@ export async function decideTagAction(_: ActionState | null, f: FormData): Promi
   const decision = text(f, 'decision');
   const target = text(f, 'target_id');
   if (!isVersionId(candidate) || !isTagDecision(decision)) return INVALID;
-  if (decision === 'relabel' && !isVersionId(target)) return INVALID;  // 接受、驳回时忽略改标下拉框
+  if (decision === 'relabel' && !isVersionId(target)) return { ...INVALID, ...entryOf(f, candidate) };  // 接受、驳回时忽略改标下拉框
   const body = decision === 'relabel' ? { decision, target_id: target } : { decision };
   const r = await decideTag(who, candidate, body);
-  if (!r.ok) return { code: r.problem.code, detail: r.problem.detail };
-  revalidatePath('/review/tag-candidates');
-  return { code: r.value.status };
+  return { ...doneAt(r, r.ok ? r.value.status : '', '/review/tag-candidates'), ...entryOf(f, candidate) };
 }
 
 /** LT-06 反馈改状态（new / triaged / closed）。开关关着时不调后端（后端同样不注册接口）；改的人由库记下 */
@@ -363,10 +368,7 @@ export async function feedbackStatusAction(_: ActionState | null, f: FormData): 
   const id = text(f, 'feedback');
   const status = text(f, 'status');
   if (!isVersionId(id) || !isFeedbackStatus(status)) return INVALID;
-  const r = await setFeedbackStatus(who, id, status);
-  if (!r.ok) return { code: r.problem.code, detail: r.problem.detail };
-  revalidatePath('/review/feedback');
-  return { code: 'status_changed' };
+  return { ...doneAt(await setFeedbackStatus(who, id, status), 'status_changed', '/review/feedback'), ...entryOf(f, id) };
 }
 
 export async function signPageAction(_: ActionState | null, f: FormData): Promise<ActionState> {

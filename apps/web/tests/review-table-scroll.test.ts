@@ -10,8 +10,8 @@ const COMPONENT = 'TableScroll.tsx';
 /** 直接写 .table-scroll 的文件 → 理由（每行必有的链接或控件，键盘能进入滚动区）；值是源码里那个元素的标记 */
 const HAS_CONTROLS: Record<string, string> = {
   'queue/page.tsx': '<td><a href={`/review/queue/${t.id}`}>',  // 每行一个“查看任务”链接
-  'feedback/page.tsx': '<ActionForm action={feedbackStatusAction}',  // 每行一个改状态表单
-  'tag-candidates/page.tsx': '<ActionForm action={decideTagAction}',  // 每行一个处理表单
+  'feedback/page.tsx': '<WorklistForm entryId={x.id}',  // 每行一个改状态表单
+  'tag-candidates/page.tsx': '<WorklistForm entryId={c.id}',  // 每行一个处理表单
 };
 /** 必须经 TableScroll 的文件 → 标题 id（源码写法） */
 const USES: Record<string, string> = {

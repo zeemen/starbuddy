@@ -4,7 +4,8 @@
 import { useActionState, useEffect, useState, type ReactNode } from 'react';
 import type { ActionState } from './actions.ts';
 
-const OK = new Set(['saved', 'signed', 'published', 'retired', 'change_signed', 'taken', 'released', 'resolved', 'applied', 'recorded',
+/** 当成功显示的提示码（Worklist 共用） */
+export const RESULT_OK = new Set(['saved', 'signed', 'published', 'retired', 'change_signed', 'taken', 'released', 'resolved', 'applied', 'recorded',
   'source_added', 'source_retired', 'written', 'status_changed', 'submitted', 'saved_submitted']);
 
 export function ActionForm({
@@ -24,7 +25,7 @@ export function ActionForm({
   return (
     <form action={formAction} className="review-form" data-testid={testId} aria-busy={pending} data-hydrated={hydrated ? 'true' : undefined}>
       {children}
-      <p role="status" className={state && !OK.has(state.code) ? 'review-result error' : 'review-result'} data-code={state?.code ?? ''}>
+      <p role="status" className={state && !RESULT_OK.has(state.code) ? 'review-result error' : 'review-result'} data-code={state?.code ?? ''}>
         {label}
         {state?.detail ? `：${state.detail}` : ''}
       </p>
