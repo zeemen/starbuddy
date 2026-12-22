@@ -25,6 +25,7 @@ REPO = HERE.parents[1]
 CFG, EV, G, BKT, W, CON = ("learning/mastery/config.py", "learning/mastery/evidence.py", "learning/mastery/gates.py",
                            "learning/mastery/bkt.py", "learning/mastery/write.py", "learning/mastery/consistency.py")
 ST, R, SV, JB = "learning/mastery/store.py", "learning/mastery/recompute.py", "learning/service.py", "learning/jobs.py"
+SWEEP = "learning/mastery/jobs.py"
 API, ROUTES, APP = "learning/mastery/api.py", "learning/mastery_routes.py", "learning/app.py"
 PF, RD, QT = "learning/mastery/profile.py", "learning/mastery/render.py", "learning/mastery/quotes.py"
 DB_TESTS = ["tests/test_mastery_store.py", "tests/test_mastery_db.py", "tests/test_mastery_api.py", "tests/test_mastery_profile_db.py",
@@ -326,6 +327,8 @@ DB_MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "处理判据：按题重算选人不过滤": [(R, '            + (", " + processing.FILTER_SQL.format(col="student_id") if gate else "")\n', "")],
     "处理判据：地图重算选人不过滤": [(R, "        if gate and not r[1]:", "        if False:")],
     "处理判据：按题重算判据写反": [(R, "        if allowed and not allowed[0]:", "        if allowed and allowed[0]:")],
+    # 准入变化靠每日对账反映，前提是对账选“有当前掌握记录”的全部学生（specs/admission-recompute-covered-by-sweep）
+    "对账不选有当前掌握记录的学生": [(SWEEP, "AND is_current AND node_id IS NOT NULL\n               UNION", "AND is_current AND node_id IS NULL\n               UNION")],
 }
 
 
