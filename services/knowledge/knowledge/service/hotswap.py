@@ -3,7 +3,7 @@
 封测期修订按周发布，每周换一次页面快照不应重启知识服务。做法：
 - 快照目录仍不可变（knowledge.compiler.snapshot：换提交就换目录）。部署方把“当前快照目录”的绝对路径写进一个指针文件
   （KNOWLEDGE_PAGE_SNAPSHOT_POINTER），换快照时先导出新目录、再改指针文件（先写同目录临时文件再 rename 覆盖）、再给进程发 SIGHUP；
-  指针文件与它所在目录不能对属组或其他用户可写，路径不能含 `..`；配置了 KNOWLEDGE_PAGE_SNAPSHOT_ROOT 时目标解析后必须在根目录里；
+  指针文件与它所在目录不能对属组或其他用户可写，指针文件与快照目录的上级目录逐级核对（specs/pointer-parent-perms），路径不能含 `..`；配置了 KNOWLEDGE_PAGE_SNAPSHOT_ROOT 时目标解析后必须在根目录里；
 - 重新载入在线程里做（不占事件循环），与启动时同一套逐页核对（knowledge.service.pages.load_snapshot_dir：manifest 逐页 sha256、
   头部一致、页面体检、无符号链接、无组可写）；manifest.json 只读一次（O_NOFOLLOW + fstat），验签与解析用同一份字节；
 - 全部通过才切换：一次引用赋值（ToolCore.pages），正在处理的请求已在开头取走旧快照，不会读到半新半旧；
@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from .pages import PageSnapshot, SnapshotLoadError, load_snapshot_dir, read_safe
+from .pages import PageSnapshot, SnapshotLoadError, check_ancestors, load_snapshot_dir, read_safe
 
 log = logging.getLogger("starbuddy.knowledge.snapshot")
 
@@ -82,7 +82,7 @@ def verifier_for(key: str | None) -> ManifestVerifier:
 
 def read_pointer(path: Path) -> Path:
     """指针文件：一行快照目录的绝对路径，不能含 `..` 段。指针文件本身不能是符号链接、不能对属组或其他用户可写
-    （O_NOFOLLOW 打开后对描述符核对）；它所在的目录也不能对属组或其他用户可写（否则别人能把它换掉）。
+    （O_NOFOLLOW 打开后对描述符核对）；它所在的目录也不能对属组或其他用户可写（否则别人能把它换掉），再往上逐级核对（check_ancestors）。
     部署方改指针时先写同目录的临时文件、再 rename 覆盖（原子替换，读的一方不会读到半行）。"""
     try:
         parent = os.stat(path.parent)
@@ -90,6 +90,7 @@ def read_pointer(path: Path) -> Path:
         raise SnapshotLoadError("快照指针文件读不了") from None
     if parent.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
         raise SnapshotLoadError("快照指针文件所在目录对属组或其他用户可写")
+    check_ancestors(path)
     raw = read_safe(path, "快照指针文件读不了")
     if len(raw) > MAX_POINTER_BYTES or b"\0" in raw:
         raise SnapshotLoadError("快照指针文件格式不对")
@@ -144,6 +145,7 @@ class SnapshotSwapper:
         """同步载入并核对（启动时直接调用，失败即拒绝启动；运行中由 reload 放进线程里调用）。
         manifest.json 只读一次（O_NOFOLLOW + fstat）：验签、解析与之后的核对都用这同一份字节"""
         d = within_root(Path(root), self.snapshot_root)
+        check_ancestors(d)
         manifest_raw = read_safe(d / "manifest.json", "页面快照缺少 manifest.json")
         self.verifier.verify(d, manifest_raw)
         return load_snapshot_dir(d, lexicon=self.lexicon, manifest_raw=manifest_raw)

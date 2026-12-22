@@ -197,6 +197,128 @@ async def test_pointer_file(tmp_path, lexicon):
     assert await SnapshotSwapper(Core(), UnsignedVerifier(), lexicon=lexicon).reload() is False
 
 
+def foreign(path: Path, monkeypatch) -> None:
+    """让 path 既不归 root 也不归服务自己的用户：root 跑测试时改属主，否则把服务的用户换成别的"""
+    if os.geteuid() == 0:
+        os.chown(path, 54321, -1, follow_symlinks=False)
+    else:
+        uid = os.geteuid()
+        monkeypatch.setattr(os, "geteuid", lambda: uid + 1)
+
+
+@pytest.fixture
+def tree(tmp_path):
+    """top/mid/ptr/current 指向 top/mid/snaps/a；各级目录都是 0755"""
+    mid = tmp_path / "top" / "mid"
+    (mid / "ptr").mkdir(parents=True)
+    (mid / "snaps").mkdir()
+    for d in (tmp_path / "top", mid, mid / "ptr", mid / "snaps"):
+        os.chmod(d, 0o755)
+    snap = snap_dir(mid / "snaps" / "a", A)
+    ptr = mid / "ptr" / "current"
+    ptr.write_text(f"{snap}\n", encoding="utf-8")
+    return tmp_path / "top", ptr, snap
+
+
+@pytest.mark.parametrize("mode", [0o775, 0o757, 0o777])
+@pytest.mark.parametrize("level", ["top", "top/mid"])
+def test_any_writable_ancestor_is_rejected(tree, tmp_path, lexicon, level, mode):
+    """上级目录任一级对属组或其他用户可写：整个子目录能被换掉，指针文件与快照目录都拒绝；说明里不含路径"""
+    _, ptr, snap = tree
+    sw = SnapshotSwapper(Core(), UnsignedVerifier(), pointer=ptr, lexicon=lexicon)
+    assert read_pointer(ptr) == snap and sw.load(snap).commit == A
+    os.chmod(tmp_path / level, mode)
+    for call in (lambda: read_pointer(ptr), lambda: sw.load(snap)):
+        with pytest.raises(SnapshotLoadError, match="上级目录") as e:
+            call()
+        assert str(tmp_path) not in str(e.value)
+
+
+def test_snapshot_parent_directory_is_checked(tree, lexicon):
+    """快照目录直接所在的目录可写：只影响快照，指针文件照常能读"""
+    _, ptr, snap = tree
+    os.chmod(snap.parent, 0o775)
+    assert read_pointer(ptr) == snap
+    with pytest.raises(SnapshotLoadError, match="上级目录"):
+        SnapshotSwapper(Core(), UnsignedVerifier(), lexicon=lexicon).load(snap)
+
+
+def test_replaced_pointer_directory_is_rejected(tree, tmp_path):
+    """规格第一节的复现：上级目录可写，别人把指针目录改名、换上自己的（权限都合格）"""
+    _, ptr, _ = tree
+    mid = ptr.parent.parent
+    os.chmod(mid, 0o777)
+    ptr.parent.rename(mid / "old")
+    ptr.parent.mkdir(mode=0o755)
+    ptr.write_text("/srv/kge/evil\n", encoding="utf-8")
+    with pytest.raises(SnapshotLoadError, match="上级目录"):
+        read_pointer(ptr)
+
+
+def test_sticky_ancestor_needs_trusted_owner(tree, lexicon, monkeypatch):
+    """带粘滞位的公共目录（如 /tmp）：下一级归 root 或服务自己才可以；指针文件直接所在的目录没有这个例外"""
+    top, ptr, snap = tree
+    sw = SnapshotSwapper(Core(), UnsignedVerifier(), lexicon=lexicon)
+    os.chmod(top, 0o1777)
+    assert read_pointer(ptr) == snap and sw.load(snap).commit == A
+    os.chmod(ptr.parent, 0o1777)
+    with pytest.raises(SnapshotLoadError, match="所在目录"):
+        read_pointer(ptr)
+    os.chmod(ptr.parent, 0o755)
+    foreign(top / "mid", monkeypatch)
+    for call in (lambda: read_pointer(ptr), lambda: sw.load(snap)):
+        with pytest.raises(SnapshotLoadError, match="上级目录"):
+            call()
+
+
+def test_sticky_snapshot_parent_checks_the_snapshot_owner(tree, lexicon, monkeypatch):
+    """快照目录直接放在粘滞目录下：快照目录自己的属主也要核对"""
+    _, _, snap = tree
+    sw = SnapshotSwapper(Core(), UnsignedVerifier(), lexicon=lexicon)
+    os.chmod(snap.parent, 0o1777)
+    assert sw.load(snap).commit == A
+    foreign(snap, monkeypatch)
+    with pytest.raises(SnapshotLoadError, match="上级目录"):
+        sw.load(snap)
+
+
+def test_symlinked_ancestors_are_followed_and_checked(tree, tmp_path, lexicon):
+    """中间的符号链接可以用，但要跟着走：链接所在的目录、链接再指到的链接、目标路径上的目录都查"""
+    top, ptr, snap = tree
+    hop = tmp_path / "hop"
+    hop.mkdir(mode=0o755)
+    (hop / "two").symlink_to("../top/mid")          # 相对链接，带 ..
+    (tmp_path / "one").symlink_to(hop / "two")
+    via_ptr, via_snap = tmp_path / "one" / "ptr" / "current", tmp_path / "one" / "snaps" / "a"
+    sw = SnapshotSwapper(Core(), UnsignedVerifier(), lexicon=lexicon)
+    assert read_pointer(via_ptr) == snap and sw.load(via_snap).commit == A
+    for loose in (hop, top):                        # hop 既不在给定路径上，也不在解析后的路径上
+        os.chmod(loose, 0o777)
+        for call in (lambda: read_pointer(via_ptr), lambda: sw.load(via_snap)):
+            with pytest.raises(SnapshotLoadError, match="上级目录"):
+                call()
+        os.chmod(loose, 0o755)
+    (tmp_path / "loop").symlink_to(tmp_path / "loop")
+    with pytest.raises(SnapshotLoadError):
+        sw.load(tmp_path / "loop" / "a")
+
+
+@pytest.mark.anyio
+async def test_writable_ancestor_startup_refused_and_reload_keeps_old(tree, lexicon):
+    top, ptr, snap = tree
+    core = Core()
+    sw = SnapshotSwapper(core, UnsignedVerifier(), pointer=ptr, lexicon=lexicon)
+    old = sw.load_initial(None)
+    os.chmod(top, 0o775)
+    assert await sw.reload() is False
+    assert core.pages is old and sw.stats.failures == 1 and "上级目录" in sw.stats.last_error
+    for kw in ({"root": None}, {"root": snap}):
+        with pytest.raises(SnapshotLoadError, match="上级目录"):
+            SnapshotSwapper(Core(), UnsignedVerifier(), pointer=ptr, lexicon=lexicon).load_initial(**kw)
+    os.chmod(top, 0o755)
+    assert await sw.reload() is True
+
+
 def test_settings_pointer_and_key():
     base = {"KNOWLEDGE_ENV": "test", "KNOWLEDGE_DATABASE_URL": "postgresql://unused", "KNOWLEDGE_TOKEN_BFF": "x" * 32}
     s = Settings.from_env({**base, "KNOWLEDGE_PAGE_SNAPSHOT_POINTER": "/srv/kge/current", "KNOWLEDGE_SNAPSHOT_HMAC_KEY": KEY})

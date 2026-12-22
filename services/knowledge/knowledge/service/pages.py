@@ -46,6 +46,7 @@ ATOM_REF = re.compile(r"^(node|item|scoring_point|current_affair|textbook_projec
 # 页面里的原子类型 → 契约 PageGetResponse.atom_refs 的类型（边、课标、地区投影在契约里没有对应类型，见 lessons 待人确认）
 REF_TYPES = {"node": "node", "projection": "textbook_projection", "affair": "current_affair"}
 MAX_ATOM_REFS = 200
+MAX_SYMLINKS = 40  # 与 Linux 内核解析路径的上限相同
 
 
 class SnapshotLoadError(RuntimeError):
@@ -92,6 +93,41 @@ def read_safe(path: Path, missing: str = "页面快照缺少必要的文件或�
         raise SnapshotLoadError(missing) from None
     finally:
         os.close(fd)
+
+
+def check_ancestors(path: Path) -> None:
+    """从 / 起逐级核对 path 的上级目录（specs/pointer-parent-perms）：任何一级别人可写，都能把下面整个子目录改名、换成自己的，
+    只查目标自己的权限查不出来。
+    - 目录不能对属组或其他用户可写。例外：带粘滞位的公共目录（如 /tmp），条件是路径上的下一级归 root 或本进程的用户
+      （粘滞位下别人不能改名或删除它）；
+    - 中间的符号链接跟着走，经过的目录都查（只查给定路径或只查解析后的路径都会漏掉中间那一跳）；
+    - path 自己的类型与权限由调用方查，这里不跟随它。查不了一律按不合格。说明不含路径。"""
+    bad = SnapshotLoadError("页面快照或指针文件的上级目录对属组或其他用户可写，或核对不了")
+    cur, links = "/", 0
+    try:
+        todo = [p for p in os.path.join(os.getcwd(), path).split("/") if p not in ("", ".")]
+        while todo:
+            here = os.lstat(cur)
+            name = todo.pop(0)
+            if name == "..":
+                cur = os.path.dirname(cur)  # cur 里没有符号链接，取上一级就是真正的上一级
+                continue
+            nxt = os.path.join(cur, name)
+            entry = os.lstat(nxt)
+            if here.st_mode & (stat.S_IWGRP | stat.S_IWOTH) and not (
+                    here.st_mode & stat.S_ISVTX and entry.st_uid in (0, os.geteuid())):
+                raise bad
+            if stat.S_ISLNK(entry.st_mode) and todo:
+                links += 1
+                if links > MAX_SYMLINKS:
+                    raise bad
+                target = os.readlink(nxt)
+                todo = [p for p in target.split("/") if p not in ("", ".")] + todo
+                cur = "/" if target.startswith("/") else cur
+            else:
+                cur = nxt
+    except OSError:
+        raise bad from None
 
 
 def contract_page_id(node_id: str) -> str:
