@@ -739,7 +739,7 @@
 | apps/web 开关表加 profile（档案页展示） | 小 | 不触 | kge-04-mastery-step2:252 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/src/shell/features.ts:19 的开关表仍无 profile，前端没有档案页展示） |
 | 周报对每生每科调 ensure 改为分批或并发（与调度器任务级超时一起） | 中 | 不触 | kge-04-mastery-step2:254；profile-page-weekly-compile:70 | kge-04 AD、profile-page-weekly-compile 4 同一件事；2026-12-21 复核：未见后续处理（profile-page-weekly-compile/lessons.md:70-71（待人确认 4）仍记串行调 ensure、随调度器 ADR 03 / 10 定） |
 | 审核工作单处理成功后给页面级成功提示 | 小 | 不触 | kge06-weekly-revision:23 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/src/app/review/tag-candidates/page.tsx 仍无成功提示（searchParams 只有筛选与分页））；2026-12-22 已做（specs/review-done-notice） |
-| 前端开关在非 dev/test 误设时改为记日志不生效，而不是抛错 | 小 | 不触 | kge06-weekly-revision:24 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/src/lib/review-features.ts:17-18 仍抛错） |
+| 前端开关在非 dev/test 误设时改为记日志不生效，而不是抛错 | 小 | 不触 | kge06-weekly-revision:24 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/src/lib/review-features.ts:17-18 仍抛错）；2026-12-22 已处理（specs/web-flag-misset-log） |
 | 热切换指针文件目录权限检查向上逐级核对 | 小 | 不触 | kge06-weekly-revision:25 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/knowledge/knowledge/service/hotswap.py:88-91 仍只查 path.parent） |
 | 编译层 relations() 区分“递进”与“前置”边（开始编语文能力点页前） | 中 | 不触 | kge07-chinese-slice:27 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/knowledge/knowledge/compiler/templates.py:64-68 仍不分强弱（注释记 KGE-07 未改）） |
 | 取消验证任务与 admission_recompute 也过处理判据（keep_allowed） | 小 | 可能触迁移（若判据在库函数里） | launch-lt06-internal-test-ops:46 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（admission_recompute 调的 recompute_item（services/learning/learning/mastery/recompute.py:352-366）无 student_processing_allowed 过滤；只有 sweep_students 有（mastery/jobs.py:27-43）） |
