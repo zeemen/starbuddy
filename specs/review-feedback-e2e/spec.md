@@ -1,7 +1,7 @@
 # 审核台反馈页的端到端用例
 
-状态：2026-12-22 起草，待确认。
-来源：`specs/review-done-notice/lessons.md` 待人确认 1；`specs/launch-lt06-internal-test-ops`（“e2e 打开一套待接线”）。
+状态：2026-12-22 用户经菜单确认用甲（开在 `report-on`）；已实现。
+来源：`specs/review-done-notice/lessons.md` 待人确认 1；`apps/web/e2e/crawl-pages.ts` 里 LT-06 的注释（“e2e 打开一套待接线”）。
 只加测试与测试环境配置，不改产品代码。不触 `[NEEDS-HUMAN]`。
 
 ## 一、现状（2026-12-22，origin/main `55870d4`）
@@ -38,5 +38,5 @@
 - [ ] 首份报告的用例（含视觉回归）不受影响
 - [ ] `make check-fast` 与前端单测通过；`e2e/crawl-pages.ts` 里的说明同步更新
 
-## 六、待确认
-1. 开关开在 `report-on`（默认甲）。
+## 六、已确认
+1. 开关开在 `report-on`（2026-12-22）。
