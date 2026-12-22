@@ -7,7 +7,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { currentSession, staffCookieName, staffCookieOptions } from '../../lib/review-session.ts';
 import {
-  addSourceDomain, isAdmission, isDecision, isLicenseStatus, isPolicyRecordType, isSourceType, applyAdmission, editNode, isBasis, isCommit, isDigest,
+  ADMISSION_APPLY_MAX, addSourceDomain, isAdmission, isDecision, isLicenseStatus, isPolicyRecordType, isSourceType, applyAdmission, editNode, isBasis, isCommit, isDigest,
   isItemId, isNodeId, isResolutionCode, isReviewLevel, isSourceHost, isSourceNote, isSourceRef, isSubject, isTaskId, isVersionId, lines,
   loginRequest, logoutRequest, publishContentVersion, publishScheme, publishVersion, releaseTask, resolveTask, retireContentVersion,
   retireSourceDomain, retireVersion, signAdmission, signChange, signContentVersion, signPage, signPolicyRecord, signScheme, signSpotCheck,
@@ -282,7 +282,7 @@ export async function applyAdmissionAction(_: ActionState | null, f: FormData): 
   if (!who) return { code: 'UNAUTHENTICATED' };
   const cv = text(f, 'cv');
   const ids = f.getAll('review_id').filter((x): x is string => typeof x === 'string');
-  if (!isVersionId(cv) || ids.length === 0 || ids.length > 200 || !ids.every(isVersionId)) return INVALID;
+  if (!isVersionId(cv) || ids.length === 0 || ids.length > ADMISSION_APPLY_MAX || !ids.every(isVersionId)) return INVALID;
   return doneAt(await applyAdmission(who, ids), 'applied', `/review/content/${cv}`);
 }
 

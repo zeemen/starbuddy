@@ -1,10 +1,11 @@
 // 内容版本审核页（冲刺 4，spec 第 7 节）：与上一已发布版本的差异（能力视图、题目登记、准入）、发布前提（所指地图版本、考情方案）、
 // 签字、发布、撤下；题目准入的签字与执行（执行后的掌握重算由学习服务按执行记录做）。所有表单带当前摘要：看到的就是签的。
+// 准入表单分页、可按状态与编号筛，待执行的分批执行（specs/review-admission-paging）；差异表不分页，签字人要看到全部差异。
 import { notFound, redirect } from 'next/navigation';
 import { currentSession } from '../../../../lib/review-session.ts';
 import {
   ACTION_LABEL, ADMISSIONS, ADMISSION_LABEL, DECISION_LABEL, LICENSE_STATUSES, RESULT_LABEL, RETIRE_BASIS, SOURCE_TYPES, STATUS_LABEL,
-  canSignSubmission, formatTime, getContentView, isVersionId, signerTail, submissionNote, type ContentItem,
+  admissionApplyBatch, admissionPage, admissionQuery, canSignSubmission, formatTime, getContentView, isVersionId, parseAdmissionFilter, signerTail, submissionNote, type ContentItem,
 } from '../../../../lib/review.ts';
 import { ActionForm } from '../../ActionForm.tsx';
 import { DiffTable } from '../../DiffTable.tsx';
@@ -54,7 +55,10 @@ function AdmissionForm({ cv, subject, item }: { cv: string; subject: string; ite
   );
 }
 
-export default async function ContentVersionPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ContentVersionPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { id } = await params;
   const staff = await currentSession();
   if (!staff) redirect('/review/login');
@@ -69,6 +73,10 @@ export default async function ContentVersionPage({ params }: { params: Promise<{
   const v = d.version;
   const isDraft = v.status === 'draft';
   const blocking = d.checks.filter((c) => c.severity === 'error');
+  const filter = parseAdmissionFilter(await searchParams);
+  const list = admissionPage(d.items, filter);
+  const batch = admissionApplyBatch(d.pending_admissions);
+  const pageLink = (n: number) => `/review/content/${v.id}?${admissionQuery({ ...filter, item_page: n })}#h-cv-admission`;
   return (
     <main>
       <h1>内容版本 {v.content_version}（{STATUS_LABEL[v.status] ?? v.status}）</h1>
@@ -157,9 +165,10 @@ export default async function ContentVersionPage({ params }: { params: Promise<{
         {d.pending_admissions.length > 0 ? (
           <ActionForm action={applyAdmissionAction} labels={RESULT_LABEL} testId="admission-apply">
             <input type="hidden" name="cv" value={v.id} />
-            <p>已批准、待执行的准入变化 {d.pending_admissions.length} 条（一批里有一条不合格，整批回滚）：</p>
+            <p data-testid="admission-pending">已批准、待执行的准入变化 {d.pending_admissions.length} 条
+              {batch.length < d.pending_admissions.length ? `，本次执行前 ${batch.length} 条，执行后再执行余下的` : ''}（一批里有一条不合格，整批回滚）：</p>
             <ul>
-              {d.pending_admissions.map((p) => (
+              {batch.map((p) => (
                 <li key={p.id} data-review={p.id}>
                   <input type="hidden" name="review_id" value={p.id} />
                   <code>{p.item_id}</code>：{ADMISSION_LABEL[p.from_admission ?? ''] ?? p.from_admission} → {ADMISSION_LABEL[p.to_admission ?? ''] ?? p.to_admission}
@@ -171,7 +180,33 @@ export default async function ContentVersionPage({ params }: { params: Promise<{
             <button type="submit">执行这些准入变化</button>
           </ActionForm>
         ) : <p>没有待执行的准入变化</p>}
-        {v.status !== 'retired' ? d.items.map((it) => <AdmissionForm key={it.item_id} cv={v.id} subject={v.subject} item={it} />) : null}
+        {v.status !== 'retired' && d.items.length > 0 ? (
+          <>
+            <form method="get" action={`/review/content/${v.id}#h-cv-admission`} className="review-form" data-testid="admission-filter">
+              <label htmlFor="adm-filter-status">准入状态</label>{' '}
+              <select id="adm-filter-status" name="admission" defaultValue={filter.admission ?? ''}>
+                <option value="">全部</option>
+                {ADMISSIONS.map((a) => <option key={a} value={a}>{ADMISSION_LABEL[a]}</option>)}
+              </select>{' '}
+              <label htmlFor="adm-filter-q">题目编号包含</label>{' '}
+              <input id="adm-filter-q" name="item_q" defaultValue={filter.item_q ?? ''} pattern="[A-Za-z0-9_.\-]{1,64}" />{' '}
+              <button type="submit">筛选</button>
+              {filter.admission || filter.item_q ? <>{' '}<a href={`/review/content/${v.id}#h-cv-admission`}>清除筛选</a></> : null}
+            </form>
+            {list.total === 0 ? <p data-testid="admission-empty">没有符合条件的题目</p> : (
+              <>
+                <p data-testid="admission-page">第 {list.page} / {list.pages} 页，共 {list.total} 题</p>
+                {list.rows.map((it) => <AdmissionForm key={it.item_id} cv={v.id} subject={v.subject} item={it} />)}
+                {list.pages > 1 ? (
+                  <nav aria-label="题目准入翻页" className="review-tabs">
+                    {list.page > 1 ? <a href={pageLink(list.page - 1)}>上一页</a> : null}
+                    {list.page < list.pages ? <a href={pageLink(list.page + 1)}>下一页</a> : null}
+                  </nav>
+                ) : null}
+              </>
+            )}
+          </>
+        ) : null}
       </section>
 
       <section aria-labelledby="h-cv-records">

@@ -299,6 +299,51 @@ export const isSourceRef = (s: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._:-]{
 export const isItemId = (s: string): boolean => /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(s);
 export const isReviewLevel = (s: string): boolean => /^Q[0-5]$/.test(s);
 
+// ---------- 内容版本页的题目准入：分页、筛选与分批执行（specs/review-admission-paging） ----------
+/** 准入表单每页的题数 */
+export const ADMISSION_PAGE_SIZE = 50;
+/** 一次最多执行的准入变化条数：与后端 AdmissionApplyBody.review_ids 的上限一致 */
+export const ADMISSION_APPLY_MAX = 200;
+export interface AdmissionFilter {
+  admission?: (typeof ADMISSIONS)[number];
+  /** 题目编号包含的文字（不分大小写） */
+  item_q?: string;
+  /** 从 1 开始 */
+  item_page: number;
+}
+/** 地址栏参数只认白名单里的值，其余按没填处理（重复参数也按没填） */
+export function parseAdmissionFilter(sp: Record<string, string | string[] | undefined>): AdmissionFilter {
+  const one = (k: string): string => {
+    const v = sp[k];
+    return typeof v === 'string' ? v.trim() : '';
+  };
+  const admission = one('admission');
+  const q = one('item_q');
+  const page = one('item_page');
+  return {
+    ...(isAdmission(admission) ? { admission } : {}),
+    ...(/^[A-Za-z0-9_.-]{1,64}$/.test(q) ? { item_q: q } : {}),
+    item_page: /^[1-9][0-9]{0,5}$/.test(page) ? Number(page) : 1,
+  };
+}
+export function admissionQuery(f: AdmissionFilter): string {
+  const q = new URLSearchParams();
+  if (f.admission) q.set('admission', f.admission);
+  if (f.item_q) q.set('item_q', f.item_q);
+  if (f.item_page > 1) q.set('item_page', String(f.item_page));
+  return q.toString();
+}
+/** 当前页的题目；页码超出末页时给末页（执行后符合筛选的题会变少，不落到空页） */
+export function admissionPage(items: readonly ContentItem[], f: AdmissionFilter): { rows: ContentItem[]; total: number; page: number; pages: number } {
+  const q = f.item_q?.toLowerCase();
+  const hit = items.filter((x) => (!f.admission || x.admission === f.admission) && (!q || x.item_id.toLowerCase().includes(q)));
+  const pages = Math.max(1, Math.ceil(hit.length / ADMISSION_PAGE_SIZE));
+  const page = Math.min(f.item_page, pages);
+  return { rows: hit.slice((page - 1) * ADMISSION_PAGE_SIZE, page * ADMISSION_PAGE_SIZE), total: hit.length, page, pages };
+}
+/** 本次执行的准入变化：待执行的超过上限时只取前面一批，余下的执行后再取 */
+export const admissionApplyBatch = (pending: readonly ReleaseRecord[]): ReleaseRecord[] => pending.slice(0, ADMISSION_APPLY_MAX);
+
 // ---------- 考情政策线（冲刺 4，spec 第 8 节）：方案差异、validate_scheme、两人签字、发布；来源文件、招录行、学校第二名批准时发布 ----------
 export interface SchemeRow {
   id: string;
