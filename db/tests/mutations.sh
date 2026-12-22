@@ -2137,6 +2137,18 @@ M+=(
   ["冲突结案：守卫退回 0072（resolved_unsupported 一律要求判断成立）"]="DO \$m\$ DECLARE src text := pg_get_functiondef('insight.dispute_guard()'::regprocedure); BEGIN IF position(E'NEW.result_note_code = ''verification_not_supported''\\n         AND v_claim' IN src) = 0 THEN RAISE EXCEPTION 'mutation target not found'; END IF; EXECUTE replace(src, E'NEW.result_note_code = ''verification_not_supported''\\n         AND v_claim', 'v_claim'); END \$m\$;"
 )
 
+# 月度计划读时复核门槛（0092，specs/monthly-plan-gate-recheck）：由 79zc 发现（授权类的同时由 80 的快照发现）。DBMUT_FILTER=月度计划读时门槛 只跑这一组
+MPN='insight.monthly_live_node(uuid, jsonb, text[])'
+MPW='insight.monthly_live_student_plan(jsonb, uuid, text)'
+M+=(
+  ["月度计划读时门槛：优先知识点不核"]="$(afr "$MPW" "'''execute'', ''stable'']'" "'''execute'', ''stable'', ''transfer'', ''retain'']'")"
+  ["月度计划读时门槛：上月点亮不核"]="$(afr "$MPG" "'AND insight.monthly_live_node(p_student, e, ARRAY[''transfer'', ''retain''])'" "''")"
+  ["月度计划读时门槛：不核层次"]="$(afr "$MPN" "'c.value ->> ''level'' = p_entry ->> ''cognitive_level'''" "'true'")"
+  ["月度计划读时门槛：不核学生"]="$(afr "$MPN" "' AND c.student_id = p_student'" "''")"
+  ["月度计划读时门槛：不核节点"]="$(afr "$MPN" "'c.target_id = p_entry ->> ''node_id'''" "'true'")"
+  ["月度计划读时门槛：洞察服务可调"]="GRANT EXECUTE ON FUNCTION $MPN TO starbuddy_insight;"
+)
+
 # 并行执行（每个变异各起一个一次性 Postgres，互不影响）；DBMUT_JOBS 控制并发数，默认等于 CPU 核数
 JOBS="${DBMUT_JOBS:-$(nproc 2>/dev/null || echo 2)}"
 RES="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-dbmut.XXXXXX")"

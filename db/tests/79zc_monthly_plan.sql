@@ -403,6 +403,50 @@ UPDATE insight.exam_record SET superseded_at = now() WHERE id = :REC;
 SELECT t.ok(jsonb_array_length(t.mp_gview(:G1, :X) #> '{review,score_gaps}') = 0 AND jsonb_array_length(t.mp_gview(:G2, :X) #> '{review,score_gaps}') = 0,
             '成绩记录被替换：分差不再给');
 ROLLBACK TO SAVEPOINT not_current;
+-- 读时再核门槛（0092，specs/monthly-plan-gate-recheck）：判断仍成立、只是被修订。门槛没到“迁移”的照常给，到了“迁移”的不再当“待点亮”给
+CREATE FUNCTION t.mp_revise(p_claim uuid, p_value jsonb) RETURNS text LANGUAGE sql AS $$
+  SELECT t.m_as('starbuddy_insight', NULL, format($f$UPDATE insight.claim SET value = %L::jsonb, confidence = 0.7, change_reason = 'revised'
+                                                      WHERE id = %L AND status IN ('hypothesis', 'established') RETURNING 'ok'$f$, p_value, p_claim)) $$;
+CREATE FUNCTION t.mp_nodes(p_view jsonb) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$
+  SELECT coalesce(array_agg(n ->> 'node_id' ORDER BY o), '{}') FROM jsonb_array_elements(p_view #> '{student_plan,priority_nodes}') WITH ORDINALITY x(n, o) $$;
+SAVEPOINT gate;
+SELECT t.ok(t.mp_revise(:K1, '{"level": "apply", "gate": "stable"}') = 'ok'
+            AND t.mp_revise(:K4, '{"level": "apply", "gate": "retain"}') = 'ok', '夹具：两条判断被修订（状态不变）');
+SELECT t.ok(t.mp_nodes(t.mp_sview(:AX, :X)) = ARRAY['MATH.SYN.MPDB.G', 'MATH.SYN.MPDB.A']
+            AND t.mp_nodes(t.mp_gview(:G1, :X)) = ARRAY['MATH.SYN.MPDB.G', 'MATH.SYN.MPDB.A']
+            AND jsonb_array_length(t.mp_gview(:G1, :X) #> '{review,last_month,lit}') = 1,
+            '判断被修订但没有跨过“迁移”（待点亮仍待点亮、已点亮仍点亮）：两个视图照常给，不因新版本而消失');
+SELECT t.ok(t.mp_revise(:K1, '{"level": "apply", "gate": "transfer"}') = 'ok', '夹具：优先知识点的判断门槛升到“迁移”（状态不变）');
+SELECT t.ok(t.mp_nodes(t.mp_sview(:AX, :X)) = ARRAY['MATH.SYN.MPDB.G'] AND t.mp_nodes(t.mp_gview(:G1, :X)) = ARRAY['MATH.SYN.MPDB.G']
+            AND jsonb_array_length(t.mp_gview(:G1, :X) #> '{review,last_month,lit}') = 1
+            AND (SELECT jsonb_array_length(student_plan -> 'priority_nodes') FROM insight.monthly_plan WHERE student_id = :X AND month = t.mp_month()) = 2,
+            '优先知识点的门槛升到“迁移”：两个视图都不再当“待点亮”给，其余项不受影响，快照不改');
+ROLLBACK TO SAVEPOINT gate;
+SELECT t.ok(t.mp_revise(:K1, '{"level": "know", "gate": "execute"}') = 'ok', '夹具：优先知识点的判断换了层次（状态不变）');
+SELECT t.ok(t.mp_nodes(t.mp_sview(:AX, :X)) = ARRAY['MATH.SYN.MPDB.G'] AND t.mp_nodes(t.mp_gview(:G1, :X)) = ARRAY['MATH.SYN.MPDB.G'],
+            '判断的层次与快照不一致：两个视图都不给这一项');
+ROLLBACK TO SAVEPOINT gate;
+SELECT t.ok(t.mp_revise(:K4, '{"level": "apply", "gate": "stable"}') = 'ok', '夹具：上月点亮的判断门槛退回“迁移”以下（状态不变）');
+SELECT t.ok(t.mp_gview(:G1, :X) #> '{review,last_month,lit}' = '[]'::jsonb
+            AND (t.mp_gview(:G1, :X) #>> '{review,last_month,planned_nodes}') = '2'
+            AND t.mp_nodes(t.mp_gview(:G1, :X)) = ARRAY['MATH.SYN.MPDB.G', 'MATH.SYN.MPDB.A'],
+            '上月点亮的判断门槛退回“迁移”以下：家长视图不再给这一项，其余不受影响');
+ROLLBACK TO SAVEPOINT gate;
+SELECT t.ok(insight.monthly_live_node(:X, t.mp_node(1, 'MATH.SYN.MPDB.A', :K1), ARRAY['execute'])
+            AND NOT insight.monthly_live_node(:Y, t.mp_node(1, 'MATH.SYN.MPDB.A', :K1), ARRAY['execute'])
+            AND NOT insight.monthly_live_node(:X, t.mp_node(1, 'MATH.SYN.MPDB.G', :K1), ARRAY['execute'])
+            AND NOT insight.monthly_live_node(:X, t.mp_node(1, 'MATH.SYN.MPDB.A', :K1) || '{"subject": "wenli"}', ARRAY['execute'])
+            AND insight.monthly_live_node(:X, t.mp_node(1, 'MATH.SYN.MPDB.A', :K1) || '{"claim_id": "not-a-uuid"}', ARRAY['execute']) IS FALSE
+            AND insight.monthly_live_node(:X, t.mp_node(1, 'MATH.SYN.MPDB.A', :K1) - 'claim_id', ARRAY['execute']) IS FALSE,
+            '门槛复核只认同一学生、同一学科、同一节点的判断；判断 ID 不合法或缺失返回 false、不报错');
+SELECT t.ok(has_function_privilege('starbuddy_authz', 'insight.monthly_live_node(uuid, jsonb, text[])', 'EXECUTE')
+            AND NOT has_function_privilege('starbuddy_bff', 'insight.monthly_live_node(uuid, jsonb, text[])', 'EXECUTE')
+            AND NOT has_function_privilege('starbuddy_insight', 'insight.monthly_live_node(uuid, jsonb, text[])', 'EXECUTE')
+            AND (SELECT bool_and(p.prosecdef AND p.proowner = 'starbuddy_authz'::regrole) FROM pg_proc p
+                  WHERE p.oid IN ('insight.monthly_plan_guardian_view(uuid, date)'::regprocedure, 'insight.monthly_plan_student_view(uuid, date)'::regprocedure))
+            AND has_function_privilege('starbuddy_bff', 'insight.monthly_plan_guardian_view(uuid, date)', 'EXECUTE')
+            AND NOT has_function_privilege('starbuddy_insight', 'insight.monthly_plan_guardian_view(uuid, date)', 'EXECUTE'),
+            '门槛复核函数只给 authz；家长视图重定义后属主、SECURITY DEFINER 与授权不变');
 -- 引用的判断事后被撤回：视图读时不再给这一项（快照本身不改）
 SELECT t.m_as('starbuddy_insight', NULL, format($f$UPDATE insight.claim SET status = 'withdrawn', change_reason = 'fact_corrected' WHERE id = %L RETURNING 'ok'$f$, :K1));
 SELECT t.m_as('starbuddy_insight', NULL, format($f$UPDATE insight.claim SET status = 'withdrawn', change_reason = 'fact_corrected' WHERE id = %L RETURNING 'ok'$f$, :KE));
