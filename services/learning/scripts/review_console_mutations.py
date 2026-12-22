@@ -11,6 +11,7 @@ tests/test_review_revision.py 能发现。
 查看作答原文一组（specs/review-answer-view PR 2，库上）：断言 tests/test_review_answer.py 能发现。
 改判一组（specs/review-regrade PR 3，库上）：断言 tests/test_review_regrade.py 能发现。
 两人审核一组（specs/b12-review-two-person，库上）：断言 tests/test_review_console.py 与 tests/test_review_revision.py 能发现。
+规则说明一组（specs/review-console-rule-messages，库上）：断言 tests/test_review_rule_messages.py 能发现。
 """
 from __future__ import annotations
 
@@ -238,6 +239,16 @@ B12_DB: dict[str, list[tuple[str, str, str]]] = {
 }
 
 
+# 显示给审核人员的数据库规则说明（specs/review-console-rule-messages）：tests/test_review_rule_messages.py 必须发现
+RM_DB_TESTS = ["tests/test_review_rule_messages.py"]
+RM_DB: dict[str, list[tuple[str, str, str]]] = {
+    "规则说明带上 DETAIL": [(ST, '(getattr(e, "message", None) or str(e)) if code', 'str(e) if code')],
+    "库自带的约束报错也回传": [(ST, 'if code == "RULE_VIOLATION" and not native else None', 'if code == "RULE_VIOLATION" else None')],
+    "新调用带未登记变量的库函数": [(ST, "SELECT platform.release_review_task($1)", "SELECT insight.dispute_guard($1)")],
+    "新写入带未登记变量触发器的表": [(ST, "SELECT platform.release_review_task($1)", "UPDATE platform.usage_reservation SET state = $1")],
+}
+
+
 def group(label: str, mutations: dict[str, list[tuple[str, str, str]]], tests: list[str], workers: int) -> int:
     with tempfile.TemporaryDirectory(prefix="review-mut.") as t:
         rc, out = PM._run(PM._copy(Path(t)), tests)
@@ -272,7 +283,8 @@ def main() -> int:
         return 3
     return (group("库上", DB, DB_TESTS, 4) or group("内测库上", LT6_DB, LT6_DB_TESTS, 4)
             or group("响应模型库上", RS_DB, RS_DB_TESTS, 2) or group("查看原文库上", AV_DB, AV_DB_TESTS, 3)
-            or group("改判库上", RG_DB, RG_DB_TESTS, 4) or group("两人审核库上", B12_DB, B12_DB_TESTS, 4))
+            or group("改判库上", RG_DB, RG_DB_TESTS, 4) or group("两人审核库上", B12_DB, B12_DB_TESTS, 4)
+            or group("规则说明库上", RM_DB, RM_DB_TESTS, 4))
 
 
 if __name__ == "__main__":
