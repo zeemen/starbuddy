@@ -8,6 +8,7 @@ import {
   STATUS_LABEL, canSignSubmission, getDiff, isVersionId, signerTail, submissionNote, type Change, type NodeRow,
 } from '../../../../lib/review.ts';
 import { ActionForm } from '../../ActionForm.tsx';
+import { TableScroll } from '../../TableScroll.tsx';
 import { editNodeAction, publishAction, retireAction, signChangeAction, signVersionAction, submitVersionAction } from '../../actions.ts';
 
 export const dynamic = 'force-dynamic';
@@ -112,16 +113,16 @@ export default async function MapVersionPage({ params }: { params: Promise<{ id:
         {d.changes.length === 0 ? (
           <p data-testid="no-changes">与基准没有差异</p>
         ) : (
-          <div className="table-scroll">
+          <TableScroll captionId="changes-caption">
             <table className="review-table" data-testid="changes">
-              <caption>与基准版本相比的变化（旧值 → 新值）</caption>
+              <caption id="changes-caption">与基准版本相比的变化（旧值 → 新值）</caption>
               <thead>
                 <tr><th scope="col">对象</th><th scope="col">键</th><th scope="col">变化</th><th scope="col">旧值</th><th scope="col">新值</th>
                   <th scope="col">风险</th><th scope="col">校验</th></tr>
               </thead>
               <tbody>{d.changes.map((c) => <ChangeRow key={`${c.object}|${c.key}|${c.field ?? ''}|${c.op}`} c={c} />)}</tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
         {d.unattached_issues.length > 0 ? (
           <>

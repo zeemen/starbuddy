@@ -15,6 +15,7 @@ import {
   type ResolutionCode, REGRADE_RESOLUTION_CODE, REGRADE_RESULT_LABEL, REGRADE_VERDICTS, regradeReasons, type RegradeReason,
 } from '../../../../lib/review.ts';
 import { ActionForm } from '../../ActionForm.tsx';
+import { TableScroll } from '../../TableScroll.tsx';
 import { regradeTaskAction, releaseTaskAction, resolveTaskAction, takeTaskAction } from '../../actions.ts';
 import { AnswerPanel } from './AnswerPanel.tsx';
 import { RegradeRecord } from './RegradeRecord.tsx';
@@ -35,9 +36,9 @@ function GradeView({ g }: { g: GradeSource }) {
         <li>证据 ID {g.evidence_ids.length} 个 · 判分时间 {formatTime(g.created_at)}</li>
       </ul>
       {g.dimensions.length === 0 ? <p>没有逐维分</p> : (
-        <div className="table-scroll">
+        <TableScroll captionId="dimensions-caption">
           <table className="review-table" data-testid="dimensions">
-            <caption>逐维分</caption>
+            <caption id="dimensions-caption">逐维分</caption>
             <thead>
               <tr><th scope="col">维度</th><th scope="col">分数 / 满分</th><th scope="col">判定方式</th><th scope="col">主观</th>
                 <th scope="col">置信度</th><th scope="col">证据 ID 数</th></tr>
@@ -55,7 +56,7 @@ function GradeView({ g }: { g: GradeSource }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
     </section>
   );
