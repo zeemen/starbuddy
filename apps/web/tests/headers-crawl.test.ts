@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
-import { CRAWL } from '../e2e/crawl-pages.ts';
+import { CRAWL, STAFF_CSP_SPEC, staffOffTargets, staffTargets } from '../e2e/crawl-pages.ts';
+import { dropSafeExternalLinks } from '../e2e/headers-check.ts';
 
 const APP = new URL('../src/app/', import.meta.url);
 const walk = (dir: URL, rel = ''): string[] => readdirSync(dir).flatMap((n) => {
@@ -16,6 +17,7 @@ test('安全头爬取：src/app 下每个 page.tsx / route.ts 都在 e2e/crawl-p
   assert.deepEqual(Object.keys(CRAWL).sort(), files);
   for (const [f, p] of Object.entries(CRAWL)) {
     if ('excluded' in p) assert.ok(p.excluded.length > 10, `${f} 排除要写理由`);
+    else if (p.who === 'staff') assert.match(p.path({}), /^\/review(\/|\?|$)/, f);
     else assert.match(p.path('5a000000-0000-4000-8000-0000000000c1'), /^\/[a-z]/, f);
   }
   // 爬取在两个端到端文件里真的用到了登记表
@@ -23,6 +25,35 @@ test('安全头爬取：src/app 下每个 page.tsx / route.ts 都在 e2e/crawl-p
   assert.match(readFileSync(new URL('../e2e/trust-on.spec.ts', import.meta.url), 'utf8'), /from '\.\/crawl-pages\.ts'/);
   // H5 星图 v1 开关打开的一套（starmap-on）按同一张登记表爬星图页（学生与家长）
   assert.match(readFileSync(new URL('../e2e/star-map-v1.spec.ts', import.meta.url), 'utf8'), /from '\.\/crawl-pages\.ts'/);
+});
+
+test('审核台页面（specs/review-csp-crawl）：全部要登录的页面都用教研账号核对，不许登记为不爬；每一页都真的有用例带内容核对', () => {
+  const pages = Object.entries(CRAWL).filter(([f]) => f.startsWith('review/'));
+  for (const [f, p] of pages) {
+    if (f === 'review/login/page.tsx') { assert.ok('who' in p && p.who === 'anon', f); continue; }
+    assert.ok('who' in p && p.who === 'staff', `${f} 要用教研账号核对`);
+    assert.ok(p.content.length > 0, `${f} 要写明有内容时才出现的元素`);
+  }
+  const staff = pages.flatMap(([, p]) => ('who' in p && p.who === 'staff' ? [p] : []));
+  for (const spec of new Set(staff.map((p) => p.spec))) {
+    const src = readFileSync(new URL(`../e2e/${spec}`, import.meta.url), 'utf8');
+    const call = spec === STAFF_CSP_SPEC ? 'crawl(page, staffTargets(STAFF_CSP_SPEC' : `crawl(page, staffTargets('${spec}'`;
+    assert.ok(src.includes(call), `${spec} 按登记表核对`);
+  }
+  assert.ok(readFileSync(new URL(`../e2e/${STAFF_CSP_SPEC}`, import.meta.url), 'utf8').includes('crawl(page, staffOffTargets('));
+  // 开关全关的一套里两份清单合起来就是全部审核台页面
+  assert.equal(staffTargets(STAFF_CSP_SPEC).length + staffOffTargets().length, pages.length - 1);
+});
+
+test('外部链接只放行 https 的 <a target="_blank" rel="noopener noreferrer">，其余写法留给同源核对拒绝', () => {
+  const ok = '<a href="https://git.example.cn/x" rel="noopener noreferrer" target="_blank">';
+  assert.equal(dropSafeExternalLinks(ok), '<a>');
+  for (const bad of [
+    '<a href="https://git.example.cn/x" target="_blank">', '<a href="https://git.example.cn/x" rel="noopener" target="_blank">',
+    '<a href="https://git.example.cn/x" rel="noopener noreferrer">', '<a href="http://git.example.cn/x" rel="noopener noreferrer" target="_blank">',
+    '<a href="//git.example.cn/x" rel="noopener noreferrer" target="_blank">', '<img src="https://git.example.cn/x">',
+    '<form action="https://git.example.cn/x" target="_blank" rel="noopener noreferrer">',
+  ]) assert.equal(dropSafeExternalLinks(bad), bad);
 });
 
 test('安全头的来源：proxy 对静态资源以外的全部路径生成 CSP；next.config.ts 对全部路径加 nosniff、DENY、no-referrer，对页面加 no-store', () => {

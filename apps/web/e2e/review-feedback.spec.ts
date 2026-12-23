@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { staffTargets } from './crawl-pages.ts';
+import { crawl } from './headers-check.ts';
 
 const FB = '6c06e2e0-0000-4000-8000-0000000000e1';
 const R1 = '5c000000-0000-4000-8000-0000000000c1';
@@ -86,6 +88,7 @@ test('反馈页：筛选、改状态、成功与失败提示、翻页；学生�
   const html = await page.content();
   for (const leak of [R1, student, GUARDIAN]) expect(html).not.toContain(leak);
   await axe(page);
+  await crawl(page, staffTargets('review-feedback.spec.ts'));  // 开关打开时的安全头与 CSP（specs/review-csp-crawl）
 
   // 按“新到”筛选：改成已关闭后这一行离开列表，页面级提示写明是哪一条；库里状态与改的人正确
   await page.getByRole('navigation', { name: '状态' }).getByRole('link', { name: '新到' }).click();

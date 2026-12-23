@@ -8,6 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { staffTargets } from './crawl-pages.ts';
+import { crawl } from './headers-check.ts';
 
 const K6 = '6b06e2e0-0000-4000-8000-0000000000e1';
 const K6B = '6b06e2e0-0000-4000-8000-0000000000e2';
@@ -120,6 +122,10 @@ test('低置信工作单：按置信度升序；接受与改标后候选状态�
   expect(await rows.evaluateAll((trs) => trs.map((t) => t.getAttribute('data-candidate')))).toEqual([C3, C1, C2]);
   await expect(page.getByTestId('tag-total')).toHaveText('待处理共 3 条');
   await axe(page);
+  // 开关打开时的安全头与 CSP（specs/review-csp-crawl）：工作单有 3 条、预检有草稿时核对，再回到工作单
+  await crawl(page, staffTargets('review-kge06.spec.ts', { map: VD }));
+  await page.goto('/review/tag-candidates?subject=zhixing');
+  await hydrated(page);
 
   // 接受最没把握的那条（草稿版本：写回题目标签）
   const f3 = page.getByTestId(`decide-${C3}`);

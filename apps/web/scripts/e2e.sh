@@ -348,10 +348,12 @@ RLOG="$(mktemp)"
     REVIEW_CONSOLE_PAGES_EXPORT="$PAGES_FIX/export.json" REVIEW_CONSOLE_PAGES_STAFF_MAP="$PAGES_FIX/staff-map.json" \
     REVIEW_CONSOLE_PAGES_MR_URL='https://git.example.cn/synthetic/kge-pages/-/merge_requests/{mr_id}' \
     REVIEW_CONSOLE_FEATURES=tag_worklist,revision_preflight REVIEW_CONSOLE_INTERNAL_TEST=internal_test \
+    REVIEW_CONSOLE_SPOT_CHECK_SEED=synthetic-e2e-spot-seed \
     "$PY" -m review_console serve --port "$REVIEW_PORT" ) > "$RLOG" 2>&1 < /dev/null &
 # ↑ KGE-06：审核台后端打开低置信工作单与修订预检（只有 practice-on 那一套前端打开同名开关，e2e/review-kge06.spec.ts；
 #   其余前端关着，trust-off 里的 review-kge06-off.spec.ts 核对页面 404）；LT-06：同样打开内部测试的反馈与退出状态接口
 #   （只有 report-on 那一套前端打开同名开关，e2e/review-feedback.spec.ts；关着的由 review-feedback-off.spec.ts 核对）
+#   抽检种子只是一次性环境的合成值（没有种子时抽检页只显示未配置，e2e/review-csp.spec.ts 要核对有内容的抽检页）
 REVIEW_PID=$!
 # 测试构建会改写 next-env.d.ts（指向 .next-e2e/types）：先备份，结束时还原，并删掉测试构建目录
 ENVDTS="$(mktemp)"

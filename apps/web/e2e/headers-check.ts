@@ -25,6 +25,15 @@ export function checkHeaders(h: Record<string, string>, path: string): string {
   return m![1]!;
 }
 
+/**
+ * 审核台指向代码托管平台的外部链接（specs/review-csp-crawl）：只放行 https 的 <a>，且带 target="_blank" 与 rel="noopener noreferrer"
+ * （新窗口拿不到本页、不带来源地址）。其余写法与其余标签留在原文里，由 checkHtml 的同源核对拒绝。
+ */
+export function dropSafeExternalLinks(html: string): string {
+  return html.replace(/<a\b[^>]*>/gi, (tag) =>
+    (/\shref="https:\/\//.test(tag) && /\starget="_blank"/.test(tag) && /\srel="noopener noreferrer"/.test(tag) ? '<a>' : tag));
+}
+
 export function checkHtml(html: string, nonce: string, path: string) {
   const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map((x) => x[0]);
   expect(scripts.length, `${path} 有脚本`).toBeGreaterThan(0);
@@ -50,9 +59,11 @@ export async function crawl(page: Page, list: CrawlTarget[]): Promise<void> {
       expect(res!.status(), `${t.path} 状态码`).toBe(t.status);
       expect(new URL(page.url()).pathname, `${t.path} 最终地址`).toBe(t.final);
       const nonce = checkHeaders(res!.headers(), t.path);
-      checkHtml(await res!.text(), nonce, t.path);
+      const html = await res!.text();
+      checkHtml(t.externalLinks ? dropSafeExternalLinks(html) : html, nonce, t.path);
       nonces.add(nonce);
       await page.waitForLoadState('networkidle');
+      if (t.content) await expect(page.locator(t.content).first(), `${t.path} 有内容`).toBeAttached();
     }
     expect(nonces.size, '每个请求一个新的 nonce').toBe(list.length);
     expect(violations).toEqual([]);

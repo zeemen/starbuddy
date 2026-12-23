@@ -773,7 +773,7 @@
 | 给 packages/contracts 构建也加 build-requirements.lock + --no-build-isolation（同 jieba-hashed-build 做法） | 小 | 触 packages/contracts（新增构建锁文件；ci-supply-chain-pins 加 requirements-dev.lock 时按必停、待人审） | tech-debt-batch1:33 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（scripts/bootstrap-deps.sh:95-97 与 services/learning/Dockerfile:44 装契约共享库时构建依赖仍未锁） |
 | 清理重复的 knowledge-mutation 修复分支 claude/festive-turing-m6rdvh（只留已合并的一个） | 小 | 远端分支操作需人许可 | test-time-robustness:74 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（远端分支 origin/claude/festive-turing-m6rdvh 仍在（git ls-remote，68a0fc6）） |
 | 真实洞察服务接上后补“预测与对账卡考试编号归属”的跨对象契约测试 | 小 | 不触 | unified-shell-sprint4:405 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（端到端仍接假洞察服务（apps/web/scripts/e2e.sh:199-211）；tech-debt-batch2/lessons.md:51 记 T21 未覆盖考试与对账卡） |
-| 补审核台页面（staff 会话）的 CSP 逐页爬取 | 小 | 不触 | unified-shell-sprint4:408 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/e2e/crawl-pages.ts:79-83 仍把审核台页面排除在爬取外） |
+| 补审核台页面（staff 会话）的 CSP 逐页爬取 | 小 | 不触 | unified-shell-sprint4:408 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/e2e/crawl-pages.ts:79-83 仍把审核台页面排除在爬取外）；2026-12-23 已处理：16 个审核台页面都用合成教研账号逐页核对，没有发现违反 CSP 的页面（specs/review-csp-crawl） |
 | 按计数情况加 process-diagnose-backfill 补跑命令 | 小 | 不触 | zhixing-process-diagnose-trigger:56 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（specs/zhixing-process-diagnose-staging/spec.md:57 仍记“看 staging 计数再说”；learning.jobs 无 process-diagnose-backfill） |
 
 ## 四、已处理（含仅登记）

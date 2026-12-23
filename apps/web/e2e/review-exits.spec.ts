@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash, createHmac } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { staffTargets } from './crawl-pages.ts';
+import { crawl } from './headers-check.ts';
 
 const id = (n: number) => `6c06e3e0-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const STAFF = id(1);
@@ -103,6 +105,7 @@ test('退出状态页：要登录；空列表；各种取值与排序；学生�
   // 页面（含内嵌数据）里没有学生 ID、学生账号与家长账号
   const html = await page.content();
   for (const leak of [...STUDENTS, ...ACCOUNTS, GUARDIAN, HOUSEHOLD]) expect(html).not.toContain(leak);
+  await crawl(page, staffTargets('review-exits.spec.ts'));  // 开关打开时的安全头与 CSP（specs/review-csp-crawl）
 
   // 表里没有链接或控件：滚动区自己能用键盘聚焦，名称取自表格标题
   await page.getByRole('button', { name: '退出' }).focus();

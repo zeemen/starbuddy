@@ -405,7 +405,7 @@ PR 首行应写 `[NEEDS-HUMAN]`：含契约变更（`learning-internal.v1.yaml` 
 - AE. 预测与对账卡的考试编号归属由洞察服务核对（BFF 不核），真实洞察服务接上后补跨对象契约测试。
 - AF.（必停）接口定义里的 `x-sb-auth`、`x-sb-rate-buckets`、`x-sb-not-self` 声明待签。
 - AG. `diagnosis-internal.v0.yaml` 的存放位置。
-- 审核台页面（需 staff 会话）的 CSP 逐页爬取没有覆盖。
+- 审核台页面（需 staff 会话）的 CSP 逐页爬取没有覆盖。（2026-12-23 已处理：specs/review-csp-crawl）
 
 ### 测试结果（本机，审查处理之后）
 - `make bff-test`：通过（含 `route-matrix.integration.test.ts` 12 项、`shell-openapi.test.ts` 新增 2 项）。
