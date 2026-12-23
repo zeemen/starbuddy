@@ -251,7 +251,9 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
 - **数据库服务器日志不能记下口令、6 位码、令牌**（安全审查 PR 4 B-2）：登录函数的参数是明文。对审核台的签字登录角色（超级用户执行）：
   `ALTER ROLE <签字登录角色> SET log_statement = 'none';`、`SET log_min_duration_statement = -1;`、`SET log_parameter_max_length = 0;`、
   `SET log_parameter_max_length_on_error = 0;`。人工执行 `platform.staff_enroll` / `staff_reset` 时，先在本会话关掉语句日志，
-  并用不写历史文件的 psql（`HISTFILE=/dev/null`），见迁移 0020 的用法注释。执行者须是超级用户或 BYPASSRLS 角色。
+  并用不写历史文件的 psql：`PSQL_HISTORY=/dev/null psql -X -v HISTFILE=/dev/null …`。`HISTFILE` 是 psql 变量，不是环境变量，
+  写成 `HISTFILE=/dev/null psql …` 不起作用，口令会留在 `~/.psql_history`。其余步骤见迁移 0020 的用法注释（那里的 `HISTFILE=/dev/null`
+  同样要按这里的写法用）。执行者须是超级用户或 BYPASSRLS 角色。
   可用 `tools/staff-enroll` 在执行人本机生成 TOTP 密钥（终端显示 base32、`otpauth://` 链接与二维码，当面交给教研）与 0600 的 psql 脚本
   （先关本会话日志、`\prompt` 由教研本人输入口令；先 `check` 核对 App 上的码再执行，用完删除），用法见 `tools/staff-enroll/README.md`。
 - **staging 库名不能以 `starbuddy_dev` 或 `starbuddy_test` 开头**：合成种子只认这两类库名，里面的合成凭据很好猜。

@@ -58,6 +58,8 @@
    用哪个超级用户角色、该角色的连接是否只经 `sslmode=verify-full`，由人定。
 2. 迁移 0020 用法注释与 `services/learning/README.md` 里的 `HISTFILE=/dev/null`（见经验第一条）是否顺手改正：README 可以在下一个文档 PR 改；
    迁移注释属于迁移文件，要改须另起 [NEEDS-HUMAN] PR。本 PR 只在 README 补了指向助手的一段，没有改原句。
+   （2026-12-23：README 已改正。一次性库里用伪终端实测（psql 16）：环境变量 `HISTFILE=/dev/null` 不起作用，语句写进 `~/.psql_history`；
+   `PSQL_HISTORY=/dev/null` 与 `-v HISTFILE=/dev/null` 单用或同用都不写。迁移 0020 的注释没有改，仍待人确认。）
 3. 审计类扩展（安全审查 4 后）：脚本已在本会话 `SET auto_explain.log_min_duration = -1`、`SET pgaudit.log = 'none'`（超级用户可设；
    扩展没装时是占位变量，PG16 一次性库实测不报错），另关 `debug_print_parse / rewritten / plan`。仍关不掉的：pgaudit 的对象审计
    （`pgaudit.role` 配了审计角色时按对象授权记录，`pgaudit.log` 不管它）、`pg_stat_statements` 的语句文本（常量会归一成 `$n`，但仍建议核对）、
