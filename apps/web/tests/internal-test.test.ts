@@ -14,7 +14,7 @@ import { EXIT, EXIT_RESULT, FEEDBACK, FEEDBACK_CATEGORY_LABEL, FEEDBACK_RESULT }
 import { internalTestEnabled } from '../src/internal-test/features.ts';
 import { feedbackFromForm } from '../src/internal-test/form.ts';
 import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_CHARS, FEEDBACK_ROUTES, routeTemplateOf } from '../src/internal-test/routes.ts';
-import { feedbackQuery } from '../src/lib/review.ts';
+import { exitsNote, feedbackQuery, listInternalTestExits } from '../src/lib/review.ts';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const ROOT = join(WEB, '..', '..');
@@ -216,4 +216,23 @@ test('文案过禁语扫描（personas.guard，platform 口径）与禁用推断
   const out = JSON.parse(r.stdout) as [string, string[]][];
   assert.ok(out.at(-1)![1].length > 0, '探针应命中');
   assert.deepEqual(out.slice(0, -1).filter(([, hits]) => hits.length > 0), []);
+});
+
+test('退出状态页：按后端上限取；列满就提示可能没列全，没列满显示总数', async () => {
+  const seen: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: unknown) => {
+    seen.push(String(url));
+    return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    await listInternalTestExits('synthetic-session');
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0]!.endsWith('/review/v0/internal-test/exits?limit=500'), seen[0]);
+  assert.deepEqual(exitsNote(499), { full: false, text: '共 499 个档案' });
+  assert.equal(exitsNote(500).full, true);
+  assert.match(exitsNote(500).text, /最近退出的 500 个档案.*可能没有列出.*DBA/);
 });

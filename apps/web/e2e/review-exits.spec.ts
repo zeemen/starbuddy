@@ -1,6 +1,6 @@
 // 审核台内部测试退出状态页（LT-06，specs/review-exits-e2e）端到端：与 review-feedback.spec.ts 同一套前端（report-on，
 // STARBUDDY_INTERNAL_TEST 打开）和审核台后端。开关关着时的 404 见 review-feedback-off.spec.ts。
-// 合成数据在用例里经 psql 写进一次性测试库：合成教研 teacher.ex 带登录凭据，4 个合成档案都是这份用例专用的，不动别的用例的学生。
+// 合成数据在用例里经 psql 写进一次性测试库：合成教研 teacher.ex 带登录凭据，合成档案都是这份用例专用的，不动别的用例的学生。
 // 退出记录直接写表，不经 platform.exit_internal_test（那个函数由 db/tests/79zg 核对），这样能造出页面要显示的各种取值。
 import { execFileSync } from 'node:child_process';
 import { createHash, createHmac } from 'node:crypto';
@@ -48,7 +48,7 @@ async function axe(page: Page): Promise<void> {
   expect(r.violations.map((v) => v.id)).toEqual([]);
 }
 
-test('退出状态页：要登录；空列表；各种取值与排序；学生只显示不透明指针', async ({ page }) => {
+test('退出状态页：要登录；空列表；各种取值与排序；学生只显示不透明指针；列满时提示', async ({ page }) => {
   // 没登录：跳到登录页
   await page.goto('/review/internal-test');
   await expect(page).toHaveURL(/\/review\/login$/);
@@ -98,6 +98,7 @@ test('退出状态页：要登录；空列表；各种取值与排序；学生�
     [ref(D), '2031/3/1 16:00:00', '监护人同意', '否', '3', '已执行', '是'],
   ]);
   await expect(page.getByTestId('exits-empty')).toHaveCount(0);
+  await expect(page.getByTestId('exits-note')).toHaveText('共 4 个档案');
 
   // 页面（含内嵌数据）里没有学生 ID、学生账号与家长账号
   const html = await page.content();
@@ -107,5 +108,24 @@ test('退出状态页：要登录；空列表；各种取值与排序；学生�
   await page.getByRole('button', { name: '退出' }).focus();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('region', { name: '退出内部测试的档案' })).toBeFocused();
+  await axe(page);
+
+  // 再加 497 个更早退出的档案，共 501 个：只列最近的 500 个，给出提示，最早的一个不在表里（specs/review-exits-limit）
+  psql(`
+    INSERT INTO platform.account (id, kind)
+      SELECT ('6c06e3e0-0000-4000-a000-' || lpad(i::text, 12, '0'))::uuid, 'student' FROM generate_series(1, 497) i;
+    INSERT INTO platform.student_profile (id, account_id, household_id, grade, region)
+      SELECT ('6c06e3e0-0000-4000-9000-' || lpad(i::text, 12, '0'))::uuid, ('6c06e3e0-0000-4000-a000-' || lpad(i::text, 12, '0'))::uuid,
+             '${HOUSEHOLD}', 9, 'nanjing' FROM generate_series(1, 497) i;
+    INSERT INTO platform.internal_test_exit (student_id, requested_by, exited_at, consents_revoked, sessions_revoked)
+      SELECT ('6c06e3e0-0000-4000-9000-' || lpad(i::text, 12, '0'))::uuid, '${GUARDIAN}',
+             '2031-02-01T00:00:00Z'::timestamptz - i * interval '1 minute', '{privacy_policy}', 0 FROM generate_series(1, 497) i;`);
+  await page.reload();
+  await expect(rows).toHaveCount(500);
+  await expect(page.getByTestId('exits-note')).toHaveText(
+    '只列出最近退出的 500 个档案，更早退出的可能没有列出。核对删除结果时，请让 DBA 补查其余档案。');
+  const early = (n: number) => ref(`6c06e3e0-0000-4000-9000-${String(n).padStart(12, '0')}`);
+  await expect(rows.last().locator('td').first()).toHaveText(early(496));
+  await expect(page.locator(`tr[data-ref="${early(497)}"]`)).toHaveCount(0);
   await axe(page);
 });
