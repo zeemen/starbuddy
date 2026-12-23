@@ -1222,8 +1222,15 @@ export const listFeedback = (staff: string, f: FeedbackFilter) =>
   fetchRoute(staff, 'GET /review/v0/feedback', `/review/v0/feedback?${feedbackQuery(f)}`);
 export const setFeedbackStatus = (staff: string, id: string, status: FeedbackStatus) =>
   send(staff, 'POST /review/v0/feedback/{feedback_id}/status', `/review/v0/feedback/${id}/status`, { status });
+/** 退出状态页一次最多列多少个档案：取后端与库函数（迁移 0059）允许的上限；列满时页面提示可能没列全（specs/review-exits-limit） */
+export const EXITS_LIMIT = 500;
 export const listInternalTestExits = (staff: string) =>
-  fetchRoute(staff, 'GET /review/v0/internal-test/exits', '/review/v0/internal-test/exits?limit=200');
+  fetchRoute(staff, 'GET /review/v0/internal-test/exits', `/review/v0/internal-test/exits?limit=${EXITS_LIMIT}`);
+/** 表格上方的说明。刚好列满时分不清后面还有没有，按可能没列全提示 */
+export const exitsNote = (count: number): { full: boolean; text: string } =>
+  count >= EXITS_LIMIT
+    ? { full: true, text: `只列出最近退出的 ${EXITS_LIMIT} 个档案，更早退出的可能没有列出。核对删除结果时，请让 DBA 补查其余档案。` }
+    : { full: false, text: `共 ${count} 个档案` };
 
 export const FEEDBACK_RESULT_LABEL: Record<string, string> = {
   ...RESULT_LABEL,
