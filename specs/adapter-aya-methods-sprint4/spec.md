@@ -9,7 +9,7 @@
 > - 按 v1.0 口径起草的上一版在 git 历史里（提交 `ff9d3f3` 及以前），逐项差异见“相对 v1.0 版本的变化”。
 
 关联（现行依据）：
-- **开发计划 v2.0**（`docs/plan/开发计划-v2.0.html`）冲刺 4（W9–W10）D 流“四科补齐剩余方法”，验收“阿鸦 6/6、知行与文砺 ≥ 5/6、开口成章 ≥ 4/6”；Gate 0 软条件“契约测试覆盖率”。阿鸦 diagnose、grade 属冲刺 1 的 ADP-数学-01，已合并。
+- **开发计划 v2.0**（`docs/archive/开发计划-v2.0（已被v3.0取代）.html`）冲刺 4（W9–W10）D 流“四科补齐剩余方法”，验收“阿鸦 6/6、知行与文砺 ≥ 5/6、开口成章 ≥ 4/6”；Gate 0 软条件“契约测试覆盖率”。阿鸦 diagnose、grade 属冲刺 1 的 ADP-数学-01，已合并。
 - **覆盖率口径**：`specs/plan-v2-alignment/spec.md` 第三节决定 #1（2026-09-27）：英语继续搁置，“开口成章 ≥ 4/6”不计，`/gate-check` 标为“英语搁置，需人定口径”。本 spec 只做阿鸦（用户 2026-09-26 决定）；知行、文砺没有适配器，只登记。
 - **契约**：`packages/contracts/openapi/plugin-api.v1.0.yaml`（`info.description` 列出全部变化）；`specs/plugin-api-v1.0/spec.md` 与 `lessons.md`；评审清单 `specs/contract-conformance-sprint1/v1.0-review.md` 最后一列（默认结论，待签字）。请求里衔接字段的形状来自 `knowledge-service.v0.9.yaml`、`insight-service.v0.9.yaml`（跨文件引用）。
 - **两个核心**：`docs/plan/KGE-知识与成长引擎-V1.1.html` 第八章（知识服务工具与调用方：`node.path` 给 plan，`page.get` 给 teach，`item.search` / `item.similar` 给 generate_variation、plan）；`docs/plan/SIE-学生洞察引擎-V1.1.html`（diagnose、plan、report 读画像；grade、teach 只写证据）。

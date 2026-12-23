@@ -1,6 +1,6 @@
 # Gate 0 证据包
 
-- 依据：`docs/plan/开发计划-v2.0.html` 第六章“阶段 0 验收清单”（第 414–427 行）；执行方法 `.claude/skills/gate-check/SKILL.md`（参数 0）。
+- 依据：`docs/archive/开发计划-v2.0（已被v3.0取代）.html` 第六章“阶段 0 验收清单”（第 414–427 行）；执行方法 `.claude/skills/gate-check/SKILL.md`（参数 0）。
 - **本版取证：2026-11-30，证据对应 `main` 的 `91cb9d2`**（#75 合并）。取证从工作树 `ff191f1` 开始，它比 `91cb9d2` 只多一份规格文档（`specs/gate0-evidence-refresh-1129/spec.md`）。`make check` 第一次运行暴露了一个测试日期炸弹，修复（`ae91fd9`，只改 `db/tests/78_metering_v2.sql`）之后在 `ae91fd9`、`38bc081`、`7c1f683` 上分段重跑；这三个提交之间只差本文件，测的是同一份代码（见“运行检查”）。
   规格见 `specs/gate0-evidence-refresh-1129/`。上一版（2026-10-01，锁定 `d0ba0f7`，及其后的“记录”附注）见 git 历史。
 - 文中路径一律指 `91cb9d2` 上的文件。仓库历史经过整体重导入，多数文件的“最后修改提交”都落在少数几个批量提交上，不再逐文件标提交号；需要时以 `git log -- <路径>` 为准。
