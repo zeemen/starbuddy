@@ -275,6 +275,13 @@ M=(
   $'调度器命令行连接前不核对本机\tinsight/scheduled.py\t        return local_only(url, environ.get(ENV_VAR))\t        return url\ttests/test_scheduled_cli.py'
   $'调度器命令行的服务端核对失效\tinsight/scheduled.py\t        await check_server_local(conn, env)\t        pass\ttests/test_scheduled_cli.py'
   $'调度器命令行连上后不核对服务端\tinsight/scheduled.py\t        await check_server(conn, env)\n        if a.cmd == "freeze":\t        if a.cmd == "freeze":\ttests/test_scheduled_cli.py'  $'计量循环一批不满也不停\tinsight/scheduled.py\t        if n < batch:\t        if n < 0:\ttests/test_scheduled_cli.py'
+  # 与 BFF jobs.ts 共用一份用例表（specs/meter-loop-parity）：INSIGHTMUT_FILTER=计量循环对照：
+  $'计量循环对照：差一条不满不停\tinsight/scheduled.py\t        if n < batch:\t        if n < batch - 1:\ttests/test_meter_loop_parity.py'
+  $'计量循环对照：满批也停\tinsight/scheduled.py\t        if n < batch:\t        if n <= batch:\ttests/test_meter_loop_parity.py'
+  $'计量循环对照：合计只算最后一批\tinsight/scheduled.py\t        total += n\n        if n < batch:\t        total = n\n        if n < batch:\ttests/test_meter_loop_parity.py'
+  $'计量循环对照：续期函数缺省批量不同\tinsight/scheduled.py\tasync def meter_renew_due(conn: asyncpg.Connection, batch: int = 50,\tasync def meter_renew_due(conn: asyncpg.Connection, batch: int = 100,\ttests/test_meter_loop_parity.py'
+  $'计量循环对照：命令行缺省批量不同\tinsight/scheduled.py\tsp.add_argument("--batch", type=int, default=50,\tsp.add_argument("--batch", type=int, default=100,\ttests/test_meter_loop_parity.py'
+  $'计量循环对照：过期与续期的库函数写反\tinsight/scheduled.py\t"meter-expire": "platform.meter_expire_due", "meter-renew": "platform.meter_renew_due"\t"meter-expire": "platform.meter_renew_due", "meter-renew": "platform.meter_expire_due"\ttests/test_meter_loop_parity.py'
   $'计量循环到了上限不报仍有到期\tinsight/scheduled.py\t    return total, max_batches, True\t    return total, max_batches, False\ttests/test_scheduled_cli.py'
   $'仍有到期时退出码不是 1\tinsight/scheduled.py\t    return 1 if out.get("more_due") or out.get("alert") else 0\t    return 1 if out.get("alert") else 0\ttests/test_scheduled_cli.py'
   $'计量循环不核对调度器角色\tinsight/scheduled.py\t    await assert_scheduler_role(conn)\n    total = 0\t    total = 0\ttests/test_scheduled_cli.py'

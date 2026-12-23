@@ -89,4 +89,5 @@ skipped_locked / skipped_running / dry_run）、`exit_code`、`child_exit`、开
 ## 与 BFF 的关系
 
 `services/bff/src/metering/jobs.ts` 的 `runExpiry` / `runRenewal`（计量过期与续期的一次性入口）已由本调度器的 `meter-expire`、`meter-renew`
-取代，只供 BFF 自己的测试使用；本步不改 BFF。
+取代，只供 BFF 自己的测试使用；本步不改 BFF。两边的循环规则由共用用例表 `services/bff/tests/meter-loop-cases.json` 对照
+（specs/meter-loop-parity），改其中一边时两边和用例表一起改。

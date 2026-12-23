@@ -815,6 +815,12 @@ SM=(
   $'状态码对照：500 也对照\ttests/openapi-ops.ts\tstatus === \'500\') continue;\tstatus === \'599\') continue;'
   $'状态码对照：没有操作的不列\ttests/openapi-ops.ts\t    if (!op) out.add(`${method} ${route}：接口定义里没有这个操作`);\\n    else if\t    if (!op) continue;\\n    else if'
   $'状态码对照：写过的也列\ttests/openapi-ops.ts\telse if (!op.statuses.has(status)) out.add\telse out.add'
+  # 过期与续期的分批循环（specs/meter-loop-parity，src/metering/jobs.ts）：跑 tests/meter-loop-parity.test.ts（BFFMUT_FILTER=计量循环：）
+  $'计量循环：过期差一条不满不停\tsrc/metering/jobs.ts\tplatform.meter_expire_due($1) AS n\', [batchSize]);\\n    const n = rows[0].n as number;\\n    total += n;\\n    if (n < batchSize) return total;\tplatform.meter_expire_due($1) AS n\', [batchSize]);\\n    const n = rows[0].n as number;\\n    total += n;\\n    if (n < batchSize - 1) return total;'
+  $'计量循环：续期满批也停\tsrc/metering/jobs.ts\tplatform.meter_renew_due($1) AS n\', [batchSize]);\\n    const n = rows[0].n as number;\\n    total += n;\\n    if (n < batchSize) return total;\tplatform.meter_renew_due($1) AS n\', [batchSize]);\\n    const n = rows[0].n as number;\\n    total += n;\\n    if (n <= batchSize) return total;'
+  $'计量循环：过期合计只算最后一批\tsrc/metering/jobs.ts\tplatform.meter_expire_due($1) AS n\', [batchSize]);\\n    const n = rows[0].n as number;\\n    total += n;\\n    if (n < batchSize) return total;\tplatform.meter_expire_due($1) AS n\', [batchSize]);\\n    const n = rows[0].n as number;\\n    total = n;\\n    if (n < batchSize) return total;'
+  $'计量循环：续期缺省批量不同\tsrc/metering/jobs.ts\trunRenewal(pool: Pool, batchSize = 50)\trunRenewal(pool: Pool, batchSize = 100)'
+  $'计量循环：过期与续期的库函数写反\tsrc/metering/jobs.ts\tplatform.meter_expire_due($1)\tplatform.meter_renew_due($1)'
 )
 # 副本保持仓库结构（测试按 ../../../ 找仓库根：adapters/aya 的登记脚本、db/seeds 的种子），adapters、db 软链接回仓库。
 # 安全审查阻断 1：原来的副本不保持结构，测试的 before 在任何代码下都失败，变异全部“被发现”却不说明任何问题。
@@ -895,6 +901,7 @@ star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑�
   [[ "${2:-}" == OTP：* ]] && tests="tests/staging-otp-units.test.ts tests/staging-otp.integration.test.ts tests/shell-startup.test.ts tests/star-map-v1.test.ts"
   [[ "${2:-}" == 内测：* ]] && tests="tests/internal-test-units.test.ts tests/internal-test.integration.test.ts tests/staging-otp-units.test.ts tests/auth.integration.test.ts tests/shell-openapi.test.ts"
   [[ "${2:-}" == 状态码对照：* ]] && tests="tests/shell-openapi.test.ts tests/observability.test.ts tests/route-matrix.integration.test.ts"
+  [[ "${2:-}" == 计量循环：* ]] && tests="tests/meter-loop-parity.test.ts"
   [[ "${2:-}" == 内测工具：* ]] && tests="../../tools/internal-test/tests/internal-test.test.ts"
   out=$( cd "$1/services/bff" && timeout "$limit" bash "$ROOT/db/tests/pg-ephemeral.sh" -- \
       node --no-warnings --test --test-concurrency=1 --test-timeout=60000 $tests 2>&1 ); rc=$?

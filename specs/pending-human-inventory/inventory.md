@@ -760,7 +760,7 @@
 | 统一时政过期判定与 0026 只读角色可见性的“当天”口径 | 小 | 可能触迁移（若改 0026 侧） | release-gate-sprint4:422 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning/review_console/__main__.py:19 仍按“valid_until 早于当天”下架，0026 侧未改） |
 | 审核台内容版本页准入表单分页（阿鸦 721 题） | 小 | 不触 | release-gate-sprint4:423 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/src/app/review/content/[id]/page.tsx 仍无分页） |
 | 发布前预览准入的导出选项 | 小 | 不触 | release-gate-sprint4:458 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning/review_console/admission_export.py:447-450 仍只有 --pack、--out、--report、--replace） |
-| 加测试防 BFF runExpiry/runRenewal 与 insight _meter_loop 语义漂移 | 小 | 不触 | scheduler-plt13:39 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（只有洞察服务单侧 services/insight/tests/test_scheduled_cli.py:102（test_meter_loop_semantics），没有与 BFF services/bff/src/metering/jobs.ts 对照的测试） |
+| 加测试防 BFF runExpiry/runRenewal 与 insight _meter_loop 语义漂移 | 小 | 不触 | scheduler-plt13:39 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（只有洞察服务单侧 services/insight/tests/test_scheduled_cli.py:102（test_meter_loop_semantics），没有与 BFF services/bff/src/metering/jobs.ts 对照的测试）；2026-12-23 已处理：两边照同一份用例表跑（specs/meter-loop-parity） |
 | 把审核台本机核对抽成纯标准库模块，调度器 venv 不再带洞察服务整套依赖 | 中 | 不触 | scheduler-plt13:40 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/scheduler/requirements.txt 仍 -r ../insight/requirements.txt；scheduler/runner.py:85 仍导入 review_console.__main__） |
 | 词表定稿后补完整繁简转换 | 小 | 不触 | sie-00-field-dictionary:99 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（禁用推断词表仍是 v0 草稿未定稿，繁简仍只覆盖常用字） |
 | 端到端改接真实洞察服务（需 0044 在一次性库执行） | 中 | 不触 | sie-02b-claims-first-report:164 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/scripts/e2e.sh:128-137、:199-211 仍接 scripts/fake-insight.ts） |
