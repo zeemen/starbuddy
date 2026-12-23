@@ -48,7 +48,9 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
   for f in deploy/compose/staging.yaml deploy/compose/local-test.yaml; do
     env "${envs[@]}" docker compose -f "$f" config -q || { echo "deploy-check: 失败（$f 结构校验）"; exit 1; }
   done
-  echo "deploy-check: compose 结构校验通过（2 份）"
+  env "${envs[@]}" docker compose -f deploy/compose/local-test.yaml -f deploy/compose/trial.yaml config -q \
+    || { echo "deploy-check: 失败（试用环境叠加配置结构校验）"; exit 1; }
+  echo "deploy-check: compose 结构校验通过（3 份）"
 else
   skip "compose 结构校验（没有 docker compose 命令行）"
 fi

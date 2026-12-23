@@ -26,7 +26,7 @@ services:
     networks: [sblocal]
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_DB: starbuddy_local
+      POSTGRES_DB: starbuddy_test_local
       POSTGRES_HOST_AUTH_METHOD: trust
     command: ["postgres", "-c", "listen_addresses=127.0.0.1", "-c", "max_connections=200"]
     volumes:
@@ -35,7 +35,7 @@ services:
       - ./local-init/local-roles.sql:/repo/deploy/compose/local-init/local-roles.sql:ro
     tmpfs: ["/var/lib/postgresql/data:size=512m", "/var/run/postgresql:size=1m"]
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "starbuddy_local"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "starbuddy_test_local"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -47,7 +47,7 @@ services:
     tmpfs: ["/tmp:size=64m,mode=1777"]
     environment:
       KNOWLEDGE_ENV: test
-      KNOWLEDGE_DATABASE_URL: postgresql://local_kge_read@127.0.0.1:5432/starbuddy_local
+      KNOWLEDGE_DATABASE_URL: postgresql://local_kge_read@127.0.0.1:5432/starbuddy_test_local
       KNOWLEDGE_TOKEN_LEARNING: ${KNOWLEDGE_TOKEN_LEARNING:?}
       KNOWLEDGE_CACHE_DIR: /tmp/knowledge-cache
     depends_on:
@@ -59,7 +59,7 @@ services:
     environment:
       LEARNING_ENV: test
       PORT: "8788"
-      LEARNING_DATABASE_URL: postgresql://local_learning@127.0.0.1:5432/starbuddy_local
+      LEARNING_DATABASE_URL: postgresql://local_learning@127.0.0.1:5432/starbuddy_test_local
       LEARNING_SERVICE_TOKEN: ${LEARNING_SERVICE_TOKEN:?}
       LEARNING_SESSION_TOKEN: ${LEARNING_SESSION_TOKEN:?}
       LEARNING_ADAPTER_AYA_URL: http://127.0.0.1:8781
@@ -101,7 +101,7 @@ services:
     image: ${STARBUDDY_REGISTRY:?镜像仓库}/starbuddy-insight:${STARBUDDY_IMAGE_TAG:?镜像版本}
     environment:
       INSIGHT_ENV: test
-      INSIGHT_DATABASE_URL: postgresql://local_insight@127.0.0.1:5432/starbuddy_local
+      INSIGHT_DATABASE_URL: postgresql://local_insight@127.0.0.1:5432/starbuddy_test_local
       INSIGHT_TOKEN_BFF: ${INSIGHT_TOKEN_BFF:?}
       INSIGHT_LEARNING_URL: http://127.0.0.1:8788
       INSIGHT_LEARNING_TOKEN: ${LEARNING_INSIGHT_CLIENT_TOKEN:?}
@@ -114,8 +114,8 @@ services:
     environment:
       REVIEW_CONSOLE_ENV: test
       REVIEW_CONSOLE_PORT: "8792"
-      REVIEW_CONSOLE_KGE_DATABASE_URL: postgresql://local_kge@127.0.0.1:5432/starbuddy_local
-      REVIEW_CONSOLE_REVIEW_DATABASE_URL: postgresql://local_review@127.0.0.1:5432/starbuddy_local
+      REVIEW_CONSOLE_KGE_DATABASE_URL: postgresql://local_kge@127.0.0.1:5432/starbuddy_test_local
+      REVIEW_CONSOLE_REVIEW_DATABASE_URL: postgresql://local_review@127.0.0.1:5432/starbuddy_test_local
     depends_on:
       db: {condition: service_healthy}
 
@@ -127,7 +127,7 @@ services:
     environment:
       STARBUDDY_ENV: test
       PORT: "8787"
-      BFF_DATABASE_URL: postgresql://local_bff@127.0.0.1:5432/starbuddy_local
+      BFF_DATABASE_URL: postgresql://local_bff@127.0.0.1:5432/starbuddy_test_local
       BFF_SMS_CAPTURE_FILE: /var/lib/starbuddy/audit/sms-capture.jsonl
       BFF_LEARNING_URL: http://127.0.0.1:8788
       BFF_LEARNING_TOKEN: ${LEARNING_SERVICE_TOKEN:?}
@@ -169,13 +169,13 @@ services:
     restart: "no"
     environment:
       SCHEDULER_ENV: test
-      SCHEDULER_DATABASE_URL: postgresql://local_scheduler@127.0.0.1:5432/starbuddy_local
+      SCHEDULER_DATABASE_URL: postgresql://local_scheduler@127.0.0.1:5432/starbuddy_test_local
       INSIGHT_ENV: test
-      INSIGHT_DATABASE_URL: postgresql://local_insight@127.0.0.1:5432/starbuddy_local
+      INSIGHT_DATABASE_URL: postgresql://local_insight@127.0.0.1:5432/starbuddy_test_local
       LEARNING_ENV: test
-      LEARNING_DATABASE_URL: postgresql://local_learning@127.0.0.1:5432/starbuddy_local
+      LEARNING_DATABASE_URL: postgresql://local_learning@127.0.0.1:5432/starbuddy_test_local
       REVIEW_CONSOLE_ENV: test
-      REVIEW_CONSOLE_KGE_DATABASE_URL: postgresql://local_kge@127.0.0.1:5432/starbuddy_local
+      REVIEW_CONSOLE_KGE_DATABASE_URL: postgresql://local_kge@127.0.0.1:5432/starbuddy_test_local
     depends_on:
       db: {condition: service_healthy}
 

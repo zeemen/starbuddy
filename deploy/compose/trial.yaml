@@ -1,0 +1,70 @@
+# 试用环境：叠加在 local-test.yaml 上（docker compose -f local-test.yaml -f trial.yaml），由 deploy/scripts/trial.sh 起停。
+# 与冒烟环境的差别只有三点：① 前端发布到本机回环 127.0.0.1:3000，用浏览器打开；② 内测功能全部打开；③ 掌握、题面用合成配置。
+# 仍是 test 模式、全部合成数据、一次性数据库（停掉即清空），不接模型、短信与任何外部服务；不得放真实学生数据，也不得发布到回环以外。
+networks:
+  sblocal:
+    internal: false # 发布端口需要；服务都只监听命名空间内的回环，对外只有下面的 gateway
+
+services:
+  db:
+    ports: ["127.0.0.1:3000:3080"]
+
+  learning:
+    volumes: # 合成的诊断与再练夹具不进镜像（正式镜像不带合成内容），从仓库只读挂进来
+      - ../../services/learning/learning/diagnosis/fixtures:/srv/starbuddy/services/learning/learning/diagnosis/fixtures:ro
+      - ../../services/learning/learning/practice/fixtures:/srv/starbuddy/services/learning/learning/practice/fixtures:ro
+    environment:
+      LEARNING_DIAGNOSIS_PRESENTER: synthetic
+      LEARNING_PRACTICE_PRESENTER: synthetic
+      LEARNING_MASTERY_CONFIG_AYA: config/mastery/synthetic-test.json
+      LEARNING_LESSON_TICKET_SECRET: ${LEARNING_LESSON_TICKET_SECRET:?}
+
+  review-console:
+    environment:
+      REVIEW_CONSOLE_FEATURES: tag_worklist,revision_preflight
+      REVIEW_CONSOLE_INTERNAL_TEST: internal_test
+      REVIEW_CONSOLE_SPOT_CHECK_SEED: synthetic-trial-spot-seed
+
+  bff:
+    volumes:
+      - ./.trial/shell.json:/srv/starbuddy/services/bff/config/shell.trial.json:ro
+    environment:
+      BFF_SHELL_CONFIG: /srv/starbuddy/services/bff/config/shell.trial.json
+      STARBUDDY_TRUST_UI: why,dispute,reconcile,weekly,data_rights,report,self_data_rights
+      STARBUDDY_STARMAP: starmap_v1,starmap_dashed
+      STARBUDDY_LESSON: lesson
+      STARBUDDY_FAMILY_GOALS: family_goals
+      STARBUDDY_MONTHLY_PLAN: monthly_plan
+      STARBUDDY_INTERNAL_TEST: internal_test
+
+  web:
+    environment:
+      STARBUDDY_TRUST_UI: why,dispute,reconcile,weekly,data_rights,report,self_data_rights
+      STARBUDDY_STARMAP: starmap_v1,starmap_dashed
+      STARBUDDY_LESSON: lesson
+      STARBUDDY_FAMILY_GOALS: family_goals
+      STARBUDDY_MONTHLY_PLAN: monthly_plan
+      STARBUDDY_INTERNAL_TEST: internal_test
+      STARBUDDY_REVIEW_FEATURES: tag_worklist,revision_preflight
+
+  gateway: # 前端在 test 模式只监听回环（有意的限制，不改）：用一个转发进程把 3080 接到前端的 3000
+    image: ${STARBUDDY_REGISTRY:?镜像仓库}/starbuddy-bff:${STARBUDDY_IMAGE_TAG:?镜像版本}
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: "service:db"
+    init: true
+    entrypoint:
+      - node
+      - -e
+      - |
+        const net = require("node:net");
+        net.createServer((a) => {
+          const b = net.connect(3000, "127.0.0.1");
+          a.pipe(b).pipe(a);
+          for (const s of [a, b]) s.on("error", () => { a.destroy(); b.destroy(); });
+        }).listen(3080, "0.0.0.0");
+    command: []
+    healthcheck: {disable: true}
+    depends_on: {web: {condition: service_healthy}}

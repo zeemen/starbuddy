@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# 试用环境：一条命令在本机起全栈，用浏览器试用（合成数据，不接任何外部服务）。只需要 Docker 与 bash。
+#   bash deploy/scripts/trial.sh up            构建（首次几分钟）、启动、灌合成账号，然后打开 http://127.0.0.1:3000
+#   bash deploy/scripts/trial.sh code [号码]   取最近一次验证码（页面上点“获取验证码”之后）
+#   bash deploy/scripts/trial.sh accounts      列出合成账号
+#   bash deploy/scripts/trial.sh down          停掉并清空全部数据
+# up 加 --no-build 用已有镜像。令牌每次随机生成，不落盘。
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+export STARBUDDY_REGISTRY="${STARBUDDY_REGISTRY:-starbuddy-local}" STARBUDDY_IMAGE_TAG="${STARBUDDY_IMAGE_TAG:-trial}" STARBUDDY_IMAGE_ENV=test
+# 官方基础镜像，以摘要锁定（多架构索引，Apple 芯片与 x86 通用）
+export PYTHON_IMAGE="${PYTHON_IMAGE:-python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254}"
+export NODE_IMAGE="${NODE_IMAGE:-node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e}"
+export POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa}"
+VARS=(LEARNING_SERVICE_TOKEN LEARNING_SESSION_TOKEN AYA_ADAPTER_SERVICE_TOKEN ZHIXING_ADAPTER_SERVICE_TOKEN WENLI_ADAPTER_SERVICE_TOKEN KNOWLEDGE_TOKEN_LEARNING
+  LEARNING_INSIGHT_CLIENT_TOKEN LEARNING_PRACTICE_TICKET_SECRET LEARNING_LESSON_TICKET_SECRET INSIGHT_TOKEN_BFF)
+for v in "${VARS[@]}"; do export "$v=syn-$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"; done
+C=(docker compose -p starbuddy-trial -f "$ROOT/deploy/compose/local-test.yaml" -f "$ROOT/deploy/compose/trial.yaml")
+accounts() { cat <<'T'
+合成账号（全部是虚构的；页面上点“获取验证码”后运行 trial.sh code 取码）
+  +99900000101  星图与登录：两个孩子
+  +99900000105  数学诊断
+  +99900000106  今日计划、科目、额度、周报（三个孩子）
+  +99900000107  星图 v1（有点亮的星）
+  +99900000108  首份报告
+  +99900000109  错题再练、复测、讲评课
+  +99900000110  升学目标
+  +99900000111  月度计划
+T
+}
+case "${1:-}" in
+  up)
+    docker info >/dev/null 2>&1 || { echo "trial: Docker 没有运行，请先打开 Docker"; exit 3; }
+    [ "${2:-}" = --no-build ] || bash "$ROOT/deploy/scripts/build-images.sh"
+    mkdir -p "$ROOT/deploy/compose/.trial"
+    # 合成判断模板白名单（只有 syn.* 占位模板）：由镜像里的正式 shell.json 加上演示要用的模板生成，不改正式配置
+    docker run --rm --network none --entrypoint node "$STARBUDDY_REGISTRY/starbuddy-bff:$STARBUDDY_IMAGE_TAG" -e '
+      const c = JSON.parse(require("node:fs").readFileSync("config/shell.json", "utf8"));
+      const m = "syn.starmap.node_mastery@1", t = "syn.starmap.node_transfer@1";
+      c.external_claim_templates = ["syn.weekly.node_mastery@1", m, t, "syn.report.node_mastery@1", "syn.report.node_transfer@1",
+        "syn.math.node_mastery@1", "syn.math.node_transfer@1", "syn.exam.reconcile@1"];
+      c.star_map.mastery_templates = [m]; c.star_map.transfer_templates = [t];
+      console.log(JSON.stringify(c));' > "$ROOT/deploy/compose/.trial/shell.json"
+    "${C[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+    "${C[@]}" up -d --wait --wait-timeout 300 db knowledge learning adapter-aya adapter-zhixing adapter-wenli insight review-console bff web gateway \
+      || { "${C[@]}" ps; "${C[@]}" logs --tail 20; echo "trial: 没有全部启动"; exit 1; }
+    SB_COMPOSE_PROJECT=starbuddy-trial SB_COMPOSE_FILES="local-test.yaml trial.yaml" bash "$ROOT/deploy/compose/local-init/seed-synthetic.sh" all
+    accounts; echo; echo "已就绪：打开 http://127.0.0.1:3000/login" ;;
+  code)
+    "${C[@]}" exec -T bff node -e '
+      const l = require("node:fs").readFileSync("/var/lib/starbuddy/audit/sms-capture.jsonl", "utf8").trim().split("\n").map(JSON.parse)
+        .filter((m) => !process.argv[1] || m.phone === process.argv[1]).pop();
+      console.log(l ? `${l.phone}  ${l.code}` : "还没有验证码");' "${2:-}" 2>/dev/null || { echo "还没有验证码（先在页面上点“获取验证码”）"; exit 1; } ;;
+  accounts) accounts ;;
+  down) "${C[@]}" down -v --remove-orphans; rm -rf "$ROOT/deploy/compose/.trial"; echo "已停掉并清空" ;;
+  *) sed -n 2,8p "$0"; exit 2 ;;
+esac

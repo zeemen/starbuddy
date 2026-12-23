@@ -168,6 +168,32 @@ def test_compose_hardening(name, compose_staging, compose_local):
                 assert spec["network_mode"] == "service:db"
 
 
+
+def test_trial_overlay(compose_local):
+    """试用环境只叠加在 local-test 上：仍是 test 模式，只在本机回环发布一个端口，转发容器不放宽加固。"""
+    doc = yaml.safe_load((ROOT / "deploy" / "compose" / "trial.yaml").read_text(encoding="utf-8"))
+    ports = {svc: spec["ports"] for svc, spec in doc["services"].items() if "ports" in spec}
+    assert ports == {"db": ["127.0.0.1:3000:3080"]}
+    new = set(doc["services"]) - set(compose_local["services"])
+    assert new == {"gateway"}
+    gw = doc["services"]["gateway"]
+    assert gw["read_only"] is True and gw["user"].startswith("10001") and gw["cap_drop"] == ["ALL"]
+    assert "no-new-privileges:true" in gw["security_opt"] and gw["network_mode"] == "service:db"
+    for svc, spec in doc["services"].items():
+        assert all(str(v).endswith(":ro") for v in spec.get("volumes", [])), f"{svc}：只读挂载"
+        assert not any(k.endswith("_ENV") for k in spec.get("environment", {})), f"{svc}：不改运行模式"
+    for s in _all_strings(doc):
+        assert not DOMAIN.search(s), s[:60]
+
+
+def test_synthetic_db_name(compose_local):
+    """合成种子只认 starbuddy_dev* / starbuddy_test*；库名不符时冒烟会在灌种子这一步失败。"""
+    name = compose_local["services"]["db"]["environment"]["POSTGRES_DB"]
+    assert re.fullmatch(r"starbuddy_(dev|test)(_[a-z0-9_]+)?", name)
+    seed = (ROOT / "deploy" / "compose" / "local-init" / "seed-synthetic.sh").read_text(encoding="utf-8")
+    assert f"-d {name} " in seed
+
+
 def test_k8s_rules(k8s_docs):
     deployments = [d for d in k8s_docs if d["kind"] == "Deployment"]
     assert {d["metadata"]["name"] for d in deployments} == {"learning", "knowledge", "insight", "review-console", "bff", "web", "scheduler"}
