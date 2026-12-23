@@ -58,8 +58,9 @@ SOURCE_BUSY_DETAIL = "官方来源清单的这一行正被占用（可能有来�
 
 def db_error(e: asyncpg.PostgresError) -> ReviewError:
     status, code = _PG_MAP.get(getattr(e, "sqlstate", "") or "", (500, "INTERNAL"))
-    # 只回传函数里 RAISE 写好的中文规则说明（409 且不是约束、不带表名）；权限错误与库的原生约束消息会带出表名、
-    # 约束名，一律只给错误码（安全审查 B-5）
+    # 只回传函数里 RAISE 写好的中文规则说明（409 且不是库自带的约束报错），不回 DETAIL 与 HINT；权限错误与库的原生约束消息
+    # 会带出表名、约束名，一律只给错误码（安全审查 B-5）。说明里带哪些变量登记在 tests/test_review_rule_messages.py
+    # （少数保护触发器的说明带库表名，specs/review-console-rule-messages），新增带变量的规则报错须先登记
     native = getattr(e, "constraint_name", None) is not None or getattr(e, "table_name", None) is not None
     detail = (getattr(e, "message", None) or str(e)) if code == "RULE_VIOLATION" and not native else None
     if code == "BUSY":

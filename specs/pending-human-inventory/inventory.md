@@ -750,7 +750,7 @@
 | 核心包与对照文档第八节的描述对齐 | 小 | 不触 | metering-v2:56 | 文档对齐；2026-12-21 复核：未见后续处理（specs/plan-v2-alignment/spec.md:288-295 仍只记“英语搁置期间可拆、试点期不可拆”，未写实现口径（Plus 及以上开放全部已上线核心科）） |
 | 迁移 lint 禁止 ALTER ROLE/DATABASE … SET log_* | 小 | 改迁移检查脚本，不改迁移本身 | plt-db-log-redaction:26 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（Makefile 与 tools/ 下没有迁移 lint 目标或脚本） |
 | 约定并加检查：应用日志只记 SQLSTATE 与异常类名、不记数据库错误 detail | 小 | 不触 | plt-db-raise-redaction:31 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（日志白名单仍收 detail（services/learning/learning/obs.py:366、services/bff/src/observability/log.ts:15），未见“只记 SQLSTATE 与类名”的检查） |
-| 审核台扩展调用守卫前，复核 store.py 透传 23514 主消息（加测试钉住） | 小 | 不触 | plt-db-raise-redaction:32 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning/tests/test_review_console.py:401-409 只钉了“只回传 RAISE 主消息”，没钉 DETAIL 不外传；审核台仍未调这些守卫（条件未触发）） |
+| 审核台扩展调用守卫前，复核 store.py 透传 23514 主消息（加测试钉住） | 小 | 不触 | plt-db-raise-redaction:32 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（services/learning/tests/test_review_console.py:401-409 只钉了“只回传 RAISE 主消息”，没钉 DETAIL 不外传；审核台仍未调这些守卫（条件未触发））；2026-12-22 已处理（specs/review-console-rule-messages） |
 | 数据权利页、今日计划“不在初中年级”两条前端用例补渲染级测试 | 小 | 不触 | policy-decisions-v0.9.1:69 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（apps/web/tests/shell.test.ts:141-158 仍是源码与文案静态检查） |
 | PLT-01 建审计表时为届别更正、考情发布撤下补审计触发器 | 中 | 触迁移 | policy-schema-v0.9:71 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（PLT-01 审计表未建（db/migrations 无审计表）；W13 T43 记未做） |
 | 学科目录表建成后把 policy.subject_code 改外键 | 中 | 触迁移 | policy-schema-v0.9:72 | lessons 已写明可另起或建议另起；2026-12-21 复核：未见后续处理（学科目录表未建，policy.subject_code 仍无外键（0013）；W13 T43 记未做） |
