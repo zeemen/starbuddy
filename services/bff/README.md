@@ -10,7 +10,8 @@
   `package.json` 与 `package-lock.json` 移除）；计量计数在事务提交之后、出错只丢这一次计数（第 6 条）。
 - 计量流程：`meteredCall()`——以当前账号预留 → 用同一个 key 调学习服务 → 结算或释放；结果未知时同 key 退避重试。
   数据库侧的授权、加锁、幂等都在迁移 `0009` 的函数里，BFF 只是调用方（设计文档 `docs/design/metering-schema.md` 第 4、5 节）。
-- 定时任务：`runExpiry()`、`runRenewal()`，连接池的登录角色只继承 `starbuddy_scheduler`。
+- 计量过期与续期：`runExpiry()`、`runRenewal()` 只供本服务的集成测试使用，连接池的登录角色只继承 `starbuddy_scheduler`；
+  定时任务实际跑的是洞察服务的 `insight.scheduled`，两边照 `tests/meter-loop-cases.json` 对照（specs/meter-loop-parity）。
 - 规范化 JSON 与学习服务逐字节一致：共享向量 `packages/contracts/testdata/canonical-vectors.json`。
 - 启动入口 `src/main.ts`（`npm start`；`node:http`，只监听 127.0.0.1）：只有统一壳路由表一个分发入口（`createShellServer`），表外一律 404。
   4-H H2 起星图、建档、行为事件与探针、诊断都挂在这张表上（`src/http/feature-routes.ts`），身份只来自会话，开发身份桩已删除。

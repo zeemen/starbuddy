@@ -1,0 +1,15 @@
+{
+  "说明": "计量过期与续期分批循环的共用用例表（specs/meter-loop-parity）。BFF tests/meter-loop-parity.test.ts 与洞察服务 tests/test_meter_loop_parity.py 都照它跑。returns 是库函数每次返回的条数；calls 与 total 是应当调用的次数与合计。batch 为 null 表示不给批量，用 default_batch。",
+  "default_batch": 50,
+  "functions": { "expire": "platform.meter_expire_due", "renew": "platform.meter_renew_due" },
+  "cases": [
+    { "name": "没有到期的", "batch": 10, "returns": [0], "calls": 1, "total": 0 },
+    { "name": "第一批就不满，后面不再取", "batch": 10, "returns": [3, 7], "calls": 1, "total": 3 },
+    { "name": "差一条不满也停", "batch": 10, "returns": [9, 9], "calls": 1, "total": 9 },
+    { "name": "连续几批满，最后一批不满", "batch": 10, "returns": [10, 10, 4, 10], "calls": 3, "total": 24 },
+    { "name": "刚好取完，再取一次得 0", "batch": 10, "returns": [10, 10, 0, 10], "calls": 3, "total": 20 },
+    { "name": "每批 1 条", "batch": 1, "returns": [1, 1, 0, 1], "calls": 3, "total": 2 },
+    { "name": "批量取上限 1000", "batch": 1000, "returns": [1000, 999, 1000], "calls": 2, "total": 1999 },
+    { "name": "不给批量，用缺省值", "batch": null, "returns": [50, 49, 50], "calls": 2, "total": 99 }
+  ]
+}

@@ -37,6 +37,7 @@
 7. 父进程环境里持有四个身份的连接串（spec 默认设计 2 接受，只要求不合并成一个连接）；子进程只拿本身份变量。
 8. 删除执行：库函数把全部到期删除放在一个事务里，任一学生核对失败整批回滚、之后每小时都失败；调度器只记 refused 告警，没有“已超 24 小时”的逾期监控（需新授权，另起）。
 9. BFF `services/bff/src/metering/jobs.ts` 的 `runExpiry` / `runRenewal` 与 insight `_meter_loop` 语义一致，后者多 `max_batches` 上限（默认 10000，到上限退出码 1）；前者只供 BFF 测试，以后防止两边漂移。
+   **已处理（2026-12-23，specs/meter-loop-parity）**：两边的单测照同一份用例表跑。
 10. 调度器 venv 复用洞察服务整套依赖（因复用审核台本机核对，导入链需要 FastAPI）；可改为抽出纯标准库的本机核对模块。
 11. 新环境变量名：`SCHEDULER_ENV`、`SCHEDULER_DATABASE_URL`、`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`。
 12. 另起任务（迁移，必停）：会话、验证码、限流计数清理函数；分区维护 `ensure_monthly_partitions` 授权；运行记录表；月度计划每月 1 日批量生成（需“有权益学生清单”入口）；SIE-03 触发评估与下发（规则未签字）。
