@@ -1,9 +1,9 @@
 // 家长端“月度计划”页 /family/{studentId}/monthly-plan（specs/family-goals-monthly-plan/step3-spec.md 范围 2，PLT-14 第 3 步）：
 // 四块——本月诉求摘要（只读，链接到“我的诉求”）、上月回顾（含目标分与最近一次成绩的分差区间，与下一步同屏）、孩子的学习计划、家长注意事项。
-// 打开即由 BFF 在本月没有快照时请洞察服务生成（同月只生成一次）；没有权益时显示升级说明占位。开关 monthly_plan 关时一律 404
+// 打开即由 BFF 在本月没有快照时请洞察服务生成（同月只生成一次）；没有权益时只说套餐不含。开关 monthly_plan 关时一律 404
 // （在读会话之前判断，不发任何请求）。只给家长（学生会话转回自己的今日；BFF 另对学生会话一律 404）。
 // 关于学生的句子只来自 BFF 按模板库渲染、引用判断的结果（data-claim-id，带“为什么”入口）；分差只有区间，不显示成绩与目标分的差值；
-// 不显示名次、录取概率、提分承诺（spec 硬约束）。文案全部是占位（monthly-plan/guardian-copy.ts、student-copy.ts）。
+// 不显示名次、录取概率、提分承诺（spec 硬约束）。文案在 monthly-plan/guardian-copy.ts、student-copy.ts。
 import { notFound, redirect } from 'next/navigation';
 import { childLabel } from '../../../../auth/copy.ts';
 import { fetchFamilyGoals } from '../../../../family-goals/api.ts';

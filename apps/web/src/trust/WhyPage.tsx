@@ -74,7 +74,7 @@ function ClaimExplain({ view, audience }: { view: WhyView; audience: Audience })
   );
 }
 
-/** “我不同意”的三条路：每条一张表单（学生本人三条，家长两条）；结果只显示下一步编码映射的占位文案，安排了验证题时再跟验证截止日期。
+/** “我不同意”的三条路：每条一张表单（学生本人三条，家长两条）；结果只显示下一步编码映射的短句，安排了验证题时再跟验证截止日期。
  *  测试定位用的 data-testid 写成短横线（dispute-i-know）：异议类型编码原样（i_know）不进 DOM；结果的下一步编码也只给序号（DISPUTE_NEXT_DOM）（e2e/dom-leak.ts，specs/why-page-e2e 发现） */
 function DisputePanel({ studentId, claimId, audience, csrf }: { studentId: string; claimId: string; audience: Audience; csrf: string }) {
   const base = sideBase(audience, studentId);

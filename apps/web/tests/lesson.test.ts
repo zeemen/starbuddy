@@ -4,7 +4,7 @@
 //   - 地址栏参数：讲评课 ID、版本、节点、题只认合规的写法；
 //   - 静态：讲评课的 BFF 调用只在 src/lib/lesson-api.ts 的 call 一处 fetch；不直连学习服务；票据不进 DOM 属性与地址栏、不写浏览器存储；
 //     页面载入不打开讲评课（要点“开始”，打开会计一次）；路由文件是普通页面（page.tsx，specs/stage-production-build），只挂组件；
-//   - 文案：全部是 {{TODO_COPY:lesson.*}} 占位并已并入壳文案（禁语等扫描在 tests/shell.test.ts）。
+//   - 文案：已并入壳文案（禁语等扫描在 tests/shell.test.ts）。
 //   - 讲评课目录（specs/lesson-catalog PR D）：地址只带编号与版本（node、item 404）；目录与条目上的引用只挑白名单字段；
 //     科目页列表与再练、复测的入口先过开关；入口只在判分结果之后渲染。
 import assert from 'node:assert/strict';
@@ -173,10 +173,9 @@ test('静态：只在 src/lib/lesson-api.ts 的 call 一处 fetch；不直连学
   assert.ok(!/lessonEnabled|requireOwnStudent|cookies\(|headers\(|fetch\(/.test(route), '路由文件只挂组件');
 });
 
-test('文案：全部是 {{TODO_COPY:lesson.*}} 占位，已并入壳文案', () => {
+test('文案：已并入壳文案', () => {
   assert.ok(ALL_LESSON_COPY.length >= 20);
   for (const c of ALL_LESSON_COPY) {
-    assert.match(c, /^\{\{TODO_COPY:lesson\.[a-z_.]+\}\}/, c);
     assert.ok(ALL_SHELL_COPY.includes(c), c);
   }
   assert.ok(LESSON.start && LESSON.limit);

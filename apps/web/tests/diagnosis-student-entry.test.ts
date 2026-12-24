@@ -3,7 +3,7 @@
 //     学科是数学、道法（道法起于 specs/zhixing-diagnosis-session PR 3，用例在 tests/zhixing-diagnosis-ui.test.ts）；
 //   - 页面先过开关（读会话之前）、学科不在范围 404、只认学生本人；入口组件关时返回 null；科目页按学科挂入口，家长端不引用；
 //   - 正式 server action 先过开关再读会话，经 src/diagnosis/ops.ts 调 BFF；不引用开发演示页的任何文件，演示页的关卡不受开关影响；
-//   - 入口与返回文案是 {{TODO_COPY:diagnosis.*}} 占位（人写人审），已并入诊断文案的禁语扫描。
+//   - 入口与返回文案已并入诊断文案的禁语扫描。
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -76,8 +76,7 @@ test('正式 server action：先过开关再读会话，经 ops 调 BFF；不引
   assert.deepEqual(users, ['src/app/dev/diagnosis/actions.ts', 'src/diagnosis/actions.ts']);
 });
 
-test('入口与返回文案是 {{TODO_COPY:diagnosis.*}} 占位，并入诊断文案的禁语扫描', () => {
-  for (const [k, v] of Object.entries(DIAGNOSIS_ENTRY_COPY)) assert.match(v, new RegExp(`^\\{\\{TODO_COPY:diagnosis\\.${k}\\}\\} `), k);
+test('入口与返回文案并入诊断文案的禁语扫描', () => {
   const all = allDiagnosisCopy();
   for (const v of Object.values(DIAGNOSIS_ENTRY_COPY)) assert.ok(all.includes(v), v);
 });

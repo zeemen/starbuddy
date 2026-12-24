@@ -1,5 +1,5 @@
 """月度计划的纯函数测试（PLT-14 第 2 步，insight/monthly.py；不连库、合成数据）：
-- 配置与模板库：合成或未签字只允许 test；模板文案只收 {{TODO_COPY:…}} 占位；模板库过禁用推断词表与“名次 / 概率 / 承诺”词表（反例在内存里注入）；
+- 配置与模板库：合成或未签字只允许 test；模板文案是占位或 1–120 字的文字；模板库过禁用推断词表与“名次 / 概率 / 承诺”词表（反例在内存里注入）；
 - “名次 / 概率 / 承诺”最小词表自检（每类禁止示例被本类命中，允许示例两张词表都不命中）；
 - 优先知识点：按 缺口 × 权重 × 频率 × 关注学科系数 排序，取前 N；每项引用一条“待点亮”的知识掌握判断，没有可引用的判断就不出；
 - 学生段不含系数、优先级与任何来自家长诉求的字段；家长注意事项按计划事实选取、不超过 3 条；
@@ -97,17 +97,19 @@ def test_config_synthetic_only_in_test_and_values_checked():
             M.parse_monthly_config(d, env="test")
 
 
-def test_templates_are_placeholders_and_unsigned_only_in_test():
+def test_templates_have_draft_text_and_unsigned_only_in_test():
     assert set(TPL.fixed) == set(M.COPY.values())
-    for key, text in TPL.fixed.items():
-        assert text == "{{TODO_COPY:" + key + "}}"
-    assert [n.key for n in TPL.notes] and all(n.copy == "{{TODO_COPY:" + n.copy_key + "}}" for n in TPL.notes)
-    with pytest.raises(PolicyError):
-        M.parse_templates(tpl_doc(), env="dev")
+    assert TPL.notes and not any("TODO_COPY" in t for t in [*TPL.fixed.values(), *(n.copy for n in TPL.notes)])
+    for env in ("dev", "staging", "pilot", "production"):  # 草稿文字未签字：测试以外一律拒绝加载
+        with pytest.raises(PolicyError, match="未签字"):
+            M.parse_templates(tpl_doc(), env=env)
     d = tpl_doc()
-    d["student"]["retests"]["copy"] = "本月复测 {count} 次"  # 未签字只收占位（变量集合合规，只因未签字被拒）
-    with pytest.raises(PolicyError):
-        M.parse_templates(d, env="test")
+    d["student"]["retests"]["copy"] = "{{TODO_COPY:monthly_plan.student.retests}}"  # 与模板键一致的占位仍可用
+    assert M.parse_templates(d, env="test").fixed["monthly_plan.student.retests"] == d["student"]["retests"]["copy"]
+    for bad in ("", "{count}" + "长" * 114, "本月复测几次", "{{TODO_COPY:x}} 本月复测 {count} 次"):  # 空、超过 120 字、变量不符、占位夹文字
+        d["student"]["retests"]["copy"] = bad
+        with pytest.raises(PolicyError):
+            M.parse_templates(d, env="test")
     d = tpl_doc()
     d["guardian"][0]["copy"] = "{{TODO_COPY:monthly_plan.guardian.other_key}}"  # 占位键与模板键不一致
     with pytest.raises(PolicyError):
@@ -155,7 +157,7 @@ def test_template_fingerprint_is_sha256_of_raw_bytes_and_lock_is_checked(tmp_pat
     with pytest.raises(PolicyError, match="钉死"):
         M.load_templates(changed, env="test")
     # 只改版本号（钉死文件没跟着改）、钉死文件缺失、多出键：同样拒绝
-    (tmp_path / "monthly_plan.v0.yaml").write_bytes(raw.replace(b"template_version: syn-tpl-0.1.0", b"template_version: syn-tpl-0.1.1"))
+    (tmp_path / "monthly_plan.v0.yaml").write_bytes(raw.replace(b"template_version: syn-tpl-0.2.0", b"template_version: syn-tpl-0.2.1"))
     with pytest.raises(PolicyError, match="钉死"):
         M.load_templates(changed, env="test")
     (tmp_path / "monthly_plan.v0.lock").unlink()

@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ALL_SHELL_COPY, CONFIDENCE_BAND, DATA_RIGHTS, ENROLL_RESULT, ENROLLMENT, STAR_DISPLAY_V1, TODAY, TRUST_SLOT } from '../src/shell/copy.ts';
+import { ALL_SHELL_COPY, CONFIDENCE_BAND, DATA_RIGHTS, ENROLL_RESULT, ENROLLMENT, FAMILY_SHELL, STAR_DISPLAY_V1, TODAY, TRUST_SLOT } from '../src/shell/copy.ts';
 import { DENIAL_COPY } from '../src/shell/denials.ts';
 import { TRUST_FEATURES, trustEnabled, trustFeatures } from '../src/shell/features.ts';
 import { SUBJECT_MODULES, subjectModule, visibleSubjects } from '../src/subjects/registry.ts';
@@ -52,8 +52,16 @@ test('壳文案不含比较、评价、营销类用词，不出现白名单外�
   for (const s of ALL) assert.ok(!banned.test(s), s);
 });
 
-test('人写人审的正文是明显占位：置信度说明、同意正文、信任界面入口都带 {{TODO_COPY}}', () => {
-  for (const s of [...Object.values(CONFIDENCE_BAND), ...Object.values(TRUST_SLOT)]) assert.ok(s.startsWith('{{TODO_COPY}}'), s);
+test('页面上没有占位标记：前端源码与静态页里不再出现 TODO_COPY、占位·待人审；壳文案每条非空（specs/t1-copy-drafts）', () => {
+  const offline = { path: 'public/offline.html', text: readFileSync(join(WEB, 'public/offline.html'), 'utf8') };
+  assert.ok(src.length > 100);
+  for (const f of [...src, offline]) assert.ok(!/TODO_COPY|占位·待人审|【占位/.test(f.text), f.path);
+  for (const s of ALL) assert.ok(s.trim() !== '' && !/[{}]{2}/.test(s), s);
+  for (const s of [...Object.values(CONFIDENCE_BAND), ...Object.values(TRUST_SLOT)]) assert.ok(ALL.includes(s), s);
+});
+
+test('监护人同意的正文写明是测试草稿、只用合成档案：法务定稿之前不能当真实同意书用', () => {
+  assert.match(FAMILY_SHELL.consentText, /^测试用草稿：正式的隐私政策与监护人同意书还没有发布，请只用合成档案测试。/);
 });
 
 test('壳页面与组件里没有中文文案：文字只从文案文件取；关于学生的句子只在 TaskList 以 data-claim-id 渲染', () => {
@@ -154,9 +162,8 @@ test('不在初中年级（PR3 #10）：选科 can_enroll = false 时不渲染�
   assert.ok(ENROLL_RESULT['GRADE_OUT_OF_RANGE'], 'BFF 的 409 GRADE_OUT_OF_RANGE 有对应的结果文案');
 });
 
-test('数据权利页：导出说明写明 grade 是建档年级、当前年级由届别推算（人写人审的占位）', () => {
-  assert.ok(DATA_RIGHTS.exportGradeNote.startsWith('{{TODO_COPY:data.export.grade}}'), DATA_RIGHTS.exportGradeNote);
-  assert.match(DATA_RIGHTS.exportGradeNote, /导出中的 grade 为建档时填写的年级；当前年级由届别推算。/);
+test('数据权利页：导出说明写明 grade 是建档年级、当前年级由届别推算', () => {
+  assert.equal(DATA_RIGHTS.exportGradeNote, '导出文件里的 grade 是建档时填写的年级；当前年级由届别推算。');
   assert.match(readFileSync(join(WEB, 'src/trust/DataRightsPage.tsx'), 'utf8'), /\{DATA_RIGHTS\.exportGradeNote\}/);
 });
 

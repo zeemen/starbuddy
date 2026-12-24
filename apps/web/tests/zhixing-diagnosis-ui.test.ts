@@ -1,5 +1,5 @@
 // 道法诊断的学生端入口与做题页（specs/zhixing-diagnosis-session PR 3）的单测与静态检查：
-//   - 文案：道法与数学不同的几条（入口、标题、说明、简答作答框的标签与字数）只是 {{TODO_COPY:diagnosis.politics.*}} 占位（人写人审），
+//   - 文案：道法与数学不同的几条（入口、标题、说明、简答作答框的标签与字数）在 DIAGNOSIS_POLITICS_COPY，
 //     已并入诊断文案的禁语扫描；其余沿用数学诊断的文案；
 //   - 开始诊断：浏览器只传前端学科码，服务端（ops）核对后映射成 BFF 学科码；不在范围的学科不发请求；
 //   - 题面视图：简答（format = text）带字数上限 max_length（只认 1–4000 的整数），别的题型不带；作答文本这里只挡到 4000，BFF 再按会话的学科收紧；
@@ -19,10 +19,9 @@ const WEB = fileURLToPath(new URL('..', import.meta.url));
 const read = (p: string) => readFileSync(join(WEB, p), 'utf8');
 const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
-test('道法文案只是 {{TODO_COPY:diagnosis.politics.*}} 占位，并入禁语扫描；其余沿用数学诊断的文案', () => {
+test('道法文案并入禁语扫描；其余沿用数学诊断的文案', () => {
   for (const [k, v] of Object.entries(DIAGNOSIS_POLITICS_COPY)) {
     const s = typeof v === 'function' ? v(120, 4000) : v;
-    assert.match(s, new RegExp(`^\\{\\{TODO_COPY:diagnosis\\.politics\\.${k}\\}\\} `), k);
     assert.ok(allDiagnosisCopy().includes(s), k);
   }
   const p = diagnosisCopyFor('politics');

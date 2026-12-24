@@ -1,4 +1,4 @@
-// 自适应诊断组件与演示页的全部文案（数学 SIE-02a，spec 设计要点 5、待人确认 #8；道法占位见 DIAGNOSIS_POLITICS_COPY）。
+// 自适应诊断组件与演示页的全部文案（数学 SIE-02a，spec 设计要点 5、待人确认 #8；道法不同的几条见 DIAGNOSIS_POLITICS_COPY）。
 // 面向学生的话术，属于 CLAUDE.md 必停项：定稿前需人设评审；tests/diagnosis.test.ts 用点点禁语表
 // A–E 类（packages/personas/forbidden/）扫描这里的每一条，另查一遍不评价、不给结论的用词。
 // 诊断中不显示对错之外的任何评价（本组件连对错也不显示），结束页不给结论（规则 11）：作答过过程题时说“完成了，老师会看你的过程”；
@@ -36,25 +36,24 @@ export const DIAGNOSIS_COPY = {
 } as const;
 
 /**
- * 学生端入口与做题页的导航文案（specs/diagnosis-student-entry）：面向学生的新话术属人设必停，人写人审之前一律是明显占位
- * {{TODO_COPY:diagnosis.*}}，占位后附中性提示便于走查（同再练、复测、PWA 的做法）。
+ * 学生端入口与做题页的导航文案（specs/diagnosis-student-entry）：面向学生的话术，改动属人设必停。
  */
 export const DIAGNOSIS_ENTRY_COPY = {
-  entry: '{{TODO_COPY:diagnosis.entry}} 诊断',
-  back: '{{TODO_COPY:diagnosis.back}} 返回科目',
+  entry: '诊断',
+  back: '返回科目',
 } as const;
 
 /**
- * 道法诊断（specs/zhixing-diagnosis-session PR 3）与数学不同的文案：面向学生的新话术属人设必停，人写人审之前一律是占位
- * {{TODO_COPY:diagnosis.politics.*}}，占位后附中性提示便于走查。其余（计时、暂停、提交、结束页、宵禁等）沿用 DIAGNOSIS_COPY。
+ * 道法诊断（specs/zhixing-diagnosis-session PR 3）与数学不同的文案：面向学生的话术，改动属人设必停。
+ * 其余（计时、暂停、提交、结束页、宵禁等）沿用 DIAGNOSIS_COPY。
  * textLabel / textCount：简答作答框的标签与字数（已写字数 / 上限，上限来自题面视图的 max_length）
  */
 export const DIAGNOSIS_POLITICS_COPY = {
-  entry: '{{TODO_COPY:diagnosis.politics.entry}} 诊断',
-  heading: '{{TODO_COPY:diagnosis.politics.heading}} 道德与法治',
-  intro: '{{TODO_COPY:diagnosis.politics.intro}} 按自己的节奏作答，可以随时暂停',
-  textLabel: '{{TODO_COPY:diagnosis.politics.textLabel}} 作答',
-  textCount: (used: number, max: number) => `{{TODO_COPY:diagnosis.politics.textCount}} ${used} / ${max}`,
+  entry: '诊断',
+  heading: '道德与法治',
+  intro: '按自己的节奏作答，可以随时暂停，下次接着做。',
+  textLabel: '作答',
+  textCount: (used: number, max: number) => `${used} / ${max}`,
 } as const;
 
 type Widen<T> = { readonly [K in keyof T]: T[K] extends (...a: infer A) => string ? (...a: A) => string : string };

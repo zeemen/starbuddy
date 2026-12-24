@@ -1,5 +1,5 @@
 {
-  "$comment": "合成占位，非签字值，只允许 INSIGHT_ENV=test 加载。判断状态阈值（establish.*）与置信度分档由 SIE 负责人与数学教研签字（spec 待人确认 #2）；有效期按待人确认 #5 默认（掌握类、迁移类 30 天）但仍待产品与教研确认；模板键与报告文案全部是占位（必停项，待人确认 #3：模板与衔接短语由人写人审后登记）；中圈指标最低样本取 SIE V1.1 第五章表格，窗口、阶梯长度、探针概率映射、偏差阈值是合成占位。未签字（signed_by / signed_at 为空）时判断最高只到“假设”。",
+  "$comment": "合成占位，非签字值，只允许 INSIGHT_ENV=test 加载。判断状态阈值（establish.*）与置信度分档由 SIE 负责人与数学教研签字（spec 待人确认 #2）；有效期按待人确认 #5 默认（掌握类、迁移类 30 天）但仍待产品与教研确认；模板键是占位，报告文案是未签字的草稿文字（specs/t1-copy-drafts）（必停项，待人确认 #3：模板与衔接短语由人写人审后登记）；中圈指标最低样本取 SIE V1.1 第五章表格，窗口、阶梯长度、探针概率映射、偏差阈值是合成占位。未签字（signed_by / signed_at 为空）时判断最高只到“假设”。",
   "schema_version": "sie-claims-policy/0.1",
   "config_version": "syn-0.1.0",
   "synthetic": true,
@@ -34,14 +34,14 @@
     "persistence": {"break_days": 3, "recover_days": 7}
   },
   "report": {
-    "notice": "【占位·待人审】首份报告顶部提示语",
+    "notice": "这份报告根据目前的作答整理。标着“初步判断”的内容，会随着新的作答更新。",
     "title": {
-      "student": "【占位·待人审】首份报告标题（学生版）",
-      "guardian": "【占位·待人审】首份报告标题（家长版）"
+      "student": "我的学习报告",
+      "guardian": "孩子的学习报告"
     },
     "connectives": {
-      "node_mastery": "【占位衔接·甲】",
-      "node_transfer": "【占位衔接·乙】"
+      "node_mastery": "从单个知识点的作答来看：",
+      "node_transfer": "换一种题型之后来看："
     }
   }
 }

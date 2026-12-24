@@ -3,15 +3,15 @@
 //   - 洞察服务生成接口的客户端（services/insight/openapi/monthly-plan-internal.v0.yaml）：caller = bff，带 actor = 当前家长账号，
 //     洞察服务在库内再核（0044 insight.verify_actor）；不计量（自动月报不计次）；
 //   - 模板库读取：与洞察服务同一份文件 services/insight/templates/monthly_plan.v0.yaml（BFF 的制品要带上它，lessons 登记）；
-//     按固定写法逐行解析（不引入 YAML 依赖），规则与洞察服务 monthly.parse_templates 一致：未签字只收与模板键一致的 {{TODO_COPY:…}} 占位、
-//     只允许 dev / test 加载；文案本身过禁用推断词表与“名次 / 概率 / 承诺”词表；
-//   - 渲染（纯函数，不连库）：快照只有模板键与变量，BFF 把它们渲染成文字。占位文案（未签字）渲染为“占位 + ｜变量值…”，签字文案按 {变量名} 填空；
+//     按固定写法逐行解析（不引入 YAML 依赖），规则与洞察服务 monthly.parse_templates 一致：未签字的只允许 dev / test 加载；文案是与模板键一致的
+//     {{TODO_COPY:…}} 占位或 1–120 字的文字；文案本身过禁用推断词表与“名次 / 概率 / 承诺”词表；
+//   - 渲染（纯函数，不连库）：快照只有模板键与变量，BFF 把它们渲染成文字。占位渲染为“占位 + ｜变量值…”，文字按 {变量名} 填空（学科、层次换成名称）；
 //     成品句子再过两张词表，命中的那一条不出、只记条数（不记内容）。关于学生的句子（优先知识点、上月点亮、分差）带 claim_id，
 //     所引判断的模板须在对外白名单里（与周报、单条解释同一口径），否则不出；
 //   - 版本核对：模板库指纹 = 原文字节的 SHA-256（与洞察服务同一算法）；两边加载时都与钉死文件 monthly_plan.v0.lock（版本号 + 指纹）核对，
 //     不一致拒绝加载——所以同一个 template_version 只对应一份内容。家长视图带 template_version，须与 BFF 读到的一致，不一致整份不可用；
 //     0054 的视图不返回快照里记的指纹（input_refs 不出库），学生视图连版本号都没有（已知缺口，待迁移补上），学生端只能核模板键；
-//   - 签字文案的 {变量} 集合须恰好等于声明的 vars，注意事项的变量只能是计划事实（与洞察服务同一规则），不一致拒绝加载。
+//   - 文案的 {变量} 集合须恰好等于声明的 vars，注意事项的变量只能是计划事实（与洞察服务同一规则），不一致拒绝加载。
 // 本模块不产生任何关于学生的陈述：文字只来自模板库，关于学生的句子只在快照引用了“成立 / 假设”判断时出现（规则 11）；
 // 不渲染计划里的先后（position）、不渲染成绩与目标分（分差只有 5 分一档的区间），不出名次、概率、承诺（spec 硬约束）。
 import { createHash } from 'node:crypto';
@@ -188,11 +188,11 @@ export function parseTemplates(raw: Buffer | string, env: RunEnv, clean: (t: str
     const ph = PLACEHOLDER.exec(t.copy!);
     if (ph) need(ph[1] === key, `模板 ${key} 的占位键不一致`);
     else {
-      need(signed && t.copy!.trim().length >= 1 && [...t.copy!].length <= 120 && !t.copy!.includes('{{'), `模板 ${key}：未签字的模板库只收占位`);
-      // 签字文案里的 {变量} 集合必须恰好等于声明的 vars，除此之外不含花括号（与洞察服务 monthly._copy_ok 同一规则）
+      need(t.copy!.trim().length >= 1 && [...t.copy!].length <= 120 && !t.copy!.includes('{{'), `模板 ${key}：文案必须是占位或 1–120 字的文字`);
+      // 文案里的 {变量} 集合必须恰好等于声明的 vars，除此之外不含花括号（与洞察服务 monthly._copy_ok 同一规则）
       const slots = new Set([...t.copy!.matchAll(SLOT)].map((x) => x[1]!));
       need(slots.size === t.vars!.length && t.vars!.every((v) => slots.has(v)) && !/[{}]/.test(t.copy!.replace(SLOT, '')),
-           `模板 ${key}：签字文案里的 {变量} 必须恰好是声明的 vars`);
+           `模板 ${key}：文案里的 {变量} 必须恰好是声明的 vars`);
     }
     need(clean(t.copy!), `模板 ${key} 的文案命中词表`);
     byKey.set(key, { copy: t.copy!, vars: t.vars! });
@@ -250,9 +250,15 @@ export function loadTemplates(env: RunEnv, clean: (t: string) => boolean): Templ
 export const cleanWith = (forbidden: Lexicon, noPromise: Lexicon) => (text: string): boolean =>
   forbiddenHits(text, forbidden).length === 0 && forbiddenHits(text, noPromise).length === 0;
 
+/** 变量是内部编码的，文字里换成给人看的名称（学科、认知层次；与前端 SUBJECT_LABEL、PRACTICE_LEVEL 同一叫法）；不认识的编码不出 */
+const VAR_LABEL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  subject: { aya: '数学', wenli: '语文', zhixing: '道法', echo: '英语' },
+  cognitive_level: { know: '识记', understand: '理解', apply: '运用', synthesize: '综合' },
+};
+
 /**
- * 渲染一条模板：未签字的占位渲染为“占位｜值1｜值2…”（按模板声明的变量顺序）；签字文案把 {变量名} 换成值（必须恰好用到声明的变量，
- * 不能留下花括号）。模板不存在、变量缺值返回 null（那一条不出）。
+ * 渲染一条模板：占位渲染为“占位｜值1｜值2…”（按模板声明的变量顺序）；文字把 {变量名} 换成值（必须恰好用到声明的变量，
+ * 不能留下花括号）。模板不存在、变量缺值、编码没有名称返回 null（那一条不出）。
  */
 export function renderCopy(lib: TemplateLibrary, copyKey: string, values: Readonly<Record<string, string>>): string | null {
   const t = lib.byKey.get(copyKey);
@@ -260,7 +266,11 @@ export function renderCopy(lib: TemplateLibrary, copyKey: string, values: Readon
   if (!t.vars.every((v) => typeof values[v] === 'string' && values[v] !== '')) return null;
   if (PLACEHOLDER.test(t.copy)) return t.copy + t.vars.map((v) => `｜${values[v]}`).join('');
   let out = t.copy;
-  for (const v of t.vars) out = out.split(`{${v}}`).join(values[v]!);
+  for (const v of t.vars) {
+    const shown = VAR_LABEL[v] ? VAR_LABEL[v]![values[v]!] : values[v]!;
+    if (shown === undefined) return null;
+    out = out.split(`{${v}}`).join(shown);
+  }
   return /[{}]/.test(out) ? null : out;
 }
 
@@ -403,7 +413,7 @@ function gapBand(v: unknown): GapBand | null {
   }
   return null;
 }
-const bandText = (b: GapBand): string => (b.reached ? '≤0' : `${b.low}–${b.high}`);
+const bandText = (b: GapBand): string => (b.reached ? '已达到目标分' : `${b.low}–${b.high}`);
 
 /** 家长视图（0054 insight.monthly_plan_guardian_view）→ 前端。整份形状不对返回 null（不可用） */
 export function renderGuardianPlan(raw: unknown, ctx: RenderCtx, t: Tally): GuardianPlanOut | null {

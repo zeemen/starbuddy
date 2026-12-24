@@ -1,8 +1,8 @@
 // 复测与验证题的学生端页面（specs/retest-delivery-kge05 范围第 4、5 条）：
-//   - 列表 /s/{studentId}/learn/{subject}/retest：这一科到期的复测与验证条目（类别占位、知识点、层次、状态）；
+//   - 列表 /s/{studentId}/learn/{subject}/retest：这一科到期的复测与验证条目（类别、知识点、层次、状态）；
 //   - 作答 /s/{studentId}/learn/{subject}/retest/{entryId}：取一道题、作答、只显示判分结论与条目新状态（RetestItem）。
 // 两页都先过前端开关 STARBUDDY_RETEST_UI（关时 404，不读会话、不发请求），再只认学生本人（requireOwnStudent）；BFF 再判断一次。
-// 只陈述事实：任务说明只用固定占位（类别 → 纯占位键），不显示任务原因、错因、掌握度、星态与任何评价（规则 11、12）。
+// 只陈述事实：类别只写“复测”“验证题”，不显示任务原因、错因、掌握度、星态与任何评价（规则 11、12）。
 import { notFound, redirect } from 'next/navigation';
 import { isLessonSubject, lessonEnabled } from '../lesson/features.ts';
 import { entryLessonRef, lessonHref } from '../lesson/view.ts';

@@ -353,8 +353,7 @@ test('UA 识别：微信（含企业微信）另提示在浏览器打开；iOS /
   assert.equal(installOs(null), 'other');
 });
 
-test('PWA 文案：引导与离线页都是 {{TODO_COPY:pwa.*}} 占位；不含禁语 A–E 类；不对学生作陈述', () => {
-  for (const s of [...Object.values(INSTALL), ...Object.values(OFFLINE)]) assert.match(s, /^\{\{TODO_COPY:pwa\.[a-z_]+\}\} \S/, s);
+test('PWA 文案：引导与离线页不含禁语 A–E 类；不对学生作陈述', () => {
   const rules = loadForbidden();
   for (const s of ALL_PWA_COPY) for (const r of rules) assert.ok(!r.rx.test(s), `${r.id}: ${s}`);
   for (const s of ALL_PWA_COPY) assert.ok(!/孩子|学生|你(的)?(成绩|水平|掌握)/.test(s), s);

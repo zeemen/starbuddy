@@ -51,7 +51,7 @@ def test_every_sentence_carries_a_claim_id_and_structure():
     r = res.report
     assert r["notice"] == POLICY.report.notice and r["title"] == POLICY.report.titles["student"]
     assert [s["key"] for s in r["sections"]] == ["node_mastery", "node_transfer"]
-    assert [s["connective"] for s in r["sections"]] == ["【占位衔接·甲】", "【占位衔接·乙】"]
+    assert [s["connective"] for s in r["sections"]] == ["从单个知识点的作答来看：", "换一种题型之后来看："]
     assert all(s["claim_id"] for s in sentences(res)) and r["claim_ids"] == [cid(2), cid(1), cid(3)]  # 按节点 ID 排序
     assert sentences(res)[1]["text"] == f"【占位模板·未审核】{NODE_A}｜apply｜execute"
 
@@ -90,21 +90,21 @@ def test_ineligible_claims_are_excluded(mutate):
 
 
 def test_degree_escalation_blocks():
-    policy = make_policy(report={**_report_doc(), "connectives": {"node_mastery": "【占位衔接·甲】很薄弱", "node_transfer": "【占位衔接·乙】"}})
-    cfg = _cfg_with_connectives(["【占位衔接·甲】很薄弱", "【占位衔接·乙】"])
+    policy = make_policy(report={**_report_doc(), "connectives": {"node_mastery": "从单个知识点的作答来看：很薄弱", "node_transfer": "换一种题型之后来看："}})
+    cfg = _cfg_with_connectives(["从单个知识点的作答来看：很薄弱", "换一种题型之后来看："])
     res = build(policy=policy, cfg=cfg)
     assert not res.ok and "degree_escalation" in res.blocked
 
 
 def test_new_conclusion_blocks():
-    policy = make_policy(report={**_report_doc(), "connectives": {"node_mastery": "【占位衔接·甲】", "node_transfer": "【占位衔接·乙】优秀"}})
-    cfg = _cfg_with_connectives(["【占位衔接·甲】", "【占位衔接·乙】优秀"])
+    policy = make_policy(report={**_report_doc(), "connectives": {"node_mastery": "从单个知识点的作答来看：", "node_transfer": "换一种题型之后来看：优秀"}})
+    cfg = _cfg_with_connectives(["从单个知识点的作答来看：", "换一种题型之后来看：优秀"])
     res = build(policy=policy, cfg=cfg)
     assert not res.ok and "new_conclusion" in res.blocked
 
 
 def test_unapproved_connective_blocks():
-    cfg = _cfg_with_connectives(["【占位衔接·甲】"])
+    cfg = _cfg_with_connectives(["从单个知识点的作答来看："])
     res = build(cfg=cfg)
     assert not res.ok and res.blocked == ("connective_unapproved",)
 
@@ -114,7 +114,7 @@ def test_forbidden_inference_in_rendered_text_blocks():
     res = build(claims)
     assert not res.ok and "render_failed" in res.blocked  # 渲染阶段就拦住（命中禁用推断不渲染）
     # 绕过渲染直接进检查：一致性检查同样拦（全文禁用推断）
-    sections = [consistency.Section("node_mastery", "【占位衔接·甲】", (consistency.Statement(cid(9), "这孩子有点懒惰"),))]
+    sections = [consistency.Section("node_mastery", "从单个知识点的作答来看：", (consistency.Statement(cid(9), "这孩子有点懒惰"),))]
     views = {cid(9): consistency.ClaimView(cid(9), "hypothesis", "syn.math.node_mastery")}
     assert "forbidden_inference" in consistency.check_page(sections, views, CFG, FORBID).codes
 
@@ -128,7 +128,7 @@ def test_forbidden_inference_in_fixed_text_blocks():
 def test_no_promise_withholds_report():
     """specs/b13-forbidden-inference-gaps 第四节：报告全文与固定文字命中“名次 / 概率 / 承诺”即不出"""
     assert build().ok                                                   # 缺省取真实词表，合成用例照常输出
-    res = build(no_promise=lambda text: ["rank"] if "占位衔接" in text else [])  # 注入：只有正文（衔接语）命中，提示语与标题不命中
+    res = build(no_promise=lambda text: ["rank"] if "来看：" in text else [])  # 注入：只有正文（衔接语）命中，提示语与标题不命中
     assert not res.ok and res.blocked == ("no_promise",)
     policy = dataclasses.replace(POLICY, report=dataclasses.replace(POLICY.report, notice="【占位】考上目标学校的概率很高"))
     res = build(policy=policy)                                          # 真实词表：固定文字命中
@@ -180,7 +180,7 @@ def test_report_limits_match_contract_and_never_truncate():
     lambda p: dataclasses.replace(p, report=dataclasses.replace(p.report, titles={**p.report.titles, "student": "【占位】" + "合" * 80})),
     lambda p: dataclasses.replace(p, report=dataclasses.replace(p.report, notice="【占位】" + "合" * 200)),
     lambda p: dataclasses.replace(p, report=dataclasses.replace(
-        p.report, connectives={**p.report.connectives, "node_mastery": "【占位衔接·甲】" + "合" * 60})),
+        p.report, connectives={**p.report.connectives, "node_mastery": "从单个知识点的作答来看：" + "合" * 60})),
 ])
 def test_fixed_text_over_contract_limit_blocks(change):
     res = build(policy=change(POLICY))
@@ -249,7 +249,7 @@ def _cfg_with_connectives(phrases):
     doc = json.loads((CONFIG_DIR / "report-check.synthetic.json").read_text(encoding="utf-8"))
     doc["connective_phrases"] = phrases
     # 固定衔接短语表的解析会拒绝含程度词与结论词的短语；这里绕过它构造“人审过但写坏了”的词表，证明检查本身能拦
-    cfg = consistency.parse_check_config({**doc, "connective_phrases": ["【占位衔接·甲】"]}, env="test")
+    cfg = consistency.parse_check_config({**doc, "connective_phrases": ["从单个知识点的作答来看："]}, env="test")
     return dataclasses.replace(cfg, connective_phrases=frozenset(consistency.normalize(p) for p in phrases))
 
 

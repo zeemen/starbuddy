@@ -1,5 +1,5 @@
 // 建档（SIE-01，specs/sie-01-onboarding/spec.md 设计要点 3）：步骤定义与 BFF 客户端（只在服务端调用）。
-// 学生版与家长版分开；每页一题，都能跳过、返回。选项编码与库里 insight.valid_report_value 一致；文案是占位，待教研定稿。
+// 学生版与家长版分开；每页一题，都能跳过、返回。选项编码与库里 insight.valid_report_value 一致；文案待教研定稿。
 // 前端不判断身份与授权：BFF 经库函数按当前账号核对，并按身份裁剪返回内容（互不可见）。
 import { bffBaseUrl, bffFetch, bffHeaders, type BffSession } from './bff.ts';
 import { isUuid } from './star-map.ts';
@@ -88,7 +88,7 @@ export interface OnboardingView {
 export interface ChildAnswer { value: Record<string, unknown>; generation: number; answered_at: string }
 
 /** 对家长可见、家长可删的 5 项学生自述（与库里 insight.guardian_visible_self_field、字段字典一致；顺序即家长端显示顺序）。
- *  名称是家长端的叫法，文案是占位，待教研定稿 */
+ *  名称是家长端的叫法，文案待教研定稿 */
 export const GUARDIAN_VISIBLE_SELF_FIELDS: readonly { field: string; label: string }[] = [
   { field: 'through.g9.focus_subject', label: '最想先提高的科目' },
   { field: 'through.g9.near_term_goal', label: '最近想达到的目标' },

@@ -2,7 +2,7 @@
 // 信任界面（冲刺 5-H）的写操作：提出与撤回异议、录入考试安排与成绩、家长导出与删除（申请、二次确认、撤回）、
 // 满 14 周岁学生本人的导出与删除（B16 本人入口，开关 self_data_rights）。
 // 每个操作先过前端开关（关时直接按“没有找到”返回，不发请求），再做双重提交核对（表单 CSRF = cookie，actionSession），
-// 然后连同浏览器的 Origin 转交 BFF；授权在 BFF 与数据库。结果只回编码，页面按 copy.ts 的占位显示。
+// 然后连同浏览器的 Origin 转交 BFF；授权在 BFF 与数据库。结果只回编码，页面按 copy.ts 的文字显示。
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { FormResult } from '../auth/ResultForm.tsx';
@@ -44,7 +44,7 @@ export async function raiseDisputeAction(_: FormResult | null, f: FormData): Pro
   const r = await raiseDispute(b.s, b.student, claim, kind, key);
   if (!r.ok) return fail(r.code);
   revalidatePath(`${base(f, b.student)}/disputes`);
-  // 只回下一步的编码（页面映射成占位文案）与验证截止日期（只在安排验证题时有）；契约外的编码按出错处理
+  // 只回下一步的编码（页面映射成短句）与验证截止日期（只在安排验证题时有）；契约外的编码按出错处理
   if (!(NEXT_STEPS as readonly string[]).includes(r.value.next_step)) return { code: 'INTERNAL' };
   const date = verifyByDay(r.value.next_step, r.value.verify_by);
   return date ? { code: r.value.next_step, date } : { code: r.value.next_step };

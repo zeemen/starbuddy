@@ -1,7 +1,7 @@
 // 家长端“我的诉求”页 /family/{studentId}/goals（specs/family-goals-monthly-plan/spec.md 第 1 步，PLT-14）：
 // 关注学科（最多 2 科，只列在读学科）、学校考试分科目标分（可不填）、关注学校（初三才有，名单来自招录库已发布的学校）、补充说明。
 // 开关 family_goals 关时一律 404（在读会话之前判断，不发任何请求）。只给家长（学生会话转回自己的今日；BFF 另对学生会话一律 404）。
-// 页面只回显家长本人写的内容，不对孩子作任何陈述（规则 11），不显示名次、录取概率、提分承诺（spec 硬约束）。文案全部是占位（./copy.ts）。
+// 页面只回显家长本人写的内容，不对孩子作任何陈述（规则 11），不显示名次、录取概率、提分承诺（spec 硬约束）。文案在 src/family-goals/copy.ts。
 import { notFound, redirect } from 'next/navigation';
 import { childLabel } from '../../../../auth/copy.ts';
 import { ResultForm } from '../../../../auth/ResultForm.tsx';

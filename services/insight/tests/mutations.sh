@@ -337,7 +337,8 @@ M=(
   $'月度计划：输入摘要不含生成时刻\tinsight/monthly.py\t"month": inp.month.isoformat(), "as_of": inp.as_of.isoformat(),\t"month": inp.month.isoformat(), "as_of": "fixed",\ttests/test_monthly.py'
   $'月度计划：模板库不查承诺词表\tinsight/monthly.py\t        _need(not npm(text), "模板库文案命中“名次 / 概率 / 承诺”词表")\t        pass\ttests/test_monthly.py'
   $'月度计划：模板库不查禁用推断\tinsight/monthly.py\t        _need(not fm(text), "模板库文案命中禁用推断词表")\t        pass\ttests/test_monthly.py'
-  $'月度计划：未签字模板收人写文案\tinsight/monthly.py\t        _need(signed and 1 <= len(text.strip())\t        _need(1 <= len(text.strip())\ttests/test_monthly.py'
+  $'月度计划：未签字模板可在 dev 加载\tinsight/monthly.py\t    if not signed and env != TEST_ENV:\n        raise PolicyError(\"未签字（含合成占位）的月度计划模板库\t    if False:\n        raise PolicyError(\"未签字（含合成占位）的月度计划模板库\ttests/test_monthly.py'
+  $'月度计划：模板文案不限长度\tinsight/monthly.py\t        _need(1 <= len(text.strip()) <= 120 and\t        _need(1 <= len(text.strip()) and\ttests/test_monthly.py'
   $'月度计划：合成配置可在 dev 加载\tinsight/monthly.py\t    if doc["synthetic"] and env != TEST_ENV:\n        raise PolicyError("合成占位的月度计划配置\t    if False:\n        raise PolicyError("合成占位的月度计划配置\ttests/test_monthly.py'
   # PLT-14 第 3 步审查（模板一致性）：钉死文件核对、签字文案的 {变量} 集合（指纹算法一改，仓库里的模板库就与钉死文件对不上、
   # 模块导入即失败，变异脚本会把它当成“变异本身写错”，所以不单列；由 test_template_fingerprint_is_sha256_of_raw_bytes_and_lock_is_checked 覆盖）

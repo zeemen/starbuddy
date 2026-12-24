@@ -1,5 +1,5 @@
 {
-  "$comment": "SIE-03 PR② 的合成占位配置，非签字值，只允许 INSIGHT_ENV=test 加载。验证题道数与时限、预测区间参数（先验、基础波动、门槛到掌握概率的映射）、对账与触发规则参数全部由 SIE 负责人与教研签字（spec 待人确认 #6、#7）；模板键与 copy 下的文字全部是占位（必停项：人写人审后登记），加载时逐条过禁用推断词表。未签字（signed_by / signed_at 为空或 synthetic）时触发规则只生成建议（suggested），不下发。",
+  "$comment": "SIE-03 PR② 的合成占位配置，非签字值，只允许 INSIGHT_ENV=test 加载。验证题道数与时限、预测区间参数（先验、基础波动、门槛到掌握概率的映射）、对账与触发规则参数全部由 SIE 负责人与教研签字（spec 待人确认 #6、#7）；模板键是占位，copy 下是未签字的草稿文字（specs/t1-copy-drafts）（必停项：人写人审后登记），加载时逐条过禁用推断词表。未签字（signed_by / signed_at 为空或 synthetic）时触发规则只生成建议（suggested），不下发。",
   "schema_version": "sie-03-policy/0.1",
   "config_version": "syn-0.1.0",
   "synthetic": true,
@@ -42,30 +42,30 @@
   },
   "copy": {
     "next_step": {
-      "verification_scheduled": "【占位·待人审】异议回应：已安排验证",
-      "observe_followups": "【占位·待人审】异议回应：已记下，看后续同类作答",
-      "open_fact_for_correction": "【占位·待人审】异议回应：请在原录入处核对"
+      "verification_scheduled": "已记下，并安排了验证题，做完后再看这条判断",
+      "observe_followups": "已记下，会结合后面的同类题再看",
+      "open_fact_for_correction": "已记下，请到原来填写的地方核对并改正"
     },
     "direction": {
-      "item_type_transfer": "【占位·待人审】偏差方向甲",
-      "time_shortage": "【占位·待人审】偏差方向乙",
-      "calculation_slip": "【占位·待人审】偏差方向丙",
-      "diagnosis_optimistic": "【占位·待人审】偏差方向丁"
+      "item_type_transfer": "题型变化",
+      "time_shortage": "时间分配",
+      "calculation_slip": "计算环节",
+      "diagnosis_optimistic": "平台原来的估计偏高"
     },
     "adjustment": {
-      "claims_to_verify": "【占位·待人审】调整甲",
-      "retest_scheduled": "【占位·待人审】调整乙",
-      "interval_widened": "【占位·待人审】调整丙",
-      "model_parameter_adjusted": "【占位·待人审】调整丁",
-      "none": "【占位·待人审】调整戊"
+      "claims_to_verify": "相关判断改为待验证",
+      "retest_scheduled": "已安排复测",
+      "interval_widened": "放宽了预测区间",
+      "model_parameter_adjusted": "调整了平台的估计方法",
+      "none": "这次没有调整"
     },
     "action": {
-      "plan_review_node": "【占位·待人审】动作说明甲",
-      "plan_verification_item": "【占位·待人审】动作说明乙",
-      "encourage_with_evidence": "【占位·待人审】动作说明丙",
-      "shorten_task": "【占位·待人审】动作说明丁",
-      "insert_familiar_item": "【占位·待人审】动作说明戊",
-      "ask_reason": "【占位·待人审】动作说明己"
+      "plan_review_node": "安排一次复习",
+      "plan_verification_item": "安排一道验证题",
+      "encourage_with_evidence": "把做到的地方说给孩子听",
+      "shorten_task": "缩短单次任务",
+      "insert_familiar_item": "加一道熟悉的题",
+      "ask_reason": "问一问原因"
     }
   },
   "erase_scopes": ["claim_ledger", "evidence", "facts", "inference", "reports"]

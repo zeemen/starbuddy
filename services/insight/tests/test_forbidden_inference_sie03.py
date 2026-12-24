@@ -108,7 +108,7 @@ def raw_codes() -> tuple[str, ...]:
     return tuple(sorted({c for c in codes if "_" in c} | {"careless"}))
 
 
-# 这些字段是编码：不能直接作为子文本或属性文本渲染（只能经 copy.ts 的映射取占位）
+# 这些字段是编码：不能直接作为子文本或属性文本渲染（只能经 copy.ts 的映射取文案）
 CODE_FIELDS = ("kind", "status", "next_step", "result_code", "cancel_reason", "state", "direction", "adjustment", "scope")
 TEXT_ATTRS = r"(?:title|alt|placeholder|aria-[a-z]+)"
 
@@ -321,7 +321,7 @@ SOURCES: dict[str, tuple[Callable[[], set[str]], set[str]]] = {
                                        "insight.dispute", "platform.error_attribution"}),
     "bff": (bff_strings, {"i_know", "verification_scheduled", "calculation_slip", "confirm_expired", "state_conflict", "reauth_required"}),
     "contract": (contract_strings, {"i_know", "one_off_slip", "diagnosis_optimistic", "item_type_transfer", "bff"}),  # B15 起契约里没有删除范围
-    "web": (web_strings, {"dispute.kind.2", "i_know", "one_off_slip"}),
+    "web": (web_strings, {"那次只是偶然", "i_know", "one_off_slip"}),
 }
 
 
@@ -365,7 +365,7 @@ def test_bff_yaml_description_injection_is_seen():
 
 
 def test_copy_scan_counterexample():
-    src = read(COPY_TS).replace("T('dispute.kind.2')", "T('dispute.kind.2', '你总是太粗心了')")
+    src = read(COPY_TS).replace("'那次只是偶然'", "'你总是太粗心了'")
     assert src != read(COPY_TS)
     assert all_hits(ts_strings(src)) == ["你总是太粗心了"]
 
@@ -384,13 +384,13 @@ def test_raw_codes_never_rendered():
     for f in web_files():
         if f.suffix == ".ts":
             assert render_leaks(read(f), codes, render_file=False) == [], rel(f)
-    # copy.ts 的占位键不含编码原文（键会出现在页面上）
-    keys = re.findall(r"\bT\('([^']+)'", read(COPY_TS))
-    assert keys and not [k for k in keys if any(r in k for r in codes)]
+    # copy.ts 给人看的文字不含编码原文
+    shown = [s for s in ts_strings(read(COPY_TS)) if re.search(r"[一-鿿]", s)]
+    assert len(shown) > 400 and not [s for s in shown if any(r in s for r in codes)]
 
 
-def test_every_code_has_a_placeholder_mapping():
-    """前端拿到的每个编码都有映射到占位键（映射缺了才可能想去渲染原文）；编码集合从契约、BFF 接口与 0035 清单派生"""
+def test_every_code_has_a_copy_mapping():
+    """前端拿到的每个编码都有映射到文案（映射缺了才可能想去渲染原文）；编码集合从契约、BFF 接口与 0035 清单派生"""
     src = strip_ts_comments(read(COPY_TS))
 
     def mapping(name: str) -> set[str]:

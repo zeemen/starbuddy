@@ -140,15 +140,15 @@ def test_unapproved_connective_withholds():
 
 
 def test_degree_escalation_withholds():
-    weekly = dataclasses.replace(WEEKLY, connectives={**WEEKLY.connectives, "working_on": "【占位衔接·丁】很薄弱"})
-    cfg = dataclasses.replace(CFG, connective_phrases=CFG.connective_phrases | {consistency.normalize("【占位衔接·丁】很薄弱")})
+    weekly = dataclasses.replace(WEEKLY, connectives={**WEEKLY.connectives, "working_on": "这周在练的内容：很薄弱"})
+    cfg = dataclasses.replace(CFG, connective_phrases=CFG.connective_phrases | {consistency.normalize("这周在练的内容：很薄弱")})
     res = build(weekly=weekly, cfg=cfg)
     assert not res.ok and "degree_escalation" in res.blocked
 
 
 def test_new_conclusion_withholds():
-    weekly = dataclasses.replace(WEEKLY, connectives={**WEEKLY.connectives, "lit": "【占位衔接·丙】优秀"})
-    cfg = dataclasses.replace(CFG, connective_phrases=CFG.connective_phrases | {consistency.normalize("【占位衔接·丙】优秀")})
+    weekly = dataclasses.replace(WEEKLY, connectives={**WEEKLY.connectives, "lit": "这周的验证结果：优秀"})
+    cfg = dataclasses.replace(CFG, connective_phrases=CFG.connective_phrases | {consistency.normalize("这周的验证结果：优秀")})
     res = build(weekly=weekly, cfg=cfg)
     assert not res.ok and "new_conclusion" in res.blocked
 
@@ -157,7 +157,7 @@ def test_no_promise_withholds():
     """specs/b13-forbidden-inference-gaps 第四节：周报全文与标题命中“名次 / 概率 / 承诺”即不出"""
     for audience in ("student", "guardian"):
         assert build(audience=audience).ok                              # 缺省取真实词表，合成用例照常输出
-        res = build(audience=audience, no_promise=lambda text: ["rank"] if "占位衔接" in text else [])  # 注入：只有正文（衔接语）命中，标题不命中
+        res = build(audience=audience, no_promise=lambda text: ["rank"] if any(c in text for c in WEEKLY.connectives.values()) else [])  # 注入：只有正文（衔接语）命中，标题不命中
         assert not res.ok and res.blocked == ("no_promise",)
     weekly = dataclasses.replace(WEEKLY, titles={**WEEKLY.titles, "student": "【占位】本月保证提分"})
     res = build(weekly=weekly)

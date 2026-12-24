@@ -96,7 +96,7 @@ const node = (i: number, claim: string, tpl: string) => ({
 });
 
 /** 形状合格的快照（与 0054 的 CHECK 一致；守卫在复制模式下跳过——真实写入的守卫由洞察服务与 db 测试覆盖） */
-async function writeSnapshot(student: string, templateVersion = 'syn-tpl-0.1.0'): Promise<void> {
+async function writeSnapshot(student: string, templateVersion = 'syn-tpl-0.2.0'): Promise<void> {
   const studentPlan = {
     priority_nodes: [node(0, ID.c1, TPL.mastery), node(1, ID.c2, TPL.mastery), node(2, ID.c3, TPL.hidden)],
     weekly_rhythm: { sessions_per_week: 5, minutes_per_session: 30, copy_key: 'monthly_plan.student.weekly_rhythm' },
@@ -262,16 +262,16 @@ test('家长打开即生成、同月只生成一次：渲染出学习计划、�
   const p = r.body.plan;
   // c1、c2（家长可见）出；c3 的模板不在对外白名单：不出
   assert.deepEqual(p.student_plan.priority_nodes, [
-    { claim_id: ID.c1, subject: 'aya', text: `{{TODO_COPY:monthly_plan.student.priority_node}}｜aya｜${NODES[0]}｜apply` },
-    { claim_id: ID.c2, subject: 'aya', text: `{{TODO_COPY:monthly_plan.student.priority_node}}｜aya｜${NODES[1]}｜apply` },
+    { claim_id: ID.c1, subject: 'aya', text: `数学：先练 ${NODES[0]}（运用）` },
+    { claim_id: ID.c2, subject: 'aya', text: `数学：先练 ${NODES[1]}（运用）` },
   ]);
-  assert.equal(p.student_plan.weekly_rhythm.text, '{{TODO_COPY:monthly_plan.student.weekly_rhythm}}｜5｜30');
+  assert.equal(p.student_plan.weekly_rhythm.text, '每周 5 次，每次约 30 分钟');
   assert.deepEqual(p.student_plan.retests.dates, [day(1), day(12)]);
   assert.deepEqual(p.guardian_notes.map((n: { text: string }) => n.text), [
-    '{{TODO_COPY:monthly_plan.guardian.quiet_time_for_retests}}｜2｜5｜30', '{{TODO_COPY:monthly_plan.guardian.weekly_rhythm_support}}｜5｜30']);
+    '本月有 2 次复测，可以在每周 5 次、每次约 30 分钟的学习时间里，留一段安静的时间完成。', '本月的节奏是每周 5 次、每次约 30 分钟，可以和孩子一起定下固定的时间。']);
   assert.equal(p.review.last_month, null);
   assert.deepEqual(p.review.score_gaps.map((x: Record<string, unknown>) => [x['claim_id'], x['subject'], x['gap_band'], x['text']]),
-                   [[ID.cE, 'aya', { reached: false, low: 10, high: 15 }, '{{TODO_COPY:monthly_plan.review.score_gap}}｜aya｜10–15']]);
+                   [[ID.cE, 'aya', { reached: false, low: 10, high: 15 }, '数学：与目标分的差距（分）：10–15']]);
   // 不出成绩、目标分、精确分差、诉求与系数、先后编号、模板键
   // 先去掉 ISO 时间戳（generated_at 的秒数可能恰好是 12.5xx、92.5xx，造成误报）
   const bodyText = r.text.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?/g, '<ts>');
@@ -282,7 +282,7 @@ test('家长打开即生成、同月只生成一次：渲染出学习计划、�
   assert.equal(line['generate'], 'ready');
   assert.equal(line['dropped_statements'], '1');
   assert.equal(line['lexicon_hits'], undefined, '丢掉的那一条是白名单外的判断，不是命中词表');
-  assert.ok(!JSON.stringify(line).includes('TODO_COPY'), '日志不记计划内容');
+  assert.ok(!/先练|复测|分钟/.test(JSON.stringify(line)), '日志不记计划内容');
   // 同月第二次：已有快照，不再调洞察服务，响应逐字节相同
   const again = await callAs(on.base, 'GET', gp(ID.x1), g1);
   assert.equal(again.text, r.text);
@@ -308,9 +308,9 @@ test('学生端只有学习计划：没有注意事项、回顾、分差、诉�
   assert.deepEqual(Object.keys(r.body).sort(), ['month', 'plan', 'student_id']);
   assert.deepEqual(Object.keys(r.body.plan).sort(), ['generated_at', 'student_plan']);
   assert.deepEqual(r.body.plan.student_plan.priority_nodes,
-                   [{ claim_id: ID.c1, subject: 'aya', text: `{{TODO_COPY:monthly_plan.student.priority_node}}｜aya｜${NODES[0]}｜apply` }]);
+                   [{ claim_id: ID.c1, subject: 'aya', text: `数学：先练 ${NODES[0]}（运用）` }]);
   for (const k of ['"guardian_notes"', '"review"', '"score_gaps"', '"gap_band"', '"goal_id"', '"focus_factor"', '"entitled"', '"last_month"',
-                   'monthly_plan.guardian.', 'monthly_plan.review.', ID.c2, ID.cE, '合成说明']) {
+                   'monthly_plan.guardian.', 'monthly_plan.review.', '安静的时间', '与目标分', ID.c2, ID.cE, '合成说明']) {
     assert.ok(!r.text.includes(k), k);
   }
   assert.equal(generated.length, before);
@@ -434,8 +434,8 @@ test('模板版本与 BFF 读到的模板库不一致、模板库或词表读不
 });
 
 test('成品句子命中词表：那一条不出，日志只记条数（不记内容）', { skip: !HAS_DB }, async () => {
-  // 一张只认“周节奏”占位的合成词表冒充“名次 / 概率 / 承诺”词表：模拟签字文案或变量值带出命中的表述
-  const fakeNoPromise = () => parseLexicon(['categories:', '  - id: syn_hit', '    patterns:', '      - "weekly_rhythm"', '    forbidden_examples: []',
+  // 一张只认“每周节奏”那两句的合成词表冒充“名次 / 概率 / 承诺”词表：模拟签字文案或变量值带出命中的表述
+  const fakeNoPromise = () => parseLexicon(['categories:', '  - id: syn_hit', '    patterns:', '      - "每周 5 次，"', '      - "节奏是每周"', '    forbidden_examples: []',
                                             'allowed_examples: []'].join('\n'), 1);
   const lines: Record<string, unknown>[] = [];
   const { loadTemplates, cleanWith } = await import('../src/family/monthly-plan.ts');
@@ -452,7 +452,7 @@ test('成品句子命中词表：那一条不出，日志只记条数（不记�
     const line = lines.find((l) => l['route'] === 'GET /students/{student_id}/monthly-plan')!;
     assert.equal(line['dropped_statements'], '3');
     assert.equal(line['lexicon_hits'], '2', '命中词表的两条（每周节奏、一条注意事项）另记；白名单外的那条不算');
-    assert.ok(!JSON.stringify(lines).includes('weekly_rhythm'));
+    assert.ok(!/weekly_rhythm|每周|节奏/.test(JSON.stringify(lines)));
   } finally {
     await s.close();
   }

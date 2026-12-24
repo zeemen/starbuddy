@@ -7,7 +7,7 @@
 //   - 结果只显示判分结论（验证器或 Rubric，规则 3）与条目新状态；待复核时只显示“等待复核”；不显示掌握、错因与任何评价；
 //   - 题面与作答控件的写法同诊断组件（src/diagnosis/Diagnosis.tsx）：原生表单控件，选项用 fieldset + legend，输入框有 label，
 //     状态提示走 role="status"，键盘可操作。
-// 文案全部在 src/shell/copy.ts（占位 {{TODO_COPY:practice.*}}，过禁语与禁用推断词表检查）。
+// 文案全部在 src/shell/copy.ts（过禁语与禁用推断词表检查）。
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { Answer } from '../lib/diagnosis.ts';
 import { LESSON, PRACTICE as C, PRACTICE_AFTER, PRACTICE_ERROR, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_VERDICT } from '../shell/copy.ts';

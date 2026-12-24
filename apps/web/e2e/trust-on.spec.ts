@@ -5,14 +5,14 @@
 // 全程真实会话（短信捕获桩读码），合成家庭 HG（db/seeds/dev/shell-synthetic.sql）：家长 gH，孩子 GT 试用、GR 留存、GP 试点。
 // 每页都核对：
 //   - axe（wcag2a / wcag2aa）无违规；浏览器只请求本前端；
-//   - 信任界面区域里的每个文本节点，要么是 copy.ts 的文案（全是 {{TODO_COPY:…}} 占位），要么在 data-claim-id（判断句）或
+//   - 信任界面区域里的每个文本节点，要么是 copy.ts 的文案，要么在 data-claim-id（判断句）或
 //     data-value（数字、日期、编号）里——关于学生的句子都带 claim_id；
 //   - 页面上不出现异议类型、偏差方向的编码原文；整页的文本节点与 data-* 属性过 dom-leak.ts 的内部编码核对
 //     （判断状态码、原因码、错因编码、模板键、证据 ID、掌握数值等；data-* 只放行登记过的属性与取值）。
 import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ALL_SHELL_COPY, DISPUTE, DISPUTE_WITHDRAW_RESULT, WHY } from '../src/shell/copy.ts';
+import { ALL_SHELL_COPY, CONFIDENCE_BAND, DISPUTE, DISPUTE_WITHDRAW_RESULT, WHY } from '../src/shell/copy.ts';
 import { targets } from './crawl-pages.ts';
 import { crawlClaimBinding, ledger, weeklyTexts } from './claim-binding.ts';
 import { domLeaks, expectNoDomLeak, FORBIDDEN_CODES } from './dom-leak.ts';
@@ -211,7 +211,7 @@ test('学生：录入考试安排（按名称勾范围）与成绩；预测与�
   await page.goto(`/s/${GT}/exams/${oldPlan}`);
   const adjusted = page.getByTestId('exam-scope-view');
   await expect(adjusted.locator('li')).toHaveCount(2);
-  await expect(adjusted.locator('[data-adjusted="true"]')).toContainText('（这个知识点已调整）');  // e2e 下占位文案带 TODO_COPY 前缀
+  await expect(adjusted.locator('[data-adjusted="true"]')).toContainText('（这个知识点已调整）');
   await expect(adjusted.locator('[data-value="node"]')).toHaveText(['（合成）知识点 001']);
   expect(await page.content()).not.toContain('MATH.SV1A.T1.GONE');
   await onlyCopyOrClaims(page);
@@ -516,7 +516,7 @@ test('周报：学生“成长手记”与家长周报——每句带 data-claim
   await expect(root.locator('[data-weekly-self-marked][data-source-type="self"] [data-value="count"]')).toHaveCount(2);
   await expect(root.locator('[data-weekly-objective] dl [data-value="count"]')).toHaveCount(0);
   await expect(root.locator('[data-trust-link="why"]')).toHaveCount(2);  // 每句旁一个“为什么”入口（开关 why）
-  expect(await root.innerText()).not.toMatch(/置信度说明/);  // 学生端不附置信度说明
+  { const t = await root.innerText(); for (const s of Object.values(CONFIDENCE_BAND)) expect(t).not.toContain(s); }  // 学生端不附置信度说明
   await onlyCopyOrClaims(page);
   await axe(page);
   // 学生侧只给本人：同一户的别的孩子也是 404
@@ -532,7 +532,7 @@ test('周报：学生“成长手记”与家长周报——每句带 data-claim
   await expect(g.locator('[data-weekly-section]')).toHaveCount(2);
   expect(await g.locator('[data-weekly-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-weekly-section')))).toEqual(['progress', 'stuck']);
   expect(await g.locator('[data-claim-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-claim-id')))).toEqual(WEEKLY_CLAIMS);
-  expect(await g.innerText()).toMatch(/置信度说明/);  // 家长端附置信度说明（占位）
+  { const t = await g.innerText(); expect(t).toContain(CONFIDENCE_BAND.strong); expect(t).toContain(CONFIDENCE_BAND.moderate); }  // 家长端附置信度说明
   await onlyCopyOrClaims(page);
   await axe(page);
   // 没有周报的孩子：显示“还没有”，不出现任何判断句

@@ -1,7 +1,7 @@
 // 家长诉求（specs/family-goals-monthly-plan/spec.md 第 1 步，PLT-14）的前端单测与静态检查：
 //   - 开关 STARBUDDY_FAMILY_GOALS：默认关；只在 dev / test 可开；关时 BFF 客户端不发任何请求，页面与 server action 在读会话之前先过开关；
 //   - 表单 → 请求体的格式检查；BFF 返回值按白名单挑字段；
-//   - 文案全部是 {{TODO_COPY:family_goals.*}} 占位，过禁语扫描、禁用推断词表、比较 / 评价 / 营销与名次 / 概率 / 承诺用词；
+//   - 文案过禁语扫描、禁用推断词表、比较 / 评价 / 营销与名次 / 概率 / 承诺用词；
 //   - 学生端不出现诉求：学生端的页面与组件（src/app/s、src/app/student、src/shell、src/subjects、src/star、src/today、src/practice、
 //     src/retest、src/probe、src/diagnosis）不引用诉求模块、不含诉求的字段名与路由（DOM 里自然也不会有；e2e 另在运行时核对）。
 import assert from 'node:assert/strict';
@@ -116,9 +116,8 @@ test('BFF 返回值按白名单挑字段：不认识的字段、不合格的学�
   assert.equal(pickGoalsView([]), null);
 });
 
-test('文案全部是 {{TODO_COPY:family_goals.*}} 占位；结果码齐全；没有评价、名次、概率、承诺、营销用词，也不出现“偏科”标签', () => {
+test('文案：结果码齐全；没有评价、名次、概率、承诺、营销用词，也不出现“偏科”标签', () => {
   assert.ok(COPY.length >= 30);
-  for (const s of COPY) assert.match(s, /^\{\{TODO_COPY:family_goals\.[a-z0-9_.]+\}\}/, s);
   for (const k of ['saved', 'INVALID', 'TEXT_NOT_ACCEPTED', 'SCHOOL_NOT_OPEN_FOR_GRADE', 'GOAL_GRADE_NOT_SUPPORTED', 'TOO_MANY', 'TOO_MANY_REQUESTS', 'CONFLICT',
                    'CSRF', 'NOT_FOUND', 'UNAVAILABLE', 'INTERNAL']) {
     assert.ok(FAMILY_GOALS_RESULT[k], k);

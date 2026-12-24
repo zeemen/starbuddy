@@ -3,7 +3,7 @@
 //   - 白名单：只挑决定、意图、科目（知识点不进浏览器）；形状不对一律 null（server action 落到不带科目的选择卡）；
 //   - 去处：要提示去再练页（再练开、该科有再练），否则科目页；好好学去科目页；没有科目去科目选择页；
 //   - 错误映射：401、404、402 宵禁、409 没有开通科目、422、429、5xx；
-//   - 点点不答题：面板只显示固定占位文案，不渲染 BFF 返回的任何文字；文案全是 {{TODO_COPY:diandian.entry.*}} 占位，
+//   - 点点不答题：面板只显示固定占位文案，不渲染 BFF 返回的任何文字；文案
 //     选择卡问句只有一个问号；转介话术与登记表原文逐字一致；
 //   - 原文不进浏览器存储、不进地址栏；BFF 调用只在 src/lib/entry-api.ts 一处 fetch；前端不直连学习服务。
 import assert from 'node:assert/strict';
@@ -110,12 +110,11 @@ test('原文校验与 BFF 同口径：非空白、按码点不超过 500', () =>
   assert.equal(textOk('𝑥'.repeat(MAX_TEXT_CHARS + 1)), false);
 });
 
-test('文案：全是 {{TODO_COPY:diandian.entry.*}} 占位，已并入壳文案；选择卡只有一个问号；没有答案、对错、难易类词', () => {
-  for (const s of ALL_DIANDIAN_ENTRY_COPY) assert.match(s, /^\{\{TODO_COPY:diandian\.entry\.[a-z_.]+\}\}/, s);
+test('文案：已并入壳文案；选择卡只有一个问号；没有答案、对错、难易类词', () => {
   for (const s of [...ALL_DIANDIAN_ENTRY_COPY, DIANDIAN_REFERRAL]) assert.ok(ALL_SHELL_COPY.includes(s), s);
   assert.equal([...DIANDIAN_ENTRY.choose].filter((c) => c === '？' || c === '?').length, 1);
   for (const key of ['hint', 'learn', 'later', 'choose', 'back_to_study']) {
-    assert.ok((DIANDIAN_ENTRY as Record<string, string>)[key]!.startsWith(`{{TODO_COPY:diandian.entry.${key}}}`), key);
+    assert.ok((DIANDIAN_ENTRY as Record<string, string>)[key], key);
   }
   for (const s of ALL_DIANDIAN_ENTRY_COPY) {
     for (const w of ['答案', '对了', '错了', '简单', '很难', '容易', '粗心']) assert.ok(!s.includes(w), `${s} 含 ${w}`);

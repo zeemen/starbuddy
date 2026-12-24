@@ -6,7 +6,7 @@
 //     其余三种经 server action 转 BFF（不扣次），回答显示在字幕区下方；没有答疑、到了上限显示兜底与“再讲一遍”；
 //   - 等待用过程状态组件（ProcessStatus）；结果未知时用同一个键重试（打开不重扣、提问不重计）；
 //   - 票据只在组件内存里（不进 DOM、不进地址栏、不写浏览器存储）；提问与回答不落库（规格第二节第 5 条）。
-// 文案全部在 src/shell/copy.ts（STAGE_ASK、LESSON、LESSON_ERROR、PROCESS_STATUS，都是 {{TODO_COPY:…}} 占位）。
+// 文案全部在 src/shell/copy.ts（STAGE_ASK、LESSON、LESSON_ERROR、PROCESS_STATUS）。
 // 讲评课来源（specs/lesson-preview-dev）：打开与提问两个函数。正式页面不传，缺省就是上面的 server action；
 //   只有开发页 /dev/lesson-preview（src/lesson/LessonPreview.tsx）传本机草稿的来源（src/lesson/preview.ts），不连 BFF、不计量。
 import { createElement, useCallback, useEffect, useReducer, useRef, useState } from 'react';

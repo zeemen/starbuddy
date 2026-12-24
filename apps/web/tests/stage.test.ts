@@ -83,10 +83,9 @@ test('样张页是开发页：只有 page.dev.tsx，渲染前核对运行环境�
     './sample.ts']);
 });
 
-test('指着元素提问（specs/stage-point-to-ask）：文案全是占位并入壳文案扫描；样张页只经校验后的提问对象，不发请求、不作证据', async () => {
+test('指着元素提问（specs/stage-point-to-ask）：文案并入壳文案扫描；样张页只经校验后的提问对象，不发请求、不作证据', async () => {
   const { ALL_SHELL_COPY, STAGE_ASK } = await import('../src/shell/copy.ts');
   for (const [k, v] of Object.entries(STAGE_ASK)) {
-    assert.ok(v.startsWith(`{{TODO_COPY:ask.${k}}}`), `${k}: ${v}`);
     assert.ok(ALL_SHELL_COPY.includes(v), k);
   }
   for (const intent of stage.QUESTION_INTENTS) assert.ok(intent in STAGE_ASK, intent);

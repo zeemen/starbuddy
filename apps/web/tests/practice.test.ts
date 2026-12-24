@@ -5,7 +5,7 @@
 //     待复核不给结论；票据只在组件内存，不进 DOM；
 //   - 错误映射：402（宵禁、额度）、409、410、422、429、503 → 页面编码；结果未知与限流时原样再发首次作答快照（控件禁用）；
 //   - 列表的知识节点编号不合口径只隐藏那一格；学生壳回跳白名单的再练段只在数学、道法之后；
-//   - 文案：全部是 {{TODO_COPY:practice.*}} 占位并已并入壳文案（禁语、禁用推断词表、比较营销词表的扫描在 tests/shell.test.ts）；
+//   - 文案：已并入壳文案（禁语、禁用推断词表、比较营销词表的扫描在 tests/shell.test.ts）；
 //     条目来源（“上次没做对”一类）是纯占位、不附提示（lessons 待人确认 9 的默认）；不出现“粗心”、错因、掌握类词；
 //   - 家长端不引用再练；入口组件开关关时返回 null。
 import assert from 'node:assert/strict';
@@ -254,11 +254,10 @@ test('错误映射：402 宵禁与额度、409、410、422、503（作答时结�
 
 // ---------------------------------------------------------------- 文案
 
-test('再练文案全部是 {{TODO_COPY:practice.*}} 占位，已并入壳文案；编码映射齐全；条目来源是纯占位（规则 11 待人确认的默认）；不出现评价与错因类词', () => {
+test('再练文案已并入壳文案；编码映射齐全；条目来源只说来自哪里、不说对错（规则 11 待人确认的默认）；不出现评价与错因类词', () => {
   assert.ok(ALL_PRACTICE_COPY.length > 40);
-  for (const s of ALL_PRACTICE_COPY) assert.match(s, /^\{\{TODO_COPY:practice\.[a-z0-9_.]+\}\}/, s);
   for (const s of ALL_PRACTICE_COPY) assert.ok(ALL_SHELL_COPY.includes(s), s);
-  for (const v of Object.values(PRACTICE_SOURCE)) assert.match(v, /^\{\{TODO_COPY:practice\.source\.\d\}\}$/, v);
+  for (const v of Object.values(PRACTICE_SOURCE)) assert.ok(/^来自/.test(v) && !/错|没做对|不会|没懂/.test(v), v);
   assert.deepEqual(Object.keys(PRACTICE_SOURCE).sort(), ['hint_followup', 'wrong']);
   assert.deepEqual(Object.keys(PRACTICE_STATUS).sort(), [...ENTRY_STATUSES].sort());
   assert.deepEqual(Object.keys(PRACTICE_AFTER).sort(), [...AFTER_STATUSES].sort());
@@ -271,7 +270,7 @@ test('再练文案全部是 {{TODO_COPY:practice.*}} 占位，已并入壳文案
     assert.ok(!/粗心|马虎|失误|不认真|算错|薄弱|弱项|不够|较差|太差|掌握|错因|星|聪明|笨|天赋|加油|棒|上次没做对/.test(s), s);
     for (const c of ['wrong', 'hint_followup', 'no_admitted_candidate', 'all_excluded', 'same_family', 'retest']) assert.ok(!s.includes(c), `${s} 含编码 ${c}`);
   }
-  assert.ok(PRACTICE.pendingReview.includes('practice.pending_review'));
+  assert.equal(PRACTICE.pendingReview, '等待复核');
 });
 
 // ---------------------------------------------------------------- 页面与组件

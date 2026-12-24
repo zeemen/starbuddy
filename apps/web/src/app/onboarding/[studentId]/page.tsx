@@ -1,6 +1,6 @@
 // 建档页（SIE-01）：学生版与家长版由登录身份决定（BFF 经库判断；4-H H2 起身份只来自真实会话），每页一题，可跳过、可返回。
 // 只显示当前登录人自己填过的内容（互不可见由库保证）；例外是孩子对 5 项自述的回答（迁移 0074 / 0075），家长端单独列出、标明是孩子填的，
-// 与家长自己的回答分开（规则 6：说法不同两边都在）。不缓存，不用浏览器存储，进度只存服务端。文案是占位，待教研定稿。
+// 与家长自己的回答分开（规则 6：说法不同两边都在）。不缓存，不用浏览器存储，进度只存服务端。文案待教研定稿。
 import { notFound, redirect } from 'next/navigation';
 import { childAnswerText, EXAM_TYPES, getOnboarding, GUARDIAN_NOTE_HINT, GUARDIAN_VISIBLE_SELF_FIELDS, isGuardianVisibleSelfField, RANK_BANDS, SCHOOL_COMMUNICATION_FIELD, STEPS, SUBJECT_OPTIONS, TEXTBOOK_OPTIONS, TEXTBOOK_SUBJECTS,
   type ExamItem, type OnboardingView, type Step } from '../../../lib/onboarding.ts';
@@ -243,7 +243,6 @@ export default async function OnboardingPage({ params, searchParams }: {
         {sp.school === 'deleted' ? <p role="status" data-testid="school-deleted">家校沟通情况已经删掉了。</p> : null}
         {sp.error === 'school_stale' ? <p role="alert" data-testid="school-stale">这一项刚在别处改过，下面已换成最新的内容，请看一下再保存。</p> : null}
         {sp.error === 'school' ? <p role="alert" data-testid="school-error">没有保存成，请检查内容（1–200 字）后再试。</p> : null}
-        <p className="muted">问题与选项是占位文案，待教研定稿。</p>
         <form action={startAction}>
           <input type="hidden" name="student" value={studentId} />
           <input type="hidden" name="csrf" value={ps.session.csrf} />
