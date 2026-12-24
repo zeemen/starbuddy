@@ -22,8 +22,6 @@ export const MONTHLY_PLAN = {
   litHeading: '上月计划里已点亮的知识点',
   gapsHeading: '目标分与最近一次成绩',
   gapsNone: '没有可对照的目标分与成绩',
-  gapBand: '与目标分相差（分）',
-  gapReached: '已达到目标分',
   gapNext: '下一步见本页的学习计划',
   examDate: '考试日期',
   planHeading: '孩子本月的学习计划',

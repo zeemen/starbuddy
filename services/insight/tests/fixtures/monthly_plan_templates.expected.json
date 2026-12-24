@@ -1,7 +1,7 @@
 {
   "template_version": "syn-tpl-0.2.0",
   "signed": false,
-  "fingerprint": "ba96b320b475f8f45fc74bb0f40db90e3820286104ff371813a8516d1bcfd573",
+  "fingerprint": "c75cb1a76db66a95ad4f382b6774f93cb6e45df32a3cb45c3767d3dd0ddcb975",
   "templates": {
     "monthly_plan.guardian.exam_month_routine": {"copy": "本月有 {exam_count} 场考试，考前几天可以保持平时的作息。", "vars": ["exam_count"]},
     "monthly_plan.guardian.mini_review_dates": {"copy": "本月有 {mini_review_count} 次小复评，日期见学习计划，可以提前留出时间。", "vars": ["mini_review_count"]},
@@ -11,7 +11,7 @@
                                                     "vars": ["sessions_per_week", "minutes_per_session"]},
     "monthly_plan.review.last_month": {"copy": "上个月的计划列了 {planned_nodes} 个知识点", "vars": ["planned_nodes"]},
     "monthly_plan.review.lit": {"copy": "{subject}：{node_id} 已点亮", "vars": ["subject", "node_id"]},
-    "monthly_plan.review.score_gap": {"copy": "{subject}：与目标分的差距（分）：{gap_band}", "vars": ["subject", "gap_band"]},
+    "monthly_plan.review.score_gap": {"copy": "{subject}与目标分的差距：{gap_band}", "vars": ["subject", "gap_band"]},
     "monthly_plan.student.mini_review": {"copy": "{subject}小复评：{date}", "vars": ["subject", "date"]},
     "monthly_plan.student.priority_node": {"copy": "{subject}：先练 {node_id}（{cognitive_level}）", "vars": ["subject", "node_id", "cognitive_level"]},
     "monthly_plan.student.retests": {"copy": "本月安排复测 {count} 次", "vars": ["count"]},

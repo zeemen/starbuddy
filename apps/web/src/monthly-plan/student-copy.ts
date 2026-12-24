@@ -16,11 +16,8 @@ export const PLAN_SECTION = {
   priorityHeading: '本月优先知识点',
   priorityNone: '本月没有列出的知识点',
   rhythmHeading: '每周节奏',
-  sessions: '每周次数',
-  minutes: '每次分钟',
   retestsHeading: '本月复测',
-  retestCount: '次数',
-  retestDates: '日期',
+  retestDates: '复测日期',
   miniHeading: '分科小复评',
   none: '暂无',
 } as const;

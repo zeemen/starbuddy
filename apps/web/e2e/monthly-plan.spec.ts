@@ -52,15 +52,15 @@ test('家长打开即生成：四块齐全、每条关于学生的句子带判�
   await expect(priority.locator('[data-trust-link="why"]')).toHaveCount(3);
   await expect(priority.locator('ol')).toHaveCount(0);
   await expect(priority).not.toContainText('MATH.SV1B.T1.N044');
-  await expect(page.getByTestId('plan-retests').locator('[data-value="count"]')).toHaveText('1');
+  await expect(page.getByTestId('plan-retests')).toContainText('本月安排复测 1 次');
   await expect(page.getByTestId('plan-mini').locator('li')).toHaveCount(1);
   // 上月回顾：没有上月快照；分差 12.5 → 10–15 一档，带判断 ID，与下一步同屏；不出成绩与精确分差
   await expect(page.getByTestId('monthly-plan-review-none')).toBeVisible();
   const gaps = page.getByTestId('monthly-plan-gaps');
   await expect(gaps.locator('[data-claim-id]')).toHaveCount(1);
   // 区间在它所引判断的 data-claim-id 元素里（陈述与判断一一对应），不在判断之外单独出现
-  await expect(gaps.locator('[data-claim-id] [data-value="score-band"]')).toHaveText('10–15');
-  await expect(gaps.locator('[data-value="score-band"]')).toHaveCount(1);
+  await expect(gaps.locator('[data-claim-id]')).toHaveText('数学与目标分的差距：10–15 分');
+  expect((await gaps.innerText()).match(/10–15/g)).toHaveLength(1);
   const html = await page.content();
   for (const s of ['92.5', '12.5', '名次', '排名', '概率']) expect(html.includes(s), s).toBe(false);
   // 家长注意事项：按计划事实选出的三条（复测、小复评、每周节奏）

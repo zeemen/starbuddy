@@ -398,7 +398,7 @@
 397,P0 内测必需,内测：退出测试,家长,前端文案,internal_test.exit_effect_consent,,撤回已签的同意,apps/web/src/internal-test/copy.ts:44,合规 / 法务 + 产品,撤回已签的同意,,AI 草稿，未签字
 398,P0 内测必需,内测：退出测试,家长,前端文案,internal_test.exit_effect_codes,,家庭的内部测试登录码作废,apps/web/src/internal-test/copy.ts:45,合规 / 法务 + 产品,家庭的内部测试登录码作废,,AI 草稿，未签字
 399,P0 内测必需,内测：退出测试,家长,前端文案,internal_test.exit_effect_stop,,孩子的学生模式退出，之后不能再使用学习功能,apps/web/src/internal-test/copy.ts:46,合规 / 法务 + 产品,孩子的学生模式退出，之后不能再使用学习功能,,AI 草稿，未签字
-400,P0 内测必需,内测：退出测试,家长,前端文案,internal_test.exit_effect_keep,,已有数据保留到测试结束，届时统一删除；之前仍可在“数据查看与删除”里查看、导出或申请删除,apps/web/src/internal-test/copy.ts:47,合规 / 法务 + 产品,已有数据保留到测试结束，届时统一删除；之前仍可在“数据查看与删除”里查看、导出或申请删除,,AI 草稿，未签字
+400,P0 内测必需,内测：退出测试,家长,前端文案,internal_test.exit_effect_keep,,已有数据保留到测试结束，届时统一删除；之前仍可在“数据查看、导出与删除”里查看、导出或申请删除,apps/web/src/internal-test/copy.ts:47,合规 / 法务 + 产品,已有数据保留到测试结束，届时统一删除；之前仍可在“数据查看、导出与删除”里查看、导出或申请删除,,AI 草稿，未签字
 401,P0 内测必需,内测：退出测试,家长,前端文案,internal_test.exit_confirm_label,confirmLabel,我已了解上面的内容，确认让孩子退出内部测试,apps/web/src/internal-test/copy.ts:49,合规 / 法务 + 产品,我已了解上面的内容，确认让孩子退出内部测试,,AI 草稿，未签字
 402,P0 内测必需,内测：退出测试,家长,前端文案,internal_test.exit_submit,submit,确认退出,apps/web/src/internal-test/copy.ts:50,合规 / 法务 + 产品,确认退出,,AI 草稿，未签字
 403,P0 内测必需,内测：退出测试,家长,前端文案,internal_test.exited_notice,exitedNotice,已退出内部测试：学习功能已停用，已有数据保留到测试结束统一删除。,apps/web/src/internal-test/copy.ts:51,合规 / 法务 + 产品,已退出内部测试：学习功能已停用，已有数据保留到测试结束统一删除。,,AI 草稿，未签字
@@ -494,8 +494,8 @@
 493,P1 开关关、可后置,月度计划（家长页）,家长,前端文案,monthly_plan.page.lit_heading,litHeading,上月计划里已点亮的知识点,apps/web/src/monthly-plan/guardian-copy.ts:22,产品 / 文案,上月计划里已点亮的知识点,,AI 草稿，未签字
 494,P1 开关关、可后置,月度计划（家长页）,家长,前端文案,monthly_plan.page.gaps_heading,gapsHeading,目标分与最近一次成绩,apps/web/src/monthly-plan/guardian-copy.ts:23,产品 / 文案,目标分与最近一次成绩,,AI 草稿，未签字
 495,P1 开关关、可后置,月度计划（家长页）,家长,前端文案,monthly_plan.page.gaps_none,gapsNone,没有可对照的目标分与成绩,apps/web/src/monthly-plan/guardian-copy.ts:24,产品 / 文案,没有可对照的目标分与成绩,,AI 草稿，未签字
-496,P1 开关关、可后置,月度计划（家长页）,家长,前端文案,monthly_plan.page.gap_band,gapBand,相差（分，区间）,apps/web/src/monthly-plan/guardian-copy.ts:25,产品 / 文案,与目标分相差（分）,,AI 草稿，未签字
-497,P1 开关关、可后置,月度计划（家长页）,家长,前端文案,monthly_plan.page.gap_reached,gapReached,已达到目标分,apps/web/src/monthly-plan/guardian-copy.ts:26,产品 / 文案,已达到目标分,,AI 草稿，未签字
+496,P1 开关关、可后置,月度计划（家长页）,家长,前端文案,monthly_plan.page.gap_band,gapBand,相差（分，区间）,apps/web/src/monthly-plan/guardian-copy.ts:25,产品 / 文案,,,已删：与句子里的内容重复
+497,P1 开关关、可后置,月度计划（家长页）,家长,前端文案,monthly_plan.page.gap_reached,gapReached,已达到目标分,apps/web/src/monthly-plan/guardian-copy.ts:26,产品 / 文案,,,已删：与句子里的内容重复
 498,P1 开关关、可后置,月度计划（家长页）,家长,前端文案,monthly_plan.page.gap_next,gapNext,下一步见本页的学习计划,apps/web/src/monthly-plan/guardian-copy.ts:27,产品 / 文案,下一步见本页的学习计划,,AI 草稿，未签字
 499,P1 开关关、可后置,月度计划（家长页）,家长,前端文案,monthly_plan.page.exam_date,examDate,考试日期,apps/web/src/monthly-plan/guardian-copy.ts:28,产品 / 文案,考试日期,,AI 草稿，未签字
 500,P1 开关关、可后置,月度计划（家长页）,家长,前端文案,monthly_plan.page.plan_heading,planHeading,孩子本月的学习计划,apps/web/src/monthly-plan/guardian-copy.ts:29,产品 / 文案,孩子本月的学习计划,,AI 草稿，未签字
@@ -515,11 +515,11 @@
 514,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.priority_heading,priorityHeading,本月优先知识点,apps/web/src/monthly-plan/student-copy.ts:16,产品 / 文案,本月优先知识点,,AI 草稿，未签字
 515,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.priority_none,priorityNone,本月没有列出的知识点,apps/web/src/monthly-plan/student-copy.ts:17,产品 / 文案,本月没有列出的知识点,,AI 草稿，未签字
 516,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.rhythm_heading,rhythmHeading,每周节奏,apps/web/src/monthly-plan/student-copy.ts:18,产品 / 文案,每周节奏,,AI 草稿，未签字
-517,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.sessions,sessions,每周次数,apps/web/src/monthly-plan/student-copy.ts:19,产品 / 文案,每周次数,,AI 草稿，未签字
-518,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.minutes,minutes,每次分钟,apps/web/src/monthly-plan/student-copy.ts:20,产品 / 文案,每次分钟,,AI 草稿，未签字
+517,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.sessions,sessions,每周次数,apps/web/src/monthly-plan/student-copy.ts:19,产品 / 文案,,,已删：与句子里的内容重复
+518,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.minutes,minutes,每次分钟,apps/web/src/monthly-plan/student-copy.ts:20,产品 / 文案,,,已删：与句子里的内容重复
 519,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.retests_heading,retestsHeading,本月复测,apps/web/src/monthly-plan/student-copy.ts:21,产品 / 文案,本月复测,,AI 草稿，未签字
-520,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.retest_count,retestCount,次数,apps/web/src/monthly-plan/student-copy.ts:22,产品 / 文案,次数,,AI 草稿，未签字
-521,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.retest_dates,retestDates,日期,apps/web/src/monthly-plan/student-copy.ts:23,产品 / 文案,日期,,AI 草稿，未签字
+520,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.retest_count,retestCount,次数,apps/web/src/monthly-plan/student-copy.ts:22,产品 / 文案,,,已删：与句子里的内容重复
+521,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.retest_dates,retestDates,日期,apps/web/src/monthly-plan/student-copy.ts:23,产品 / 文案,复测日期,,AI 草稿，未签字
 522,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.mini_heading,miniHeading,分科小复评,apps/web/src/monthly-plan/student-copy.ts:24,产品 / 文案,分科小复评,,AI 草稿，未签字
 523,P1 开关关、可后置,月度计划（学习计划段，学生与家长共用）,学生与家长,前端文案,monthly_plan.plan.none,none,暂无,apps/web/src/monthly-plan/student-copy.ts:25,产品 / 文案,暂无,,AI 草稿，未签字
 524,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.student.priority_node,priority_node,,services/insight/templates/monthly_plan.v0.yaml:20,产品 + 教研（判断相关话术，必停）,{subject}：先练 {node_id}（{cognitive_level}）,,AI 草稿，未签字
@@ -528,7 +528,7 @@
 527,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.student.mini_review,mini_review,,services/insight/templates/monthly_plan.v0.yaml:29,产品 + 教研（判断相关话术，必停）,{subject}小复评：{date},,AI 草稿，未签字
 528,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.review.last_month,last_month,,services/insight/templates/monthly_plan.v0.yaml:33,产品 + 教研（判断相关话术，必停）,上个月的计划列了 {planned_nodes} 个知识点,,AI 草稿，未签字
 529,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.review.lit,lit,,services/insight/templates/monthly_plan.v0.yaml:36,产品 + 教研（判断相关话术，必停）,{subject}：{node_id} 已点亮,,AI 草稿，未签字
-530,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.review.score_gap,score_gap,,services/insight/templates/monthly_plan.v0.yaml:40,产品 + 教研（判断相关话术，必停）,{subject}：与目标分的差距（分）：{gap_band},,AI 草稿，未签字
+530,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.review.score_gap,score_gap,,services/insight/templates/monthly_plan.v0.yaml:40,产品 + 教研（判断相关话术，必停）,{subject}与目标分的差距：{gap_band},,AI 草稿，未签字
 531,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.guardian.quiet_time_for_retests,- key: quiet_time_for_retests,,services/insight/templates/monthly_plan.v0.yaml:44,产品 + 教研（判断相关话术，必停）,本月有 {retest_count} 次复测，可以在每周 {sessions_per_week} 次、每次约 {minutes_per_session} 分钟的学习时间里，留一段安静的时间完成。,,AI 草稿，未签字
 532,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.guardian.exam_month_routine,- key: exam_month_routine,,services/insight/templates/monthly_plan.v0.yaml:48,产品 + 教研（判断相关话术，必停）,本月有 {exam_count} 场考试，考前几天可以保持平时的作息。,,AI 草稿，未签字
 533,P1 开关关、可后置,月度计划（洞察服务模板库）,学生与家长,洞察服务模板,monthly_plan.guardian.mini_review_dates,- key: mini_review_dates,,services/insight/templates/monthly_plan.v0.yaml:52,产品 + 教研（判断相关话术，必停）,本月有 {mini_review_count} 次小复评，日期见学习计划，可以提前留出时间。,,AI 草稿，未签字

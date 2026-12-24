@@ -413,7 +413,7 @@ function gapBand(v: unknown): GapBand | null {
   }
   return null;
 }
-const bandText = (b: GapBand): string => (b.reached ? '已达到目标分' : `${b.low}–${b.high}`);
+const bandText = (b: GapBand): string => (b.reached ? '已达到目标分' : `${b.low}–${b.high} 分`);
 
 /** 家长视图（0054 insight.monthly_plan_guardian_view）→ 前端。整份形状不对返回 null（不可用） */
 export function renderGuardianPlan(raw: unknown, ctx: RenderCtx, t: Tally): GuardianPlanOut | null {

@@ -271,7 +271,7 @@ test('家长打开即生成、同月只生成一次：渲染出学习计划、�
     '本月有 2 次复测，可以在每周 5 次、每次约 30 分钟的学习时间里，留一段安静的时间完成。', '本月的节奏是每周 5 次、每次约 30 分钟，可以和孩子一起定下固定的时间。']);
   assert.equal(p.review.last_month, null);
   assert.deepEqual(p.review.score_gaps.map((x: Record<string, unknown>) => [x['claim_id'], x['subject'], x['gap_band'], x['text']]),
-                   [[ID.cE, 'aya', { reached: false, low: 10, high: 15 }, '数学：与目标分的差距（分）：10–15']]);
+                   [[ID.cE, 'aya', { reached: false, low: 10, high: 15 }, '数学与目标分的差距：10–15 分']]);
   // 不出成绩、目标分、精确分差、诉求与系数、先后编号、模板键
   // 先去掉 ISO 时间戳（generated_at 的秒数可能恰好是 12.5xx、92.5xx，造成误报）
   const bodyText = r.text.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?/g, '<ts>');

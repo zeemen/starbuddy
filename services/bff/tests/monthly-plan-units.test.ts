@@ -180,9 +180,9 @@ test('家长视图渲染：注意事项、上月回顾、分差区间（不出�
                                             lit: [{ claim_id: CX, subject: 'aya', text: '数学：MATH.SYN.MP.GAMMA 已点亮' }] });
   assert.deepEqual(out.review.score_gaps, [
     { claim_id: CX, subject: 'aya', exam_type: 'midterm', exam_date: '2026-10-09', gap_band: { reached: false, low: 10, high: 15 },
-      text: '数学：与目标分的差距（分）：10–15' },
+      text: '数学与目标分的差距：10–15 分' },
     { claim_id: CX, subject: 'wenli', exam_type: 'final', exam_date: '2026-07-01', gap_band: { reached: true },
-      text: '语文：与目标分的差距（分）：已达到目标分' },
+      text: '语文与目标分的差距：已达到目标分' },
   ]);
   assert.equal(out.generated_at, '2026-10-12T02:00:00.123456+00:00');
   // 区间不合 5 分一档、带了精确值的分差不出

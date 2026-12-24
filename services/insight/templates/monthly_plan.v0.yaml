@@ -37,7 +37,7 @@ review:
     vars: [subject, node_id]
   # 分差只有 5 分一档的区间（家长视图读时现算的 gap_band：low–high，或已达到），不渲染成绩、目标分或精确分差，与下一步同屏
   score_gap:
-    copy: "{subject}：与目标分的差距（分）：{gap_band}"
+    copy: "{subject}与目标分的差距：{gap_band}"
     vars: [subject, gap_band]
 guardian:
   - key: quiet_time_for_retests

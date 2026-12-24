@@ -92,7 +92,7 @@ function PlanBody({ plan, studentId }: { plan: GuardianPlan; studentId: string }
                 <ul className="shell-list">
                   {plan.lastMonth.lit.map((x) => (
                     <li key={x.claimId} data-subject={x.subject}>
-                      <span>{subjectName(x.subject)}</span>{' '}<span data-claim-id={x.claimId}>{x.text}</span>{' '}
+                      <span data-claim-id={x.claimId}>{x.text}</span>{' '}
                       <ClaimLinks studentId={studentId} claimId={x.claimId} audience="guardian" />
                     </li>
                   ))}
@@ -107,14 +107,11 @@ function PlanBody({ plan, studentId }: { plan: GuardianPlan; studentId: string }
             <ul className="shell-list" data-testid="monthly-plan-gaps">
               {plan.gaps.map((g) => (
                 <li key={`${g.claimId}-${g.subject}`} data-subject={g.subject}>
-                  <span>{subjectName(g.subject)}</span>{' '}<span>{EXAM_TYPE[g.examType]}</span>{' '}
+                  <span>{EXAM_TYPE[g.examType]}</span>{' '}
                   <span>{MONTHLY_PLAN.examDate}</span>{' '}<span data-value="date">{g.examDate}</span>{' · '}
                   {/* 分差区间与它所引的判断在同一个 data-claim-id 元素里：陈述与判断一一对应 */}
                   <span data-claim-id={g.claimId}>
-                    {g.band.reached ? <span>{MONTHLY_PLAN.gapReached}</span> : (
-                      <><span>{MONTHLY_PLAN.gapBand}</span>{' '}<span data-value="score-band">{`${g.band.low}–${g.band.high}`}</span></>
-                    )}{' '}
-                    <span>{g.text}</span>
+                    {g.text}
                   </span>{' '}
                   <ClaimLinks studentId={studentId} claimId={g.claimId} audience="guardian" />
                 </li>
