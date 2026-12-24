@@ -8,6 +8,6 @@
   "template_degrees": {"syn.math.node_mastery": 1, "syn.math.node_transfer": 0},
   "conclusion_words": ["掌握", "稳定", "熟练", "进步", "优秀", "扎实"],
   "template_conclusions": {"syn.math.node_mastery": ["掌握"], "syn.math.node_transfer": ["掌握", "稳定"]},
-  "connective_phrases": ["【占位衔接·甲】", "【占位衔接·乙】"],
+  "connective_phrases": ["从单个知识点的作答来看：", "换一种题型之后来看："],
   "persona_terms": ["点点", "阿鸦", "妙笔"]
 }

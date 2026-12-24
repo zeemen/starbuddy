@@ -1,6 +1,6 @@
 // 运行时 DOM 的内部编码泄露核对（specs/sie-03-dispute-reconcile/lessons.md 第 10 条登记的后续）：静态扫描只看源码与文案，
 // 这里看浏览器里真正渲染出来的页面——body 里的每个文本节点、可见的说明类属性（aria-label、title、alt、placeholder），以及每个 data-* 属性。
-//   - 文本：先去掉 {{TODO_COPY:…}} 占位（占位键本身不是泄露），再核对
+//   - 文本：逐个文本节点核对（页面上不再有占位，占位键也算泄露）
 //       · 明令禁止的编码与内部字段名（异议类型、下一步、偏差方向、调整、删除范围与撤回原因、条目来源；模板键、证据 ID、版本、掌握等字段名），
 //         以及调用方另给的桩数据（证据 ID、算法版本等）——任何位置都不许出现，含 data-value 里；
 //       · 编码样式：snake_case、UPPER_SNAKE、小写点分的模板键与 @版本、UUID、0–1 之间的小数（掌握数值）——
@@ -118,7 +118,6 @@ const wire = (): WireRule[] => Object.entries(ATTRS).map(([name, r]) =>
 export async function domLeaks(page: Page, opts: LeakOptions = {}): Promise<string[]> {
   return page.evaluate(({ rules, forbidden }) => {
     const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-    const PLACEHOLDER = /\{\{TODO_COPY(?::[^}]*)?\}\}/g;
     const CODE_LIKE: [string, RegExp][] = [
       ['snake_case 编码', /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/],
       ['UPPER_SNAKE 编码', /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/],
@@ -135,7 +134,7 @@ export async function domLeaks(page: Page, opts: LeakOptions = {}): Promise<stri
       return `<${el.tagName.toLowerCase()}>${t ? ` 在 [data-testid=${t}] 内` : ''}`;
     };
     const checkText = (raw: string, el: Element, label: string): void => {
-      const t = raw.replace(PLACEHOLDER, ' ');
+      const t = raw;
       for (const f of forbidden) if (t.includes(f)) out.push(`${label} 含禁止编码 ${f}：${raw.trim()}（${where(el)}）`);
       if (el.closest('[data-value]')) return;
       for (const [what, re] of CODE_LIKE) if (re.test(t)) out.push(`${label} 出现${what}：${raw.trim()}（${where(el)}）`);

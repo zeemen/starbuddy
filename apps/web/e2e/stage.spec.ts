@@ -164,7 +164,7 @@ test('样张页：指着元素提问（键盘、鼠标、再讲一遍、暂停�
   await ask(page, first).click();
   await page.locator('[data-stage-ask-intent="what_is"]').click();
   await expect(received(page).locator('[data-stage-ask-answer]')).toHaveCount(0);
-  await expect(received(page).locator('[data-stage-ask-fallback]')).toContainText('{{TODO_COPY:ask.no_answer}}');
+  await expect(received(page).locator('[data-stage-ask-fallback]')).toContainText('这一步还没有准备好回答');
   await received(page).locator('[data-stage-ask-again]').click();
   await expect(status(page)).toHaveAttribute('data-stage-status', 'playing');
   await page.locator('[data-stage-action="pause"]').click();

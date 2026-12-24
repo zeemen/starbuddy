@@ -4,7 +4,7 @@
 //   - 票据是 BFF 封装的不透明串（sbr1），只放在组件内存里；结果未知或被限流时用同一张票据、原样的首次作答快照再提交一次（BFF 不再计次）；
 //   - 结果只显示判分结论（验证器或 Rubric，规则 3）与条目新状态；待复核时只显示“等待复核”；不显示掌握、错因与任何评价；
 //   - 原生表单控件，选项用 fieldset + legend，输入框有 label，状态提示走 role="status"，键盘可操作。
-// 文案全部在 src/shell/copy.ts（占位 {{TODO_COPY:retest.*}}）。
+// 文案全部在 src/shell/copy.ts。
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { Answer } from '../lib/diagnosis.ts';
 import { LESSON, RETEST as C, RETEST_AFTER, RETEST_ERROR, RETEST_VERDICT } from '../shell/copy.ts';

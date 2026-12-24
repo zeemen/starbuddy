@@ -1,7 +1,7 @@
 // 做题等待时的动作级过程状态（specs/process-status）的单测与静态检查：
 //   - 阶段只有前端真实经历的三个（preparing / submitting / next），没有“核对答案”“判分”之类的服务端内部阶段；
 //   - 阈值：3 秒起显示已等待秒数、15 秒起加“还在处理”；
-//   - 文案全是 {{TODO_COPY:status.*}} 占位并已并入壳文案（禁语、禁用推断词表扫描在 tests/shell.test.ts）；不评价、不预计时间；
+//   - 文案已并入壳文案（禁语、禁用推断词表扫描在 tests/shell.test.ts）；不评价、不预计时间；
 //   - 组件里没有中文、不渲染服务端文字、秒数在 aria-hidden 里、不用内联样式；动画在 reduce-motion 时停；
 //   - 诊断、再练、复测三处接入：等待时状态行换成组件，原来的“正在提交”“正在准备题目”文案已删除。
 import assert from 'node:assert/strict';
@@ -29,10 +29,9 @@ test('阶段只有前端真实经历的三个；阈值 3 秒显示秒数、15 �
   for (const bad of [-5, Number.NaN, Number.POSITIVE_INFINITY]) assert.deepEqual(waitView(bad), { seconds: null, still: false }, String(bad));
 });
 
-test('文案：每个阶段都有，全是 {{TODO_COPY:status.*}} 占位，已并入壳文案；不说服务端内部步骤、不评价、不预计时间', () => {
+test('文案：每个阶段都有，已并入壳文案；不说服务端内部步骤、不评价、不预计时间', () => {
   for (const s of PROCESS_STAGES) assert.ok(PROCESS_STATUS[s], s);
   for (const [k, v] of Object.entries(PROCESS_STATUS)) {
-    assert.match(v, new RegExp(`^\\{\\{TODO_COPY:status\\.${k}\\}\\}`), k);
     assert.ok(ALL_SHELL_COPY.includes(v), k);
     assert.ok(!/核对|判分|批改|对错|正确|错误|分数|掌握|模型|思考|分钟后|马上|很快|太慢|网络/.test(v), v);
   }

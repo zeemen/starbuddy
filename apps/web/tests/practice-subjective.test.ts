@@ -4,7 +4,7 @@
 //     复测条目与作答后状态加 waiting；
 //   - 组件：简答是多行输入框（TextAnswer），上限取题面的 max_length，显示已写字数与上限（数字在 data-value 里），提交时与填空一样交文本；
 //     结果未知或限流后原样重发时输入框锁住；纯文字题面按换行分段；
-//   - 等复核的显示：列表与作答结果只用 {{TODO_COPY:practice.pending_review_wait.*}} / {{TODO_COPY:retest.pending_review_wait.*}} 占位，
+//   - 等复核的显示：列表与作答结果只用 PRACTICE_PENDING_REVIEW_WAIT 与复测的 waiting 两条固定文案，
 //     已并入壳文案（禁语、禁用推断词表、比较营销词表的扫描在 tests/shell.test.ts）；等复核时不显示下一轮时间；
 //   - server action 的文本上限放宽到 4000（按题型收紧由 BFF 做）。全部合成数据（规则 8）。
 import assert from 'node:assert/strict';
@@ -88,14 +88,14 @@ test('复测：条目与作答后状态加 waiting，只因等复核（pending_r
   assert.equal(pickRetestAnswer({ verdict: 'needs_review', pending_review: true, entry: { ...after, waiting_reason: 'round_delay' } }, E1), null);
 });
 
-test('文案：简答输入框与等复核只是 {{TODO_COPY:practice.*}} / {{TODO_COPY:retest.*}} 占位，等复核的键在 pending_review_wait 下，已并入壳文案', () => {
+test('文案：等复核只说在等复核、不说作答好坏；与简答输入框的文案都已并入壳文案', () => {
   for (const [k, v] of Object.entries(PRACTICE_PENDING_REVIEW_WAIT)) {
-    assert.match(v, new RegExp(`^\\{\\{TODO_COPY:practice\\.pending_review_wait\\.${k}\\}\\} `), k);
+    assert.match(v, /等复核/, k);
     assert.ok(ALL_PRACTICE_COPY.includes(v) && ALL_SHELL_COPY.includes(v), k);
   }
   assert.deepEqual(Object.keys(PRACTICE_PENDING_REVIEW_WAIT).sort(), ['after', 'status']);
-  assert.match(RETEST_STATUS['waiting']!, /^\{\{TODO_COPY:retest\.pending_review_wait\.status\}\} /);
-  assert.match(RETEST_AFTER['waiting']!, /^\{\{TODO_COPY:retest\.pending_review_wait\.after\}\} /);
+  assert.equal(RETEST_STATUS['waiting'], PRACTICE_PENDING_REVIEW_WAIT.status);
+  assert.equal(RETEST_AFTER['waiting'], PRACTICE_PENDING_REVIEW_WAIT.after);
   for (const v of [PRACTICE.textLabel, PRACTICE.textCount, RETEST.textLabel, RETEST.textCount, RETEST_STATUS['waiting']!, RETEST_AFTER['waiting']!]) {
     assert.ok(ALL_SHELL_COPY.includes(v), v);
     assert.ok((ALL_PRACTICE_COPY.includes(v) || ALL_RETEST_COPY.includes(v)), v);

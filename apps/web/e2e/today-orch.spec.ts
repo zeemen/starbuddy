@@ -4,7 +4,7 @@
 // 覆盖：今日页在按科列表之前显示跨科列表（三条：验证 → 复测页、再练 → 再练页、计划任务 → 科目页），截掉的条数只以 data-value 出现，
 // 有来源不可用时只显示占位；“去做”能走到复测、再练页；家长看不到跨科列表；每页都核对：
 //   - axe（wcag2a / wcag2aa）无违规；浏览器只请求本前端；
-//   - 跨科区域里的每个文本节点，要么是 copy.ts 的文案（新文案全是 {{TODO_COPY:today.*}} 占位），要么在 data-value 里；
+//   - 跨科区域里的每个文本节点，要么是 copy.ts 的文案，要么在 data-value 里；
 //   - 页面上没有桩故意带上的掌握、置信度、证据 ID、优先级、单元层次、任务原因、来源与原因编码；整页过 dom-leak.ts。
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

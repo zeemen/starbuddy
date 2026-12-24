@@ -278,7 +278,7 @@ main { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16
 .install-hint { margin: 16px 0; }
 .install-hint summary { cursor: pointer; min-height: 44px; padding: 10px 0; }
 
-/* 窄屏（手机竖屏）：长串（含 {{TODO_COPY}} 占位、编号）任意处可折行，表格与弹性布局能收窄到视口内；表单控件不超过容器；
+/* 窄屏（手机竖屏）：长串（含编号）任意处可折行，表格与弹性布局能收窄到视口内；表单控件不超过容器；
    点点入口改为排在页面末尾（不再固定在右下角压住内容，软键盘弹出时也不挡输入与提交）；聚焦的输入框滚动时上下留出余量。 */
 @media (max-width: 767px) {
   body { overflow-wrap: anywhere; }
@@ -293,7 +293,7 @@ main { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16
   .card-table tr { border: 1px solid var(--rule); border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
   .card-table td { border-bottom: none; padding: 4px 0; }
   .card-table td::before { content: attr(data-label); display: block; font-size: 0.875rem; color: var(--muted); }
-  .card-table td > a { display: inline-flex; align-items: center; min-height: 44px; }  /* 格子里单独的链接（异议表的“查看”）补足触控高度 */
+  .card-table td > a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }  /* 格子里单独的链接（异议表的“查看”）补足触控宽高 */
   .diandian { position: static; margin: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); max-width: none; }
   .rest-bar { margin-left: max(16px, env(safe-area-inset-left)); margin-right: max(16px, env(safe-area-inset-right)); }
 }

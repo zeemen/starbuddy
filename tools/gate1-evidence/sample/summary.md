@@ -86,6 +86,6 @@
 - `exams.csv` bcc86fbb63a97f789f31027831d6f8ed328e92165c7e37e571e05faea8177c94
 - `metrics.csv` 1471da8f6bf3e3ae895dc6e5f775439708757effa3f02fabf819a145fcc6ade4
 - `fairness.csv` 24f4fbe7a1d0375947da9ea86cc7ca5e04e4087345f23714f66f93d590ae1f88
-- `checks.json` 8387d0224c1477778f48efe78ed53e5dcc65584230c322c67a8fb5ab131ed388
+- `checks.json` be45a2eb87c5cd8abea1e2a77f74f565012a304e14467c5f015a8566f8a3b0c6
 
 运行元数据（提交号、种子、队列摘要、配置指纹）见 `run_metadata.json`。

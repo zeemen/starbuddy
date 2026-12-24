@@ -3,7 +3,7 @@
 // 覆盖：科目页入口 → 列表（类别只以占位出现）→ 取题 → 作答 → 条目做完（列表随之更新）；待复核只显示“等待复核”；无题可出；
 // 家长看不到入口、BFF 对家长 403；学生本人看兄妹 404；安全头。每页都核对：
 //   - axe（wcag2a / wcag2aa）无违规；浏览器只请求本前端；
-//   - 复测区域里的每个文本节点，要么是 copy.ts 的文案（全是 {{TODO_COPY:retest.*}} 占位），要么在 data-value、data-item-text 里；
+//   - 复测区域里的每个文本节点，要么是 copy.ts 的文案，要么在 data-value、data-item-text 里；
 //   - 页面上没有桩故意带上的任务原因、作答用途、题目引用、空原因编码与票据，也没有评价词；整页过 dom-leak.ts。
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';

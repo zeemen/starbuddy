@@ -1,7 +1,7 @@
 // 首份报告开发演示页（SIE-02b 第二步 PR 2；spec“第二步补充”第 4 条）：只在开发、测试构建里（page.dev.tsx），开关 report 默认关。
 // 关时在读会话之前 404、不发任何请求；身份只来自真实会话：学生本人看学生版、有效绑定家长看家长版（受众由 BFF 按会话决定）。
 // 判断先于展示（规则 11）：关于学生的句子只来自 BFF 转来的报告句（每句一个 data-claim-id，report-view.ts 再断言）；
-// 顶部提示语、标题与衔接短语是洞察服务登记的固定文字（占位，data-fixed-text），页面标签全是占位文案（copy.ts）。
+// 顶部提示语、标题与衔接短语是洞察服务登记的固定文字（data-fixed-text），页面标签在 copy.ts。
 // 假设标“初步判断”；家长版每句附置信度分档，学生版不附；查询参数 verify 列出的待验证判断经单条解释读取，画虚线、不显示结论文字。
 import { notFound, redirect } from 'next/navigation';
 import { fetchFirstReport, fetchReportExplain } from '../lib/trust-api.ts';

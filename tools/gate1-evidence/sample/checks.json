@@ -10,7 +10,7 @@
  "inputs": {
   "claims_policy": {
    "config_version": "syn-0.1.0",
-   "fingerprint": "ba3f2e6989c4527b",
+   "fingerprint": "9850241660340672",
    "signed": false,
    "synthetic": true
   },
@@ -19,7 +19,7 @@
   "reconcile_algorithm": "algo:sie-reconcile@0.1.0",
   "sie03_policy": {
    "config_version": "syn-0.1.0",
-   "fingerprint": "f9a8eb9eeed5fa5a",
+   "fingerprint": "5ad6cba830aecabe",
    "signed": false,
    "synthetic": true
   }

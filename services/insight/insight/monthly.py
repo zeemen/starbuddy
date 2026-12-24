@@ -1,7 +1,7 @@
 """月度计划的结构化生成（PLT-14 第 2 步，specs/family-goals-monthly-plan/step2-spec.md 默认设计 4–6）：纯函数，不连库、不调模型、不读系统时钟。
 
-快照 = 结构化内容 + 模板键（文字全部在模板库 services/insight/templates/monthly_plan.v0.yaml，`{{TODO_COPY:monthly_plan.*}}` 占位，
-人写人审后才能填；这里不渲染、不存整段文字）。三段：
+快照 = 结构化内容 + 模板键（文字全部在模板库 services/insight/templates/monthly_plan.v0.yaml，未签字的只能在 test 加载，
+改动属必停；这里不渲染、不存整段文字）。三段：
 - student_plan（学生与家长都看得到）：
   - 本月优先知识点：按 优先级 = 缺口 × 考情分值权重 × 频率 × 关注学科系数 排序，取前 N 个（配置，合成 8）。
     缺口按当前掌握门槛查配置（unseen … stable；进入“迁移”的不再是候选）；考情分值权重与频率没有已发布数据时一律为 1
@@ -235,17 +235,17 @@ def template_fingerprint(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _copy_ok(text: Any, copy_key: str, signed: bool, variables: Sequence[str] = ()) -> str:
-    """文案：未签字时必须是与模板键一致的 {{TODO_COPY:…}} 占位；签字后可以是人写的文字（1–120 字），
-    其中的 {变量} 集合必须恰好等于声明的 vars，除此之外不含花括号"""
+def _copy_ok(text: Any, copy_key: str, variables: Sequence[str] = ()) -> str:
+    """文案：与模板键一致的 {{TODO_COPY:…}} 占位，或 1–120 字的文字（未签字的整份模板库只能在 test 加载，见 parse_templates），
+    文字里的 {变量} 集合必须恰好等于声明的 vars，除此之外不含花括号"""
     _need(isinstance(text, str), f"{copy_key} 的文案必须是字符串")
     m = PLACEHOLDER.fullmatch(text)
     if m:
         _need(m.group(1) == copy_key, f"{copy_key} 的占位键不一致")
     else:
-        _need(signed and 1 <= len(text.strip()) <= 120 and "{{" not in text, f"{copy_key}：未签字的模板库只收 {{{{TODO_COPY:…}}}} 占位")
+        _need(1 <= len(text.strip()) <= 120 and "{{" not in text, f"{copy_key}：文案必须是占位或 1–120 字的文字")
         _need(set(SLOT.findall(text)) == set(variables) and not re.search(r"[{}]", SLOT.sub("", text)),
-              f"{copy_key}：签字文案里的 {{变量}} 必须恰好是声明的 vars")
+              f"{copy_key}：文案里的 {{变量}} 必须恰好是声明的 vars")
     return text
 
 
@@ -274,7 +274,7 @@ def parse_templates(doc: Mapping[str, Any], *, env: str, forbidden: Forbidden | 
             _need(isinstance(t["vars"], list) and all(isinstance(v, str) and KEY.fullmatch(v) for v in t["vars"]), f"{sec}.{n}.vars 必须是变量名")
             _need(len(t["vars"]) <= 8 and len(set(t["vars"])) == len(t["vars"]), f"{sec}.{n}.vars 不能重复、至多 8 个")
             ck = COPY[n]
-            fixed[ck] = _copy_ok(t["copy"], ck, signed, t["vars"])
+            fixed[ck] = _copy_ok(t["copy"], ck, t["vars"])
             fixed_vars[ck] = tuple(t["vars"])
     g = doc["guardian"]
     _need(isinstance(g, list) and 1 <= len(g) <= 12, "guardian 必须是 1–12 条注意事项模板")
@@ -291,7 +291,7 @@ def parse_templates(doc: Mapping[str, Any], *, env: str, forbidden: Forbidden | 
         _need(isinstance(t["vars"], list) and len(t["vars"]) <= 8 and all(v in NOTE_FACTS for v in t["vars"])
               and len(set(t["vars"])) == len(t["vars"]), f"guardian[{i}].vars 只能是计划事实 {list(NOTE_FACTS)}")
         nt = NoteTemplate(t["key"], "", dict(t["when"]), tuple(t["vars"]))
-        notes.append(NoteTemplate(nt.key, _copy_ok(t["copy"], nt.copy_key, signed, nt.vars), nt.when, nt.vars))
+        notes.append(NoteTemplate(nt.key, _copy_ok(t["copy"], nt.copy_key, nt.vars), nt.when, nt.vars))
     _need(len({n.key for n in notes}) == len(notes), "注意事项模板的 key 不能重复")
     fm, npm = forbidden or forbidden_matcher(), no_promise or no_promise_matcher()
     for text in [*fixed.values(), *(n.copy for n in notes)]:

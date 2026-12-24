@@ -1,6 +1,6 @@
 // 家长端月度计划的返回值白名单（只给家长端页面用；学生端不引用本文件，tests/monthly-plan.test.ts 静态核对）：
 // 学习计划（./student-view.ts 同一套挑法）、家长注意事项、上月回顾、分差区间（只有 5 分一档的区间，没有成绩与目标分）。
-// 没有权益时 entitled = false、plan = null（页面显示升级说明占位）。
+// 没有权益时 entitled = false、plan = null（页面只说套餐不含）。
 import { isDay, isMonth, isSubject, obj, pickClaimLine, pickStudentPlan, type ClaimLine, type StudentPlan } from './student-view.ts';
 
 export const EXAM_TYPES: readonly string[] = ['monthly', 'midterm', 'final', 'mock1', 'mock2', 'other'];

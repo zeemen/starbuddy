@@ -1,9 +1,9 @@
 // 家长端“月度计划”页 /family/{studentId}/monthly-plan（specs/family-goals-monthly-plan/step3-spec.md 范围 2，PLT-14 第 3 步）：
 // 四块——本月诉求摘要（只读，链接到“我的诉求”）、上月回顾（含目标分与最近一次成绩的分差区间，与下一步同屏）、孩子的学习计划、家长注意事项。
-// 打开即由 BFF 在本月没有快照时请洞察服务生成（同月只生成一次）；没有权益时显示升级说明占位。开关 monthly_plan 关时一律 404
+// 打开即由 BFF 在本月没有快照时请洞察服务生成（同月只生成一次）；没有权益时只说套餐不含。开关 monthly_plan 关时一律 404
 // （在读会话之前判断，不发任何请求）。只给家长（学生会话转回自己的今日；BFF 另对学生会话一律 404）。
 // 关于学生的句子只来自 BFF 按模板库渲染、引用判断的结果（data-claim-id，带“为什么”入口）；分差只有区间，不显示成绩与目标分的差值；
-// 不显示名次、录取概率、提分承诺（spec 硬约束）。文案全部是占位（monthly-plan/guardian-copy.ts、student-copy.ts）。
+// 不显示名次、录取概率、提分承诺（spec 硬约束）。文案在 monthly-plan/guardian-copy.ts、student-copy.ts。
 import { notFound, redirect } from 'next/navigation';
 import { childLabel } from '../../../../auth/copy.ts';
 import { fetchFamilyGoals } from '../../../../family-goals/api.ts';
@@ -92,7 +92,7 @@ function PlanBody({ plan, studentId }: { plan: GuardianPlan; studentId: string }
                 <ul className="shell-list">
                   {plan.lastMonth.lit.map((x) => (
                     <li key={x.claimId} data-subject={x.subject}>
-                      <span>{subjectName(x.subject)}</span>{' '}<span data-claim-id={x.claimId}>{x.text}</span>{' '}
+                      <span data-claim-id={x.claimId}>{x.text}</span>{' '}
                       <ClaimLinks studentId={studentId} claimId={x.claimId} audience="guardian" />
                     </li>
                   ))}
@@ -107,14 +107,11 @@ function PlanBody({ plan, studentId }: { plan: GuardianPlan; studentId: string }
             <ul className="shell-list" data-testid="monthly-plan-gaps">
               {plan.gaps.map((g) => (
                 <li key={`${g.claimId}-${g.subject}`} data-subject={g.subject}>
-                  <span>{subjectName(g.subject)}</span>{' '}<span>{EXAM_TYPE[g.examType]}</span>{' '}
+                  <span>{EXAM_TYPE[g.examType]}</span>{' '}
                   <span>{MONTHLY_PLAN.examDate}</span>{' '}<span data-value="date">{g.examDate}</span>{' · '}
                   {/* 分差区间与它所引的判断在同一个 data-claim-id 元素里：陈述与判断一一对应 */}
                   <span data-claim-id={g.claimId}>
-                    {g.band.reached ? <span>{MONTHLY_PLAN.gapReached}</span> : (
-                      <><span>{MONTHLY_PLAN.gapBand}</span>{' '}<span data-value="score-band">{`${g.band.low}–${g.band.high}`}</span></>
-                    )}{' '}
-                    <span>{g.text}</span>
+                    {g.text}
                   </span>{' '}
                   <ClaimLinks studentId={studentId} claimId={g.claimId} audience="guardian" />
                 </li>

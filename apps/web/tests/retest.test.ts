@@ -2,7 +2,7 @@
 //   - 开关 STARBUDDY_RETEST_UI：默认关；只在 dev / test 可开；关时 BFF 客户端不发任何请求，页面与 server action 在读会话之前先过开关；
 //   - 视图只挑白名单字段（任务原因、作答用途、空原因编码、题目引用、掌握、置信度、证据 ID 一律丢弃）；待复核不给结论；票据只认 sbr1；
 //   - 错误映射：RETEST_NOT_DUE → not_due，其余同错题再练；
-//   - 文案：全部是 {{TODO_COPY:retest.*}} 占位并已并入壳文案（禁语、禁用推断词表、比较营销词表的扫描在 tests/shell.test.ts）；
+//   - 文案：已并入壳文案（禁语、禁用推断词表、比较营销词表的扫描在 tests/shell.test.ts）；
 //     条目类别是纯占位、不附提示（任务说明只用固定占位）；没有关于学生的陈述与评价词；
 //   - 家长端不引用复测；入口组件开关关时返回 null；组件里没有中文文案、不写浏览器存储、票据不进 DOM。
 import assert from 'node:assert/strict';
@@ -121,11 +121,10 @@ test('取题：只认 sbr1 票据（再练票据不认）、类别与题面；�
   assert.equal(retestUiError({ ok: false, status: 503, code: 'SUBJECT_BUSY', reason: null }, 'next'), 'unavailable', 'PLT-16 闸门被拒的取题：稍后再试');
 });
 
-test('复测文案全部是 {{TODO_COPY:retest.*}} 占位，已并入壳文案；编码映射齐全；条目类别是纯占位；没有关于学生的陈述与评价词', () => {
+test('复测文案已并入壳文案；编码映射齐全；条目类别只写类别名；没有关于学生的陈述与评价词', () => {
   assert.ok(ALL_RETEST_COPY.length > 30);
-  for (const s of ALL_RETEST_COPY) assert.match(s, /^\{\{TODO_COPY:retest\.[a-z0-9_.]+\}\}/, s);
   for (const s of ALL_RETEST_COPY) assert.ok(ALL_SHELL_COPY.includes(s), s);
-  for (const v of Object.values(RETEST_KIND)) assert.match(v, /^\{\{TODO_COPY:retest\.kind\.\d\}\}$/, v);
+  assert.deepEqual(RETEST_KIND, { retest: '复测', verify: '验证题' });
   assert.deepEqual(Object.keys(RETEST_KIND).sort(), [...KINDS].sort());
   assert.deepEqual(Object.keys(RETEST_STATUS).sort(), [...ENTRY_STATUSES].sort());
   assert.deepEqual(Object.keys(RETEST_AFTER).sort(), [...AFTER_STATUSES].sort());
@@ -140,7 +139,7 @@ test('复测文案全部是 {{TODO_COPY:retest.*}} 占位，已并入壳文案�
       assert.ok(!s.includes(c), `${s} 含编码 ${c}`);
     }
   }
-  assert.ok(RETEST.pendingReview.includes('retest.pending_review'));
+  assert.equal(RETEST.pendingReview, '等待复核');
 });
 
 test('页面与 action 先过开关（读会话之前）；只认学生本人；入口组件关时返回 null；科目页挂入口；家长端不引用复测', () => {

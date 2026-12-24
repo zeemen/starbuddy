@@ -190,12 +190,9 @@ test('审核台列表查询串：只拼经过校验的值，游标两个参数�
                `limit=50&before=2031-03-01T09%3A00%3A00%2B00%3A00&before_id=${S}`);
 });
 
-test('文案：除隐私提示原句外全部是 {{TODO_COPY:internal_test.*}} 占位；结果码齐全；不含同意书正文', () => {
+test('文案：隐私提示是规格要求的原句；结果码齐全；不含同意书正文', () => {
   assert.ok(COPY.length >= 35);
-  for (const s of COPY) {
-    if (s === FEEDBACK.privacyHint) continue;
-    assert.match(s, /^\{\{TODO_COPY:internal_test\.[a-z0-9_]+\}\}/, s);
-  }
+  assert.equal(FEEDBACK.privacyHint, '不要填写姓名、电话等个人信息');
   for (const k of ['recorded', 'INVALID', 'TOO_MANY_REQUESTS', 'TEST_EXITED', 'CSRF', 'NOT_FOUND', 'UNAVAILABLE', 'INTERNAL']) assert.ok(FEEDBACK_RESULT[k], k);
   for (const k of ['exited', 'CONFIRM_MISSING', 'CONFIRMATION_REQUIRED', 'TOO_MANY_REQUESTS', 'FORBIDDEN', 'CSRF', 'NOT_FOUND', 'INTERNAL']) assert.ok(EXIT_RESULT[k], k);
   for (const c of FEEDBACK_CATEGORIES) assert.ok(FEEDBACK_CATEGORY_LABEL[c], c);

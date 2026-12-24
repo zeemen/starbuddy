@@ -1,7 +1,7 @@
 // 月度计划（specs/family-goals-monthly-plan/step3-spec.md，PLT-14 第 3 步）的前端单测与静态检查：
 //   - 开关 STARBUDDY_MONTHLY_PLAN：默认关；只在 dev / test 可开；关时 BFF 客户端不发任何请求，页面与入口在读会话之前先过开关；
 //   - BFF 返回值按白名单挑字段（关于学生的句子没有合法 claim_id 不留；学生端挑法不认识注意事项、回顾与分差）；
-//   - 文案全部是 {{TODO_COPY:monthly_plan.*}} 占位，过禁语扫描、禁用推断词表与“名次 / 概率 / 承诺”词表；
+//   - 文案过禁语扫描、禁用推断词表与“名次 / 概率 / 承诺”词表；
 //   - 学生端只引用学习计划一段：学生页、学习计划组件与学生入口不引用家长端的文案与挑法、诉求模块，不含注意事项、回顾、分差、诉求的字段名；
 //   - 页面与组件里没有中文文案（只从 copy 文件取）；计划里的先后不编号（无序列表）。
 import assert from 'node:assert/strict';
@@ -78,20 +78,20 @@ test('开关关时 BFF 客户端不发任何请求（按 404 返回）；打开�
 });
 
 const studentPlan = () => ({
-  priority_nodes: [{ claim_id: C1, subject: 'aya', text: '{{TODO_COPY:monthly_plan.student.priority_node}}｜aya｜MATH.SYN.A｜apply', position: 1 },
+  priority_nodes: [{ claim_id: C1, subject: 'aya', text: '数学：先练 MATH.SYN.A（运用）', position: 1 },
                    { claim_id: 'x', subject: 'aya', text: '没有合法判断 ID 的句子' }, { claim_id: C1, subject: 'echo', text: 'x' }],
-  weekly_rhythm: { sessions_per_week: 5, minutes_per_session: 30, text: '{{TODO_COPY:monthly_plan.student.weekly_rhythm}}｜5｜30', focus_factor: 1.5 },
-  retests: { count: 2, dates: ['2026-10-01', 'bad'], by_subject: [], text: '{{TODO_COPY:monthly_plan.student.retests}}｜2' },
-  mini_reviews: [{ subject: 'aya', date: '2026-10-24', text: '{{TODO_COPY:monthly_plan.student.mini_review}}｜aya｜2026-10-24' }],
+  weekly_rhythm: { sessions_per_week: 5, minutes_per_session: 30, text: '每周 5 次，每次约 30 分钟', focus_factor: 1.5 },
+  retests: { count: 2, dates: ['2026-10-01', 'bad'], by_subject: [], text: '本月安排复测 2 次' },
+  mini_reviews: [{ subject: 'aya', date: '2026-10-24', text: '数学小复评：2026-10-24' }],
 });
 
 test('学习计划挑字段：没有合法 claim_id 的句子、不认识的学科与字段一律丢掉；学生端只认学习计划', () => {
   const p = pickStudentPlan(studentPlan())!;
   assert.deepEqual(p, {
-    priority: [{ claimId: C1, subject: 'aya', text: '{{TODO_COPY:monthly_plan.student.priority_node}}｜aya｜MATH.SYN.A｜apply' }],
-    rhythm: { sessions: 5, minutes: 30, text: '{{TODO_COPY:monthly_plan.student.weekly_rhythm}}｜5｜30' },
-    retests: { count: 2, dates: ['2026-10-01'], text: '{{TODO_COPY:monthly_plan.student.retests}}｜2' },
-    miniReviews: [{ subject: 'aya', date: '2026-10-24', text: '{{TODO_COPY:monthly_plan.student.mini_review}}｜aya｜2026-10-24' }],
+    priority: [{ claimId: C1, subject: 'aya', text: '数学：先练 MATH.SYN.A（运用）' }],
+    rhythm: { sessions: 5, minutes: 30, text: '每周 5 次，每次约 30 分钟' },
+    retests: { count: 2, dates: ['2026-10-01'], text: '本月安排复测 2 次' },
+    miniReviews: [{ subject: 'aya', date: '2026-10-24', text: '数学小复评：2026-10-24' }],
   });
   const my = pickMyPlan({ student_id: S, month: '2026-10', plan: { generated_at: '2026-10-12T02:00:00Z', student_plan: studentPlan(),
                                                                      guardian_notes: [{ text: 'x' }], review: { score_gaps: [] } } })!;
@@ -107,9 +107,9 @@ test('家长端挑字段：注意事项、上月回顾、分差区间（只有�
     student_id: S, month: '2026-10', entitled: true,
     plan: {
       generated_at: '2026-10-11T18:00:00Z', student_plan: studentPlan(),
-      guardian_notes: [{ text: '{{TODO_COPY:monthly_plan.guardian.weekly_rhythm_support}}｜5｜30' }, { text: '' }],
+      guardian_notes: [{ text: '可以和孩子一起定下固定的时间。' }, { text: '' }],
       review: {
-        last_month: { month: '2026-09', planned_nodes: 3, text: '{{TODO_COPY:monthly_plan.review.last_month}}｜3', lit: [{ claim_id: 'bad', subject: 'aya', text: 'x' }] },
+        last_month: { month: '2026-09', planned_nodes: 3, text: '上个月的计划列了 3 个知识点', lit: [{ claim_id: 'bad', subject: 'aya', text: 'x' }] },
         score_gaps: [
           { claim_id: CE, subject: 'aya', exam_type: 'midterm', exam_date: '2026-10-09', gap_band: { reached: false, low: 10, high: 15 }, text: 't', raw_score: 92.5 },
           { claim_id: CE, subject: 'aya', exam_type: 'midterm', exam_date: '2026-10-09', gap_band: { reached: false, low: 10, high: 12 }, text: 't' },
@@ -120,8 +120,8 @@ test('家长端挑字段：注意事项、上月回顾、分差区间（只有�
   })!;
   assert.equal(v.entitled, true);
   assert.equal(v.plan!.generatedDay, '2026-10-12', '生成日期按上海时区');
-  assert.deepEqual(v.plan!.notes, ['{{TODO_COPY:monthly_plan.guardian.weekly_rhythm_support}}｜5｜30']);
-  assert.deepEqual(v.plan!.lastMonth, { month: '2026-09', plannedNodes: 3, text: '{{TODO_COPY:monthly_plan.review.last_month}}｜3', lit: [] });
+  assert.deepEqual(v.plan!.notes, ['可以和孩子一起定下固定的时间。']);
+  assert.deepEqual(v.plan!.lastMonth, { month: '2026-09', plannedNodes: 3, text: '上个月的计划列了 3 个知识点', lit: [] });
   assert.deepEqual(v.plan!.gaps, [
     { claimId: CE, subject: 'aya', text: 't', examType: 'midterm', examDate: '2026-10-09', band: { reached: false, low: 10, high: 15 } },
     { claimId: CE, subject: 'wenli', text: 't', examType: 'final', examDate: '2026-07-01', band: { reached: true } },
@@ -131,9 +131,8 @@ test('家长端挑字段：注意事项、上月回顾、分差区间（只有�
   assert.equal(pickGuardianPlan({ month: '2026-10' }), null);
 });
 
-test('文案全部是 {{TODO_COPY:monthly_plan.*}} 占位；没有评价、名次、概率、承诺、营销用词，也不出现“偏科”标签', () => {
+test('文案没有评价、名次、概率、承诺、营销用词，也不出现“偏科”标签', () => {
   assert.ok(COPY.length >= 35);
-  for (const s of COPY) assert.match(s, /^\{\{TODO_COPY:monthly_plan\.(page|my|plan)\.[a-z0-9_]+\}\}/, s);
   const banned = /别人|同学都|排名|名次|最差|最好|落后|领先|聪明|笨|天赋|性格|焦虑|紧张|懒|购买|优惠|加油|棒|学霸|学渣|偏科|概率|录取|够得着|保证|提分|承诺|一定能|第\s*\d+/;
   for (const s of COPY) assert.ok(!banned.test(s), s);
 });

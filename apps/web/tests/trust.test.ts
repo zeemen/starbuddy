@@ -2,7 +2,7 @@
 //   - 前端再断言（src/trust/view.ts）：陈述属于所问判断、待验证只能虚线、证据链只挑四个字段（不带对话原文）；对账卡无 claim_id 的句子丢弃、
 //     契约外的方向或调整整张卡不显示、所依据的预测对不上整张卡不显示；异议类型按受众；表单解析；删除申请状态、回执与冷静期倒计时；
 //   - 开关：关时客户端不发任何请求；每个页面组件先过开关闸门；下载路由先判断开关；
-//   - 文案：全部是 {{TODO_COPY:…}} 占位；编码映射的占位不附提示、键名与文案不含编码原文（one_off_slip 等不上页面）；不出现禁用词；
+//   - 文案：编码映射的短句不含编码原文（one_off_slip 等不上页面）；不出现禁用词；
 //   - 渲染 data-claim-id 的只有登记的几个组件，句子文字只从判断来。
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -119,8 +119,8 @@ test('异议提交后的验证截止日期：只在安排验证题且时间合�
     assert.equal(verifyByDay(step, '2026-12-20T00:00:00Z'), undefined, step);
   }
   for (const bad of [null, undefined, '', 'not-a-date', 20261220, {}]) assert.equal(verifyByDay('verification_scheduled', bad), undefined, String(bad));
-  // 文案是占位键，进了信任界面文案总表（端到端逐个文本节点核对时认得它）
-  assert.match(DISPUTE.verifyBy, /^\{\{TODO_COPY:dispute\.verify_by\}\} /);
+  // 文案进了信任界面文案总表（端到端逐个文本节点核对时认得它）
+  assert.equal(DISPUTE.verifyBy, '验证截止');
   assert.ok(ALL_TRUST_COPY.includes(DISPUTE.verifyBy));
   // 动作只回编码与日期；页面把前缀与日期接在下一步提示后面，日期放在 data-value 里（e2e/dom-leak.ts）
   const act = code(read('src/trust/actions.ts'));
@@ -309,9 +309,8 @@ test('周报：段落只认该受众的编码；无 claim_id 或空文字的句�
                      { source_type: 'objective', usage_minutes: 95, plan_done: 4, plan_skipped: 1, subjects: [] }]) {
     assert.equal(pickWeekly(raw([{ key: 'lit', sentences: [{ claim_id: C1, text: '句' }] }], bad), 'student')!.objective, null, JSON.stringify(bad));
   }
-  // 段落编码只映射到占位键，不附提示、不含编码原文
-  for (const v2 of Object.values(WEEKLY_SECTION)) assert.match(v2, /^\{\{TODO_COPY:weekly\.section\.\d\}\}$/);
-  for (const v2 of Object.values(WEEKLY_SOURCE)) assert.match(v2, /^\{\{TODO_COPY:weekly\.source\.\d\}\}$/);
+  // 段落标题与来源是中性短语，不含编码原文、不下结论
+  for (const v2 of [...Object.values(WEEKLY_SECTION), ...Object.values(WEEKLY_SOURCE)]) assert.ok(/^[一-鿿]{2,8}$/.test(v2) && !/掌握|进步|退步|稳定|薄弱/.test(v2), v2);
 });
 
 // ---------------------------------------------------------------- 开关：关时不发任何请求
@@ -408,16 +407,15 @@ test('开关关时入口组件返回 null；features.ts 注释写明 BFF 不注�
 
 // ---------------------------------------------------------------- 文案
 
-test('信任界面文案全部是 {{TODO_COPY:…}} 占位，已并入壳文案（禁语、禁用推断、比较营销词表的扫描在 shell.test.ts）', () => {
+test('信任界面文案已并入壳文案（禁语、禁用推断、比较营销词表的扫描在 shell.test.ts）', () => {
   assert.ok(ALL_TRUST_COPY.length > 80);
-  for (const s of ALL_TRUST_COPY) assert.match(s, /^\{\{TODO_COPY(:[a-z0-9_.]+)?\}\}/, s);
   for (const s of ALL_TRUST_COPY) assert.ok(ALL_SHELL_COPY.includes(s), s);
 });
 
-test('编码只映射到占位键：异议类型、下一步、状态、偏差方向、调整、证据种类的文案没有提示文字，键与文案都不含编码原文；不出现禁用词', () => {
+test('编码只映射到中文短句：异议类型、下一步、状态、偏差方向、调整、证据种类的文案不含编码原文；不出现禁用词', () => {
   const pure = [DISPUTE_KIND, DEVIATION_DIRECTION, ADJUSTMENT, DISPUTE_STATUS, EVIDENCE_SOURCE, EVIDENCE_LEVEL, ERASURE_SCOPE, WHY_STATUS, ERASURE_STATUS,
                 Object.fromEntries(NEXT_STEPS.map((n) => [n, DISPUTE_RESULT[n]!]))];
-  for (const m of pure) for (const v of Object.values(m)) assert.match(v, /^\{\{TODO_COPY:[a-z_.]+\.\d\}\}$/, v);
+  for (const m of pure) for (const v of Object.values(m)) assert.match(v, /^[一-鿿，]+$/, v);
   const codes = [...DISPUTE_KINDS, ...DEVIATION_DIRECTIONS, ...ADJUSTMENTS.filter((a) => a !== 'none'), ...NEXT_STEPS];
   for (const s of ALL_TRUST_COPY) for (const c of codes) assert.ok(!s.includes(c), `${s} 含编码 ${c}`);
   for (const s of ALL_TRUST_COPY) assert.ok(!/粗心|马虎|失误|不认真|偏乐观|算错|不够|较差|太差|薄弱|弱项/.test(s), s);

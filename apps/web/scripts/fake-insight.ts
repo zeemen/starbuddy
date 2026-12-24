@@ -70,9 +70,9 @@ function report(audience: 'student' | 'guardian') {
   const transfer = CLAIMS.filter((c) => c.template === TPL_T && c.status !== 'to_verify');
   return {
     format: 'sie-first-report/0.1', audience, policy_version: 'syn-fake-0.1.0',
-    notice: '【占位·待人审】首份报告顶部提示语', title: `【占位·待人审】首份报告标题（${audience === 'guardian' ? '家长版' : '学生版'}）`,
-    sections: [{ key: 'node_mastery', connective: '【占位衔接·甲】', sentences: mastery.map(sentence) },
-               { key: 'node_transfer', connective: '【占位衔接·乙】', sentences: transfer.map(sentence) }],
+    notice: '这份报告根据目前的作答整理。标着“初步判断”的内容，会随着新的作答更新。', title: audience === 'guardian' ? '孩子的学习报告' : '我的学习报告',
+    sections: [{ key: 'node_mastery', connective: '从单个知识点的作答来看：', sentences: mastery.map(sentence) },
+               { key: 'node_transfer', connective: '换一种题型之后来看：', sentences: transfer.map(sentence) }],
     claim_ids: [...mastery, ...transfer].map((c) => c.id),
   };
 }

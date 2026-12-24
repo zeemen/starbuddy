@@ -3,9 +3,9 @@
 //   - route：一句交接句 + 去这一科（要提示去再练页，好好学去科目页；按科目跳，知识点暂不用）；
 //   - choose：一句一问的选择卡，三个选项：要提示、好好学（都是链接）、先不弄（关掉，不记任何东西）；
 //   - referral：登记表里的转介话术；back_to_study：一句引回学习；close：直接关掉。
-// 点点不答题：面板只显示固定占位文案，不显示学习服务、模型返回的任何文字（BFF 也只回编码）。
+// 点点不答题：面板只显示固定文案，不显示学习服务、模型返回的任何文字（BFF 也只回编码）。
 // 学生打的原文只在组件内存里：不进地址栏、不写浏览器存储；关掉面板即清空。选择不记偏好、不改下次默认。
-// 文案全部在 src/shell/copy.ts（DIANDIAN_ENTRY、DIANDIAN_ENTRY_ERROR，都是 {{TODO_COPY:diandian.entry.…}} 占位；转介话术用登记表原文）。
+// 文案全部在 src/shell/copy.ts（DIANDIAN_ENTRY、DIANDIAN_ENTRY_ERROR；转介话术用登记表原文）。
 import { useRef, useState, type FormEvent } from 'react';
 import { DIANDIAN_ENTRY as C, DIANDIAN_ENTRY_ERROR as E, DIANDIAN_REFERRAL, SUBJECT_LABEL } from '../shell/copy.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';

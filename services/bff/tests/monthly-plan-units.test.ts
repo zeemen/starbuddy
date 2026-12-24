@@ -35,7 +35,7 @@ test('开关：只在 dev / test、只认 monthly_plan；缺省关', () => {
 });
 
 test('模板库：与洞察服务同一份文件，解析出全部固定模板与注意事项模板；未签字的占位只在 dev / test 可读', () => {
-  assert.equal(LIB.version, 'syn-tpl-0.1.0');
+  assert.equal(LIB.version, 'syn-tpl-0.2.0');
   assert.equal(LIB.signed, false);
   assert.match(LIB.fingerprint, /^[0-9a-f]{64}$/);
   assert.deepEqual([...LIB.byKey.keys()].sort(), [
@@ -44,20 +44,21 @@ test('模板库：与洞察服务同一份文件，解析出全部固定模板�
     'monthly_plan.student.mini_review', 'monthly_plan.student.priority_node', 'monthly_plan.student.retests', 'monthly_plan.student.weekly_rhythm',
   ]);
   assert.deepEqual(LIB.byKey.get('monthly_plan.student.priority_node'),
-                   { copy: '{{TODO_COPY:monthly_plan.student.priority_node}}', vars: ['subject', 'node_id', 'cognitive_level'] });
+                   { copy: '{subject}：先练 {node_id}（{cognitive_level}）', vars: ['subject', 'node_id', 'cognitive_level'] });
   // 计划里的先后（position）不是模板变量：不渲染为名次
   for (const t of LIB.byKey.values()) assert.ok(!t.vars.includes('position'));
   for (const env of ['staging', 'pilot', 'production'] as const) assert.throws(() => parseTemplates(FILE, env, CLEAN), /只允许 dev \/ test/);
 });
 
-test('模板库：写法不对、占位键不一致、未签字却有文字、文案命中词表、缺模板、多出不认识的行，一律拒绝加载', () => {
+test('模板库：写法不对、占位键不一致、文字过长、文案命中词表、缺模板、多出不认识的行，一律拒绝加载', () => {
   const bad = [
     FILE.replace('format: sie-monthly-plan-templates/0.1', 'format: other'),
-    FILE.replace('"{{TODO_COPY:monthly_plan.student.retests}}"', '"{{TODO_COPY:monthly_plan.student.weekly_rhythm}}"'),
-    FILE.replace('"{{TODO_COPY:monthly_plan.student.retests}}"', '"本月复测 {count} 次"'),
+    FILE.replace('"本月安排复测 {count} 次"', '"{{TODO_COPY:monthly_plan.student.weekly_rhythm}}"'),
+    FILE.replace('"本月安排复测 {count} 次"', `"{count}${'长'.repeat(114)}"`),
+    FILE.replace('"本月安排复测 {count} 次"', '"{{TODO_COPY:x}} 本月复测 {count} 次"'),
     FILE.replace(/ {2}mini_review:\n {4}copy: "[^"]+"\n {4}vars: \[subject, date\]\n/, ''),
     FILE.replace('vars: [count]', 'vars: count'),
-    FILE.replace('template_version: syn-tpl-0.1.0', 'template_version: syn-tpl-0.1.0\nunexpected line'),
+    FILE.replace('template_version: syn-tpl-0.2.0', 'template_version: syn-tpl-0.2.0\nunexpected line'),
     FILE.replace('  - key: exam_month_routine', '  - key: quiet_time_for_retests'),
   ];
   for (const [i, t] of bad.entries()) assert.notEqual(t, FILE, `变体 ${i} 没有改到`);
@@ -65,14 +66,14 @@ test('模板库：写法不对、占位键不一致、未签字却有文字、�
   // 签字的文案可以是文字，但同样要过两张词表
   const signed = FILE.replace('status: draft', 'status: signed').replace('synthetic: true', 'synthetic: false')
     .replace('signed_by: ""', 'signed_by: "syn-reviewer"').replace('signed_at: ""', 'signed_at: "2026-10-12"');
-  const ok = parseTemplates(signed.replace('"{{TODO_COPY:monthly_plan.student.retests}}"', '"本月复测 {count} 次"'), 'staging', CLEAN);
+  const ok = parseTemplates(signed.replace('"本月安排复测 {count} 次"', '"本月复测 {count} 次"'), 'staging', CLEAN);
   assert.equal(ok.signed, true);
   assert.equal(renderCopy(ok, 'monthly_plan.student.retests', { count: '3' }), '本月复测 3 次');
-  assert.throws(() => parseTemplates(signed.replace('"{{TODO_COPY:monthly_plan.student.retests}}"', '"坚持复测 {count} 次保证提分"'), 'staging', CLEAN), /词表/);
-  assert.throws(() => parseTemplates(signed.replace('"{{TODO_COPY:monthly_plan.student.retests}}"', '"孩子有点懒惰，本月复测 {count} 次"'), 'staging', CLEAN), /词表/);
+  assert.throws(() => parseTemplates(signed.replace('"本月安排复测 {count} 次"', '"坚持复测 {count} 次保证提分"'), 'staging', CLEAN), /词表/);
+  assert.throws(() => parseTemplates(signed.replace('"本月安排复测 {count} 次"', '"孩子有点懒惰，本月复测 {count} 次"'), 'staging', CLEAN), /词表/);
   // 签字文案里的 {变量} 集合必须恰好等于声明的 vars（与洞察服务同一规则）
   for (const copy of ['"本月复测几次"', '"本月复测 {count} 次，每周 {days} 天"', '"本月复测 {count} 次 }"', '"本月复测 {Count} 次"']) {
-    assert.throws(() => parseTemplates(signed.replace('"{{TODO_COPY:monthly_plan.student.retests}}"', copy), 'staging', CLEAN), /vars/, copy);
+    assert.throws(() => parseTemplates(signed.replace('"本月安排复测 {count} 次"', copy), 'staging', CLEAN), /vars/, copy);
   }
   // 注意事项的变量只能是计划事实（与洞察服务 monthly.NOTE_FACTS 同一份白名单）
   assert.throws(() => parseTemplates(FILE.replace('vars: [exam_count]', 'vars: [exam_count, subject]'), 'test', CLEAN), /计划事实/);
@@ -89,11 +90,11 @@ test('指纹 = 模板库原文字节的 SHA-256；加载时与钉死文件核对
   const bytes = readFileSync(TEMPLATE_PATH);
   const lockText = readFileSync(TEMPLATE_LOCK_PATH, 'utf8');
   assert.equal(LIB.fingerprint, createHash('sha256').update(bytes).digest('hex'));
-  assert.equal(checkLock(parseTemplates(bytes, 'test', CLEAN), lockText).version, 'syn-tpl-0.1.0');
+  assert.equal(checkLock(parseTemplates(bytes, 'test', CLEAN), lockText).version, 'syn-tpl-0.2.0');
   const changed = FILE.replace('retest_count_min: 1', 'retest_count_min: 2');  // BFF 不用 when，但内容变了指纹就变
   assert.notEqual(changed, FILE);
   assert.throws(() => checkLock(parseTemplates(changed, 'test', CLEAN), lockText), /钉死/);
-  const bumped = FILE.replace('template_version: syn-tpl-0.1.0', 'template_version: syn-tpl-0.1.1');
+  const bumped = FILE.replace('template_version: syn-tpl-0.2.0', 'template_version: syn-tpl-0.2.1');
   assert.throws(() => checkLock(parseTemplates(bumped, 'test', CLEAN), lockText), /钉死/, '只改版本号、钉死文件没跟着改');
   const lock = JSON.parse(lockText) as Record<string, unknown>;
   assert.throws(() => checkLock(LIB, JSON.stringify({ ...lock, extra: 1 })), /钉死/);
@@ -105,9 +106,15 @@ test('跨语言一致性：BFF 解析出的键、vars、文案、版本、指纹
   assert.deepEqual(exportLibrary(LIB), fixture);
 });
 
-test('渲染：占位渲染为“占位｜变量值…”（按模板声明的顺序）；签字文案填空不能留下花括号；缺变量不出', () => {
+test('渲染：文字按 {变量名} 填空，学科与层次换成名称；占位渲染为“占位｜变量值…”（按模板声明的顺序）；缺变量、编码没有名称不出', () => {
   assert.equal(renderCopy(LIB, 'monthly_plan.student.weekly_rhythm', { sessions_per_week: '5', minutes_per_session: '30' }),
-               '{{TODO_COPY:monthly_plan.student.weekly_rhythm}}｜5｜30');
+               '每周 5 次，每次约 30 分钟');
+  const node = { subject: 'wenli', node_id: 'CHN.SYN.A', cognitive_level: 'understand' };
+  assert.equal(renderCopy(LIB, 'monthly_plan.student.priority_node', node), '语文：先练 CHN.SYN.A（理解）');
+  assert.equal(renderCopy(LIB, 'monthly_plan.student.priority_node', { ...node, subject: 'history' }), null, '不认识的学科编码不出');
+  assert.equal(renderCopy(LIB, 'monthly_plan.student.priority_node', { ...node, cognitive_level: 'recall' }), null, '不认识的层次编码不出');
+  const ph = parseTemplates(FILE.replace('"本月安排复测 {count} 次"', '"{{TODO_COPY:monthly_plan.student.retests}}"'), 'test', CLEAN);
+  assert.equal(renderCopy(ph, 'monthly_plan.student.retests', { count: '2' }), '{{TODO_COPY:monthly_plan.student.retests}}｜2');
   assert.equal(renderCopy(LIB, 'monthly_plan.student.weekly_rhythm', { sessions_per_week: '5' }), null);
   assert.equal(renderCopy(LIB, 'monthly_plan.student.no_such', {}), null);
 });
@@ -127,7 +134,7 @@ const studentPlan = () => ({
 });
 
 const guardianView = () => ({
-  month: '2026-10-01', generated_at: '2026-10-12T02:00:00.123456+00:00', config_version: 'syn-0.1.0_syn-0.1.0', template_version: 'syn-tpl-0.1.0',
+  month: '2026-10-01', generated_at: '2026-10-12T02:00:00.123456+00:00', config_version: 'syn-0.1.0_syn-0.1.0', template_version: 'syn-tpl-0.2.0',
   student_plan: studentPlan(),
   guardian_notes: [
     { key: 'quiet_time_for_retests', copy_key: 'monthly_plan.guardian.quiet_time_for_retests', vars: { retest_count: 2, sessions_per_week: 5, minutes_per_session: 30 } },
@@ -149,12 +156,12 @@ const guardianView = () => ({
 test('学习计划渲染：每条优先知识点带 claim_id；不出 position、层次编码之外的字段；白名单外的判断模板与形状不对的条目不出、只记条数', () => {
   const t: Tally = newTally();
   const out = renderStudentPlan(studentPlan(), ctx(), t)!;
-  assert.deepEqual(out.priority_nodes, [{ claim_id: C1, subject: 'aya', text: '{{TODO_COPY:monthly_plan.student.priority_node}}｜aya｜MATH.SYN.MP.ALPHA｜apply' }]);
+  assert.deepEqual(out.priority_nodes, [{ claim_id: C1, subject: 'aya', text: '数学：先练 MATH.SYN.MP.ALPHA（运用）' }]);
   assert.equal(t.dropped, 2);
-  assert.deepEqual(out.weekly_rhythm, { sessions_per_week: 5, minutes_per_session: 30, text: '{{TODO_COPY:monthly_plan.student.weekly_rhythm}}｜5｜30' });
+  assert.deepEqual(out.weekly_rhythm, { sessions_per_week: 5, minutes_per_session: 30, text: '每周 5 次，每次约 30 分钟' });
   assert.deepEqual(out.retests, { count: 2, dates: ['2026-10-01', '2026-10-12'], by_subject: [{ subject: 'aya', count: 2 }],
-                                  text: '{{TODO_COPY:monthly_plan.student.retests}}｜2' });
-  assert.deepEqual(out.mini_reviews, [{ subject: 'aya', date: '2026-10-24', text: '{{TODO_COPY:monthly_plan.student.mini_review}}｜aya｜2026-10-24' }]);
+                                  text: '本月安排复测 2 次' });
+  assert.deepEqual(out.mini_reviews, [{ subject: 'aya', date: '2026-10-24', text: '数学小复评：2026-10-24' }]);
   const json = JSON.stringify(out, (k, v) => (k === 'text' ? undefined : v));
   for (const k of ['position', 'template_key', 'template_version', 'copy_key', 'focus_factor', 'priority', 'gap', 'weight', 'goal_id', 'node_id', 'cognitive_level']) {
     assert.ok(!json.includes(`"${k}"`), k);
@@ -168,14 +175,14 @@ test('家长视图渲染：注意事项、上月回顾、分差区间（不出�
   const out = renderGuardianPlan(guardianView(), ctx(), t)!;
   assert.equal(t.dropped, 2);
   assert.deepEqual(out.guardian_notes.map((n) => n.text), [
-    '{{TODO_COPY:monthly_plan.guardian.quiet_time_for_retests}}｜2｜5｜30', '{{TODO_COPY:monthly_plan.guardian.weekly_rhythm_support}}｜5｜30']);
-  assert.deepEqual(out.review.last_month, { month: '2026-09', planned_nodes: 3, text: '{{TODO_COPY:monthly_plan.review.last_month}}｜3',
-                                            lit: [{ claim_id: CX, subject: 'aya', text: '{{TODO_COPY:monthly_plan.review.lit}}｜aya｜MATH.SYN.MP.GAMMA' }] });
+    '本月有 2 次复测，可以在每周 5 次、每次约 30 分钟的学习时间里，留一段安静的时间完成。', '本月的节奏是每周 5 次、每次约 30 分钟，可以和孩子一起定下固定的时间。']);
+  assert.deepEqual(out.review.last_month, { month: '2026-09', planned_nodes: 3, text: '上个月的计划列了 3 个知识点',
+                                            lit: [{ claim_id: CX, subject: 'aya', text: '数学：MATH.SYN.MP.GAMMA 已点亮' }] });
   assert.deepEqual(out.review.score_gaps, [
     { claim_id: CX, subject: 'aya', exam_type: 'midterm', exam_date: '2026-10-09', gap_band: { reached: false, low: 10, high: 15 },
-      text: '{{TODO_COPY:monthly_plan.review.score_gap}}｜aya｜10–15' },
+      text: '数学与目标分的差距：10–15 分' },
     { claim_id: CX, subject: 'wenli', exam_type: 'final', exam_date: '2026-07-01', gap_band: { reached: true },
-      text: '{{TODO_COPY:monthly_plan.review.score_gap}}｜wenli｜≤0' },
+      text: '语文与目标分的差距：已达到目标分' },
   ]);
   assert.equal(out.generated_at, '2026-10-12T02:00:00.123456+00:00');
   // 区间不合 5 分一档、带了精确值的分差不出
@@ -197,7 +204,7 @@ test('成品句子过两张词表：命中的那一条不出、只记条数；�
   const noPromise = noPromiseLexicon();
   const t: Tally = newTally();
   // 让“分差”的成品句子命中（模拟签字文案或变量值带出承诺类表述）：只丢那两条
-  const clean = (text: string) => CLEAN(text) && !text.includes('score_gap');
+  const clean = (text: string) => CLEAN(text) && !text.includes('与目标分的差距');
   const out = renderGuardianPlan(guardianView(), ctx({ clean }), t)!;
   assert.deepEqual(out.review.score_gaps, []);
   assert.equal(out.guardian_notes.length, 2);
@@ -208,7 +215,7 @@ test('成品句子过两张词表：命中的那一条不出、只记条数；�
   assert.equal(CLEAN('本月可以提高 15 分'), false);
   assert.equal(CLEAN('期中有望进入年级前 50 名'), false);
   assert.equal(CLEAN('考上目标学校的概率是 60%'), false);
-  assert.equal(CLEAN('{{TODO_COPY:monthly_plan.student.weekly_rhythm}}｜5｜30'), true);
+  assert.equal(CLEAN('每周 5 次，每次约 30 分钟'), true);
   assert.ok(forbiddenHits('这次排名上升了', noPromise).includes('rank'));
 });
 

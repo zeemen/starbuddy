@@ -2,7 +2,7 @@
 // 洞察服务是合成桩 scripts/fake-insight.ts；合成家庭 HR 见 db/seeds/dev/first-report-synthetic.sql）。全程真实会话（短信捕获桩读码）。
 // 每页都核对：
 //   - axe（wcag2a / wcag2aa）无违规；浏览器只请求本前端；
-//   - 演示页区域里的每个文本节点，要么是 copy.ts 的文案（全是 {{TODO_COPY:…}} 占位），要么在 data-claim-id（判断句与待验证虚线）里，
+//   - 演示页区域里的每个文本节点，要么是 copy.ts 的文案，要么在 data-claim-id（判断句与待验证虚线）里，
 //     要么在 data-fixed-text（洞察服务登记的固定文字：顶部提示语、标题、衔接短语）里——关于学生的句子都带 claim_id；
 //   - 页面上没有信封外层的内容（依据版本、证据 ID）：BFF 只转发 result；整页过 dom-leak.ts 的内部编码核对（文本节点与 data-* 属性）。
 // 视觉回归（@visual，只由 make web-visual 运行）：家长版与学生版各一张，基线在 __screenshots__/first-report.spec.ts/（首次提交要有视觉负责人签字）。
@@ -60,8 +60,8 @@ test('家长：家长版——顶部提示语、两节、每句带 data-claim-id
   await page.goto(demo(R1, C.ver));
   const root = page.locator('[data-trust-root="first-report"]');
   await expect(root).toHaveAttribute('data-audience', 'guardian');
-  await expect(root.locator('[data-fixed-text="notice"]')).toHaveText('【占位·待人审】首份报告顶部提示语');
-  await expect(root.locator('[data-fixed-text="title"]')).toHaveText('【占位·待人审】首份报告标题（家长版）');
+  await expect(root.locator('[data-fixed-text="notice"]')).toHaveText('这份报告根据目前的作答整理。标着“初步判断”的内容，会随着新的作答更新。');
+  await expect(root.locator('[data-fixed-text="title"]')).toHaveText('孩子的学习报告');
   expect(await root.locator('[data-report-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-report-section'))))
     .toEqual(['node_mastery', 'node_transfer']);
   const sentences = root.locator('.first-report [data-claim-id]');
@@ -91,7 +91,7 @@ test('学生本人：学生版——假设标“初步判断”，不附置信�
   await page.goto(demo(R1, C.ver));
   const root = page.locator('[data-trust-root="first-report"]');
   await expect(root).toHaveAttribute('data-audience', 'student');
-  await expect(root.locator('[data-fixed-text="title"]')).toHaveText('【占位·待人审】首份报告标题（学生版）');
+  await expect(root.locator('[data-fixed-text="title"]')).toHaveText('我的学习报告');
   expect(await root.locator('.first-report [data-claim-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-claim-id'))))
     .toEqual([C.est, C.hyp, C.tra]);
   await expect(root.locator(`[data-claim-id="${C.hyp}"] .report-label`)).toHaveText(FIRST_REPORT.preliminary);

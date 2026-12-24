@@ -1,6 +1,6 @@
 // 家长端问题反馈页 /family/{studentId}/feedback（specs/launch-lt06-internal-test-ops 范围第 3 条）：固定分类 + 文本框 + 可选附上页面类型。
 // 开关 internal_test 关时一律 404（在读会话之前判断，不发任何请求）。只给该学生的有效绑定家长（学生会话转回自己的今日）。
-// 来源由 BFF 按会话记为家长观察，与学生自述分开存（规则 6）；文本只作反馈处理。文案全部是占位（src/internal-test/copy.ts）。
+// 来源由 BFF 按会话记为家长观察，与学生自述分开存（规则 6）；文本只作反馈处理。文案在 src/internal-test/copy.ts。
 import { notFound } from 'next/navigation';
 import { childLabel } from '../../../../auth/copy.ts';
 import { FEEDBACK } from '../../../../internal-test/copy.ts';

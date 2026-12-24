@@ -1,7 +1,7 @@
 // 今日计划跨科编排前端（PLT-11，specs/today-plan-orchestration-plt11 范围第 3 条）的单测与静态检查：
 //   - 开关 STARBUDDY_TODAY_ORCH：默认关；只在 dev / test 可开；staging、pilot、生产一律关；
 //   - “去做”：复测条目 → 复测页、再练条目 → 再练页（对应开关打开、学科有入口时），计划任务与引用为空 → 科目页；格式不对的引用不拼进地址；
-//   - 文案：全部是 {{TODO_COPY:today.*}} 占位并已并入壳文案（禁语、禁用推断词表、比较营销词表的扫描在 tests/shell.test.ts）；
+//   - 文案：已并入壳文案（禁语、禁用推断词表、比较营销词表的扫描在 tests/shell.test.ts）；
 //   - 今日页只在开关打开、学生本人、BFF 返回了 ordered 时渲染跨科列表；渲染不出现掌握、置信度、证据、来源与原因编码；
 //     关于学生的句子仍只在 TaskList 里以 data-claim-id 渲染（家长端页面不引用跨科列表）。
 import assert from 'node:assert/strict';
@@ -75,12 +75,9 @@ test('“去做”：数学的诊断类计划任务在诊断开关开时直达�
   assert.match(readFileSync(join(WEB, 'src/today/OrderedTaskList.tsx'), 'utf8'), /const href = goHref\(studentId, t\);/);
 });
 
-test('文案：全部是 {{TODO_COPY:today.*}} 占位，已并入壳文案；类别只给占位键、不附提示', () => {
-  for (const s of ALL_TODAY_ORCH_COPY) {
-    assert.match(s, /^\{\{TODO_COPY:today\.[a-z_.]+\}\}/, s);
-    assert.ok(ALL_SHELL_COPY.includes(s), s);
-  }
-  for (const s of Object.values(TODAY_ORCH_KIND)) assert.match(s, /^\{\{TODO_COPY:today\.orch\.kind\.[a-z_]+\}\}$/, s);
+test('文案：已并入壳文案；类别只写类别名', () => {
+  for (const s of ALL_TODAY_ORCH_COPY) assert.ok(ALL_SHELL_COPY.includes(s), s);
+  for (const s of Object.values(TODAY_ORCH_KIND)) assert.match(s, /^[一-鿿]{2,4}$/, s);
   assert.deepEqual(Object.keys(TODAY_ORCH_KIND).sort(), ['diagnose', 'lesson', 'mock_exam', 'practice', 'retest', 'review', 'verify']);
   assert.ok(!/掌握|置信|证据|薄弱|粗心/.test(Object.values(TODAY_ORCH).join('')));
 });
@@ -156,10 +153,9 @@ test('票据：每次签都不同；只对签发时的会话、学生、任务�
   }
 });
 
-test('文案：“完成”“先跳过”“已记下”是 {{TODO_COPY:today.mark.*}} 占位、中性短语；不评价学生、不说掌握或核实', () => {
+test('文案：“完成”“先跳过”“已记下”是中性短语；不评价学生、不说掌握或核实', () => {
   assert.deepEqual(Object.keys(TODAY_MARK).sort(), ['done', 'recorded', 'skip']);
   for (const s of Object.values(TODAY_MARK)) {
-    assert.match(s, /^\{\{TODO_COPY:today\.mark\.[a-z]+\}\} /, s);
     assert.ok(ALL_SHELL_COPY.includes(s), s);
     assert.ok(!/掌握|核实|真棒|厉害|加油|偷懒|又|总是|应该|必须|点点|阿鸦|妙笔|[!！]/.test(s), s);
   }

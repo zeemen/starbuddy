@@ -1,8 +1,10 @@
 # 占位文案清单（2026-12-03 汇总，对应 `main` 的 `3fbcb69`）
 
-对应 `todo-by-owner.md` 第五节“人写人审全部占位文案”。本文件只汇总，不改任何文案；定稿文字由人写、人审后，再由工程替换进代码（见第四节）。
+对应 `todo-by-owner.md` 第五节“人写人审全部占位文案”。
 
-- 全量逐条清单：`copy-placeholders.csv`（534 行，Excel 可直接打开；“定稿文字”“审核人”“备注”三列留空给填写人）。
+> **2026-12-24 更新（T1，specs/t1-copy-drafts）**：全部占位已换成 AI 起草的文字，页面上不再显示占位标记。清单的“定稿文字”列已填上现用文字，备注写“AI 草稿，未签字”；汇总之后新增的键接在末尾。人要做的从“写”变成“改”：看哪句不合适，改那一句。下面是 2026-12-03 的汇总，条数按当时统计。
+
+- 全量逐条清单：`copy-placeholders.csv`（534 行，Excel 可直接打开；“定稿文字”“备注”已按现用草稿填写，“审核人”留空）。
 - 口径：
   - 前端文案按占位标记 `{{TODO_COPY:键}}` 统计，标记后的中文是**走查用的临时提示，不是定稿**；同一个键用在多处只算一行。
   - 洞察服务的配置里，带【占位…】的句子单独统计。这些配置目前是合成版（`*.synthetic.json`），只允许测试环境加载，staging 必须换成签字配置。
@@ -62,7 +64,7 @@
 
 ## 四、定稿之后怎么替换（工程）
 
-- 前端：在对应的 copy 文件里把 `{{TODO_COPY:键}} 提示` 整段换成定稿文字；`tests/shell.test.ts` 等会逐条过禁语、比较 / 营销词表和禁用推断词表。凡是涉及人设口吻的，按 CLAUDE.md 跑 `make eval-persona` 并附前后对比。
-- 月度计划模板库：`services/insight/templates/monthly_plan.v0.yaml` 未签字时只收占位；签字后才收人写文字（1–120 字，`services/insight/insight/monthly.py`）。
+- 前端：在对应的 copy 文件里直接改那一句（`TODO_COPY` 标记已去掉，再出现会被 `tests/shell.test.ts` 拦下）；`tests/shell.test.ts` 等会逐条过禁语、比较 / 营销词表和禁用推断词表。凡是涉及人设口吻的，按 CLAUDE.md 跑 `make eval-persona` 并附前后对比。
+- 月度计划模板库：`services/insight/templates/monthly_plan.v0.yaml` 收占位或 1–120 字的文字；未签字的整份模板库洞察服务只在 test、BFF 只在 dev / test 加载，staging 起必须签字（`services/insight/insight/monthly.py`）。改完要更新版本号与 `.lock` 里的 sha256。
 - 洞察服务配置：staging 通过 `INSIGHT_POLICY`、`INSIGHT_REPORT_CHECK`、`INSIGHT_SIE03`、`INSIGHT_MONTHLY_PLAN` 指向签字配置文件，合成版只允许测试环境加载（`services/insight/insight/service/config.py`）。
 - 以上替换都属于“必须停下来请人确认的变更”，PR 首行写 `[NEEDS-HUMAN]`。

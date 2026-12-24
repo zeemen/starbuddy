@@ -3,7 +3,7 @@
 // 幂等键按任务与动作固定，都在服务端）。只由 OrderedTaskList 在当天快照已冻结、条目带任务 ID 时渲染（showPlanMarks）。
 // 记下后只显示中性的“已记下”并标出按下的是哪一个；没记下时什么都不显示（对学生静默）。两个按钮都一直可点：同一任务以最后一次为准。
 // 每次记下后换上服务端返回的新票据（幂等键随之换），同一页面内“完成 → 跳过 → 完成”三次都入库（审查阻断的处理）。
-// 文案只来自 src/shell/copy.ts 的 TODAY_MARK（占位），不评价学生、不出现人设话术；不写 localStorage。
+// 文案只来自 src/shell/copy.ts 的 TODAY_MARK，不评价学生、不出现人设话术；不写 localStorage。
 import { useActionState, useEffect, useState } from 'react';
 import { markPlanAction, type PlanMarkResult } from '../app/s/[studentId]/actions.ts';
 import { TODAY_MARK } from '../shell/copy.ts';

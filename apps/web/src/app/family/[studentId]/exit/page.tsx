@@ -1,7 +1,7 @@
 // 家长端退出内部测试确认页 /family/{studentId}/exit（specs/launch-lt06-internal-test-ops 范围第 4 条）：孩子页入口是第一次确认，
 // 本页列出退出会发生什么、勾选“我已了解”再提交是第二次确认（没勾选不发请求；BFF 另要求 confirm: true）。
 // 已退出时只显示已退出说明。开关 internal_test 关时一律 404（在读会话之前判断，不发任何请求）。只给有效绑定家长。
-// 不含同意书正文（文案全部是占位，src/internal-test/copy.ts）。
+// 不含同意书正文（文案在 src/internal-test/copy.ts）。
 import { notFound, redirect } from 'next/navigation';
 import { childLabel } from '../../../../auth/copy.ts';
 import { ResultForm } from '../../../../auth/ResultForm.tsx';

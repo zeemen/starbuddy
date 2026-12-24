@@ -31,8 +31,8 @@ const sentence = (id: string, status: 'hypothesis' | 'established', guardian: bo
 const body = (audience: 'student' | 'guardian', over: Record<string, unknown> = {}, sentences?: unknown[]) => ({
   student_id: S,
   report: {
-    format: 'sie-first-report/0.1', audience, policy_version: 'syn-0.1.0', notice: '【占位·待人审】提示语', title: '【占位·待人审】标题',
-    sections: [{ key: 'node_mastery', connective: '【占位衔接·甲】',
+    format: 'sie-first-report/0.1', audience, policy_version: 'syn-0.1.0', notice: '（合成）提示语', title: '（合成）标题',
+    sections: [{ key: 'node_mastery', connective: '（合成）衔接甲',
                  sentences: sentences ?? [sentence(C1, 'established', audience === 'guardian'), sentence(C2, 'hypothesis', audience === 'guardian')] }],
     claim_ids: [C1, C2], ...over,
   },
@@ -41,7 +41,7 @@ const body = (audience: 'student' | 'guardian', over: Record<string, unknown> = 
 test('首份报告：合格的学生版与家长版——假设才标“初步判断”，置信度只在家长版；report 为 null 是“还没有报告”', () => {
   const st = pickFirstReport(body('student'), 'student');
   assert.ok(st && st !== 'none');
-  assert.equal(st.notice, '【占位·待人审】提示语');
+  assert.equal(st.notice, '（合成）提示语');
   assert.deepEqual(st.sections[0]!.sentences.map((s) => [s.claim_id, s.preliminary, s.confidence_band]), [[C1, false, null], [C2, true, null]]);
   const g = pickFirstReport(body('guardian'), 'guardian');
   assert.ok(g && g !== 'none');
@@ -146,7 +146,7 @@ test('演示页：页面文件先过本机与环境关卡；组件在读会话�
   assert.match(demo, /ps\.me\.children\.some\(\(c\) => c\.student_id === studentId\) \? 'guardian' : null/);
 });
 
-test('演示页渲染：每句一个 data-claim-id，句子文字只来自 BFF；虚线只显示占位标签；置信度只在家长版；文案全是占位且已并入信任界面文案', () => {
+test('演示页渲染：每句一个 data-claim-id，句子文字只来自 BFF；虚线只显示“还在验证”的标签；置信度只在家长版；文案已并入信任界面文案', () => {
   const demo = code(read('src/trust/FirstReportDemo.tsx'));
   assert.match(demo, /<li key=\{s\.claim_id\} data-claim-id=\{s\.claim_id\} data-status=\{s\.status\}>\n\s+<span>\{s\.text\}<\/span>/);
   assert.match(demo, /data-claim-id=\{d\.claim_id\} data-display="dashed">\{FIRST_REPORT\.verifyNote\}<\/li>/);
@@ -154,7 +154,6 @@ test('演示页渲染：每句一个 data-claim-id，句子文字只来自 BFF�
   assert.match(demo, /audience === 'guardian' && s\.confidence_band\n\s+\? <>\{' '\}<span className="muted" data-confidence=\{s\.confidence_band\}>\{CONFIDENCE_BAND\[s\.confidence_band\]\}/);
   assert.deepEqual(demo.match(/[一-鿿]+/g) ?? [], []);
   for (const s of [...Object.values(FIRST_REPORT), ...Object.values(FIRST_REPORT_SECTION)]) {
-    assert.match(s, /^\{\{TODO_COPY:report\.[a-z0-9_.]+\}\}/, s);
     assert.ok(ALL_TRUST_COPY.includes(s), s);
   }
 });

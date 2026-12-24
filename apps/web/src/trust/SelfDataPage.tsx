@@ -2,7 +2,7 @@
 // （二次确认、冷静期倒计时、本人撤回、执行后的回执）。只给学生本人（requireOwnStudent）；是否满 14 周岁由 BFF 与库函数判断：
 // 本人删除申请列表 404（不满 14 周岁、出生年月为空、BFF 开关关）时整页 404，与不存在同一个结果，页面不推断年龄。
 // 满 14 周岁之后又失去资格（出生年月被改、账号停用）但还有本人发起的申请时，列表仍是 200：照样能看状态、撤回（与 BFF 同一口径）。
-// 文字一律来自 src/shell/copy.ts 的占位（面向学生的说明人写人审，必停）；关于学生的陈述一句也没有（规则 11）。
+// 文字一律来自 src/shell/copy.ts（面向学生的说明，改动属必停）；关于学生的陈述一句也没有（规则 11）。
 import { notFound, redirect } from 'next/navigation';
 import { fetchOwnErasures } from '../lib/trust-api.ts';
 import { DATA_RIGHTS, SELF_DATA, TRUST } from '../shell/copy.ts';

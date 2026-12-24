@@ -15,7 +15,7 @@ import { alive, decide, endOf, entryOf, HEARTBEAT_SEC, IDLE_SEC, isEntry, MAX_AG
 import {
   PRESENCE_KEY_ENV, presenceCookieName, presenceCookieOptions, presenceKey, signPresence, verifyPresence, type SignContext,
 } from '../src/behavior/presence-server.ts';
-import { ALL_SHELL_COPY } from '../src/shell/copy.ts';
+import { ALL_SHELL_COPY, TODAY_MARK } from '../src/shell/copy.ts';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
@@ -125,7 +125,7 @@ test('只经 BFF 现有事件接口写行为事件：静默、409 算已记下�
     assert.ok(!/plan_done|plan_skip|plan_task_id/.test(code(f.text)), f.path);
   }
   assert.ok(!/plan_done|plan_skip|planMarkKey/.test(code(read('src/app/s/[studentId]/presence/route.ts'))));
-  assert.ok(ALL_SHELL_COPY.filter((s) => /today\.mark\.(done|skip)/.test(s)).length === 2);
+  assert.ok(ALL_SHELL_COPY.includes(TODAY_MARK.done) && ALL_SHELL_COPY.includes(TODAY_MARK.skip));
   for (const p of ['src/behavior/SessionBeacon.tsx']) {
     const t = code(read(p));
     assert.match(t, /^'use client';/, p);

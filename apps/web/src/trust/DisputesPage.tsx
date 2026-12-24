@@ -1,7 +1,7 @@
 // 异议状态页（冲刺 5-H 设计要点 2）：自己提出的异议与状态（BFF 按 0032 RLS 只给自己提出的，家长须有效绑定）。
-// 类型、状态只按编码映射到占位；结论码不显示（没有文案，不能把编码直接给人看）；不显示验证任务、复核任务与原始事实引用。
+// 类型、状态只按编码映射到短句；结论码不显示（没有文案，不能把编码直接给人看）；不显示验证任务、复核任务与原始事实引用。
 // 撤回（sie-deletion-generation 3c）：还没有结束（待处理、验证中）的行带一张撤回表单，经 BFF 转洞察服务 insight.dispute_withdraw；
-// 列表本身只有自己提出的，BFF 与洞察服务再各核一次“本人提出”。结果只显示“已撤回”或出错提示的占位文案。
+// 列表本身只有自己提出的，BFF 与洞察服务再各核一次“本人提出”。结果只显示“已撤回”或出错提示。
 import { randomUUID } from 'node:crypto';
 import { notFound, redirect } from 'next/navigation';
 import { ResultForm } from '../auth/ResultForm.tsx';

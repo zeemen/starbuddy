@@ -3,7 +3,7 @@
 // BFF 侧是另一个同名开关（services/bff/src/lesson/features.ts，STARBUDDY_LESSON=lesson）：关时 BFF 不注册两条路由。
 // 打开方式：STARBUDDY_LESSON=lesson；在 dev / test / staging 生效，pilot、生产一律关闭。只在服务端读，不进浏览器。
 // specs/stage-lesson-staging PR 2：插件契约 1.1.0 已于 2026-11-29 签字，staging 照 signed_content 的口径开着（签字的讲评课到位之前目录为空、
-// 打开一律“这节课打不开”）；文案仍是占位，pilot 之前须换掉（规格第五节第 4 条）。
+// 打开一律“这节课打不开”）；文案已于 2026-12-24 换成文字（specs/t1-copy-drafts）。
 import { launchTier } from '../lib/launch-env.ts';
 
 type Env = Record<string, string | undefined>;
