@@ -4,6 +4,7 @@
 #   NODE_IMAGE    Node 基础镜像，必须以摘要给出：<仓库>/node:22-bookworm-slim@sha256:<…>（Node ≥ 22.18）
 #   STARBUDDY_REGISTRY  镜像名前缀（缺省 starbuddy-local，只在本机）；STARBUDDY_IMAGE_TAG 镜像版本（缺省 git 短提交号）
 #   STARBUDDY_IMAGE_ENV  镜像固化的环境标记：staging（缺省）或 test（本机合成冒烟用；staging 镜像拒绝以 dev / test 运行）
+#   STARBUDDY_DEV_PAGES=1  前端镜像带上开发专用页面（只有 trial.sh 用；STARBUDDY_IMAGE_ENV 不是 test 时拒绝构建）
 #   ALLOW_TAG=1   只在本机冒烟时允许不带摘要的基础镜像（打印告警；推送到任何仓库前必须换成摘要）
 # 正式来源是选定的境内云厂商镜像仓库（决定记录第 11 条，随 LT-03）；本脚本不推送、不登录任何仓库、不下载构建依赖之外的东西。
 # 镜像扫描：本机装了 trivy 时对每个镜像做离线漏洞与密钥扫描（--skip-db-update，不联网更新库）；没装时打印“跳过”，不伪装为通过。
@@ -41,7 +42,7 @@ build bff deploy/docker/bff.Dockerfile --build-arg NODE_IMAGE="$NODE_IMAGE"
 for a in aya zhixing wenli; do
   build "adapter-$a" deploy/docker/adapter.Dockerfile --build-arg NODE_IMAGE="$NODE_IMAGE" --build-arg ADAPTER="$a"
 done
-build web deploy/docker/web.Dockerfile --build-arg NODE_IMAGE="$NODE_IMAGE"
+build web deploy/docker/web.Dockerfile --build-arg NODE_IMAGE="$NODE_IMAGE" --build-arg STARBUDDY_DEV_PAGES="${STARBUDDY_DEV_PAGES:-}"
 
 # 构建后核对：每个镜像的运行用户是 10001、带健康检查
 for n in learning insight knowledge scheduler review-console bff adapter-aya adapter-zhixing adapter-wenli web; do

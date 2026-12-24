@@ -39,7 +39,7 @@ test('开发计划验收：学生从“今日”进入“科目”，依次进�
     await page.getByTestId(`subject-${code}`).click();
     await expect(page).toHaveURL(`/s/${GP}/learn/${code}`);
     await expect(page.getByTestId('subject-page')).toHaveAttribute('data-subject', code);
-    if (code !== 'math') await expect(page.getByTestId('coming-soon')).toBeVisible();
+    if (code !== 'math') await expect(page.getByTestId('subject-page')).toContainText('这一科还没有开通。');
     await axe(page);
     await page.getByTestId('back-to-star-map').click();
     await expect(page).toHaveURL(`/s/${GP}/star-map`);

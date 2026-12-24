@@ -1,5 +1,6 @@
 # 试用环境：叠加在 local-test.yaml 上（docker compose -f local-test.yaml -f trial.yaml），由 deploy/scripts/trial.sh 起停。
-# 与冒烟环境的差别只有三点：① 前端发布到本机回环 127.0.0.1:3000，用浏览器打开；② 内测功能全部打开；③ 掌握、题面用合成配置。
+# 与冒烟环境的差别只有三点：① 前端发布到本机回环 127.0.0.1:3000，用浏览器打开；② 内测功能全部打开；
+# ③ 掌握用合成配置，题库与讲评课用 trial-content/ 里的合成内容。
 # 仍是 test 模式、全部合成数据、一次性数据库（停掉即清空），不接模型、短信与任何外部服务；不得放真实学生数据，也不得发布到回环以外。
 networks:
   sblocal:
@@ -12,12 +13,20 @@ services:
   learning:
     volumes: # 合成的诊断与再练夹具不进镜像（正式镜像不带合成内容），从仓库只读挂进来
       - ../../services/learning/learning/diagnosis/fixtures:/srv/starbuddy/services/learning/learning/diagnosis/fixtures:ro
-      - ../../services/learning/learning/practice/fixtures:/srv/starbuddy/services/learning/learning/practice/fixtures:ro
+      - ./trial-content/practice-items.synthetic.json:/srv/starbuddy/services/learning/learning/practice/fixtures/synthetic-items.json:ro
     environment:
+      LEARNING_PRESENT_ITEM_SOURCE: adapter # 题面取自下面阿鸦的合成题库，题干与标准答案对得上
       LEARNING_DIAGNOSIS_PRESENTER: synthetic
       LEARNING_PRACTICE_PRESENTER: synthetic
       LEARNING_MASTERY_CONFIG_AYA: config/mastery/synthetic-test.json
       LEARNING_LESSON_TICKET_SECRET: ${LEARNING_LESSON_TICKET_SECRET:?}
+
+  adapter-aya: # 合成题库与讲评课（specs/t2-trial-data）：替代内容包只在候选版开关打开时才读
+    volumes: ["./trial-content:/srv/trial-content:ro"]
+    environment:
+      STARBUDDY_ALLOW_CANDIDATE_CONTRACT: "1"
+      AYA_CONTENT_PACK: /srv/trial-content/aya-pack.synthetic.json
+      AYA_LESSON_PACK: /srv/trial-content/aya-lessons.synthetic.json
 
   review-console:
     environment:

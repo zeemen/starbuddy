@@ -1,7 +1,7 @@
 # 前端镜像（apps/web，Next.js；LT-01 范围第 1 条）。部署形态待人确认（spec 待人确认 #2：静态导出 + CDN 还是 Node 运行时）；
 # 本草案按 Node 运行时（next start）打包，没有改 next.config.ts（standalone 输出另议，见 lessons）。
 #   - 多阶段：build 阶段按 package-lock.json 全量安装（构建要 TypeScript 等开发依赖；npm ci --ignore-scripts），生产构建
-#     （不设 STARBUDDY_DEV_PAGES，开发专用页面不进构建产物，tests/build-output.test.ts 的口径）；运行阶段只拷构建产物与依赖。
+#     （不设 STARBUDDY_DEV_PAGES，开发专用页面不进构建产物，tests/build-output.test.ts 的口径；只有本机试用镜像例外，见下）；运行阶段只拷构建产物与依赖。
 #   - 基础镜像以摘要给出（ARG NODE_IMAGE，没有缺省值；决定记录第 11 条）。Next.js 遥测关闭。
 #   - 只读根文件系统可运行：.next/cache 由编排挂 tmpfs；监听地址由 WEB_HOST 给（staging 为容器网络内网地址），
 #     BFF 地址 STARBUDDY_BFF_URL 在 staging 只收内网地址（src/lib/bff.ts）。
@@ -23,7 +23,14 @@ COPY packages/stage/src /srv/starbuddy/packages/stage/src
 COPY packages/stage/schema /srv/starbuddy/packages/stage/schema
 COPY apps/web/next.config.ts apps/web/tsconfig.json ./
 COPY apps/web/src ./src
-RUN npx --no-install next build
+# 开发专用页面（page.dev.tsx）只给本机试用镜像（deploy/scripts/trial.sh）编进去；staging 镜像带这个参数一律拒绝构建
+ARG STARBUDDY_IMAGE_ENV
+ARG STARBUDDY_DEV_PAGES=
+RUN case "${STARBUDDY_IMAGE_ENV}:${STARBUDDY_DEV_PAGES}" in \
+      test:1) STARBUDDY_ENV=test STARBUDDY_DEV_PAGES=1 npx --no-install next build;; \
+      *:) env -u STARBUDDY_DEV_PAGES npx --no-install next build;; \
+      *) echo "STARBUDDY_DEV_PAGES 只能随 STARBUDDY_IMAGE_ENV=test 设为 1" >&2; exit 1;; \
+    esac
 
 FROM ${NODE_IMAGE}
 ENV NODE_ENV=production \

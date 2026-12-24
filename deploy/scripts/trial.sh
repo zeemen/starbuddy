@@ -7,7 +7,7 @@
 # up 加 --no-build 用已有镜像。令牌每次随机生成，不落盘。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-export STARBUDDY_REGISTRY="${STARBUDDY_REGISTRY:-starbuddy-local}" STARBUDDY_IMAGE_TAG="${STARBUDDY_IMAGE_TAG:-trial}" STARBUDDY_IMAGE_ENV=test
+export STARBUDDY_REGISTRY="${STARBUDDY_REGISTRY:-starbuddy-local}" STARBUDDY_IMAGE_TAG="${STARBUDDY_IMAGE_TAG:-trial}" STARBUDDY_IMAGE_ENV=test STARBUDDY_DEV_PAGES=1
 # 官方基础镜像，以摘要锁定（多架构索引，Apple 芯片与 x86 通用）
 export PYTHON_IMAGE="${PYTHON_IMAGE:-python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254}"
 export NODE_IMAGE="${NODE_IMAGE:-node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e}"
@@ -22,7 +22,7 @@ accounts() { cat <<'T'
   +99900000105  数学诊断
   +99900000106  今日计划、科目、额度、周报（三个孩子）
   +99900000107  星图 v1（有点亮的星）
-  +99900000108  首份报告
+  +99900000108  首份报告（家长登录后打开 http://127.0.0.1:3000/dev/first-report/5c000000-0000-4000-8000-0000000000c1）
   +99900000109  错题再练、复测、讲评课
   +99900000110  升学目标
   +99900000111  月度计划
@@ -45,6 +45,8 @@ case "${1:-}" in
     "${C[@]}" up -d --wait --wait-timeout 300 db knowledge learning adapter-aya adapter-zhixing adapter-wenli insight review-console bff web gateway \
       || { "${C[@]}" ps; "${C[@]}" logs --tail 20; echo "trial: 没有全部启动"; exit 1; }
     SB_COMPOSE_PROJECT=starbuddy-trial SB_COMPOSE_FILES="local-test.yaml trial.yaml" bash "$ROOT/deploy/compose/local-init/seed-synthetic.sh" all
+    "${C[@]}" exec -T -e PGOPTIONS='-c starbuddy.allow_synthetic_seed=on' db psql -X -q -v ON_ERROR_STOP=1 -U postgres -d starbuddy_test_local \
+      -f /repo/db/seeds/dev/trial-synthetic.sql
     accounts; echo; echo "已就绪：打开 http://127.0.0.1:3000/login" ;;
   code)
     "${C[@]}" exec -T bff node -e '
