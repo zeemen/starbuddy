@@ -1,0 +1,570 @@
+{
+ "format": "aya-lesson-pack/1",
+ "lessons": [
+  {
+   "lesson_id": "syn.trial.axis",
+   "lesson_version": "0.1.0",
+   "skill_node": "aya:P-FUN-0927",
+   "item_ref": "aya:SYNP-0001",
+   "dsl": {
+    "dsl_version": "0.3.0",
+    "title": "怎样找抛物线的对称轴",
+    "canvas": {
+     "width": 960,
+     "height": 440
+    },
+    "roles": [
+     "teacher",
+     "buddy"
+    ],
+    "narrated": true,
+    "steps": [
+     {
+      "id": "s1",
+      "say": "l1",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_formula",
+        "id": "f1",
+        "x": 40,
+        "y": 64,
+        "latex": "y=x^2-6x+2"
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "say": "l2",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t1",
+        "x": 40,
+        "y": 124,
+        "text": "一次项系数是 -6，它的一半是 -3"
+       }
+      ]
+     },
+     {
+      "id": "s3",
+      "say": "l3",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_formula",
+        "id": "f2",
+        "x": 40,
+        "y": 184,
+        "latex": "y=(x^2-6x+9)-9+2"
+       }
+      ]
+     },
+     {
+      "id": "s4",
+      "say": "l4",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_formula",
+        "id": "f3",
+        "x": 40,
+        "y": 244,
+        "latex": "y=(x-3)^2-7"
+       }
+      ]
+     },
+     {
+      "id": "s5",
+      "say": "l5",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "buddy"
+       },
+       {
+        "type": "point",
+        "target": "f3",
+        "mode": "spotlight"
+       }
+      ]
+     },
+     {
+      "id": "s6",
+      "say": "l6",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t2",
+        "x": 40,
+        "y": 304,
+        "text": "x-3=0，所以对称轴是直线 x=3"
+       }
+      ]
+     },
+     {
+      "id": "s7",
+      "say": "l7",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t3",
+        "x": 40,
+        "y": 364,
+        "text": "x=2 与 x=4 时，y 都是 -6"
+       }
+      ]
+     }
+    ]
+   },
+   "script": {
+    "dsl_version": "0.3.0",
+    "lines": [
+     {
+      "id": "l1",
+      "role": "teacher",
+      "text": "我们来看这条抛物线，找它的对称轴。"
+     },
+     {
+      "id": "l2",
+      "role": "teacher",
+      "text": "先看一次项系数的一半，用它来配方。"
+     },
+     {
+      "id": "l3",
+      "role": "teacher",
+      "text": "加上 9，再减去 9，式子的值没有变。"
+     },
+     {
+      "id": "l4",
+      "role": "teacher",
+      "text": "前三项正好是一个完全平方。"
+     },
+     {
+      "id": "l5",
+      "role": "buddy",
+      "text": "写到这里，可以先停一下，自己读一遍这个式子。"
+     },
+     {
+      "id": "l6",
+      "role": "teacher",
+      "text": "括号里等于零时，就是对称轴的位置。"
+     },
+     {
+      "id": "l7",
+      "role": "teacher",
+      "text": "检查一下：离对称轴一样远的两个点，纵坐标相同。"
+     },
+     {
+      "id": "a1",
+      "role": "teacher",
+      "text": "配方要凑出完全平方，所以加 9；为了不改变式子，又减 9。"
+     },
+     {
+      "id": "a2",
+      "role": "teacher",
+      "text": "由一次项系数的一半得来，它的平方就是 9。"
+     },
+     {
+      "id": "a3",
+      "role": "teacher",
+      "text": "对称轴是一条竖直的直线，图象沿它对折能重合。"
+     }
+    ],
+    "answers": [
+     {
+      "step": "s3",
+      "intent": "why_step",
+      "line": "a1"
+     },
+     {
+      "step": "s4",
+      "intent": "where_from",
+      "line": "a2"
+     },
+     {
+      "step": "s6",
+      "intent": "what_is",
+      "line": "a3"
+     }
+    ]
+   }
+  },
+  {
+   "lesson_id": "syn.trial.extremum",
+   "lesson_version": "0.1.0",
+   "skill_node": "aya:S-FUN-0941",
+   "item_ref": "aya:SYNP-0009",
+   "dsl": {
+    "dsl_version": "0.3.0",
+    "title": "怎样求二次函数的最小值",
+    "canvas": {
+     "width": 960,
+     "height": 440
+    },
+    "roles": [
+     "teacher",
+     "buddy"
+    ],
+    "narrated": true,
+    "steps": [
+     {
+      "id": "s1",
+      "say": "l1",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_formula",
+        "id": "f1",
+        "x": 40,
+        "y": 64,
+        "latex": "y=x^2-4x+9"
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "say": "l2",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_formula",
+        "id": "f2",
+        "x": 40,
+        "y": 124,
+        "latex": "y=(x^2-4x+4)-4+9"
+       }
+      ]
+     },
+     {
+      "id": "s3",
+      "say": "l3",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_formula",
+        "id": "f3",
+        "x": 40,
+        "y": 184,
+        "latex": "y=(x-2)^2+5"
+       }
+      ]
+     },
+     {
+      "id": "s4",
+      "say": "l4",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "buddy"
+       },
+       {
+        "type": "point",
+        "target": "f3",
+        "mode": "spotlight"
+       }
+      ]
+     },
+     {
+      "id": "s5",
+      "say": "l5",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t1",
+        "x": 40,
+        "y": 244,
+        "text": "x=2 时，平方的部分等于 0"
+       }
+      ]
+     },
+     {
+      "id": "s6",
+      "say": "l6",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t2",
+        "x": 40,
+        "y": 304,
+        "text": "所以最小值是 5"
+       }
+      ]
+     }
+    ]
+   },
+   "script": {
+    "dsl_version": "0.3.0",
+    "lines": [
+     {
+      "id": "l1",
+      "role": "teacher",
+      "text": "这个函数开口向上，图象有最低点。"
+     },
+     {
+      "id": "l2",
+      "role": "teacher",
+      "text": "把前两项配成完全平方，加 4 再减 4。"
+     },
+     {
+      "id": "l3",
+      "role": "teacher",
+      "text": "整理以后，就是顶点式。"
+     },
+     {
+      "id": "l4",
+      "role": "buddy",
+      "text": "平方的部分最小能是多少？可以先自己想一想。"
+     },
+     {
+      "id": "l5",
+      "role": "teacher",
+      "text": "平方不会是负数，最小就是零。"
+     },
+     {
+      "id": "l6",
+      "role": "teacher",
+      "text": "这时函数值最小。"
+     },
+     {
+      "id": "a1",
+      "role": "teacher",
+      "text": "一次项系数的一半是负 2，它的平方是 4，所以加 4 再减 4。"
+     },
+     {
+      "id": "a2",
+      "role": "teacher",
+      "text": "任何数的平方都不小于零，等于零时整个式子最小。"
+     }
+    ],
+    "answers": [
+     {
+      "step": "s2",
+      "intent": "why_step",
+      "line": "a1"
+     },
+     {
+      "step": "s5",
+      "intent": "why_step",
+      "line": "a2"
+     }
+    ]
+   }
+  },
+  {
+   "lesson_id": "syn.trial.vertex",
+   "lesson_version": "0.1.0",
+   "skill_node": "aya:K-FUN-0920",
+   "dsl": {
+    "dsl_version": "0.3.0",
+    "title": "从顶点式读出顶点",
+    "canvas": {
+     "width": 960,
+     "height": 440
+    },
+    "roles": [
+     "teacher",
+     "buddy"
+    ],
+    "narrated": true,
+    "steps": [
+     {
+      "id": "s1",
+      "say": "l1",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_formula",
+        "id": "f1",
+        "x": 40,
+        "y": 64,
+        "latex": "y=a(x-h)^2+k"
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "say": "l2",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t1",
+        "x": 40,
+        "y": 124,
+        "text": "顶点坐标是 (h, k)"
+       }
+      ]
+     },
+     {
+      "id": "s3",
+      "say": "l3",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_formula",
+        "id": "f2",
+        "x": 40,
+        "y": 184,
+        "latex": "y=2(x+1)^2-3"
+       }
+      ]
+     },
+     {
+      "id": "s4",
+      "say": "l4",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t2",
+        "x": 40,
+        "y": 244,
+        "text": "x+1=x-(-1)，所以 h=-1"
+       }
+      ]
+     },
+     {
+      "id": "s5",
+      "say": "l5",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "buddy"
+       },
+       {
+        "type": "point",
+        "target": "t2",
+        "mode": "spotlight"
+       }
+      ]
+     },
+     {
+      "id": "s6",
+      "say": "l6",
+      "actions": [
+       {
+        "type": "speaker",
+        "role": "teacher"
+       },
+       {
+        "type": "write_text",
+        "id": "t3",
+        "x": 40,
+        "y": 304,
+        "text": "顶点坐标是 (-1, -3)"
+       }
+      ]
+     }
+    ]
+   },
+   "script": {
+    "dsl_version": "0.3.0",
+    "lines": [
+     {
+      "id": "l1",
+      "role": "teacher",
+      "text": "先认识顶点式，它能直接告诉我们顶点。"
+     },
+     {
+      "id": "l2",
+      "role": "teacher",
+      "text": "顶点的横坐标是 h，纵坐标是 k。"
+     },
+     {
+      "id": "l3",
+      "role": "teacher",
+      "text": "看一个例子，注意括号里的符号。"
+     },
+     {
+      "id": "l4",
+      "role": "teacher",
+      "text": "把加 1 看成减去负 1，横坐标就是负 1。"
+     },
+     {
+      "id": "l5",
+      "role": "buddy",
+      "text": "符号这里容易看快，可以再对照一遍。"
+     },
+     {
+      "id": "l6",
+      "role": "teacher",
+      "text": "纵坐标直接看括号外面的数。"
+     },
+     {
+      "id": "a1",
+      "role": "teacher",
+      "text": "顶点式就是能直接看出顶点位置的写法。"
+     },
+     {
+      "id": "a2",
+      "role": "teacher",
+      "text": "公式里括号内是减号，所以要先写成减去一个数。"
+     }
+    ],
+    "answers": [
+     {
+      "step": "s1",
+      "intent": "what_is",
+      "line": "a1"
+     },
+     {
+      "step": "s4",
+      "intent": "why_step",
+      "line": "a2"
+     }
+    ]
+   }
+  }
+ ]
+}

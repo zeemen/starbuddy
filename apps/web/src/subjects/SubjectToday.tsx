@@ -1,10 +1,10 @@
-// 数学科目页（live）：4-H 只显示今天的数学任务与数学星空入口；作答、诊断、批改等消耗类入口在冲刺 5 联调。
+// 科目页正文（数学、道法、语文共用）：只显示这一科今天的任务；再练、复测、诊断、讲评课入口由科目页按各自开关挂。
 // 数据来自 BFF 的今日计划（不调原产品、不读适配器内容包，规则 1）。
-import type { TodaySection } from '../../lib/shell-api.ts';
-import { SUBJECTS, TODAY } from '../../shell/copy.ts';
-import { TaskList } from '../../shell/TaskList.tsx';
+import type { TodaySection } from '../lib/shell-api.ts';
+import { SUBJECTS, TODAY } from '../shell/copy.ts';
+import { TaskList } from '../shell/TaskList.tsx';
 
-export function MathEntry({ section, audience, studentId }: { section: TodaySection | null; audience: 'student' | 'guardian'; studentId?: string }) {
+export function SubjectToday({ section, audience, studentId }: { section: TodaySection | null; audience: 'student' | 'guardian'; studentId?: string }) {
   return (
     <section aria-labelledby="subject-today">
       <h2 id="subject-today">{SUBJECTS.todayTasks}</h2>

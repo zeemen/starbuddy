@@ -19,7 +19,7 @@ EXTS = {".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs"}
 RULES = [
     # 第一个参数随意，第二个参数是 import.meta.url，或名字里带 ROOT / HERE / DIR / REPO 的常量（按约定是 file: URL）；
     # ORIGIN 这类 http 基址不算
-    (re.compile(r"new URL\([^()]*,\s*(import\.meta\.url|[A-Z_]*(?:ROOT|HERE|DIR|REPO)[A-Z0-9_]*)\s*\)\.pathname"), "URL 的 pathname 是百分号编码的，交给文件系统要用 fileURLToPath(new URL(...))"),
+    (re.compile(r"new URL\([^()]*,\s*(import\.meta\.url|[A-Za-z_]*(?:ROOT|HERE|DIR|REPO|[Rr]oot|[Hh]ere|[Dd]ir|[Rr]epo)[A-Za-z0-9_]*)\s*\)\.pathname"), "URL 的 pathname 是百分号编码的，交给文件系统要用 fileURLToPath(new URL(...))"),
     (re.compile(r"import\.meta\.url\)?\.pathname"), "import.meta.url 的 pathname 是百分号编码的，用 fileURLToPath(import.meta.url)"),
     # 遍历目录的写法：statSync(u).isDirectory() ? … : [u.pathname]（u 是 file: URL）
     (re.compile(r"statSync\(\w+\)\.isDirectory\(\).*\b\w+\.pathname\b"), "目录遍历里的 file: URL 要用 fileURLToPath(u) 转成路径"),
@@ -48,6 +48,7 @@ def self_test() -> int:
     bad = [
         "const WEB = new URL('..', import.meta.url).pathname;",
         "const L = new URL('services/learning/', ROOT).pathname;",
+        "const path = (n) => new URL(n, dir).pathname;",
         "const p = import.meta.url.pathname;",
         "if (import.meta.url === `file://${process.argv[1]}`) {",
         "return statSync(u).isDirectory() ? walk(new URL(`${n}/`, dir)) : [u.pathname];",

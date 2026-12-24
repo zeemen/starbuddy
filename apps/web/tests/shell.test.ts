@@ -3,7 +3,7 @@
 //     （docs/design/sie/sie_lexicon.py）、比较 / 评价 / 营销词表，并且不出现白名单外维度的名称；
 //   - 壳页面与组件（.tsx）里没有中文文案（只从文案文件取），关于学生的句子只在 TaskList 里以 data-claim-id 渲染；
 //   - 信任界面开关默认关、staging 以上一律关；预留位组件关时返回 null、不发请求；
-//   - 科目清单：数学 live、道法与语文 coming、英语 hidden，每个可见学科有自己的目录与入口组件；不用 iframe；
+//   - 科目清单：数学、道法、语文 live，英语 hidden；不用 iframe；
 //   - 家长端页面不引用点点入口与角色资产；学生壳有点点入口。
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -107,14 +107,12 @@ test('预留位组件：关时返回 null；不发任何请求；只经开关判
   }
 });
 
-test('科目清单：数学 live，道法与语文 coming，英语 hidden；可见学科各有目录与入口组件；不用 iframe', () => {
+test('科目清单：数学、道法、语文 live，英语 hidden；不用 iframe', () => {
   assert.deepEqual(SUBJECT_MODULES.map((m) => [m.code, m.status]),
-                   [['math', 'live'], ['politics', 'coming'], ['chinese', 'coming'], ['english', 'hidden']]);
+                   [['math', 'live'], ['politics', 'live'], ['chinese', 'live'], ['english', 'hidden']]);
   assert.deepEqual(visibleSubjects().map((m) => m.code), ['math', 'politics', 'chinese']);
   assert.equal(subjectModule('english'), null);
   assert.equal(subjectModule('history'), null);
-  for (const m of visibleSubjects()) assert.ok(existsSync(join(WEB, `src/subjects/${m.code}/Entry.tsx`)), m.code);
-  assert.ok(!existsSync(join(WEB, 'src/subjects/english')));
   for (const f of src) assert.ok(!/<iframe|legacy\//.test(code(f.text)), f.path);
 });
 

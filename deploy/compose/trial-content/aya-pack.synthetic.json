@@ -1,0 +1,3029 @@
+{
+ "admission_decisions": {
+  "format": "aya-admission-decisions/1",
+  "export_ref": "SYN-TRIAL-0001",
+  "exported_at": "2026-12-24T00:00:00Z",
+  "digest": "sha256:a9163d72260a8934506bcf39d53118f3affeb4a5f828af6af59d395a99efbd59",
+  "decisions": 42
+ },
+ "board_exam_share": {
+  "shares": {
+   "三角形": 0.16,
+   "函数": 0.26,
+   "四边形": 0.07,
+   "图形变换与坐标": 0.05,
+   "圆": 0.1,
+   "数与式": 0.1,
+   "方程与不等式": 0.14,
+   "概率": 0.05,
+   "统计": 0.07,
+   "综合实践": 0
+  },
+  "status": "q1_derived_uncalibrated"
+ },
+ "curriculum": {
+  "content_version": "0.1.0",
+  "exam_year": 2027,
+  "grade": 9,
+  "region": "nanjing",
+  "subject": "aya",
+  "textbook_version": "suke-2024"
+ },
+ "format": "aya-content-pack/3",
+ "hint_scan": {
+  "check": "C9",
+  "persona": "aya",
+  "lexicon_version": "0.5.0",
+  "guard_version": "0.1.0",
+  "mode": "strict",
+  "texts": 108,
+  "flagged_items": []
+ },
+ "items": [
+  {
+   "id": "Q-FUN-U01-T-002",
+   "format": "single",
+   "answer": [
+    "C"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "C-FUN-0909",
+    "K-FUN-0907"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "先看看方程能不能因式分解，或者能不能直接开平方。",
+    "把它写成两个因式相乘等于零的样子，再分别令每个因式为零。",
+    "把求出的根代回原方程检验一遍。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0001",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "方程 "
+      },
+      {
+       "type": "math",
+       "latex": "x^2-5x+6=0"
+      },
+      {
+       "type": "text",
+       "text": " 的两个根是"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "math",
+      "latex": "1"
+     },
+     {
+      "type": "text",
+      "text": " 和 "
+     },
+     {
+      "type": "math",
+      "latex": "6"
+     }
+    ],
+    "B": [
+     {
+      "type": "math",
+      "latex": "-2"
+     },
+     {
+      "type": "text",
+      "text": " 和 "
+     },
+     {
+      "type": "math",
+      "latex": "-3"
+     }
+    ],
+    "C": [
+     {
+      "type": "math",
+      "latex": "2"
+     },
+     {
+      "type": "text",
+      "text": " 和 "
+     },
+     {
+      "type": "math",
+      "latex": "3"
+     }
+    ],
+    "D": [
+     {
+      "type": "math",
+      "latex": "-1"
+     },
+     {
+      "type": "text",
+      "text": " 和 "
+     },
+     {
+      "type": "math",
+      "latex": "6"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000001"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U07-P-004",
+   "format": "fill",
+   "answer": [
+    "-1,5"
+   ],
+   "mainNodes": [
+    "K-EQU-0913",
+    "S-EQU-0915"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "先看看方程能不能因式分解，或者能不能直接开平方。",
+    "把它写成两个因式相乘等于零的样子，再分别令每个因式为零。",
+    "把求出的根代回原方程检验一遍。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0002",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "解方程 "
+      },
+      {
+       "type": "math",
+       "latex": "(x-2)^2=9"
+      },
+      {
+       "type": "text",
+       "text": "，把两个根从小到大写出，中间用逗号隔开。"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000002"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U03-L-003",
+   "format": "single",
+   "answer": [
+    "B"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "P-FUN-0917",
+    "P-FUN-0918"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "二次函数的最高次项是几次？它的系数有什么要求？",
+    "先把式子展开、合并同类项，再看各项系数。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0003",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "下列函数中，哪一个是二次函数？"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "math",
+      "latex": "y=2x+1"
+     }
+    ],
+    "B": [
+     {
+      "type": "math",
+      "latex": "y=x^2-3x"
+     }
+    ],
+    "C": [
+     {
+      "type": "math",
+      "latex": "y=\\frac{1}{x}"
+     }
+    ],
+    "D": [
+     {
+      "type": "math",
+      "latex": "y=(x+1)^2-x^2"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000003"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U10-D-001",
+   "format": "fill",
+   "answer": [
+    "-2"
+   ],
+   "mainNodes": [
+    "S-FUN-0952",
+    "C-FUN-0956"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "二次函数的最高次项是几次？它的系数有什么要求？",
+    "先把式子展开、合并同类项，再看各项系数。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0004",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "把 "
+      },
+      {
+       "type": "math",
+       "latex": "y=(x-1)^2"
+      },
+      {
+       "type": "text",
+       "text": " 展开后，一次项系数是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000004"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U11-D-001",
+   "format": "fill",
+   "answer": [
+    "2"
+   ],
+   "mainNodes": [
+    "S-FUN-0964",
+    "P-FUN-0961"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "二次函数的最高次项是几次？它的系数有什么要求？",
+    "先把式子展开、合并同类项，再看各项系数。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0005",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "函数 "
+      },
+      {
+       "type": "math",
+       "latex": "y=(m-2)x^2+3x"
+      },
+      {
+       "type": "text",
+       "text": " 是二次函数，"
+      },
+      {
+       "type": "math",
+       "latex": "m"
+      },
+      {
+       "type": "text",
+       "text": " 不能等于几？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000005"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U03-P-002",
+   "format": "single",
+   "answer": [
+    "C"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "P-FUN-0915"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "开口方向由二次项系数的正负决定。",
+    "点在图象上，就把横坐标代进去算纵坐标。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0006",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=-2x^2"
+      },
+      {
+       "type": "text",
+       "text": " 的开口方向和顶点坐标是"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "text",
+      "text": "开口向上，顶点 "
+     },
+     {
+      "type": "math",
+      "latex": "(0,0)"
+     }
+    ],
+    "B": [
+     {
+      "type": "text",
+      "text": "开口向下，顶点 "
+     },
+     {
+      "type": "math",
+      "latex": "(0,-2)"
+     }
+    ],
+    "C": [
+     {
+      "type": "text",
+      "text": "开口向下，顶点 "
+     },
+     {
+      "type": "math",
+      "latex": "(0,0)"
+     }
+    ],
+    "D": [
+     {
+      "type": "text",
+      "text": "开口向上，顶点 "
+     },
+     {
+      "type": "math",
+      "latex": "(0,-2)"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000006"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U11-R-001",
+   "format": "fill",
+   "answer": [
+    "8"
+   ],
+   "mainNodes": [
+    "S-FUN-0964",
+    "P-FUN-0961"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "开口方向由二次项系数的正负决定。",
+    "点在图象上，就把横坐标代进去算纵坐标。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0007",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=\\frac{1}{2}x^2"
+      },
+      {
+       "type": "text",
+       "text": " 经过点 "
+      },
+      {
+       "type": "math",
+       "latex": "(4,m)"
+      },
+      {
+       "type": "text",
+       "text": "，求 "
+      },
+      {
+       "type": "math",
+       "latex": "m"
+      },
+      {
+       "type": "text",
+       "text": " 的值。"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000007"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U04-D-001",
+   "format": "single",
+   "answer": [
+    "B"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "K-FUN-0920"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "顶点式里，括号内的符号要特别留意。",
+    "令括号里的式子等于零，就能找到顶点的横坐标。",
+    "平移时，左右变的是括号里面，上下变的是括号外面。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0008",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=2(x-3)^2+1"
+      },
+      {
+       "type": "text",
+       "text": " 的顶点坐标是"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "math",
+      "latex": "(-3,1)"
+     }
+    ],
+    "B": [
+     {
+      "type": "math",
+      "latex": "(3,1)"
+     }
+    ],
+    "C": [
+     {
+      "type": "math",
+      "latex": "(3,-1)"
+     }
+    ],
+    "D": [
+     {
+      "type": "math",
+      "latex": "(-3,-1)"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000008"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U13-D-001",
+   "format": "fill",
+   "answer": [
+    "9"
+   ],
+   "mainNodes": [
+    "MD-FUN-0980",
+    "C-FUN-RNG"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "顶点式里，括号内的符号要特别留意。",
+    "令括号里的式子等于零，就能找到顶点的横坐标。",
+    "平移时，左右变的是括号里面，上下变的是括号外面。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0009",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "把抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2"
+      },
+      {
+       "type": "text",
+       "text": " 向右平移 2 个单位，再向上平移 5 个单位。新抛物线与 "
+      },
+      {
+       "type": "math",
+       "latex": "y"
+      },
+      {
+       "type": "text",
+       "text": " 轴交点的纵坐标是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000009"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U13-L-002",
+   "format": "fill",
+   "answer": [
+    "7"
+   ],
+   "mainNodes": [
+    "MD-FUN-0982"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "顶点式里，括号内的符号要特别留意。",
+    "令括号里的式子等于零，就能找到顶点的横坐标。",
+    "平移时，左右变的是括号里面，上下变的是括号外面。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0010",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=-(x+4)^2+7"
+      },
+      {
+       "type": "text",
+       "text": " 最高点的纵坐标是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000010"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U05-P-003",
+   "format": "single",
+   "answer": [
+    "D"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "P-FUN-0927",
+    "K-FUN-0925"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "对称轴和一次项、二次项系数都有关系。",
+    "也可以先配方，再读出对称轴。",
+    "图象上纵坐标相同的两个点，关于对称轴对称。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0011",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2-4x+1"
+      },
+      {
+       "type": "text",
+       "text": " 的对称轴是"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "text",
+      "text": "直线 "
+     },
+     {
+      "type": "math",
+      "latex": "x=-2"
+     }
+    ],
+    "B": [
+     {
+      "type": "text",
+      "text": "直线 "
+     },
+     {
+      "type": "math",
+      "latex": "x=4"
+     }
+    ],
+    "C": [
+     {
+      "type": "text",
+      "text": "直线 "
+     },
+     {
+      "type": "math",
+      "latex": "x=1"
+     }
+    ],
+    "D": [
+     {
+      "type": "text",
+      "text": "直线 "
+     },
+     {
+      "type": "math",
+      "latex": "x=2"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000011"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U13-R-001",
+   "format": "fill",
+   "answer": [
+    "-3"
+   ],
+   "mainNodes": [
+    "MD-FUN-0980",
+    "C-FUN-RNG"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "对称轴和一次项、二次项系数都有关系。",
+    "也可以先配方，再读出对称轴。",
+    "图象上纵坐标相同的两个点，关于对称轴对称。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0012",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=2x^2+12x+5"
+      },
+      {
+       "type": "text",
+       "text": " 的对称轴是直线 "
+      },
+      {
+       "type": "math",
+       "latex": "x="
+      },
+      {
+       "type": "text",
+       "text": " ____。"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000012"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U06-D-001",
+   "format": "single",
+   "answer": [
+    "A"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "S-FUN-0934",
+    "P-FUN-0931"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "配方时，先看一次项系数的一半。",
+    "加上一个数的平方，就要再减去它，式子的值才不变。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0013",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "把 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2+6x+5"
+      },
+      {
+       "type": "text",
+       "text": " 配方，得到"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "math",
+      "latex": "y=(x+3)^2-4"
+     }
+    ],
+    "B": [
+     {
+      "type": "math",
+      "latex": "y=(x+3)^2+5"
+     }
+    ],
+    "C": [
+     {
+      "type": "math",
+      "latex": "y=(x+6)^2-31"
+     }
+    ],
+    "D": [
+     {
+      "type": "math",
+      "latex": "y=(x-3)^2-4"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000013"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U13-T-003",
+   "format": "fill",
+   "answer": [
+    "4"
+   ],
+   "mainNodes": [
+    "C-FUN-OPT"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "配方时，先看一次项系数的一半。",
+    "加上一个数的平方，就要再减去它，式子的值才不变。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0014",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "把 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2-8x+20"
+      },
+      {
+       "type": "text",
+       "text": " 写成 "
+      },
+      {
+       "type": "math",
+       "latex": "y=(x-h)^2+k"
+      },
+      {
+       "type": "text",
+       "text": " 的形式，"
+      },
+      {
+       "type": "math",
+       "latex": "k"
+      },
+      {
+       "type": "text",
+       "text": " 等于多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000014"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U14-D-001",
+   "format": "fill",
+   "answer": [
+    "7"
+   ],
+   "mainNodes": [
+    "C-FUN-GEO",
+    "MD-FUN-0983"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "配方时，先看一次项系数的一半。",
+    "加上一个数的平方，就要再减去它，式子的值才不变。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0015",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=2x^2-4x+9"
+      },
+      {
+       "type": "text",
+       "text": " 最低点的纵坐标是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000015"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U06-R-001",
+   "format": "single",
+   "answer": [
+    "C"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "S-FUN-0934",
+    "P-FUN-0931"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "开口方向看二次项系数，与纵轴的交点看常数项。",
+    "令横坐标为零，就能求出与纵轴交点的纵坐标。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0016",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=ax^2+bx+c"
+      },
+      {
+       "type": "text",
+       "text": " 开口向下，且与 "
+      },
+      {
+       "type": "math",
+       "latex": "y"
+      },
+      {
+       "type": "text",
+       "text": " 轴交于正半轴，那么"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "math",
+      "latex": "a"
+     },
+     {
+      "type": "text",
+      "text": " 为正，"
+     },
+     {
+      "type": "math",
+      "latex": "c"
+     },
+     {
+      "type": "text",
+      "text": " 为正"
+     }
+    ],
+    "B": [
+     {
+      "type": "math",
+      "latex": "a"
+     },
+     {
+      "type": "text",
+      "text": " 为正，"
+     },
+     {
+      "type": "math",
+      "latex": "c"
+     },
+     {
+      "type": "text",
+      "text": " 为负"
+     }
+    ],
+    "C": [
+     {
+      "type": "math",
+      "latex": "a"
+     },
+     {
+      "type": "text",
+      "text": " 为负，"
+     },
+     {
+      "type": "math",
+      "latex": "c"
+     },
+     {
+      "type": "text",
+      "text": " 为正"
+     }
+    ],
+    "D": [
+     {
+      "type": "math",
+      "latex": "a"
+     },
+     {
+      "type": "text",
+      "text": " 为负，"
+     },
+     {
+      "type": "math",
+      "latex": "c"
+     },
+     {
+      "type": "text",
+      "text": " 为负"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000016"
+    ]
+   }
+  },
+  {
+   "id": "Q-SPR-DP-C1",
+   "format": "fill",
+   "answer": [
+    "0"
+   ],
+   "mainNodes": [
+    "MD-FUN-0983",
+    "P-FUN-0918"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "开口方向看二次项系数，与纵轴的交点看常数项。",
+    "令横坐标为零，就能求出与纵轴交点的纵坐标。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0017",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2+bx+3"
+      },
+      {
+       "type": "text",
+       "text": " 的对称轴是 "
+      },
+      {
+       "type": "math",
+       "latex": "y"
+      },
+      {
+       "type": "text",
+       "text": " 轴，"
+      },
+      {
+       "type": "math",
+       "latex": "b"
+      },
+      {
+       "type": "text",
+       "text": " 等于多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000017"
+    ]
+   }
+  },
+  {
+   "id": "Q-SPR-DP-S1",
+   "format": "fill",
+   "answer": [
+    "-6"
+   ],
+   "mainNodes": [
+    "S-FUN-0964",
+    "P-FUN-0962"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "开口方向看二次项系数，与纵轴的交点看常数项。",
+    "令横坐标为零，就能求出与纵轴交点的纵坐标。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0018",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=(x-1)(x+6)"
+      },
+      {
+       "type": "text",
+       "text": " 与 "
+      },
+      {
+       "type": "math",
+       "latex": "y"
+      },
+      {
+       "type": "text",
+       "text": " 轴交点的纵坐标是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000018"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U06-T-002",
+   "format": "single",
+   "answer": [
+    "D"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "C-FUN-0936",
+    "S-FUN-0952"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "图象与横轴的交点，对应方程的根。",
+    "想一想判别式和交点个数的关系。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0019",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2+2x+3"
+      },
+      {
+       "type": "text",
+       "text": " 与 "
+      },
+      {
+       "type": "math",
+       "latex": "x"
+      },
+      {
+       "type": "text",
+       "text": " 轴有几个交点？"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "text",
+      "text": "2 个"
+     }
+    ],
+    "B": [
+     {
+      "type": "text",
+      "text": "1 个"
+     }
+    ],
+    "C": [
+     {
+      "type": "text",
+      "text": "无法确定"
+     }
+    ],
+    "D": [
+     {
+      "type": "text",
+      "text": "0 个"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000019"
+    ]
+   }
+  },
+  {
+   "id": "Q-SPR-DP-S4",
+   "format": "fill",
+   "answer": [
+    "9"
+   ],
+   "mainNodes": [
+    "P-FUN-0918",
+    "S-FUN-0941"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "图象与横轴的交点，对应方程的根。",
+    "想一想判别式和交点个数的关系。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0020",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2-6x+c"
+      },
+      {
+       "type": "text",
+       "text": " 与 "
+      },
+      {
+       "type": "math",
+       "latex": "x"
+      },
+      {
+       "type": "text",
+       "text": " 轴只有一个交点，"
+      },
+      {
+       "type": "math",
+       "latex": "c"
+      },
+      {
+       "type": "text",
+       "text": " 等于多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000020"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U07-D-001",
+   "format": "single",
+   "answer": [
+    "B"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "S-FUN-0941"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "先判断开口方向，再找顶点。",
+    "配方以后，平方的部分什么时候最小？",
+    "有取值范围时，还要比较两端的函数值。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0021",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "函数 "
+      },
+      {
+       "type": "math",
+       "latex": "y=-(x-1)^2+4"
+      },
+      {
+       "type": "text",
+       "text": " 的最大值是"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "math",
+      "latex": "1"
+     }
+    ],
+    "B": [
+     {
+      "type": "math",
+      "latex": "4"
+     }
+    ],
+    "C": [
+     {
+      "type": "math",
+      "latex": "-4"
+     }
+    ],
+    "D": [
+     {
+      "type": "math",
+      "latex": "-1"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000021"
+    ]
+   }
+  },
+  {
+   "id": "Q-SPR-DP-V1",
+   "format": "fill",
+   "answer": [
+    "5"
+   ],
+   "mainNodes": [
+    "MD-FUN-0983",
+    "P-FUN-0918"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "先判断开口方向，再找顶点。",
+    "配方以后，平方的部分什么时候最小？",
+    "有取值范围时，还要比较两端的函数值。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0022",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "函数 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2-2x+6"
+      },
+      {
+       "type": "text",
+       "text": " 的最小值是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000022"
+    ]
+   }
+  },
+  {
+   "id": "Q-SPR-QF-C1",
+   "format": "fill",
+   "answer": [
+    "7"
+   ],
+   "mainNodes": [
+    "C-FUN-0936",
+    "P-FUN-0918"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "先判断开口方向，再找顶点。",
+    "配方以后，平方的部分什么时候最小？",
+    "有取值范围时，还要比较两端的函数值。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0023",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "当 "
+      },
+      {
+       "type": "math",
+       "latex": "x"
+      },
+      {
+       "type": "text",
+       "text": " 在 0 到 5 之间（包括两端）时，函数 "
+      },
+      {
+       "type": "math",
+       "latex": "y=(x-3)^2-2"
+      },
+      {
+       "type": "text",
+       "text": " 的最大值是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000023"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U07-R-001",
+   "format": "single",
+   "answer": [
+    "B"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "S-FUN-0941"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "先用一个字母表示要求的量，再列出函数关系。",
+    "想一想自变量在实际问题里能取哪些值。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0024",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "用 20 米长的篱笆围一个长方形菜地，四面都用篱笆。一边长 "
+      },
+      {
+       "type": "math",
+       "latex": "x"
+      },
+      {
+       "type": "text",
+       "text": " 米，面积 "
+      },
+      {
+       "type": "math",
+       "latex": "S"
+      },
+      {
+       "type": "text",
+       "text": " 平方米，则"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "math",
+      "latex": "S=x(20-x)"
+     }
+    ],
+    "B": [
+     {
+      "type": "math",
+      "latex": "S=x(10-x)"
+     }
+    ],
+    "C": [
+     {
+      "type": "math",
+      "latex": "S=x(10+x)"
+     }
+    ],
+    "D": [
+     {
+      "type": "math",
+      "latex": "S=2x(10-x)"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000024"
+    ]
+   }
+  },
+  {
+   "id": "Q-SPR-QF-S1",
+   "format": "fill",
+   "answer": [
+    "25"
+   ],
+   "mainNodes": [
+    "P-FUN-0961",
+    "S-FUN-0964"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "先用一个字母表示要求的量，再列出函数关系。",
+    "想一想自变量在实际问题里能取哪些值。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0025",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "用 20 米长的篱笆围一个长方形菜地，四面都用篱笆。面积最大是多少平方米？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000025"
+    ]
+   }
+  },
+  {
+   "id": "Q-SPR-QF-S3",
+   "format": "fill",
+   "answer": [
+    "4"
+   ],
+   "mainNodes": [
+    "P-FUN-0918",
+    "S-FUN-0941"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "先用一个字母表示要求的量，再列出函数关系。",
+    "想一想自变量在实际问题里能取哪些值。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0026",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "把小球竖直向上抛出，"
+      },
+      {
+       "type": "math",
+       "latex": "t"
+      },
+      {
+       "type": "text",
+       "text": " 秒后的高度是 "
+      },
+      {
+       "type": "math",
+       "latex": "h=20t-5t^2"
+      },
+      {
+       "type": "text",
+       "text": " 米。小球抛出后几秒落回地面？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000026"
+    ]
+   }
+  },
+  {
+   "id": "Q-FUN-U09-P-002",
+   "format": "single",
+   "answer": [
+    "A"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    },
+    {
+     "key": "C"
+    },
+    {
+     "key": "D"
+    }
+   ],
+   "mainNodes": [
+    "S-FUN-0951"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "知道顶点时，设成顶点式更方便。",
+    "把已知点的坐标代进去，求出待定的系数。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0027",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线的顶点是 "
+      },
+      {
+       "type": "math",
+       "latex": "(1,2)"
+      },
+      {
+       "type": "text",
+       "text": "，并且经过点 "
+      },
+      {
+       "type": "math",
+       "latex": "(0,3)"
+      },
+      {
+       "type": "text",
+       "text": "，它的解析式是"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "math",
+      "latex": "y=(x-1)^2+2"
+     }
+    ],
+    "B": [
+     {
+      "type": "math",
+      "latex": "y=(x+1)^2+2"
+     }
+    ],
+    "C": [
+     {
+      "type": "math",
+      "latex": "y=-(x-1)^2+2"
+     }
+    ],
+    "D": [
+     {
+      "type": "math",
+      "latex": "y=2(x-1)^2+2"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000027"
+    ]
+   }
+  },
+  {
+   "id": "Q-SPR-QF-V1",
+   "format": "fill",
+   "answer": [
+    "3"
+   ],
+   "mainNodes": [
+    "C-FUN-0936",
+    "P-FUN-0918"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "D",
+   "estMinutes": 2,
+   "hintPath": [
+    "知道顶点时，设成顶点式更方便。",
+    "把已知点的坐标代进去，求出待定的系数。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0028",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=ax^2"
+      },
+      {
+       "type": "text",
+       "text": " 经过点 "
+      },
+      {
+       "type": "math",
+       "latex": "(2,12)"
+      },
+      {
+       "type": "text",
+       "text": "，"
+      },
+      {
+       "type": "math",
+       "latex": "a"
+      },
+      {
+       "type": "text",
+       "text": " 等于多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000028"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0001",
+   "format": "fill",
+   "answer": [
+    "3"
+   ],
+   "mainNodes": [
+    "P-FUN-0927"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "对称轴和一次项、二次项系数都有关系。",
+    "也可以先配方，再读出对称轴。",
+    "图象上纵坐标相同的两个点，关于对称轴对称。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0029",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2-6x+2"
+      },
+      {
+       "type": "text",
+       "text": " 的对称轴是直线 "
+      },
+      {
+       "type": "math",
+       "latex": "x="
+      },
+      {
+       "type": "text",
+       "text": " ____。"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000029"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0002",
+   "format": "fill",
+   "answer": [
+    "4"
+   ],
+   "mainNodes": [
+    "P-FUN-0927"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "对称轴和一次项、二次项系数都有关系。",
+    "也可以先配方，再读出对称轴。",
+    "图象上纵坐标相同的两个点，关于对称轴对称。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0030",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=-x^2+8x"
+      },
+      {
+       "type": "text",
+       "text": " 的对称轴是直线 "
+      },
+      {
+       "type": "math",
+       "latex": "x="
+      },
+      {
+       "type": "text",
+       "text": " ____。"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000030"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0003",
+   "format": "fill",
+   "answer": [
+    "4"
+   ],
+   "mainNodes": [
+    "P-FUN-0927"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "对称轴和一次项、二次项系数都有关系。",
+    "也可以先配方，再读出对称轴。",
+    "图象上纵坐标相同的两个点，关于对称轴对称。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0031",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线经过点 "
+      },
+      {
+       "type": "math",
+       "latex": "(1,5)"
+      },
+      {
+       "type": "text",
+       "text": " 和 "
+      },
+      {
+       "type": "math",
+       "latex": "(7,5)"
+      },
+      {
+       "type": "text",
+       "text": "，它的对称轴是直线 "
+      },
+      {
+       "type": "math",
+       "latex": "x="
+      },
+      {
+       "type": "text",
+       "text": " ____。"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000031"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0004",
+   "format": "fill",
+   "answer": [
+    "-1"
+   ],
+   "mainNodes": [
+    "P-FUN-0927"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "对称轴和一次项、二次项系数都有关系。",
+    "也可以先配方，再读出对称轴。",
+    "图象上纵坐标相同的两个点，关于对称轴对称。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0032",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=3x^2+6x+4"
+      },
+      {
+       "type": "text",
+       "text": " 的顶点横坐标是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000032"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0005",
+   "format": "fill",
+   "answer": [
+    "4"
+   ],
+   "mainNodes": [
+    "K-EQU-0913"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "先看看方程能不能因式分解，或者能不能直接开平方。",
+    "把它写成两个因式相乘等于零的样子，再分别令每个因式为零。",
+    "把求出的根代回原方程检验一遍。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0033",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "方程 "
+      },
+      {
+       "type": "math",
+       "latex": "x^2-7x+12=0"
+      },
+      {
+       "type": "text",
+       "text": " 较大的根是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000033"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0006",
+   "format": "fill",
+   "answer": [
+    "2"
+   ],
+   "mainNodes": [
+    "K-EQU-0913"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "先看看方程能不能因式分解，或者能不能直接开平方。",
+    "把它写成两个因式相乘等于零的样子，再分别令每个因式为零。",
+    "把求出的根代回原方程检验一遍。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0034",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "方程 "
+      },
+      {
+       "type": "math",
+       "latex": "x^2+3x-10=0"
+      },
+      {
+       "type": "text",
+       "text": " 的正根是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000034"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0007",
+   "format": "fill",
+   "answer": [
+    "-3"
+   ],
+   "mainNodes": [
+    "K-EQU-0913"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "先看看方程能不能因式分解，或者能不能直接开平方。",
+    "把它写成两个因式相乘等于零的样子，再分别令每个因式为零。",
+    "把求出的根代回原方程检验一遍。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0035",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "方程 "
+      },
+      {
+       "type": "math",
+       "latex": "2x^2=18"
+      },
+      {
+       "type": "text",
+       "text": " 的负根是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000035"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0008",
+   "format": "fill",
+   "answer": [
+    "4"
+   ],
+   "mainNodes": [
+    "K-EQU-0913"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "先看看方程能不能因式分解，或者能不能直接开平方。",
+    "把它写成两个因式相乘等于零的样子，再分别令每个因式为零。",
+    "把求出的根代回原方程检验一遍。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0036",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "方程 "
+      },
+      {
+       "type": "math",
+       "latex": "x^2-4x=0"
+      },
+      {
+       "type": "text",
+       "text": " 较大的根是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000036"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0009",
+   "format": "fill",
+   "answer": [
+    "5"
+   ],
+   "mainNodes": [
+    "S-FUN-0941"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "先判断开口方向，再找顶点。",
+    "配方以后，平方的部分什么时候最小？",
+    "有取值范围时，还要比较两端的函数值。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0037",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "函数 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2-4x+9"
+      },
+      {
+       "type": "text",
+       "text": " 的最小值是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000037"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0010",
+   "format": "fill",
+   "answer": [
+    "9"
+   ],
+   "mainNodes": [
+    "S-FUN-0941"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "先判断开口方向，再找顶点。",
+    "配方以后，平方的部分什么时候最小？",
+    "有取值范围时，还要比较两端的函数值。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0038",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "函数 "
+      },
+      {
+       "type": "math",
+       "latex": "y=-x^2+6x"
+      },
+      {
+       "type": "text",
+       "text": " 的最大值是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000038"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0011",
+   "format": "single",
+   "answer": [
+    "A"
+   ],
+   "options": [
+    {
+     "key": "A"
+    },
+    {
+     "key": "B"
+    }
+   ],
+   "mainNodes": [
+    "S-FUN-0941"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "先判断开口方向，再找顶点。",
+    "配方以后，平方的部分什么时候最小？",
+    "有取值范围时，还要比较两端的函数值。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0039",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "函数 "
+      },
+      {
+       "type": "math",
+       "latex": "y=2(x+1)^2-5"
+      },
+      {
+       "type": "text",
+       "text": " 有"
+      }
+     ]
+    }
+   ],
+   "option_content": {
+    "A": [
+     {
+      "type": "text",
+      "text": "最小值 "
+     },
+     {
+      "type": "math",
+      "latex": "-5"
+     }
+    ],
+    "B": [
+     {
+      "type": "text",
+      "text": "最大值 "
+     },
+     {
+      "type": "math",
+      "latex": "-5"
+     }
+    ]
+   },
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000039"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0012",
+   "format": "fill",
+   "answer": [
+    "-9"
+   ],
+   "mainNodes": [
+    "S-FUN-0941"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "先判断开口方向，再找顶点。",
+    "配方以后，平方的部分什么时候最小？",
+    "有取值范围时，还要比较两端的函数值。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0040",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "函数 "
+      },
+      {
+       "type": "math",
+       "latex": "y=(x-2)(x-8)"
+      },
+      {
+       "type": "text",
+       "text": " 的最小值是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000040"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0014",
+   "format": "fill",
+   "answer": [
+    "5"
+   ],
+   "mainNodes": [
+    "K-FUN-0920"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "顶点式里，括号内的符号要特别留意。",
+    "令括号里的式子等于零，就能找到顶点的横坐标。",
+    "平移时，左右变的是括号里面，上下变的是括号外面。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0041",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=-3(x-5)^2+2"
+      },
+      {
+       "type": "text",
+       "text": " 的顶点横坐标是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000041"
+    ]
+   }
+  },
+  {
+   "id": "SYNP-0015",
+   "format": "fill",
+   "answer": [
+    "-6"
+   ],
+   "mainNodes": [
+    "K-FUN-0920"
+   ],
+   "reviewStatus": "Q2",
+   "usage": "L",
+   "estMinutes": 2,
+   "hintPath": [
+    "顶点式里，括号内的符号要特别留意。",
+    "令括号里的式子等于零，就能找到顶点的横坐标。",
+    "平移时，左右变的是括号里面，上下变的是括号外面。"
+   ],
+   "admission": "admitted",
+   "source": {
+    "source_ref": "SYN-TRIAL-0042",
+    "source_type": "self_authored",
+    "license_status": "cleared"
+   },
+   "stem": [
+    {
+     "type": "paragraph",
+     "runs": [
+      {
+       "type": "text",
+       "text": "把抛物线 "
+      },
+      {
+       "type": "math",
+       "latex": "y=x^2"
+      },
+      {
+       "type": "text",
+       "text": " 向下平移 6 个单位，新抛物线的顶点纵坐标是多少？"
+      }
+     ]
+    }
+   ],
+   "admission_review": {
+    "review_level": "Q2",
+    "review_ids": [
+     "4a000000-0000-4000-8000-000000000042"
+    ]
+   }
+  }
+ ],
+ "legacy_commit": "0ed2fe45b13248737df47f1614b205e727ce29c6",
+ "nodes": [
+  {
+   "board": "函数",
+   "cluster": "FUN-CON",
+   "id": "C-FUN-0909",
+   "kind": "C"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-VTX",
+   "id": "C-FUN-0936",
+   "kind": "C"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-DET",
+   "id": "C-FUN-0956",
+   "kind": "C"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-MOD",
+   "id": "C-FUN-GEO",
+   "kind": "C"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-MOD",
+   "id": "C-FUN-OPT",
+   "kind": "C"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-MOD",
+   "id": "C-FUN-RNG",
+   "kind": "C"
+  },
+  {
+   "board": "方程与不等式",
+   "cluster": "EQU-COM",
+   "id": "K-EQU-0913",
+   "kind": "K"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-CON",
+   "id": "K-FUN-0907",
+   "kind": "K"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-VTX",
+   "id": "K-FUN-0920",
+   "kind": "K"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-VTX",
+   "id": "K-FUN-0925",
+   "kind": "K"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-MOD",
+   "id": "MD-FUN-0980",
+   "kind": "M"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-MOD",
+   "id": "MD-FUN-0982",
+   "kind": "M"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-MOD",
+   "id": "MD-FUN-0983",
+   "kind": "M"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-GRA",
+   "id": "P-FUN-0915",
+   "kind": "P"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-GRA",
+   "id": "P-FUN-0917",
+   "kind": "P"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-GRA",
+   "id": "P-FUN-0918",
+   "kind": "P"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-VTX",
+   "id": "P-FUN-0927",
+   "kind": "P"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-VTX",
+   "id": "P-FUN-0931",
+   "kind": "P"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-EQU",
+   "id": "P-FUN-0961",
+   "kind": "P"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-EQU",
+   "id": "P-FUN-0962",
+   "kind": "P"
+  },
+  {
+   "board": "方程与不等式",
+   "cluster": "EQU-COM",
+   "id": "S-EQU-0915",
+   "kind": "S"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-VTX",
+   "id": "S-FUN-0934",
+   "kind": "S"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-GEN",
+   "id": "S-FUN-0941",
+   "kind": "S"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-DET",
+   "id": "S-FUN-0951",
+   "kind": "S"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-DET",
+   "id": "S-FUN-0952",
+   "kind": "S"
+  },
+  {
+   "board": "函数",
+   "cluster": "FUN-EQU",
+   "id": "S-FUN-0964",
+   "kind": "S"
+  }
+ ],
+ "pack_name": "aya-trial",
+ "pack_version": "0.3.0-0ed2fe4.da9163d72",
+ "skill_links": {
+  "map_ref": null,
+  "links": []
+ },
+ "traps": []
+}

@@ -41,8 +41,6 @@ export const TODAY = {
 export const SUBJECTS = {
   title: '科目',
   enter: (name: string) => `进入${name}`,
-  comingTitle: '即将开放',
-  comingBody: '这一科还在准备中，可以先回到星图或今日。',
   backToStarMap: '回到星图',
   starSky: (name: string) => `${name}星空`,
   todayTasks: '今天的任务',
@@ -838,7 +836,7 @@ export const ALL_TRUST_COPY: string[] = [
 export const ALL_SHELL_COPY: string[] = [
   ...Object.values(NAV), ...Object.values(SUBJECT_LABEL), ...Object.values(TASK_KIND), ...Object.values(CONTENT_RATIONALE),
   ...Object.values(CONFIDENCE_BAND), TODAY.title, TODAY.noSubjects, TODAY.notInGrade, TODAY.nothingToday, TODAY.minutes(10), TODAY.neutralTitle('math'),
-  TODAY.rationaleLabel, SUBJECTS.title, SUBJECTS.enter('数学'), SUBJECTS.comingTitle, SUBJECTS.comingBody, SUBJECTS.backToStarMap,
+  TODAY.rationaleLabel, SUBJECTS.title, SUBJECTS.enter('数学'), SUBJECTS.backToStarMap,
   SUBJECTS.starSky('数学'), SUBJECTS.todayTasks, SUBJECTS.notEnrolled,
   ...Object.values(STAR_MAP_V1),  // STAR_DISPLAY_V1 不在这里：状态词只能出现在 data-claim-id 内（禁语等扫描在 tests/shell.test.ts 另列）
   BALANCE.heading, BALANCE.trialDaysLeft(14), BALANCE.trialDaysLeft(0), BALANCE.trialAfter(3), BALANCE.retained(3), BALANCE.aiUnavailable,
