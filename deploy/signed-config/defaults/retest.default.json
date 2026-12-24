@@ -1,0 +1,12 @@
+{
+  "format": "starbuddy-retest-config/1",
+  "synthetic": false,
+  "signed_by": null,
+  "signed_at": null,
+  "subjects_enabled": ["aya", "zhixing"],
+  "ticket_ttl_minutes": 60,
+  "queue_cap": 10,
+  "verify_items_per_task": 2,
+  "followup_enabled": false,
+  "followup_after_days": null
+}

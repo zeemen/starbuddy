@@ -4,6 +4,16 @@ staging 上学习服务、洞察服务、调度器只认**签字**配置：合�
 这个目录给每份签字配置一个**骨架**：只有结构和键，取值全部留空，由教研、产品、SIE 负责人填写并签字。填完即可放进 k8s Secret
 `starbuddy-signed-config`（挂载在 `/run/config`，见 `deploy/k8s/staging.yaml` 与首次部署手册 4.1）。
 
+**默认版已经填好（v3.0 计划 T3）**：`defaults/` 里是十份配置与判断模板的默认取值，签字栏留空，依据见
+[`specs/t3-default-configs/spec.md`](../../specs/t3-default-configs/spec.md)。没有不同意见时不必从骨架填起，批准人运行：
+
+```bash
+python3 deploy/signed-config/prepare.py --by "<签字人姓名或角色>" --at 2026-12-25T10:00:00+08:00 --out <仓库外的新目录>
+```
+
+它写上签字、逐份核对、列出 SHA-256，并生成模板登记用的 `claim-templates.sql`。签字必须由批准人给出，没有缺省值。
+要改取值，先改 `defaults/` 并升版本号（经 PR），再重新生成。
+
 - **空值不是建议值。** 各服务仓库里的合成配置（`*.synthetic.json`、代码里的 `SYNTHETIC`）只是测试占位，里面的数字也不是建议值，填写时不要照抄。
 - 骨架文件名是 `*.skeleton.*`，没有任何服务会读它们。填好后**另存**为右列的文件名（`*.signed.*`），不要改骨架本身。
 - **签字版只存在 OOS 加密参数里，仓库不留**（2026-12-04 决定，核对表 D5）。`.gitignore` 忽略 `*.signed.json`、`*.signed.yaml`，

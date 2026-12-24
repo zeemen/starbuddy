@@ -1,0 +1,44 @@
+{
+  "$comment": "v3.0 计划 T3 的默认值，未签字；正式环境不会直接用它，签字见 deploy/signed-config/README.md，取值依据见 specs/t3-default-configs/spec.md。",
+  "schema_version": "kge-profile-check/0.1",
+  "synthetic": false,
+  "signed_by": "",
+  "signed_at": "",
+  "degree_words": {
+    "尚不稳定": 1,
+    "有待巩固": 1,
+    "薄弱": 2,
+    "很薄弱": 3,
+    "明显薄弱": 3
+  },
+  "template_degrees": {
+    "math.node_mastery": 0,
+    "math.node_transfer": 0
+  },
+  "conclusion_words": [
+    "掌握",
+    "稳定",
+    "熟练",
+    "进步",
+    "优秀",
+    "扎实"
+  ],
+  "template_conclusions": {
+    "math.node_mastery": [],
+    "math.node_transfer": []
+  },
+  "connective_phrases": [
+    "这周的验证结果：",
+    "这周在练的内容：",
+    "接下来的安排：",
+    "这周的变化：",
+    "还需要继续练的内容：",
+    "家里可以这样配合：",
+    "考试预测："
+  ],
+  "persona_terms": [
+    "点点",
+    "阿鸦",
+    "妙笔"
+  ]
+}

@@ -418,6 +418,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
      ```
      python3 docs/design/sie/sie_lexicon.py "<结论文本>"
      ```
+   - **默认文本**：`deploy/signed-config/defaults/claim-templates.default.json`；`deploy/signed-config/prepare.py` 会由它生成下面用的 `claim-templates.sql`，不用手写。
    - **登记**（文件放跳板的计划目录、不进仓库，与签字配置同样处理（核对表 D5）；登记后以 `insight.claim_template` 表本身为准；文件里只有模板，不含任何学生数据）：
      ```
      INSERT INTO insight.claim_template (template_key, version, target_type, max_visibility, max_ttl, text_template, status, reviewed_by, reviewed_at)

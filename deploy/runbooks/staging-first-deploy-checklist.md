@@ -161,7 +161,8 @@ tfvars 必填项（取值不写在这里）：
 
 ## 七、签字配置（`starbuddy-signed-config`）
 
-骨架、逐字段说明与核对脚本：[`deploy/signed-config/README.md`](../signed-config/README.md)。填好后先跑
+骨架、逐字段说明与核对脚本：[`deploy/signed-config/README.md`](../signed-config/README.md)。默认取值已填好（`deploy/signed-config/defaults/`），
+批准后用 `prepare.py` 一次生成全部签字版。填好后先跑
 `python3 deploy/signed-config/check.py <文件>`，每份都是“通过（已签字）”才放进 OOS。
 
 | 文件 | 骨架 | 签字人（建议） | 未签字时 | 状态 |
