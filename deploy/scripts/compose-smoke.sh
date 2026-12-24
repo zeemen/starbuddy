@@ -23,8 +23,7 @@ fail() { echo "compose-smoke: 失败（$1）"; "${COMPOSE[@]}" ps; "${COMPOSE[@]
 
 "${COMPOSE[@]}" up -d --wait --wait-timeout 300 db knowledge learning adapter-aya adapter-zhixing adapter-wenli insight review-console bff web \
   || fail "全栈没有在 300 秒内全部健康"
-"${COMPOSE[@]}" exec -T -e PGOPTIONS='-c starbuddy.allow_synthetic_seed=on' db \
-  psql -X -q -v ON_ERROR_STOP=1 -U postgres -d starbuddy_local -f /repo/db/seeds/dev/auth-synthetic.sql >/dev/null || fail "合成种子"
+SB_COMPOSE_FILES=local-test.yaml bash "$ROOT/deploy/compose/local-init/seed-synthetic.sh" base || fail "合成种子"
 
 # 在学习服务容器里（同一网络命名空间）经回环走查 BFF；验证码从 BFF 的捕获桩文件读（只在 test 模式存在）
 "${COMPOSE[@]}" exec -T learning python -I - <<'PY' || fail "走查"

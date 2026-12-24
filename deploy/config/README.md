@@ -101,6 +101,10 @@ learning-internal v1 已于 2026-10-20 签字为 1.1.0（specs/launch-lt04-learn
 `DEPLOY_BUILD=1` 时另加镜像构建（需要能拉到基础镜像）与 `deploy/scripts/compose-smoke.sh` 本机合成全栈冒烟。
 `make iac-validate`：terraform validate、tflint、checkov、tfsec（工具在时才跑，不联网下载；缺失时跳过，严格模式失败；不接进 check）。
 
+**本机试用环境**（2026-12-23）：`bash deploy/scripts/trial.sh up` 一条命令起全栈并灌合成家庭，浏览器打开 `http://127.0.0.1:3000/login`；
+`trial.sh code <号码>` 取验证码，`trial.sh accounts` 列账号，`trial.sh down` 停掉并清空。只需要 Docker；首次要下载基础镜像并构建。
+仍是 test 模式、全部合成数据、只发布到本机回环。计量时钟从当天 10:00 起走，连续开 12 小时后会进入 22:00 的休息时段，重新 `up` 即可。
+
 ## 7. 模型供应商（LT-02，`specs/launch-lt02-model-provider` 决定记录 2026-10-21）
 仓库里只有变量名与占位：路由表 `services/learning/config/model_routes.yaml` 的 staging 节登记阿里云百炼（`bailian`，主）与火山方舟
 （`ark`，备，含方舟托管的 DeepSeek），`whitelist: pending`；`docs/compliance/vendors.md` 两家状态“待开通 / 待登记”。

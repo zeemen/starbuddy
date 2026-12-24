@@ -12,3 +12,4 @@ node_modules/
 *.signed.json
 *.signed.yaml
 *.signed.yml
+deploy/compose/.trial/

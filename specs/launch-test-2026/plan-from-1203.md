@@ -1,6 +1,8 @@
 # 后续开发计划（2026-12-03 起，草案，待人确认）
 
-依据：`docs/plan/开发计划-v2.0.html`（阶段 0 与 2027 年 1–7 月月度计划）、本目录 `spec.md`（2026-10-19 重排与决定记录）、`todo-by-owner.md`、
+> 2026-12-23：已被 `docs/plan/开发计划-v3.0-AI工作流.md` 取代，只供追溯。
+
+依据：`docs/archive/开发计划-v2.0（已被v3.0取代）.html`（阶段 0 与 2027 年 1–7 月月度计划）、本目录 `spec.md`（2026-10-19 重排与决定记录）、`todo-by-owner.md`、
 `docs/gates/gate-0-evidence.md`（11-30 取证）、`docs/gates/w13-debt-and-decisions.md`（11-30 阻断级核对）、`deploy/flags/staging.yaml`。
 本文件只排计划、不做决定；“建议”都要人确认后才执行。
 
