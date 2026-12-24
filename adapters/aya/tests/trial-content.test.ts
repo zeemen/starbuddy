@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { gradeAnswer } from "../src/core/grading.ts";
 import { loadPackFrom } from "../src/content.ts";
 import { loadLessonsFrom } from "../src/lessons.ts";
@@ -9,7 +10,7 @@ import { hintTexts } from "../src/pack/hint-scan.ts";
 import { realPack } from "./helpers.ts";
 
 const dir = new URL("../../../deploy/compose/trial-content/", import.meta.url);
-const path = (n: string) => new URL(n, dir).pathname;
+const path = (n: string) => fileURLToPath(new URL(n, dir));
 const read = (u: URL) => JSON.parse(readFileSync(u, "utf8"));
 const loaded = loadPackFrom({ packPath: path("aya-pack.synthetic.json"), candidateAllowed: true });
 const items = loaded.pack.items;
