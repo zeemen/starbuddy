@@ -544,6 +544,13 @@ export const PRACTICE = {
   resultHeading: '这次作答',
   pendingReview: '等待复核',
   itemUnavailable: '这一条暂时没有可练的题',
+  // 再练提示（specs/t5-tutoring 第二节）：提示原文来自内容包，这里只有按钮与状态
+  hint: '要提示',
+  hintMore: '再要一级提示',
+  hintHeading: '提示',
+  hintWithheld: '这一级没有提示，先自己试试',
+  hintEnd: '这道题没有更多提示了',
+  hintFailed: '提示暂时拿不到，可以先自己试试',
 } as const;
 
 /** 条目来源（wrong / hint_followup → 来源）：只说来自哪里，不说对错（待人确认：是否算关于学生的陈述） */

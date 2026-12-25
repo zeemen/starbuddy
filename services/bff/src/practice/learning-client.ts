@@ -10,6 +10,9 @@ export type PracticeOutcome<T> = DiagOutcome<T>;
 export interface PracticeLearning {
   queue(studentRef: string, subject: string, timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
   next(studentRef: string, subject: string, entryId: string, timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
+  /** 再练提示（specs/t5-tutoring 第二节）：重发同一级是重看，不会多记一级，所以结果未知可以重试 */
+  hint(studentRef: string, subject: string,
+       body: { ticket: string; level: number; idempotency_key: string; usage_id: string }, timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
   answer(studentRef: string, subject: string,
          body: { ticket: string; answer: unknown; idempotency_key: string; usage_id: string }, timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
 }
@@ -50,6 +53,8 @@ export function httpPracticeLearning(opts: HttpPracticeOptions): PracticeLearnin
   return {
     queue: (student_ref, subject, t) => call('queue', { student_ref, subject }, t),
     next: (student_ref, subject, entry_id, t) => call('next', { student_ref, subject, entry_id }, t),
+    hint: (student_ref, subject, b, t) => call('hint', { student_ref, subject, ticket: b.ticket, level: b.level,
+                                                         idempotency_key: b.idempotency_key, usage_id: b.usage_id }, t),
     answer: (student_ref, subject, b, t) => call('answer', { student_ref, subject, ticket: b.ticket, answer: b.answer,
                                                              idempotency_key: b.idempotency_key, usage_id: b.usage_id }, t),
   };

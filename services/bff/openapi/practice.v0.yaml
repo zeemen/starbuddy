@@ -7,7 +7,7 @@ info:
   version: 0.1.0
   description: >
     学生本人的错题再练：一科的错题条目列表、为一个开着的条目取一道再练题、提交作答。
-    挂在功能开关 practice 上，默认关闭：关闭时三条路由都不注册，与表外路径同一个 404（STARBUDDY_PRACTICE=practice，只在 dev / test）。
+    挂在功能开关 practice 上，默认关闭：关闭时四条路由都不注册，与表外路径同一个 404（STARBUDDY_PRACTICE=practice，只在 dev / test）。
     只认学生本人（x-sb-auth: student）：家长会话在任何查询之前 403（家长看不到再练列表，spec 待人确认 #10）；
     兄妹、另一户学生、不存在的学生、路径参数不合法一律同一个 404（x-sb-not-self: 404），越权请求不到达学习服务、不计次。
     学科码 {subject} 用前端学科码：math（阿鸦）、politics（知行）、chinese（文砺，学习服务默认不开，回 404）；其余学科码 404。
@@ -32,7 +32,7 @@ info:
     宵禁（platform.meter_guard_status 的 in_curfew，与诊断同一口径）：取题与作答 402 QUOTA_UNAVAILABLE reason = curfew，不计次、不调学习服务；列表不挡。
     学习服务调用在结果未知时由 BFF 重试，整体总时限 45 秒；确定性拒绝不重试，回 503 PRACTICE_UNAVAILABLE。
     身份只来自会话（请求头 x-sb-session）；改变状态的请求另要 Origin 等于壳的来源、带与会话绑定的 x-csrf-token（见 shell.v0.yaml）。
-    限流：三条路由按每会话桶 practice.session.minute（config/auth.json，每分钟 60 次）。请求体上限 16 KB。
+    限流：四条路由按每会话桶 practice.session.minute（config/auth.json，每分钟 60 次）。请求体上限 16 KB。
 servers:
   - url: http://127.0.0.1:8787
 paths:
@@ -101,6 +101,47 @@ paths:
         '409': { description: PRACTICE_NOT_DUE（条目在等下一轮、已闭环或做满）；学习服务的其他 409 回 503 PRACTICE_UNAVAILABLE, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '429': { $ref: '#/components/responses/Problem' }
         '503': { description: PRACTICE_UNAVAILABLE（确定失败，不必重试）、UPSTREAM_UNAVAILABLE（可重试）、SUBJECT_BUSY（分学科并发闸门被拒，带 retry-after，稍后重试）,
+                 headers: { retry-after: { description: 只在 SUBJECT_BUSY 时有：建议多少秒后重试, schema: { type: integer, minimum: 1 } } },
+                 content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /bff/v0/students/{student_id}/practice/{subject}/hint:
+    parameters:
+      - $ref: '#/components/parameters/StudentId'
+      - $ref: '#/components/parameters/Subject'
+      - $ref: '#/components/parameters/Session'
+    post:
+      x-sb-auth: student
+      x-sb-rate-buckets: [practice.session.minute]
+      x-sb-not-self: 404
+      operationId: hintPractice
+      description: >
+        要下一级提示，或重看已要过的级别（specs/t5-tutoring 第二节）。只有取题响应带 hints = true 的题能要。不计次、不调模型。
+        原文来自内容包；看到第几级由学习服务记录，作答时如实上报，前端不报等级。作答提交之后这张票据不再给提示。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HintInput' }
+      responses:
+        '200':
+          description: 提示原文，或这一级没有提示
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HintResult' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '402':
+          description: 宵禁（reason = curfew）；不调学习服务
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/QuotaProblem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: HINT_SKIPPED（跳级：先要前一级）、TICKET_USED（已经作答过）、PRACTICE_NOT_DUE, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '410': { description: TICKET_EXPIRED, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+        '422': { description: INVALID（请求体不合格）、TICKET_INVALID, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { description: PRACTICE_UNAVAILABLE（这道题现在拿不到提示）、UPSTREAM_UNAVAILABLE（可重试，不会多记一级）、SUBJECT_BUSY（带 retry-after）,
                  headers: { retry-after: { description: 只在 SUBJECT_BUSY 时有：建议多少秒后重试, schema: { type: integer, minimum: 1 } } },
                  content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /bff/v0/students/{student_id}/practice/{subject}/answer:
@@ -234,8 +275,25 @@ components:
               properties:
                 stem: { type: array, minItems: 1, maxItems: 20, items: { type: object } }
                 options: { type: array, maxItems: 10, items: { type: object } }
+        hints: { const: true, description: 这道题能要提示；不能时不带这个键 }
         ticket: { type: string, pattern: '^sbp1\.[A-Za-z0-9_-]+$', maxLength: 2400, description: 不透明票据（含 BFF 生成的幂等键），作答时原样带回；重试用同一张 }
         expires_at: { type: string, format: date-time }
+    HintInput:
+      type: object
+      additionalProperties: false
+      required: [ticket, level]
+      properties:
+        ticket: { type: string, pattern: '^sbp1\.[A-Za-z0-9_-]+$', maxLength: 2400 }
+        level: { type: integer, minimum: 0, maximum: 3, description: 要看第几级：从 0 开始，一次一级 }
+    HintResult:
+      type: object
+      additionalProperties: false
+      required: [status, level, next_level]
+      properties:
+        status: { enum: [given, withheld, none], description: given 给出原文；withheld 这一级没有给（不算看过提示）；none 这道题没有更多提示 }
+        level: { type: integer, minimum: 0, maximum: 3 }
+        next_level: { type: [integer, 'null'], minimum: 1, maximum: 3, description: 还能要的下一级；没有就是空 }
+        text: { type: string, maxLength: 4000, description: 提示原文（只在 given 时有；$…$ 之间是公式） }
     NextUnavailable:
       type: object
       additionalProperties: false
@@ -291,7 +349,7 @@ components:
         code:
           enum: [UNAUTHENTICATED, FORBIDDEN, CSRF, NOT_FOUND, METHOD_NOT_ALLOWED, TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, INVALID, TOO_MANY_REQUESTS,
                  INTERNAL, IDEMPOTENCY_KEY_REUSED, PRACTICE_UNAVAILABLE, UPSTREAM_UNAVAILABLE, TICKET_INVALID, TICKET_EXPIRED, INVALID_ANSWER,
-                 PRACTICE_NOT_DUE, TICKET_USED, KEY_SEALED, QUOTA_UNAVAILABLE, SUBJECT_BUSY, TEST_EXITED]
+                 PRACTICE_NOT_DUE, TICKET_USED, HINT_SKIPPED, KEY_SEALED, QUOTA_UNAVAILABLE, SUBJECT_BUSY, TEST_EXITED]
           description: >
             SUBJECT_BUSY（503，PLT-16 分学科并发闸门，开关 STARBUDDY_SUBJECT_GATE 缺省关）：取题、作答在这一科已满且排队已满或排队超时、
             本学生在这一科已到上限；闸门在计次之前，本次请求没有新增计量、没有调学习服务，之前已计次的同一张票据重试不再计（且绕过闸门）；

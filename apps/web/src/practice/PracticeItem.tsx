@@ -15,6 +15,7 @@ import { RichParagraphs, RichRuns } from '../shell/RichItem.tsx';
 import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';
 import { TextAnswer, TextStem } from './TextAnswer.tsx';
+import { HintLadder } from './HintLadder.tsx';
 import { answerPracticeAction, nextPracticeAction } from './actions.ts';
 import { cooldownMs } from '../lib/retry-after.ts';
 import { useCooldown } from './use-cooldown.ts';
@@ -144,6 +145,11 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
               })}
             </fieldset>
           )}
+          {ready.hints ? (
+            // 提交过一次（结果未知、限流）之后不再要提示：学习服务那边这次作答可能已经收下
+            <HintLadder key={ready.ticket} csrf={csrf} student={student} subject={subject} ticket={ready.ticket} disabled={busy || locked}
+                        onStop={(e) => { setMessage(''); setError(e); if (!needsNewItem(e)) setPhase('stopped'); }} />
+          ) : null}
           <p className="diagnosis-actions">
             {error && needsNewItem(error) ? (
               <button type="button" onClick={() => void load()} data-testid="practice-new-item">{C.newItem}</button>

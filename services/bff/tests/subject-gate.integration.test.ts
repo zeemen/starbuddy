@@ -59,6 +59,10 @@ describe('分学科并发闸门（BFF 路由集成）', { skip: HAS_DB ? false :
     `${kind}.${Buffer.from(JSON.stringify({ student, n: randomUUID() })).toString('base64url')}.c2ln`;
 
   const practice: PracticeLearning = {
+    async hint(student, subject, body) {
+      return (await record('practice.hint', subject, student)) ?? { kind: 'ok', status: 200, replayed: false,
+        body: { status: 'given', level: body.level, next_level: body.level + 1, text: '（合成）提示' } };
+    },
     async queue(student, subject) {
       return (await record('practice.queue', subject, student)) ?? { kind: 'ok', status: 200, replayed: false, body: { subject, entries: [] } };
     },

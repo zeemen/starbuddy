@@ -58,7 +58,9 @@ interface Entry {
   waiting_reason?: 'round_delay' | 'pending_review';
   /** 剧本；review：简答作答判分待复核，条目变 waiting / pending_review */
   play: { format?: Format; correct?: string[]; next?: 'ready' | 'unavailable' | 'error501'; nextReason?: string;
-          answer?: 'grade' | 'pending' | 'not_due' | 'flaky' | 'review'; ttlMs?: number };
+          answer?: 'grade' | 'pending' | 'not_due' | 'flaky' | 'review'; ttlMs?: number;
+          /** 再练提示（specs/t5-tutoring）：按级给原文；null = 这一级含答案、没有给；数组之后的级别 = 没有更多提示。不设 = 这道题不能要提示 */
+          hints?: (string | null)[] };
 }
 /** 道法简答的合成题面（材料与设问两段，字数上限 300） */
 const ZX_TEXT_ITEM = (node: string) => ({ format: 'text', stem: `【合成材料】${node} 的一段合成材料。\n【合成设问】结合材料，说说你的看法。`, max_length: 300 });
@@ -71,6 +73,9 @@ function entry(n: string, node: string, status: Status, play: Entry['play'], ext
            next_round_at: null, empty_reason: null, play, ...extra };
 }
 
+/** 三级合成提示：第 0 级带公式，第 1 级没有给，第 2 级之后没有更多 */
+const HINTS = ['【合成提示】先看 $x^2+1$ 里的 $x$。', null, '【合成提示】再把两边同时减 $\\dfrac{1}{2}$。'];
+
 const STATE: Record<string, Entry[]> = {
   [P1]: [
     // 102、103 与复测 404 用合成数学地图 0.9.0（已发布，db/seeds/dev/star-map-v1-synthetic.sql）里的节点：列表显示节点名；其余不在任何地图里，显示编号
@@ -80,7 +85,7 @@ const STATE: Record<string, Entry[]> = {
     entry('103', 'MATH.SV1A.T1.N003', 'closed', {}, { cognitive_level: 'understand' }),
     entry('104', 'MATH.SYN.P1.N4', 'exhausted', {}, { round: 3 }),
     entry('105', 'MATH.SYN.P1.N5', 'unavailable', {}, { empty_reason: 'no_admitted_candidate', cognitive_level: 'know' }),
-    entry('106', 'MATH.SYN.P1.N6', 'due', { format: 'fill', next: 'ready', answer: 'pending' }, { source: 'hint_followup', cognitive_level: 'synthesize' }),
+    entry('106', 'MATH.SYN.P1.N6', 'due', { format: 'fill', next: 'ready', answer: 'pending', hints: HINTS }, { source: 'hint_followup', cognitive_level: 'synthesize' }),
     entry('107', 'MATH.SYN.P1.N7', 'due', { format: 'multi', correct: ['A', 'C'], next: 'ready', answer: 'not_due' }),
     entry('108', 'MATH.SYN.P1.N8', 'due', { format: 'single', correct: ['A'], next: 'ready', answer: 'grade', ttlMs: 10_000 }),
     entry('109', 'MATH.SYN.P1.N9', 'due', { next: 'error501' }),
@@ -169,9 +174,29 @@ function next(b: Record<string, unknown>) {
       status: 'ready', entry_id: e.entry_id, round: e.round, item_ref: `aya:item-SYN-${e.entry_id.slice(-3)}-var`,
       item: format === 'text' ? ZX_TEXT_ITEM(e.node_id)
         : { format, stem: `【合成题面】${e.node_id} 的一道同类占位题`, ...(format === 'fill' ? {} : { options: OPTIONS }) },
-      ticket, expires_at: new Date(expiresAt).toISOString(), same_family_only: false,
+      ticket, expires_at: new Date(expiresAt).toISOString(), same_family_only: false, ...(e.play.hints ? { hints: true } : {}),
     },
   };
+}
+
+/** 看到第几级（学生 + 条目）：真实服务按学生 × 题目落库；桩只核对页面一级一级地要，没有跳级 */
+const HINTED = new Map<string, number>();
+function hint(b: Record<string, unknown>) {
+  if (!exact(b, ['student_ref', 'subject', 'ticket', 'level', 'idempotency_key', 'usage_id'])) return problem(400, 'INVALID_REQUEST');
+  const bad = subjectCheck(b);
+  if (bad) return bad;
+  const t = typeof b['ticket'] === 'string' ? TICKETS.get(b['ticket']) : undefined;
+  if (!t || t.student !== b['student_ref'] || t.subject !== b['subject']) return problem(403, 'TICKET_INVALID');
+  if (KEYS.has(String(b['idempotency_key']))) return problem(409, 'TICKET_USED');
+  const hints = entriesOf(b).find((x) => x.entry_id === t.entry)?.play.hints;
+  const level = b['level'] as number;
+  if (!hints) return problem(501, 'HINT_UNAVAILABLE');
+  const seen = `${t.student}:${t.entry}`;
+  if (level > (HINTED.get(seen) ?? -1) + 1) return problem(409, 'HINT_SKIPPED');
+  if (level >= hints.length) return { status: 200, body: { status: 'none', level, next_level: null } };
+  HINTED.set(seen, Math.max(level, HINTED.get(seen) ?? -1));
+  const text = hints[level]!;
+  return { status: 200, body: { status: text === null ? 'withheld' : 'given', level, next_level: level < 3 ? level + 1 : null, ...(text === null ? {} : { text }) } };
 }
 
 function answer(b: Record<string, unknown>) {
@@ -527,7 +552,7 @@ function entryIntent(b: Record<string, unknown>): { status: number; body: unknow
 const SLOW_ANSWER = 'SLOW-SYN';
 const SLOW_MS = 5_000;  // 比过程状态显示秒数的 3 秒阈值长（specs/process-status），也够第二页在占位期间被拒
 const DIAG_BASE = '/internal/v1/diagnosis/sessions';
-const PRACTICE_PATHS = ['/internal/v1/practice/queue', '/internal/v1/practice/next', '/internal/v1/practice/answer'];
+const PRACTICE_PATHS = ['/internal/v1/practice/queue', '/internal/v1/practice/next', '/internal/v1/practice/answer', '/internal/v1/practice/hint'];
 const RETEST_PATHS = ['/internal/v1/retest/queue', '/internal/v1/retest/next', '/internal/v1/retest/answer', '/internal/v1/retest/check',
                       '/internal/v1/retest/replay'];
 
@@ -574,7 +599,7 @@ createServer((req, res) => {
       const given = b && typeof b['answer'] === 'object' && b['answer'] !== null ? (b['answer'] as Record<string, unknown>)['text'] : undefined;
       if (path === '/internal/v1/practice/answer' && given === SLOW_ANSWER) await new Promise((r) => setTimeout(r, SLOW_MS));
       out = !b ? problem(400, 'INVALID_REQUEST')
-        : path.endsWith('/check') ? rcheck(b) : path.endsWith('/replay') ? rreplay(b)
+        : path.endsWith('/hint') ? hint(b) : path.endsWith('/check') ? rcheck(b) : path.endsWith('/replay') ? rreplay(b)
         : path.endsWith('/queue') ? (retest ? rqueue(b) : queue(b)) : path.endsWith('/next') ? (retest ? rnext(b) : next(b)) : (retest ? ranswer(b) : answer(b));
     }
     const headers: Record<string, string> = { 'content-type': out.status === 200 ? 'application/json' : 'application/problem+json' };

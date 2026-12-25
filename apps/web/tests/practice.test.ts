@@ -18,7 +18,7 @@ import {
 } from '../src/shell/copy.ts';
 import { isPracticeSubject, PRACTICE_SUBJECTS, practiceEnabled } from '../src/practice/features.ts';
 import {
-  AFTER_STATUSES, ENTRY_STATUSES, keepsTicket, LEVELS, needsNewItem, pickAnswer, pickNodeName, pickNext, pickQueue, resubmitsSnapshot, shanghaiMinute, uiError, VERDICTS,
+  AFTER_STATUSES, ENTRY_STATUSES, keepsTicket, LEVELS, needsNewItem, stopsItem, pickAnswer, pickNodeName, pickHint, pickNext, pickQueue, resubmitsSnapshot, shanghaiMinute, uiError, VERDICTS,
   type UiError,
 } from '../src/practice/view.ts';
 
@@ -73,6 +73,7 @@ test('开关关时 BFF 客户端不发任何请求（按 404 返回）；打开�
     assert.deepEqual(await api.fetchPracticeQueue(s, S, 'math'), OFF);
     assert.deepEqual(await api.nextPracticeItem(s, S, 'math', E1), OFF);
     assert.deepEqual(await api.answerPractice(s, S, 'math', TICKET, { choice: ['A'] }), OFF);
+    assert.deepEqual(await api.hintPractice(s, S, 'math', TICKET, 0), OFF);
     process.env['STARBUDDY_ENV'] = 'pilot';
     process.env['STARBUDDY_PRACTICE'] = 'practice';
     assert.deepEqual(await api.fetchPracticeQueue(s, S, 'math'), OFF, 'pilot 以上开关一律关（LT-01 起 staging 可开）');
@@ -97,6 +98,7 @@ test('BFF 客户端：只有 call 一处 fetch，先过开关；作答请求体�
   assert.match(api, /async function call<T>\([^)]*\)[^{]*\{\n\s+if \(!practiceEnabled\(\)\) return OFF;/);
   assert.match(api, /\$\{bffBaseUrl\(\)\}\/bff\/v0\/students\/\$\{student\}\/practice\/\$\{subject\}\$\{tail\}/);
   assert.match(api, /'POST', '\/answer', \{ ticket, answer \}\)/);
+  assert.match(api, /'POST', '\/hint', \{ ticket, level \}\)/);
   assert.ok(!/idempotency|usage_id|purpose|channel/.test(api));
 });
 
@@ -201,9 +203,11 @@ test('取题：只取题面（format、stem、options）与票据；题目引用
   const v = pickNext(ready, E1)!;
   assert.equal(v.kind, 'ready');
   assert.ok(v.kind === 'ready');
-  assert.deepEqual(v.ready, { entry_id: E1, round: 1, ticket: TICKET, item: { format: 'single', stem: '（合成）题干', options: [{ key: 'A', text: '甲' }, { key: 'B', text: '乙' }] } });
+  assert.deepEqual(v.ready, { entry_id: E1, round: 1, ticket: TICKET, hints: false, item: { format: 'single', stem: '（合成）题干', options: [{ key: 'A', text: '甲' }, { key: 'B', text: '乙' }] } });
   assert.ok(!/item_ref|aya:item|same_family|answer|solution|expires/.test(JSON.stringify(v)));
   assert.deepEqual(pickNext({ status: 'unavailable', empty_reason: 'all_excluded' }, E1), { kind: 'empty' });
+  assert.equal((pickNext({ ...ready, hints: true }, E1) as { ready: { hints: boolean } }).ready.hints, true);
+  assert.equal((pickNext({ ...ready, hints: 'yes' }, E1) as { ready: { hints: boolean } }).ready.hints, false, '只认 true');
   assert.equal(pickNext(ready, E2), null);
   assert.equal(pickNext({ ...ready, ticket: 'pt1.raw.learning.ticket' }, E1), null, '学习服务的原票据不该到前端');
   assert.equal(pickNext({ ...ready, item: { format: 'fill', stem: 'x', options: [{ key: 'A', text: '甲' }] } }, E1), null);
@@ -225,9 +229,27 @@ test('作答结果：只有判分结论与条目新状态；待复核（pending_
   assert.equal(pickAnswer({ verdict: 'correct', entry }, E2), null, '条目对不上');
 });
 
+test('提示：等级必须是要的那一级；given 才有原文；$…$ 之间是公式，不成对时整段按文字；多出来的字段丢弃', () => {
+  const g = { status: 'given', level: 0, next_level: 1, text: '先看 $x^2$ 再看 $a<b$', hint_level_used: 0 };
+  assert.deepEqual(pickHint(g, 0), { status: 'given', level: 0, next: 1, runs: [{ type: 'text', text: '先看 ' }, { type: 'math', latex: 'x^2' },
+                                                                               { type: 'text', text: ' 再看 ' }, { type: 'math', latex: 'a<b' }] });
+  assert.deepEqual(pickHint({ ...g, text: '$\\tan B\\leftrightarrow\\toString$' }, 0)!.runs, [{ type: 'math', latex: 'tan B↔\\toString' }], '只换登记的几个命令');
+  assert.deepEqual(pickHint({ ...g, text: '只有一个 $ 号' }, 0)!.runs, [{ type: 'text', text: '只有一个 $ 号' }]);
+  assert.deepEqual(pickHint({ status: 'withheld', level: 1, next_level: 2 }, 1), { status: 'withheld', level: 1, next: 2, runs: null });
+  assert.deepEqual(pickHint({ status: 'none', level: 3, next_level: null }, 3), { status: 'none', level: 3, next: null, runs: null });
+  for (const bad of [{ ...g, level: 1 }, { ...g, next_level: 2 }, { ...g, next_level: undefined }, { ...g, text: '' }, { ...g, text: 1 }, { ...g, status: 'ok' },
+                     { ...g, text: 'x'.repeat(4001) }, { status: 'withheld', level: 0, next_level: 1, text: 'x' }, { status: 'none', level: 0, next_level: 1 }, null]) {
+    assert.equal(pickHint(bad, 0), null, JSON.stringify(bad)?.slice(0, 80));
+  }
+});
+
 test('错误映射：402 宵禁与额度、409、410、422、503（作答时结果未知留票据再提交）', () => {
   const f = (status: number, code: string, reason: string | null = null) => ({ ok: false as const, status, code, reason });
-  const cases: [ReturnType<typeof f>, 'next' | 'answer', UiError][] = [
+  const cases: [ReturnType<typeof f>, 'next' | 'answer' | 'hint', UiError][] = [
+    // 要提示：票据已用、过期、条目关闭、宵禁交给外层；其余只算这一级没拿到
+    [f(409, 'TICKET_USED'), 'hint', 'ticket_used'], [f(422, 'TICKET_INVALID'), 'hint', 'ticket_used'], [f(410, 'TICKET_EXPIRED'), 'hint', 'expired'],
+    [f(409, 'PRACTICE_NOT_DUE'), 'hint', 'not_due'], [f(402, 'QUOTA_UNAVAILABLE', 'curfew'), 'hint', 'curfew'], [f(409, 'HINT_SKIPPED'), 'hint', 'unavailable'],
+    [f(503, 'UPSTREAM_UNAVAILABLE'), 'hint', 'unavailable'], [f(503, 'PRACTICE_UNAVAILABLE'), 'hint', 'unavailable'], [f(429, 'TOO_MANY_REQUESTS'), 'hint', 'unavailable'],
     [f(402, 'QUOTA_UNAVAILABLE', 'curfew'), 'next', 'curfew'], [f(402, 'QUOTA_UNAVAILABLE', 'curfew'), 'answer', 'curfew'],
     [f(402, 'QUOTA_UNAVAILABLE', 'no_entitlement'), 'answer', 'no_entitlement'],
     [f(402, 'QUOTA_UNAVAILABLE', 'daily_limit_reached'), 'answer', 'daily_limit_reached'], [f(402, 'QUOTA_UNAVAILABLE', 'bogus'), 'answer', 'unavailable'],
@@ -248,6 +270,7 @@ test('错误映射：402 宵禁与额度、409、410、422、503（作答时结�
                      .map((e) => [keepsTicket(e), needsNewItem(e), resubmitsSnapshot(e)]),
                    [[true, false, true], [true, false, true], [true, false, false], [false, true, false], [false, true, false], [false, false, false],
                     [false, false, false]]);
+  assert.deepEqual((['ticket_used', 'expired', 'not_due', 'curfew', 'not_found', 'unavailable', 'login'] as UiError[]).map(stopsItem), [true, true, true, true, true, false, false]);
   assert.equal(shanghaiMinute('2026-12-01T02:00:00Z'), '2026-12-01 10:00');
   assert.equal(shanghaiMinute('x'), '');
 });
@@ -299,14 +322,21 @@ test('页面与 action 先过开关（读会话之前）；只认学生本人；
 
 test('组件里没有中文文案；不渲染判断句、错因与票据；不写浏览器存储；题面与数值放在 data-item-text / data-value 里', () => {
   const tsx = src.filter((f) => f.path.startsWith('src/practice/') && f.path.endsWith('.tsx'));
-  assert.equal(tsx.length, 3);  // PracticeItem、PracticePages 与简答输入框 TextAnswer（再练与复测共用）
+  assert.equal(tsx.length, 4);  // PracticeItem、PracticePages、提示 HintLadder 与简答输入框 TextAnswer（再练与复测共用）
   for (const f of [...tsx, ...src.filter((x) => x.path.startsWith('src/app/s/[studentId]/learn/[subject]/practice/'))]) {
     assert.deepEqual(code(f.text).match(/[一-鿿]+/g) ?? [], [], f.path);
     assert.ok(!/data-claim-id|error_category|subject_category|mastery|confidence|evidence/.test(code(f.text)), f.path);
     assert.ok(!/localStorage|sessionStorage|indexedDB/.test(code(f.text)), f.path);
   }
   const item = code(read('src/practice/PracticeItem.tsx'));
-  assert.ok(!/\{ready\.ticket\}|\{r\.ready\.ticket\}|type="hidden"|name="ticket"/.test(item), '票据只在组件内存');
+  // 票据只在组件内存：除了交给 HintLadder（它也只传给 action），不写进元素属性或文本
+  assert.equal(item.match(/ticket=\{ready\.ticket\}/g)?.length, 1);
+  const rest = item.replace(/<HintLadder key=\{ready\.ticket\} csrf=\{csrf\} student=\{student\} subject=\{subject\} ticket=\{ready\.ticket\}/, '');
+  assert.ok(!/\{ready\.ticket\}|\{r\.ready\.ticket\}|type="hidden"|name="ticket"/.test(rest), '票据只在组件内存');
+  const hints = code(read('src/practice/HintLadder.tsx'));
+  assert.deepEqual(hints.match(/\bticket\b/g)?.length, 3, '参数、类型、传给 action，没有别的用处');
+  assert.match(hints, /hintPracticeAction\(csrf, student, subject, ticket, level\)/);
+  assert.match(hints, /data-item-text="hint"><RichRuns runs=\{h\.runs!\} \/>/);
   assert.match(item, /data-item-text="stem">\{item\.stem\}/);
   assert.match(item, /result\.pending_review \|\| !result\.verdict \? C\.pendingReview : PRACTICE_VERDICT\[result\.verdict\]/);
   const pages = code(read('src/practice/PracticePages.tsx'));

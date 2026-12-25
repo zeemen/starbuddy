@@ -118,13 +118,13 @@ test('诊断视图与再练取题：开关关闭（没有 rich）时与之前相
   const entry = '5d000000-0000-4000-8000-0000000007f2';
   const ready = (item: unknown) => ({ status: 'ready', entry_id: entry, round: 1, ticket: 'sbp1.synthetic', item });
   const fill = { format: 'fill', stem: '（合成题面）' };
-  assert.deepEqual(pickNext(ready(fill), entry), { kind: 'ready', ready: { entry_id: entry, round: 1, ticket: 'sbp1.synthetic', item: fill } });
+  assert.deepEqual(pickNext(ready(fill), entry), { kind: 'ready', ready: { entry_id: entry, round: 1, ticket: 'sbp1.synthetic', item: fill, hints: false } });
   const withRich = pickNext(ready({ ...fill, rich: { stem: STEM } }), entry);
   assert.ok(withRich && withRich.kind === 'ready');
   assert.deepEqual(withRich.ready.item.rich, { stem: STEM });
   for (const bad of [{ stem: [{ type: 'paragraph', runs: [{ type: 'text', text: '<b>x</b>' }] }] },
     { stem: [{ type: 'paragraph', runs: [{ type: 'math', latex: '\\unknown{x}' }] }] }]) {
-    assert.deepEqual(pickNext(ready({ ...fill, rich: bad }), entry), { kind: 'ready', ready: { entry_id: entry, round: 1, ticket: 'sbp1.synthetic', item: fill } });
+    assert.deepEqual(pickNext(ready({ ...fill, rich: bad }), entry), { kind: 'ready', ready: { entry_id: entry, round: 1, ticket: 'sbp1.synthetic', item: fill, hints: false } });
     assert.equal(JSON.stringify(pickView(view({ ...fill, rich: bad })).step?.item), JSON.stringify(fill));
   }
   // 选项键与契约 PresentedOption.key 同一规则（[A-Za-z0-9]{1,8}）

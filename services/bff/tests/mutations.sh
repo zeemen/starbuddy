@@ -367,7 +367,20 @@ SM=(
   $'再练：一张票据可扣多次（用前端或随机的键）\tsrc/practice/service.ts\tconst key = t.idempotencyKey;\tconst key = crypto.randomUUID();'
   $'再练：同票据换作答不回 TICKET_USED\tsrc/practice/service.ts\t(code === \'TICKET_USED\' || code === \'IDEMPOTENCY_CONFLICT\')\t(code === \'TICKET_USED\')'
   $'再练：确定失败兜底回 422\tsrc/practice/service.ts\t  return PRACTICE_UNAVAILABLE;\\n}\\n\\nconst replayHeader\t  return INVALID;\\n}\\n\\nconst replayHeader'
-  $'再练：取题收到其他 409 不回 503\tsrc/practice/service.ts\t  if (op !== \'answer\') return PRACTICE_UNAVAILABLE;\t'
+  $'再练：取题收到其他 409 不回 503\tsrc/practice/service.ts\t  if (op !== \'answer\' && op !== \'hint\') return PRACTICE_UNAVAILABLE;\t'
+  # 再练提示（specs/t5-tutoring 第二节）：本人、票据、过期、宵禁、键与作答相同、响应白名单、失败映射、hints 只认 true
+  $'再练提示：不核对学生本人\tsrc/practice/service.ts\t  if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;\n  const t = openTicket(deps.key, student, input.ticket);\n  if (!t || t.subject !== subject) return TICKET_INVALID;\n  if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS) return TICKET_EXPIRED;\t  const t = openTicket(deps.key, student, input.ticket);\n  if (!t || t.subject !== subject) return TICKET_INVALID;\n  if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS) return TICKET_EXPIRED;'
+  $'再练提示：本地不判过期\tsrc/practice/service.ts\t  if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS) return TICKET_EXPIRED;\n\t'
+  $'再练提示：宵禁不挡\tsrc/practice/service.ts\t  const blocked = await curfewBlocked(deps, account, student);  // 宵禁：要提示\n  if (blocked) return blocked;\n\t'
+  $'再练提示：不用票据里的键\tsrc/practice/service.ts\tconst key = t.idempotencyKey;  // 这张票据\tconst key = crypto.randomUUID();  // 这张票据'
+  $'再练提示：响应不过白名单\tsrc/practice/service.ts\t    const out = pickHint(r.body, input.level);\t    const out = r.body as Record<string, unknown>;'
+  $'再练提示：没给出的级别也转原文\tsrc/practice/service.ts\t  if (status !== \'given\') return text === undefined ? { status, level, next_level } : null;\t  if (status !== \'given\') return { status, level, next_level, text };'
+  $'再练提示：不核对等级\tsrc/practice/service.ts\t || v[\'level\'] !== level) return null;\t) return null;'
+  $'再练提示：跳级不映射\tsrc/practice/service.ts\tf.status === 409 && code === \'HINT_SKIPPED\' ? HINT_SKIPPED : \t'
+  $'再练提示：请求体放过多余字段\tsrc/practice/service.ts\t  if (!exactKeys(b, [\'ticket\', \'level\'])) return null;\n\t'
+  $'再练提示：等级不设上限\tsrc/practice/service.ts\t!isInt(level, 0, MAX_HINT_LEVEL)\t!isInt(level, 0, 99)'
+  $'再练提示：hints 不转给前端\tsrc/practice/service.ts\t...(ready.hints ? { hints: true } : {})\t'
+  $'再练提示：家长会话可要\tsrc/http/practice-routes.ts\tpath: `${S}/hint`, auth: \'student\'\tpath: `${S}/hint`, auth: \'session\''
   $'再练：确定性拒绝也重试\tsrc/practice/service.ts\tconst DETERMINISTIC = /^(?:501\\b|502 ADAPTER_RESULT_REJECTED$)/;\tconst DETERMINISTIC = /^$/;'
   $'再练：重试不设总时限\tsrc/practice/service.ts\t    if (left() - d <= 0) {\t    if (false) {'
   $'再练：判分结论不按契约枚举\tsrc/practice/service.ts\t!(VERDICTS as readonly unknown[]).includes(v[\'verdict\'])\ttypeof v[\'verdict\'] !== \'string\''
@@ -874,7 +887,7 @@ star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑�
   [[ "${2:-}" == 星图v1：* ]] && tests="tests/star-map-v1.test.ts tests/star-map-v1.integration.test.ts"
   [[ "${2:-}" == 语音：* ]] && tests="tests/voice-minutes.test.ts tests/voice-minutes.integration.test.ts"
   [[ "${2:-}" == 报告：* ]] && tests="tests/report-units.test.ts tests/report.integration.test.ts"
-  [[ "${2:-}" == 再练：* ]] && tests="tests/practice-units.test.ts tests/practice.integration.test.ts tests/shell-openapi.test.ts"
+  [[ "${2:-}" == 再练：* || "${2:-}" == 再练提示：* ]] && tests="tests/practice-units.test.ts tests/practice.integration.test.ts tests/shell-openapi.test.ts"
   [[ "${2:-}" == 复测：* ]] && tests="tests/retest-units.test.ts tests/retest.integration.test.ts tests/shell-openapi.test.ts"
   [[ "${2:-}" == 简答：* ]] && tests="tests/practice-subjective-units.test.ts tests/practice-subjective.integration.test.ts"
   [[ "${2:-}" == 讲评课：* ]] && tests="tests/lesson-units.test.ts tests/lesson.integration.test.ts tests/shell-openapi.test.ts"

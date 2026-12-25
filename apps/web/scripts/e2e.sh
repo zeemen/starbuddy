@@ -226,7 +226,7 @@ trap 'kill "$BFF_PID" "$TRUST_BFF_PID" "$TFI_PID" "$SM_BFF_PID" "$SM_LEARNING_PI
 #   - 合成学习服务桩（scripts/fake-learning-practice.ts，只监听 127.0.0.1，只实现 practice 的三个内部接口，按固定剧本返回合成条目、题面与判分；
 #     令牌每次随机生成，只经环境变量传）。真实学习服务的错题判定、选题、验票与 grade 落库由 services/learning 的测试覆盖；
 #   - 第五个 BFF：STARBUDDY_PRACTICE=practice（只在 STARBUDDY_ENV=test 生效），BFF_LEARNING_URL 指向桩（今日计划、诊断等其余学习服务调用都得到 501，
-#     按“暂无安排”处理）；作答照常经 platform.meter_practice 在这个一次性库里计次。另四套 BFF 不开 practice（开关关时三条路由 404，
+#     按“暂无安排”处理）；作答照常经 platform.meter_practice 在这个一次性库里计次。另四套 BFF 不开 practice（开关关时四条路由 404，
 #     e2e/practice-off.spec.ts 在 trust-off 项目里核对，并按桩的请求记录核对这期间桩收到 0 个请求）。
 #   - 复测与验证题（specs/retest-delivery-kge05；e2e/retest.spec.ts）也在这一套：第五个 BFF 另开 STARBUDDY_RETEST_UI=retest，桩另实现
 #     retest 的三个内部接口；另四套 BFF 不开（e2e/retest-off.spec.ts 在 trust-off 项目里核对路由 404、桩收到 0 个请求）。
