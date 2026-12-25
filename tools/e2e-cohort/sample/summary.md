@@ -48,7 +48,7 @@
 - `retests.csv` f9283cf27316e9ea2c1e263f0d88eb8d7ff3d3a28b437d17bf67c8c3ce57a7f4
 - `bff_slice.csv` 129e349bd6308a5f9c389cd6d2f658ffc0dffc1e578dc7fd5fd71d323eaf2be6
 - `retest_slice.csv` 10026d676b00977d96a3e664b7b0cb0f4e8e3c1b41a8b0f32c4d3f8ab966408a
-- `checks.json` 5e8bd85b50d73c390d0cabd21169ec19938543b8a41de5de4de3c6b0bbecbd87
+- `checks.json` f8810075ab054dbaa98443d35964685b4f6804f2935f2377646ddd876f7f7c99
 
 ## 星图截图
 
