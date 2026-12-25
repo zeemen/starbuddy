@@ -31,7 +31,7 @@ const ITEM_REF = 'aya:SYN-PR-ITEM-01';
 const NODE = 'MATH.SYN.PR.A';
 const TTL_MS = 60 * 60_000;
 type Outcome = PracticeOutcome<unknown>;
-interface Sent { op: 'queue' | 'next' | 'answer'; student: string; subject: string; body?: Record<string, unknown>; entry?: string }
+interface Sent { op: 'queue' | 'next' | 'answer' | 'hint'; student: string; subject: string; body?: Record<string, unknown>; entry?: string }
 
 /** 学习服务票据：载荷里有学生内部 ID 与题目引用（与真实票据一样，前端不该看到） */
 const learningTicket = (student: string) =>
@@ -54,6 +54,8 @@ describe('错题再练（BFF 学生端路由与计量）', { skip: HAS_DB ? fals
   const results = new Map<string, { answer: string; result: unknown }>();
   let format: 'single' | 'fill' = 'single';
   let nextImpl: ((student: string, entry: string) => Outcome) | null = null;
+  let hintImpl: ((level: number) => Outcome) | null = null;
+  let hintsOn = false;
   let answerImpl: ((student: string, body: Record<string, unknown>) => Outcome) | null = null;
   const F = { g: '', S: '', aS: '', S2: '', aS2: '' };
   const O = { g: '', T: '', aT: '' };
@@ -74,7 +76,14 @@ describe('错题再练（BFF 学生端路由与计量）', { skip: HAS_DB ? fals
         status: 'ready', entry_id: entry, round: 1, item_ref: ITEM_REF,
         item: format === 'fill' ? { format: 'fill', stem: '（合成）x + 1 = 3，x = ?' }
           : { format: 'single', stem: '（合成）1 + 1 = ?', options: [{ key: 'A', text: '1' }, { key: 'B', text: '2' }, { key: 'C', text: '3' }] },
-        ticket: learningTicket(student), expires_at: new Date(clock + TTL_MS).toISOString(), same_family_only: true } };
+        ticket: learningTicket(student), expires_at: new Date(clock + TTL_MS).toISOString(), same_family_only: true,
+        ...(hintsOn ? { hints: true } : {}) } };
+    },
+    async hint(student, subject, body) {
+      sent.push({ op: 'hint', student, subject, body: { ...body } });
+      if (hintImpl) return hintImpl(body.level);
+      return { kind: 'ok', status: 200, replayed: false, body: { status: 'given', level: body.level, next_level: body.level < 3 ? body.level + 1 : null,
+                                                                  text: `（合成）第 ${body.level} 级：先看 $x^2$` } };
     },
     async answer(student, subject, body) {
       sent.push({ op: 'answer', student, subject, body: { ...body } });
@@ -97,6 +106,7 @@ describe('错题再练（BFF 学生端路由与计量）', { skip: HAS_DB ? fals
   const qPath = (student: string, subject = 'math') => `/students/${student}/practice/${subject}`;
   const nPath = (student: string, entry: string, subject = 'math') => `/students/${student}/practice/${subject}/entries/${entry}/next`;
   const aPath = (student: string, subject = 'math') => `/students/${student}/practice/${subject}/answer`;
+  const hPath = (student: string, subject = 'math') => `/students/${student}/practice/${subject}/hint`;
   const ops = (op: Sent['op']) => sent.filter((s) => s.op === op).length;
   const lastAnswerKey = () => String(sent.filter((s) => s.op === 'answer').at(-1)!.body!['idempotency_key']);
 
@@ -196,9 +206,10 @@ describe('错题再练（BFF 学生端路由与计量）', { skip: HAS_DB ? fals
     const missing = randomUUID();
     const before = { calls: sent.length, log: await practiceLog(), notes: notes.length };
     const body = () => ({ ticket: 'sbp1.' + 'A'.repeat(40), answer: { text: '1' } });
-    const routes = [['GET', (s: string) => qPath(s)], ['POST', (s: string) => nPath(s, entryOf.get(F.S)!)], ['POST', (s: string) => aPath(s)]] as const;
+    const routes = [['GET', (s: string) => qPath(s)], ['POST', (s: string) => nPath(s, entryOf.get(F.S)!)], ['POST', (s: string) => aPath(s)],
+                    ['POST', (s: string) => hPath(s)]] as const;
     for (const [m, p] of routes) {
-      const b = p === routes[2][1] ? body() : undefined;
+      const b = p === routes[2][1] ? body() : p === routes[3][1] ? { ticket: 'sbp1.' + 'A'.repeat(40), level: 0 } : undefined;
       const none = await callAs(shell.base, m, p(missing), aS2, b);
       assert.equal(none.status, 404, none.text);
       assert.equal(none.text, P.NOT_FOUND);
@@ -456,6 +467,75 @@ describe('错题再练（BFF 学生端路由与计量）', { skip: HAS_DB ? fals
     } finally {
       format = 'single';
     }
+  });
+
+  test('再练提示（specs/t5-tutoring 第二节）：取题带 hints 才转；原票据与票据里的键转给学习服务，不计次；只转状态、等级、下一级与原文', async () => {
+    const st = await sess(F.aS);
+    const next = () => callAs(shell.base, 'POST', nPath(F.S, entryOf.get(F.S)!), st);
+    assert.ok(!('hints' in (await next()).body));
+    hintsOn = true;
+    const before = await practiceLog();
+    try {
+      const n = await next();
+      assert.equal(n.body.hints, true);
+      const ticket = n.body.ticket as string;
+      const ask = (level: unknown, t = ticket, subject = 'math') => callAs(shell.base, 'POST', hPath(F.S, subject), st, { ticket: t, level });
+      const r = await ask(0);
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(r.body, { status: 'given', level: 0, next_level: 1, text: '（合成）第 0 级：先看 $x^2$' });
+      const b = sent.at(-1)!;
+      assert.equal(b.op, 'hint');
+      assert.equal(b.subject, 'aya');
+      assert.deepEqual(Object.keys(b.body!).sort(), ['idempotency_key', 'level', 'ticket', 'usage_id']);
+      assert.match(String(b.body!['ticket']), /^pt1\./);
+      const key = String(b.body!['idempotency_key']);
+      assert.equal(b.body!['usage_id'], usageIdFor(key));
+      await callAs(shell.base, 'POST', aPath(F.S), st, { ticket, answer: { choice: ['B'] } });
+      assert.equal(lastAnswerKey(), key, '与作答用的是同一个键：学习服务据此在作答之后不再给提示');
+      assert.equal(await practiceLog(), before + 1, '只有作答计次');
+      // 不合格的请求、别的学科与别人的票据：不到学习服务
+      const h0 = ops('hint');
+      for (const bad of [-1, 4, 1.5, '1', null]) assert.equal((await ask(bad)).status, 422, String(bad));
+      assert.equal((await callAs(shell.base, 'POST', hPath(F.S), st, { ticket, level: 0, hint_level_used: 0 })).status, 422);
+      assert.deepEqual([(await ask(0, ticket, 'politics')).body.code, (await ask(0, `sbp1.${'A'.repeat(64)}`)).body.code], ['TICKET_INVALID', 'TICKET_INVALID']);
+      assert.equal((await ask(0, ticket, 'physics')).text, P.NOT_FOUND);
+      assert.equal((await ask(0, await ticketFor(F.aS2, F.S2))).body.code, 'TICKET_INVALID', '兄妹的票据');
+      clock += TTL_MS - EXPIRY_MARGIN_MS;
+      assert.equal((await ask(0)).status, 410);
+      clock -= TTL_MS - EXPIRY_MARGIN_MS;
+      assert.equal(ops('hint'), h0);
+      // 学习服务的拒绝
+      for (const [status, c, want] of [[409, 'HINT_SKIPPED', [409, 'HINT_SKIPPED']], [409, 'TICKET_USED', [409, 'TICKET_USED']],
+                                       [409, 'PRACTICE_NOT_DUE', [409, 'PRACTICE_NOT_DUE']], [410, 'TICKET_EXPIRED', [410, 'TICKET_EXPIRED']],
+                                       [403, 'TICKET_INVALID', [422, 'TICKET_INVALID']], [422, 'CONTENT_NOT_REGISTERED', [503, 'PRACTICE_UNAVAILABLE']]] as const) {
+        hintImpl = () => ({ kind: 'failure', status, problem: { code: c, retryable: false } });
+        const x = await ask(1);
+        assert.deepEqual([x.status, x.body.code], want, c);
+      }
+      hintImpl = () => ({ kind: 'unknown', reason: '501 HINT_UNAVAILABLE' });
+      const h1 = ops('hint');
+      assert.equal((await ask(1)).body.code, 'PRACTICE_UNAVAILABLE');
+      assert.equal(ops('hint') - h1, 1, '确定性拒绝不重试');
+      hintImpl = () => ({ kind: 'unknown', reason: '503 BUSY' });
+      assert.equal((await ask(1)).body.code, 'UPSTREAM_UNAVAILABLE');
+      assert.equal(ops('hint') - h1, 4, '结果未知时重试');
+      hintImpl = (level) => ({ kind: 'ok', status: 200, replayed: false, body: { status: 'withheld', level, next_level: level + 1, text: '含答案的原文' } });
+      const w = await ask(1);
+      assert.equal(w.status, 503, '没给出的级别却带了原文：整条不转');
+      assert.ok(!w.text.includes('含答案'));
+      // 宵禁：402，不到学习服务
+      hintImpl = null;
+      const h2 = ops('hint');
+      const day = h.clockMs();
+      await h.setClock(atBeijing(23, 30));
+      const c = await ask(0).finally(() => h.setClock(day));
+      assert.deepEqual([c.status, c.body.reason], [402, 'curfew']);
+      assert.equal(ops('hint'), h2);
+    } finally {
+      hintImpl = null;
+      hintsOn = false;
+    }
+    assert.equal(await practiceLog(), before + 1);
   });
 
   test('宵禁（审查 B1，meter_guard_status 的 in_curfew）：取题、作答 402 curfew，不计次、不调学习服务；列表不挡；白天恢复', async () => {

@@ -6,14 +6,15 @@
 import { redirect } from 'next/navigation';
 import type { Answer } from '../lib/diagnosis.ts';
 import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
-import { answerPractice, nextPracticeItem } from '../lib/practice-api.ts';
+import { answerPractice, hintPractice, nextPracticeItem } from '../lib/practice-api.ts';
 import { actionSession } from '../lib/session.ts';
 import { isPracticeSubject, practiceEnabled } from './features.ts';
-import { pickAnswer, pickNext, uiError, UUID, type AnswerView, type NextView, type UiError } from './view.ts';
+import { MAX_HINT_LEVEL, pickAnswer, pickHint, pickNext, uiError, UUID, type AnswerView, type HintView, type NextView, type UiError } from './view.ts';
 
 export type NextOutcome = NextView | { kind: 'error'; error: UiError };
 /** retryAfterSec：只在作答被限流（rate_limited）时带，BFF 给的 retry-after 秒数，没有为 null（specs/retry-after-cooldown） */
 export type AnswerOutcome = { kind: 'result'; result: AnswerView } | { kind: 'error'; error: UiError; retryAfterSec?: number | null };
+export type HintOutcome = { kind: 'hint'; hint: HintView } | { kind: 'error'; error: UiError };
 
 const TICKET = /^sbp1\.[A-Za-z0-9_-]{1,2395}$/;
 
@@ -46,6 +47,18 @@ export async function nextPracticeAction(csrf: string, student: string, subject:
   const r = await nextPracticeItem(b.s, b.student, b.subject, entry);
   if (!r.ok) return err(uiError(r, 'next'));
   return pickNext(r.value, entry) ?? err('unavailable');
+}
+
+/** 要一级提示：只传票据与第几级；作答时不传等级（学习服务自己记） */
+export async function hintPracticeAction(csrf: string, student: string, subject: string, ticket: string, level: number): Promise<HintOutcome> {
+  const b = await begin(csrf, student, subject);
+  if (!b) return err('not_found');
+  if (typeof ticket !== 'string' || !TICKET.test(ticket)) return err('ticket_used');
+  if (!Number.isInteger(level) || level < 0 || level > MAX_HINT_LEVEL) return err('unavailable');
+  const r = await hintPractice(b.s, b.student, b.subject, ticket, level);
+  if (!r.ok) return err(uiError(r, 'hint'));
+  const hint = pickHint(r.value, level);
+  return hint ? { kind: 'hint', hint } : err('unavailable');
 }
 
 export async function answerPracticeAction(csrf: string, student: string, subject: string, entry: string, ticket: string, answer: Answer)

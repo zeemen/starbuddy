@@ -4,7 +4,7 @@
 // 任何一条形状不对，整页按“暂时无法获取”处理（不挑着显示一部分）；唯一的例外是知识节点编号：不合前端口径时只隐藏这一行的编号（node_id 置 null），
 // 其余照常显示（编号只是给人看的标签，不参与任何判断）。
 import type { PracticeApi } from '../lib/practice-api.ts';
-import { pickRich, type RichItem } from '../lib/rich-item.ts';
+import { mathRuns, pickRich, type RichInline, type RichItem } from '../lib/rich-item.ts';
 import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -22,6 +22,9 @@ export const VERDICTS = ['correct', 'incorrect', 'partial', 'needs_review', 'not
 export const WAITING_REASONS = ['round_delay', 'pending_review'] as const;
 export const FORMATS = ['single', 'multi', 'fill', 'text'] as const;
 
+export const HINT_STATUSES = ['given', 'withheld', 'none'] as const;
+export const MAX_HINT_LEVEL = 3;
+
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 export type AfterStatus = (typeof AFTER_STATUSES)[number];
 export type WaitingReason = (typeof WAITING_REASONS)[number];
@@ -38,7 +41,10 @@ export interface EntryView {
  * format = text：道法简答（specs/zhixing-practice-subjective），max_length 是作答字数上限（1–4000），只在 text 题出现，没有选项
  */
 export interface ItemView { format: (typeof FORMATS)[number]; stem: string; options?: { key: string; text: string }[]; max_length?: number; rich?: RichItem }
-export interface ReadyView { entry_id: string; round: number; item: ItemView; ticket: string }
+/** hints：这道题能不能要提示（BFF 给 hints = true 时才有按钮） */
+export interface ReadyView { entry_id: string; round: number; item: ItemView; ticket: string; hints: boolean }
+/** 一级提示：runs 是原文按 $…$ 切成的文字与公式，没有给时为 null；next：还能要的下一级，没有就是 null */
+export interface HintView { status: (typeof HINT_STATUSES)[number]; level: number; next: number | null; runs: RichInline[] | null }
 export interface AnswerView {
   /** 待复核时为 null：页面只显示“等待复核”，不显示结论 */
   verdict: Exclude<(typeof VERDICTS)[number], 'needs_review'> | null;
@@ -125,7 +131,17 @@ export function pickNext(raw: unknown, entry: string): NextView | null {
   const { entry_id, round, ticket } = raw;
   if (entry_id !== entry || !isInt(round) || typeof ticket !== 'string' || ticket.length > 2400 || !TICKET.test(ticket)) return null;
   const item = pickItem(raw['item']);
-  return item ? { kind: 'ready', ready: { entry_id: entry, round, ticket, item } } : null;
+  return item ? { kind: 'ready', ready: { entry_id: entry, round, ticket, item, hints: raw['hints'] === true } } : null;
+}
+
+/** 提示：等级必须是要的那一级；given 才有原文，其余状态带了原文就整条不要（与 BFF 同一口径） */
+export function pickHint(raw: unknown, level: number): HintView | null {
+  if (!isRecord(raw) || !oneOf(HINT_STATUSES, raw['status']) || raw['level'] !== level) return null;
+  const { status, text, next_level } = raw;
+  if (next_level !== null && (next_level !== level + 1 || next_level > MAX_HINT_LEVEL || status === 'none')) return null;
+  if (status !== 'given') return text === undefined ? { status, level, next: next_level, runs: null } : null;
+  if (typeof text !== 'string' || text.trim() === '' || text.length > 4000) return null;
+  return { status, level, next: next_level, runs: mathRuns(text) };
 }
 
 /** 作答结果：判分结论（契约枚举）与条目新状态；待复核（pending_review 或 needs_review）时不给结论 */
@@ -153,7 +169,7 @@ export type UiError =
  *   503（UPSTREAM_UNAVAILABLE / 断连：作答时结果未知，用同一张票据再提交一次，BFF 不再计次；PRACTICE_UNAVAILABLE：确定失败；
  *   SUBJECT_BUSY：分学科并发闸门满了，本次没有新增计量；作答时按 429 同样处理（留票据、原样重发），取题时按“稍后再试”）。
  */
-export function uiError(r: Extract<PracticeApi<unknown>, { ok: false }>, op: 'next' | 'answer'): UiError {
+export function uiError(r: Extract<PracticeApi<unknown>, { ok: false }>, op: 'next' | 'answer' | 'hint'): UiError {
   const { status, code, reason } = r;
   if (status === 401) return 'login';
   if (status === 404) return 'not_found';
@@ -180,6 +196,9 @@ export const keepsTicket = (e: UiError): boolean => e === 'retry' || e === 'rate
 export const resubmitsSnapshot = (e: UiError): boolean => e === 'retry' || e === 'rate_limited';
 /** 需要换一道题（重新取题）的错误 */
 export const needsNewItem = (e: UiError): boolean => e === 'ticket_used' || e === 'expired';
+
+/** 要提示时遇到这些，这道题就做不下去了：交给外层显示；其余只算“这一级没拿到”，不影响作答 */
+export const stopsItem = (e: UiError): boolean => needsNewItem(e) || e === 'not_due' || e === 'curfew' || e === 'not_found';
 
 /** 北京时间 YYYY-MM-DD HH:mm（下一轮开放时间；放在 data-value 元素里，不拼进文案） */
 export function shanghaiMinute(iso: string): string {

@@ -132,6 +132,20 @@ function script(body: string, table: Record<string, string>, mark: string): stri
  */
 export const LATEX_COMMANDS: readonly string[] = ['dfrac', 'frac', 'sqrt', 'tfrac', ...Object.keys(SYMBOL)].sort();
 
+/** 提示原文里用到、但题面命令表（与 BFF、packages/stage 同一份，舞台包的版本锁着它）没有的几个命令：先换成字符再排版 */
+const HINT_SYMBOL: Record<string, string> = { leftrightarrow: '↔', dots: '…', square: '□', sum: 'Σ', dot: '', sin: 'sin', cos: 'cos', tan: 'tan', arctan: 'arctan' };
+const hintLatex = (s: string): string => s.replace(/\\([A-Za-z]+)/g, (m, name: string) => (Object.hasOwn(HINT_SYMBOL, name) ? HINT_SYMBOL[name]! : m));
+
+/**
+ * 内容包原文（再练提示）里 $…$ 之间是公式、其余是文字：切成与富文本题面同样的片段，由 RichRuns 渲染（文字与公式都按文本转义）。
+ * $ 不成对时整段按文字显示，不猜哪一段是公式。
+ */
+export function mathRuns(text: string): RichInline[] {
+  const parts = text.split('$');
+  if (parts.length % 2 === 0) return [{ type: 'text', text }];
+  return parts.flatMap((p, i): RichInline[] => (p === '' ? [] : i % 2 === 1 ? [{ type: 'math', latex: hintLatex(p) }] : [{ type: 'text', text: p }]));
+}
+
 /** LaTeX → 纯文本排版。有认不出的命令时返回 null（不猜，也不只留命令名） */
 export function latexToText(s: string): string | null {
   let out = '';

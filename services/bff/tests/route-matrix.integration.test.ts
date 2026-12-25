@@ -147,6 +147,7 @@ export const SAMPLES: Record<string, Sample> = {
   'GET /students/{student_id}/practice/{subject}': none,
   'POST /students/{student_id}/practice/{subject}/entries/{entry_id}/next': none,
   // （幂等键在票据里，前端不带）
+  'POST /students/{student_id}/practice/{subject}/hint': b(() => ({ ticket: `sbp1.${'A'.repeat(64)}`, level: 0 })),
   'POST /students/{student_id}/practice/{subject}/answer': b(() => ({ ticket: `sbp1.${'A'.repeat(64)}`, answer: { text: '1' } })),
   // 复测与验证题（specs/retest-delivery-kge05，开关 retest）：同错题再练，作答的票据是格式合法的假票据（阳性对照 422 TICKET_INVALID）
   'GET /students/{student_id}/retest/{subject}': none,
@@ -267,6 +268,7 @@ const practiceLearning: PracticeLearning = {
     return student === A.S && entry === SEC.S.entry_id ? { kind: 'failure', status: 409, problem: { code: 'PRACTICE_NOT_DUE' } }
       : { kind: 'failure', status: 404, problem: { code: 'ENTRY_NOT_FOUND' } };
   },
+  async hint(student) { practiceCalls.push(`hint:${student}`); return { kind: 'failure', status: 409, problem: { code: 'PRACTICE_NOT_DUE' } }; },
   async answer(student) { practiceCalls.push(`answer:${student}`); return { kind: 'failure', status: 409, problem: { code: 'PRACTICE_NOT_DUE' } }; },
 };
 /** 复测与验证题的学习服务内部接口（同再练：越权请求一次也不能到达；阳性对照：S 自己的条目 409 RETEST_NOT_DUE，别人的或不存在的条目 404） */

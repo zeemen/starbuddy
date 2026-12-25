@@ -193,6 +193,44 @@ test('待复核：只显示“等待复核”，不显示判分结论；条目�
   await axe(page);
 });
 
+test('再练提示（specs/t5-tutoring）：能要提示的题才有按钮；点一次给下一级，公式排成文字；没有给的那一级先自己试；没有更多时按钮消失；重新打开从头重看', async ({ page }) => {
+  await loginStudent(page, P1);
+  await page.goto(item(P1, E('108')));
+  await expect(itemSection(page)).toHaveAttribute('data-phase', 'item');
+  await expect(page.getByTestId('practice-hint'), '这道题没有提示').toHaveCount(0);
+  await page.goto(item(P1, E('106')));
+  const ask = page.getByTestId('practice-hint');
+  const got = page.getByTestId('practice-hint-list').locator('li');
+  const note = page.getByTestId('practice-hint-note');
+  await expect(ask).toHaveText(PRACTICE.hint);
+  await expect(got).toHaveCount(0);
+  await onlyCopy(page);
+  await axe(page);
+  await ask.click();
+  await expect(got).toHaveText(['【合成提示】先看 x²+1 里的 x。']);
+  await expect(ask).toHaveText(PRACTICE.hintMore);
+  await onlyCopy(page);
+  await axe(page);
+  await ask.click();
+  await expect(note).toHaveText(PRACTICE.hintWithheld);
+  await expect(got).toHaveCount(1);
+  await ask.click();
+  await expect(got).toHaveText(['【合成提示】先看 x²+1 里的 x。', '【合成提示】再把两边同时减 (1)/(2)。']);
+  await expect(note).toHaveText('');
+  await ask.click();
+  await expect(note).toHaveText(PRACTICE.hintEnd);
+  await expect(ask).toHaveCount(0);
+  await onlyCopy(page);
+  await axe(page);
+  await page.getByLabel(/答案/).fill('1');
+  await page.getByTestId('practice-submit').click();
+  await expect(page.getByTestId('practice-result')).toHaveAttribute('data-pending-review', 'true');
+  await expect(page.getByTestId('practice-hints'), '作答之后不再有提示').toHaveCount(0);
+  await page.goto(item(P1, E('106')));
+  await page.getByTestId('practice-hint').click();
+  await expect(got).toHaveCount(1);
+});
+
 test('作答被闸门拒：提交按钮按 retry-after 冷却，冷却完由学生再点，用同一张票据提交成功（specs/retry-after-cooldown）', async ({ page }) => {
   // 第五个 BFF 的闸门测试配置：每科每生同时 1 个、retry-after 1 秒（scripts/e2e.sh）。桩对填空作答 SLOW-SYN 晚 5 秒才答：
   // 第一页占着本学生在数学的唯一名额，第二页的作答被 BFF 拒（503 SUBJECT_BUSY，不到桩）

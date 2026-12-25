@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { parsePracticeFeature } from '../src/practice/features.ts';
 import { httpPracticeLearning } from '../src/practice/learning-client.ts';
-import { answerFits, fromFailure, parseAnswer, pickAnswer, pickEntry, RETRY_BUDGET_MS, SUBJECTS, VERDICTS, withRetry } from '../src/practice/service.ts';
+import { answerFits, fromFailure, parseAnswer, pickAnswer, pickHint, pickEntry, RETRY_BUDGET_MS, SUBJECTS, VERDICTS, withRetry } from '../src/practice/service.ts';
 import type { PracticeOutcome } from '../src/practice/learning-client.ts';
 import { MAX_SEALED, openTicket, sealTicket, type TicketContent } from '../src/practice/ticket.ts';
 import { isUuidV4 } from '../src/metering/uuid.ts';
@@ -140,6 +140,19 @@ test('作答结果白名单：只有判分结论、待复核标记与条目新�
                      { ...v, pending_review: false }, { ...v, entry: { ...v.entry, status: 'unavailable' } }, { ...v, entry: null }]) {
     assert.equal(pickAnswer(bad), null, JSON.stringify(bad.verdict));
   }
+});
+
+test('提示白名单：等级与要的一致；只有 given 带原文；没有更多提示时没有下一级；控制字符与超长不转', () => {
+  const g = { status: 'given', level: 1, next_level: 2, text: '先看 $a<b$\n再看右边' };
+  assert.deepEqual(pickHint({ ...g, hint_level_used: 1, evidence_ids: [] }, 1), g);
+  assert.deepEqual(pickHint({ ...g, level: 3, next_level: null }, 3), { ...g, level: 3, next_level: null });
+  assert.deepEqual(pickHint({ status: 'withheld', level: 1, next_level: 2 }, 1), { status: 'withheld', level: 1, next_level: 2 });
+  assert.deepEqual(pickHint({ status: 'none', level: 2, next_level: null }, 2), { status: 'none', level: 2, next_level: null });
+  for (const bad of [{ ...g, level: 2 }, { ...g, next_level: 3 }, { ...g, next_level: undefined }, { ...g, text: '  ' }, { ...g, text: undefined }, { ...g, text: 'x'.repeat(4001) },
+                     { ...g, text: 'a\u202Eb' }, { ...g, status: 'ok' }, { status: 'withheld', level: 1, next_level: 2, text: 'x' }, { status: 'none', level: 1, next_level: 2 }, null]) {
+    assert.equal(pickHint(bad, 1), null, JSON.stringify(bad)?.slice(0, 80));
+  }
+  assert.equal(pickHint({ ...g, level: 3, next_level: 4 }, 3), null, '第 3 级之后没有下一级');
 });
 
 test('学习服务确定失败的映射（按操作区分）：404 与不存在同一个 404；作答的 409 / 410 / 403 / 422 各有编码；其余与配置类失败 503 PRACTICE_UNAVAILABLE', () => {

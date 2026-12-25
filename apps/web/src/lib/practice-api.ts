@@ -52,6 +52,10 @@ export function nextPracticeItem(s: BffSession, student: string, subject: string
   return call<unknown>(s, student, subject, 'POST', `/entries/${entry}/next`);
 }
 
+/** 要一级提示（不计次）：只带票据与要看第几级；看到第几级由学习服务记，作答时不由前端报 */
+export const hintPractice = (s: BffSession, student: string, subject: string, ticket: string, level: number) =>
+  call<unknown>(s, student, subject, 'POST', '/hint', { ticket, level });
+
 /** 提交作答（BFF 按题库自练计次一次；同一张票据重试不再计次） */
 export const answerPractice = (s: BffSession, student: string, subject: string, ticket: string, answer: Answer) =>
   call<unknown>(s, student, subject, 'POST', '/answer', { ticket, answer });

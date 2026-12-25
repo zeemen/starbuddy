@@ -48,7 +48,7 @@ test('题面：简答必须带 1–4000 的 max_length、不能有选项；客�
 
 test('取题：再练与复测都收简答题面（同一份 pickItem）；题面不合格整题不给', () => {
   const p = pickNext({ status: 'ready', entry_id: E1, round: 1, ticket: `sbp1.${'A'.repeat(40)}`, item: TEXT, item_ref: 'zhixing:x' }, E1);
-  assert.deepEqual(p, { kind: 'ready', ready: { entry_id: E1, round: 1, ticket: `sbp1.${'A'.repeat(40)}`, item: TEXT } });
+  assert.deepEqual(p, { kind: 'ready', ready: { entry_id: E1, round: 1, ticket: `sbp1.${'A'.repeat(40)}`, item: TEXT, hints: false } });
   const r = pickRetestNext({ status: 'ready', entry_id: E1, kind: 'retest', ticket: `sbr1.${'A'.repeat(40)}`, item: TEXT, reason: 'decay' }, E1);
   assert.deepEqual(r, { kind: 'ready', ready: { entry_id: E1, kind: 'retest', ticket: `sbr1.${'A'.repeat(40)}`, item: TEXT } });
   assert.equal(pickNext({ status: 'ready', entry_id: E1, round: 1, ticket: `sbp1.${'A'.repeat(40)}`, item: { ...TEXT, max_length: 0 } }, E1), null);

@@ -39,7 +39,7 @@
 //   STARBUDDY_STARMAP      dev / test：H5 星图 v1 的开关（starmap_v1[,starmap_dashed]；src/star-map/features.ts）；缺省全关、
 //                          v1 路由不注册、v0 不变；其余环境设了就拒绝启动。星态经 BFF_LEARNING_URL 调学习服务 star-map/nodes（同一个服务间令牌），
 //                          不配学习服务时 v1 的星全部是中性底星
-//   STARBUDDY_PRACTICE     dev / test：错题再练的开关（只认 practice；src/practice/features.ts）；缺省关、三条路由不注册；
+//   STARBUDDY_PRACTICE     dev / test：错题再练的开关（只认 practice；src/practice/features.ts）；缺省关、四条路由不注册；
 //                          其余环境设了就拒绝启动。经 BFF_LEARNING_URL 调学习服务 practice 内部接口（同一个服务间令牌），
 //                          不配学习服务时打开开关也一律 503。作答按题库自练计次（platform.meter_practice）
 //   STARBUDDY_RETEST_UI    dev / test：复测与验证题的开关（只认 retest；src/retest/features.ts，KGE-05）；缺省关、三条路由不注册；

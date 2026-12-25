@@ -34,6 +34,9 @@
 //   取题：宵禁检查之后包住转发；作答：宵禁检查之后、计次之前取名额（被拒回 503 SUBJECT_BUSY：本次请求没有新增计量、不调学习服务；
 //   之前已计次的用同一张票据重试不再计），计次与学习服务调用在名额内，处理结束（含失败、抛错）在 finally 里释放；
 //   同一张票据已计过次的重试绕过闸门（不再被拒）；列表不经闸门。
+// 再练提示（specs/t5-tutoring 第二节）：取题响应带 hints = true 的题才能要（学习服务决定：只有数学，迁移 0094 已执行）。
+//   不计量；核对顺序与取题、作答相同（本人 → 票据 → 过期 → 宵禁 → 闸门）；看到第几级由学习服务落库，作答上报也由它读出，
+//   BFF 不收、不转前端自报的等级；给前端的只有状态、等级、原文与下一级。
 import type { Pool } from 'pg';
 import { busyHeaders, withSubjectSlot, type GateObserve, type SubjectGate } from '../gate/subject-gate.ts';
 import { inCurfew } from '../metering/curfew.ts';
@@ -52,7 +55,7 @@ import { MAX_SEALED, MAX_TEXT_LENGTH, openTicket, sealTicket, SEALED_PREFIX, typ
 export interface PracticeOptions {
   /** 功能开关 practice（缺省关闭：路由不注册） */
   enabled?: boolean;
-  /** 学习服务客户端（开关打开但不配时三条路由一律 503 PRACTICE_UNAVAILABLE） */
+  /** 学习服务客户端（开关打开但不配时四条路由一律 503 PRACTICE_UNAVAILABLE） */
   learning?: PracticeLearning;
   sleep?: (ms: number) => Promise<void>;
   retryDelaysMs?: number[];
@@ -98,6 +101,7 @@ const TICKET_INVALID = problem(422, 'TICKET_INVALID', 'this practice item is no 
 const TICKET_EXPIRED = problem(410, 'TICKET_EXPIRED', 'this practice item has expired; fetch a new one');
 const INVALID_ANSWER = problem(422, 'INVALID_ANSWER', 'answer does not fit this item');
 const NOT_DUE = problem(409, 'PRACTICE_NOT_DUE', 'this entry is not open for practice right now');
+const HINT_SKIPPED = problem(409, 'HINT_SKIPPED', 'ask for the previous hint level first');
 const TICKET_USED = problem(409, 'TICKET_USED', 'this practice item was already answered; fetch a new one');
 const KEY_SEALED = problem(409, 'KEY_SEALED', 'this practice item can no longer be answered; fetch a new one');
 const quota = (reason: string) => problem(402, 'QUOTA_UNAVAILABLE', 'no practice available right now', { reason });
@@ -157,6 +161,16 @@ export function parseAnswer(b: Record<string, unknown>): AnswerInput | null {
   const answer = parseAnswerValue(b['answer']);
   if (!answer || typeof ticket !== 'string' || !ticket.startsWith(SEALED_PREFIX) || ticket.length > MAX_SEALED) return null;
   return { ticket, answer };
+}
+
+export interface HintInput { ticket: string; level: number }
+/** 提交前最多到第 3 级（与学习服务、阿鸦适配器同一上限） */
+export const MAX_HINT_LEVEL = 3;
+export function parseHint(b: Record<string, unknown>): HintInput | null {
+  if (!exactKeys(b, ['ticket', 'level'])) return null;
+  const { ticket, level } = b;
+  if (typeof ticket !== 'string' || !ticket.startsWith(SEALED_PREFIX) || ticket.length > MAX_SEALED || !isInt(level, 0, MAX_HINT_LEVEL)) return null;
+  return { ticket, level };
 }
 
 /** 文本作答超过这道题的上限（填空 200 字；简答按票据里的 max_length）：与请求体不合法同一个 422 INVALID（原来填空超长在解析时就是它），
@@ -320,7 +334,7 @@ export async function withRetry<T>(deps: Pick<PracticeDeps, 'sleep' | 'retryDela
 /** 结果未知（重试后仍未知）：确定性拒绝回 PRACTICE_UNAVAILABLE（不必重试），其余 UPSTREAM_UNAVAILABLE（可同请求重试） */
 const fromUnknown = (out: PracticeOutcome<unknown>): Reply => (isDeterministic(out) ? PRACTICE_UNAVAILABLE : UPSTREAM_UNAVAILABLE);
 
-export type PracticeOp = 'queue' | 'next' | 'answer';
+export type PracticeOp = 'queue' | 'next' | 'answer' | 'hint';
 
 /** 学习服务的确定失败映射到学生端（只给编码，不带明细；按操作区分：票据、作答类的编码只在作答时有意义） */
 export function fromFailure(f: { status: number; problem: { code?: string } }, op: PracticeOp): Reply {
@@ -328,10 +342,11 @@ export function fromFailure(f: { status: number; problem: { code?: string } }, o
   if (f.status === 404) return NOT_FOUND;                                  // ENTRY_NOT_FOUND：与不存在同一个 404
   if (f.status === 400 && code === 'SUBJECT_NOT_SUPPORTED') return NOT_FOUND;  // 学科没开（语文默认关）
   if (f.status === 409 && code === 'PRACTICE_NOT_DUE') return op === 'queue' ? PRACTICE_UNAVAILABLE : NOT_DUE;
-  if (op !== 'answer') return PRACTICE_UNAVAILABLE;                        // 列表与取题：其余确定失败都不是学生能改的
+  if (op !== 'answer' && op !== 'hint') return PRACTICE_UNAVAILABLE;       // 列表与取题：其余确定失败都不是学生能改的
   if (f.status === 403) return TICKET_INVALID;                             // 伪造、篡改、跨学生、跨学科（学习服务验签）
   if (f.status === 410) return TICKET_EXPIRED;
   if (f.status === 409 && (code === 'TICKET_USED' || code === 'IDEMPOTENCY_CONFLICT')) return TICKET_USED;  // 同一张票据换作答
+  if (op === 'hint') return f.status === 409 && code === 'HINT_SKIPPED' ? HINT_SKIPPED : f.status === 409 && code === 'TICKET_USED' ? TICKET_USED : PRACTICE_UNAVAILABLE;
   if (f.status === 409 && code === 'IDEMPOTENCY_KEY_SEALED') return KEY_SEALED;
   if (f.status === 422 && code === 'INVALID_ANSWER') return INVALID_ANSWER;
   // 401（令牌配错）、501（没配再练或题面）、422 CONTENT_NOT_REGISTERED（内容没登记）、其余 4xx：不是学生能改的
@@ -378,7 +393,7 @@ export function pickEntry(e: unknown, lessons = false): Record<string, unknown> 
 export interface ReadyItem {
   format: ItemFormat; stem: string; options?: { key: string; text: string }[]; max_length?: number; rich?: RichItem;
 }
-interface Ready { entry_id: string; round: number; item: ReadyItem; ticket: string; expires_at: string }
+interface Ready { entry_id: string; round: number; item: ReadyItem; ticket: string; expires_at: string; hints?: true }
 
 /** 题面（再练与复测共用）：题型、题干、选项（选择题才有）、简答的作答字数上限（简答才有，1–4000）、受限富文本。不合格整道题不给 */
 export function readItem(item: Record<string, unknown>): ReadyItem | null {
@@ -415,7 +430,8 @@ export function readReady(v: Record<string, unknown>, entry: string): Ready | nu
     return null;
   }
   const it = readItem(item);
-  return it ? { entry_id: entry, round, ticket, expires_at, item: it } : null;
+  // hints：这道题能要提示（只在学习服务明确给 true 时转；复测的题没有这个键）
+  return it ? { entry_id: entry, round, ticket, expires_at, item: it, ...(v['hints'] === true ? { hints: true as const } : {}) } : null;
 }
 
 /** 作答结果：判分结论（契约枚举，来自验证器或 Rubric 的 grade 摘要）、待复核标记、条目新状态；其余一律不转 */
@@ -434,7 +450,22 @@ export function pickAnswer(v: unknown): Record<string, unknown> | null {
            entry: { entry_id, status, round, next_round_at, ...wait } };
 }
 
-// ---------- 三个操作 ----------
+export const HINT_STATUSES = ['given', 'withheld', 'none'] as const;
+/** 提示原文的上限（插件契约 TeachSegment.text） */
+export const MAX_HINT_TEXT = 4000;
+// 控制字符（换行、制表除外）与不可见、双向控制字符不转（与题面 item-rich.ts 同一范围）
+const HINT_CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2066-\u2069\uFEFF]/u;
+/** 提示白名单：只有状态、等级、下一级与原文（given 才有）；等级与要的不同、given 却没有原文、别的状态带了原文，一律不给 */
+export function pickHint(v: unknown, level: number): Record<string, unknown> | null {
+  if (!isRecord(v) || !oneOf(HINT_STATUSES, v['status']) || v['level'] !== level) return null;
+  const { status, text, next_level } = v;
+  if (next_level !== null && (next_level !== level + 1 || next_level > MAX_HINT_LEVEL || status === 'none')) return null;
+  if (status !== 'given') return text === undefined ? { status, level, next_level } : null;
+  if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_HINT_TEXT || HINT_CONTROL.test(text)) return null;
+  return { status, level, next_level, text };
+}
+
+// ---------- 四个操作 ----------
 export async function practiceQueue(deps: PracticeDeps, account: string, student: string, code: string): Promise<Reply> {
   const subject = SUBJECTS[code];
   if (subject === undefined) return NOT_FOUND;
@@ -479,7 +510,27 @@ async function nextAdmitted(deps: PracticeDeps, student: string, subject: string
   });
   // 题目引用（item_ref）、学习服务票据、同族限定标记不转给前端
   return json(200, { status: 'ready', entry_id: ready.entry_id, round: ready.round, item: ready.item, ticket: sealed,
-                     expires_at: ready.expires_at });
+                     expires_at: ready.expires_at, ...(ready.hints ? { hints: true } : {}) });
+}
+
+export async function practiceHint(deps: PracticeDeps, account: string, student: string, code: string, input: HintInput): Promise<Reply> {
+  const subject = SUBJECTS[code];
+  if (subject === undefined) return NOT_FOUND;
+  if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;
+  const t = openTicket(deps.key, student, input.ticket);
+  if (!t || t.subject !== subject) return TICKET_INVALID;
+  if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS) return TICKET_EXPIRED;
+  const blocked = await curfewBlocked(deps, account, student);  // 宵禁：要提示
+  if (blocked) return blocked;
+  return withSubjectSlot(deps.gate, gateSlot(deps, subject, student), subjectBusy, async () => {
+    const key = t.idempotencyKey;  // 这张票据作答用的键：学习服务据此认出“已经作答过”，之后不再给提示
+    const r = await withRetry(deps, (ms) => deps.learning.hint(student, subject, { ticket: t.ticket, level: input.level, idempotency_key: key,
+                                                                                    usage_id: usageIdFor(key) }, ms));
+    if (r.kind === 'unknown') return fromUnknown(r);
+    if (r.kind === 'failure') return fromFailure(r, 'hint');
+    const out = pickHint(r.body, input.level);
+    return out ? json(200, out) : UPSTREAM_UNAVAILABLE;
+  });
 }
 
 export async function practiceAnswer(deps: PracticeDeps, account: string, student: string, code: string, input: AnswerInput): Promise<Reply> {
