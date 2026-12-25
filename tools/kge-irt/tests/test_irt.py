@@ -34,7 +34,7 @@ from kge_irt.quad import gauss_hermite, normal_quadrature
 CFG = load_config()
 SAMPLE = TOOL / "sample"
 # 仓库样例 irt-report.json 的 sha256（样例过期时按 Makefile 注释重生 sample/irt-report.md，并更新这里）
-SAMPLE_JSON_SHA256 = "8d20721127c58e72b611dcf1e74df0cab221cecd2f37a209944ad2fc307b9418"
+SAMPLE_JSON_SHA256 = "69469bcab1acf903b1d997d75a5d0125efe21c6b55d27603b8f13656550d8388"
 CONFIG_DOC = json.loads((TOOL / "config.json").read_text(encoding="utf-8"))
 Q15 = normal_quadrature(15)
 
@@ -315,12 +315,12 @@ def _learning():
 
 def test_bkt_baseline_formula_and_reference_values():
     ref = CFG.bkt
-    assert bkt_predict(0.0, ref, "syn-choice") == pytest.approx(ref.p_guess("syn-choice"))
+    assert bkt_predict(0.0, ref, "single_choice") == pytest.approx(ref.p_guess("single_choice"))
     assert bkt_predict(1.0, ref, None) == pytest.approx(1 - ref.p_slip)
-    assert bkt_predict(0.5, ref, "syn-fill") == pytest.approx(0.5 * (1 - ref.p_slip) + 0.5 * ref.p_guess_default)
+    assert bkt_predict(0.5, ref, "fill_blank") == pytest.approx(0.5 * (1 - ref.p_slip) + 0.5 * ref.p_guess_default)
     _, _, load_mastery, _ = _learning()
     mcfg = load_mastery(REPO / CFG.baseline_source, env="test")
-    for t in (None, "", "syn-choice", "syn-fill", "syn-solve", "nope"):
+    for t in (None, "", "single_choice", "fill_blank", "short_answer", "nope"):
         assert ref.p_guess(t) == mcfg.p_guess(t)                          # 按题型取 p_guess，与学习服务同一取法
     b = mcfg["bkt"]
     assert (ref.p_init, ref.p_learn, ref.p_slip) == (b["p_init"], b["p_learn"], b["p_slip"])
@@ -900,7 +900,7 @@ def test_pseudonyms_and_student_values_never_in_output(synthetic):
     files = synthetic["files"]
     assert set(files) == set(R.OUTPUT_NAMES)
     for text in files.values():
-        assert not re.search(r"(syn|pil)-[a-z]{10,24}\b", text)            # 没有伪名形状的字串（题型编码 syn-choice 不是伪名）
+        assert not re.search(r"(syn|pil)-[a-z]{10,24}\b", text)            # 没有伪名形状的字串
         for pid in sorted(synthetic["responses"].pseudonyms | synthetic["baseline"].pseudonyms):
             assert pid not in text
     keys: set[str] = set()

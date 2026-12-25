@@ -35,7 +35,7 @@ NODES = (N_MIXED, N_RASCH, N_EXTREME, N_SPARSE)
 DENSE_RATE = 0.8
 SPARSE_RATES = (0.04, 0.06, 0.09, 0.13, 0.17, 0.24)
 LEVELS = ("understand", "apply")
-ITEM_TYPES = ("syn-choice", "syn-fill", "syn-solve")
+ITEM_TYPES = ("single_choice", "fill_blank", "short_answer")
 # (真值区分度, 真值难度)
 TRUE_PARAMS: dict[str, tuple[tuple[float, float], ...]] = {
     N_MIXED: ((0.6, -1.6), (1.8, -1.2), (1.0, -0.8), (2.0, -0.4), (0.7, -0.1), (1.4, 0.2), (0.9, 0.5), (1.6, 0.9), (0.6, 1.3), (1.2, 1.7)),
