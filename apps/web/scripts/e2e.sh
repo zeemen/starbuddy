@@ -137,14 +137,22 @@ TFILOG="$(mktemp)"
   exec node --no-warnings "$WEB/scripts/fake-insight.ts" ) > "$TFILOG" 2>&1 < /dev/null &
 TFI_PID=$!
 # 周报页要显示判断句：第二个 BFF 用一份把周报合成模板列进对外白名单的显示规则（BFF_SHELL_CONFIG 只在 STARBUDDY_ENV=test 认；画像可见范围
-# 的正式白名单仍是 config/shell.json 的空表，必停项）
-TRUST_SHELL_CFG="$(mktemp --suffix=.json)"
-python3 - "$ROOT/services/bff/config/shell.json" "$TRUST_SHELL_CFG" <<'PY'
+# 的正式白名单在 config/shell.json，改动属必停项）
+# shell_cfg <输出文件> <白名单，空格分隔> [知识掌握模板] [知识迁移模板]：在正式显示规则上换成合成模板。推荐理由与星图两张表只能引用白名单里的
+# 模板（BFF 启动时核对），所以一并清空或换掉，不留正式模板
+shell_cfg() {
+  python3 - "$ROOT/services/bff/config/shell.json" "$@" <<'PY'
 import json, sys
-c = json.load(open(sys.argv[1]))
-c['external_claim_templates'] = ['syn.weekly.node_mastery@1']
-json.dump(c, open(sys.argv[2], 'w'))
+src, out, allow, *star = sys.argv[1:]
+c = json.load(open(src))
+c['external_claim_templates'] = allow.split()
+c['rationale_templates'] = {}
+c['star_map']['mastery_templates'], c['star_map']['transfer_templates'] = ([star[0]], [star[1]]) if star else ([], [])
+json.dump(c, open(out, 'w'))
 PY
+}
+TRUST_SHELL_CFG="$(mktemp --suffix=.json)"
+shell_cfg "$TRUST_SHELL_CFG" "syn.weekly.node_mastery@1"
 ( cd "$ROOT/services/bff" || exit 1
   unset STARBUDDY_STARMAP STARBUDDY_PRACTICE STARBUDDY_RETEST_UI STARBUDDY_TODAY_ORCH STARBUDDY_FAMILY_GOALS STARBUDDY_MONTHLY_PLAN  # 星图、错题再练、复测、跨科编排开关全关（v0）：不从调用方环境继承
   export BFF_DATABASE_URL="postgresql://bff_app@/starbuddy_test?host=$PGHOST" PORT="$TRUST_BFF_PORT" BFF_AUTH_CONFIG="$AUTH_CFG" \
@@ -159,7 +167,7 @@ trap 'kill "$BFF_PID" "$TRUST_BFF_PID" "$TFI_PID" "$AYA_PID" "$LEARNING_PID" 2>/
 #   - 第二个学习服务：同一个一次性库，另带合成数学掌握配置（config/mastery/synthetic-test.json，只在 LEARNING_ENV=test 认），
 #     给星图接口 star-map/nodes 用；第一个学习服务不带掌握配置（诊断等端到端的行为不变）；
 #   - 第三个 BFF：STARBUDDY_STARMAP=starmap_v1,starmap_dashed（只在 STARBUDDY_ENV=test 生效），显示规则把合成星图模板列进对外白名单与
-#     “知识掌握”“知识迁移”两张表（BFF_SHELL_CONFIG 只在 test 认；正式的 config/shell.json 仍是空表，必停项）；没有洞察服务，星数说明不出现。
+#     “知识掌握”“知识迁移”两张表（BFF_SHELL_CONFIG 只在 test 认；正式的 config/shell.json 只列正式模板，改动属必停项）；没有洞察服务，星数说明不出现。
 #   合成数据见 db/seeds/dev/star-map-v1-synthetic.sql（在审核台种子之后执行）。
 SM_LEARNING_PORT="$(free_port)"
 SM_BFF_PORT="$(free_port)"
@@ -177,14 +185,7 @@ SMLOG="$(mktemp)"
   exec "$PY" -m learning ) > "$SMLLOG" 2>&1 < /dev/null &
 SM_LEARNING_PID=$!
 SM_SHELL_CFG="$(mktemp --suffix=.json)"
-python3 - "$ROOT/services/bff/config/shell.json" "$SM_SHELL_CFG" <<'PY'
-import json, sys
-c = json.load(open(sys.argv[1]))
-c['external_claim_templates'] = ['syn.starmap.node_mastery@1', 'syn.starmap.node_transfer@1']
-c['star_map']['mastery_templates'] = ['syn.starmap.node_mastery@1']
-c['star_map']['transfer_templates'] = ['syn.starmap.node_transfer@1']
-json.dump(c, open(sys.argv[2], 'w'))
-PY
+shell_cfg "$SM_SHELL_CFG" "syn.starmap.node_mastery@1 syn.starmap.node_transfer@1" syn.starmap.node_mastery@1 syn.starmap.node_transfer@1
 ( cd "$ROOT/services/bff" || exit 1
   unset STARBUDDY_PRACTICE STARBUDDY_RETEST_UI STARBUDDY_TODAY_ORCH STARBUDDY_FAMILY_GOALS STARBUDDY_MONTHLY_PLAN  # 错题再练、复测、跨科编排开关关：不从调用方环境继承
   export BFF_DATABASE_URL="postgresql://bff_app@/starbuddy_test?host=$PGHOST" PORT="$SM_BFF_PORT" BFF_AUTH_CONFIG="$AUTH_CFG" \
@@ -199,7 +200,7 @@ trap 'kill "$BFF_PID" "$TRUST_BFF_PID" "$TFI_PID" "$SM_BFF_PID" "$SM_LEARNING_PI
 #   - 合成洞察服务桩（scripts/fake-insight.ts，只实现 insight.report / insight.explain，按契约信封返回 R1 的合成报告与解释；令牌每次随机生成，
 #     只经环境变量传）。真实洞察服务的报告生成与 0044 授权再核对由 services/insight 的测试覆盖（lessons 待人确认：端到端接真实洞察服务）；
 #   - 第四个 BFF：STARBUDDY_TRUST_UI=report,why（只在 STARBUDDY_ENV=test 生效），BFF_INSIGHT_URL 指向桩，显示规则把两个合成报告模板列进
-#     对外白名单（BFF_SHELL_CONFIG 只在 test 认；正式的 config/shell.json 仍是空表，必停项）。
+#     对外白名单（BFF_SHELL_CONFIG 只在 test 认；正式的 config/shell.json 只列正式模板，改动属必停项）。
 PGOPTIONS='-c starbuddy.allow_synthetic_seed=on' psql -X -q -v ON_ERROR_STOP=1 -f "$ROOT/db/seeds/dev/first-report-synthetic.sql" >/dev/null
 FI_PORT="$(free_port)"
 RP_BFF_PORT="$(free_port)"
@@ -211,12 +212,7 @@ RPLOG="$(mktemp)"
   exec node --no-warnings "$WEB/scripts/fake-insight.ts" ) > "$FILOG" 2>&1 < /dev/null &
 FI_PID=$!
 RP_SHELL_CFG="$(mktemp --suffix=.json)"
-python3 - "$ROOT/services/bff/config/shell.json" "$RP_SHELL_CFG" <<'PY'
-import json, sys
-c = json.load(open(sys.argv[1]))
-c['external_claim_templates'] = ['syn.report.node_mastery@1', 'syn.report.node_transfer@1']
-json.dump(c, open(sys.argv[2], 'w'))
-PY
+shell_cfg "$RP_SHELL_CFG" "syn.report.node_mastery@1 syn.report.node_transfer@1"
 ( cd "$ROOT/services/bff" || exit 1
   unset STARBUDDY_STARMAP STARBUDDY_PRACTICE STARBUDDY_RETEST_UI STARBUDDY_TODAY_ORCH STARBUDDY_FAMILY_GOALS STARBUDDY_MONTHLY_PLAN  # 星图、错题再练、复测、跨科编排开关全关（v0）：不从调用方环境继承
   export BFF_DATABASE_URL="postgresql://bff_app@/starbuddy_test?host=$PGHOST" PORT="$RP_BFF_PORT" BFF_AUTH_CONFIG="$AUTH_CFG" \
@@ -286,7 +282,7 @@ PGOPTIONS='-c starbuddy.allow_synthetic_seed=on' psql -X -q -v ON_ERROR_STOP=1 -
 #   - 合成家庭 HM（家长 gM +99900000111；M1 专业档有判断与掌握数据、M2 基础档没有月度计划权益）：db/seeds/dev/monthly-plan-synthetic.sql，
 #     引用星图 v1 合成地图的节点，在 star-map-v1 种子之后执行（见下方审核台一段）；
 #   - 第六个 BFF 另开 STARBUDDY_MONTHLY_PLAN=monthly_plan 与 STARBUDDY_TRUST_UI=why，显示规则把三个合成判断模板列进对外白名单
-#     （BFF_SHELL_CONFIG 只在 test 认；正式的 config/shell.json 仍是空表，必停项）。另五套 BFF 与前端都不开月度计划
+#     （BFF_SHELL_CONFIG 只在 test 认；正式的 config/shell.json 只列正式模板，改动属必停项）。另五套 BFF 与前端都不开月度计划
 #     （e2e/monthly-plan-off.spec.ts 在 trust-off 项目里核对入口不出现、页面 404、BFF 路由不注册）。
 # 洞察服务的 venv 已在文件开头（起任何进程之前）核对：$IPY
 psql -X -q -v ON_ERROR_STOP=1 -c "CREATE ROLE insight_app LOGIN IN ROLE starbuddy_insight" >/dev/null
@@ -303,10 +299,7 @@ INLOG="$(mktemp)"
   exec "$IPY" -m insight.service ) > "$INLOG" 2>&1 < /dev/null &
 IN_PID=$!
 FG_SHELL_CFG="$(mktemp --suffix=.json)"
-python3 -c 'import json, sys
-c = json.load(open(sys.argv[1]))
-c["external_claim_templates"] = ["syn.math.node_mastery@1", "syn.math.node_transfer@1", "syn.exam.reconcile@1"]
-json.dump(c, open(sys.argv[2], "w"))' "$ROOT/services/bff/config/shell.json" "$FG_SHELL_CFG"
+shell_cfg "$FG_SHELL_CFG" "syn.math.node_mastery@1 syn.math.node_transfer@1 syn.exam.reconcile@1"
 FG_BFF_PORT="$(free_port)"
 WEB_FAMILY_PORT="$(free_port)"
 # PWA 停用开关（LT-07 安全审查 1；e2e/pwa-off.spec.ts）：第七个前端，STARBUDDY_PWA_KILL_SWITCH=1，连第一套 BFF（只读登录页，不发写请求）

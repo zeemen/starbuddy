@@ -11,7 +11,7 @@
 --     M2 八年级（基础档，没有月度计划权益）；两人在读数学，都有合成同意；
 --   - 判断模板（合成占位，以迁移执行者身份模拟人工登记）：syn.math.node_mastery@1、syn.math.node_transfer@1（与洞察服务合成判断策略
 --     config/claims.synthetic.json 同键同版本）、syn.exam.reconcile@1（考试判断）；e2e.sh 给 family-on 的 BFF 一份把它们列进对外白名单的
---     显示规则（只在这个一次性环境；正式的 config/shell.json 仍是空表，必停项）；
+--     显示规则（只在这个一次性环境；正式的 config/shell.json 只列正式模板，改动属必停项）；
 --   - M1 的节点键掌握行（以学习服务身份写，认知层次 understand，引用 star-map-v1 合成地图的节点）与对应的掌握判断（以洞察服务身份写，
 --     值与洞察服务生成的同形：{level, gate}；对学生与家长都可见、来源 inferred）：
 --       N041 execute、N042 understand、N043 stable → 三个“待点亮”的优先知识点；N044 transfer → 已进入迁移，不是候选；

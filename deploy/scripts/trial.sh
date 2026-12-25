@@ -39,6 +39,7 @@ case "${1:-}" in
       const m = "syn.starmap.node_mastery@1", t = "syn.starmap.node_transfer@1";
       c.external_claim_templates = ["syn.weekly.node_mastery@1", m, t, "syn.report.node_mastery@1", "syn.report.node_transfer@1",
         "syn.math.node_mastery@1", "syn.math.node_transfer@1", "syn.exam.reconcile@1"];
+      c.rationale_templates = {};  // 只能引用白名单里的模板；正式模板不在演示白名单里，留着 BFF 拒绝启动
       c.star_map.mastery_templates = [m]; c.star_map.transfer_templates = [t];
       console.log(JSON.stringify(c));' > "$ROOT/deploy/compose/.trial/shell.json"
     "${C[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
