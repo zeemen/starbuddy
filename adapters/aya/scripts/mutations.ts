@@ -157,7 +157,7 @@ const MUTATIONS: Record<string, Edit[]> = {
   "身份披露置真（写了话术却不经人设层）": [[A, "          ai_disclosure_shown: false,", "          ai_disclosure_shown: true,"]],
   // ---------- 共同 ----------
   "0.9.0 请求也应答": [[A, 'if (version === "0.9.0") {\n      throw new ProblemError(501', 'if (version === "0.8.0" as string) {\n      throw new ProblemError(501']],
-  "能力声明 teach 未实现": [[A, 'teach: v1Methods ? { implemented: true, async: false, notes_code: "deterministic_no_model" } : { implemented: false },', "teach: { implemented: false },"]],
+  "能力声明 teach 未实现": [[A, 'teach: v1Methods ? { implemented: true, async: false, notes_code: deps.route ? "hint_chat_uses_model" : "deterministic_no_model" } : { implemented: false },', "teach: { implemented: false },"]],
   "新方法不做幂等冲突检测": [[A, "return idempotent(method, req.context.idempotency_key, fp, () => run(req, fp, version));", "return run(req, fp, version);"]],
   "内容包不检查提示阶梯": [[C, "problems.push(`题目 ${it.id} 的提示阶梯不合格`);", "void 0;"]],
   // ---------- 内容包格式 3：逐题来源与准入决定（冲刺 4-G） ----------
