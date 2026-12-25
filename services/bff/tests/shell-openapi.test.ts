@@ -8,10 +8,10 @@ import { readFileSync } from 'node:fs';
 const require_fs = () => fs;
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { compile, PREFIX, ROUTES } from '../src/http/routes.ts';
+import { activeRoutes, compile, PREFIX, ROUTES } from '../src/http/routes.ts';
 import { TRUST_ROUTES } from '../src/http/trust-routes.ts';
 import { STAR_MAP_V1_ROUTES } from '../src/http/star-map-v1-routes.ts';
-import { PRACTICE_ROUTES } from '../src/http/practice-routes.ts';
+import { PRACTICE_CHAT_ROUTES, PRACTICE_ROUTES } from '../src/http/practice-routes.ts';
 import { RETEST_ROUTES } from '../src/http/retest-routes.ts';
 import { LESSON_ROUTES } from '../src/http/lesson-routes.ts';
 import { ENTRY_ROUTES } from '../src/http/entry-routes.ts';
@@ -24,7 +24,7 @@ import { operations, SPEC_FILES, undocumentedStatuses, type Op } from './openapi
 // + 错题再练（开关 practice；openapi/practice.v0.yaml）+ 复测与验证题（开关 retest；openapi/retest.v0.yaml，KGE-05）
 // + 家长诉求（开关 family_goals；openapi/family-goals.v0.yaml，PLT-14）+ 月度计划（开关 monthly_plan；openapi/monthly-plan.v0.yaml，PLT-14 第 3 步）
 // + 讲评课会话（开关 lesson；openapi/lesson.v0.yaml，③b-4b）+ 点点课堂外入口（开关 entry_intent；openapi/entry.v0.yaml）
-const ALL = [...ROUTES, ...TRUST_ROUTES, ...STAR_MAP_V1_ROUTES, ...PRACTICE_ROUTES, ...RETEST_ROUTES, ...FAMILY_GOALS_ROUTES, ...MONTHLY_PLAN_ROUTES,
+const ALL = [...ROUTES, ...TRUST_ROUTES, ...STAR_MAP_V1_ROUTES, ...PRACTICE_ROUTES, ...PRACTICE_CHAT_ROUTES, ...RETEST_ROUTES, ...FAMILY_GOALS_ROUTES, ...MONTHLY_PLAN_ROUTES,
              ...INTERNAL_TEST_ROUTES, ...LESSON_ROUTES, ...ENTRY_ROUTES];
 
 const SPECS = SPEC_FILES.map((n) => readFileSync(new URL(`../openapi/${n}.yaml`, import.meta.url), 'utf8'));
@@ -84,13 +84,19 @@ test('星图 v1：star-map.v1.yaml 的操作集合恰好等于 v1 路由；v1 �
 
 test('错题再练：practice.v0.yaml 的操作集合恰好等于再练路由；再练路由不在固定路由表里（只随开关 practice 注册）；用到的问题码都在枚举里', async () => {
   const spec = readFileSync(new URL('../openapi/practice.v0.yaml', import.meta.url), 'utf8');
-  assert.deepEqual(operationsOf(spec).sort(), PRACTICE_ROUTES.map((r) => `${r.method} ${PREFIX}${r.path}`).sort());
-  for (const r of PRACTICE_ROUTES) assert.ok(!ROUTES.includes(r), r.path);
+  // 讲题对话另有开关 practice_chat：只开 practice 不注册
+  const all = [...PRACTICE_ROUTES, ...PRACTICE_CHAT_ROUTES];
+  assert.deepEqual(operationsOf(spec).sort(), all.map((r) => `${r.method} ${PREFIX}${r.path}`).sort());
+  for (const r of all) assert.ok(!ROUTES.includes(r), r.path);
+  const withPractice = activeRoutes(new Set(), new Set(), true);
+  for (const r of PRACTICE_CHAT_ROUTES) assert.ok(!withPractice.includes(r), r.path);
   const src = readFileSync(new URL('../src/practice/service.ts', import.meta.url), 'utf8');
   const codes = new Set([...src.matchAll(/problem\(\d{3}, '([A-Z_]+)'/g)].map((m) => m[1]!));
   const { P } = await import('../src/http/problems.ts');
   for (const k of [...src.matchAll(/\bP\.([A-Z_]+)/g)].map((m) => m[1]!)) codes.add((JSON.parse((P as Record<string, string>)[k]!) as { code: string }).code);
   const enumText = /code:\s*\n\s*enum: \[([^\]]+)\]/.exec(spec)![1]!;
+  const { chatProblem } = await import('../src/practice/service.ts');
+  for (const r of Object.values(chatProblem)) codes.add((JSON.parse(r.body) as { code: string }).code);
   assert.ok(codes.size >= 10, `问题码 ${[...codes].join(',')}`);
   for (const c of codes) assert.ok(enumText.includes(c), `${c} 不在 practice.v0.yaml 的问题码枚举里`);
 });

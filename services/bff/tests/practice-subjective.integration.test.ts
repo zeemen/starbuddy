@@ -68,6 +68,7 @@ describe('道法简答进再练与复测（BFF：票据 text、作答校验、AI
 
   const practice: PracticeLearning = {
     async hint() { throw new Error('这个文件不测提示'); },
+    async chat() { throw new Error('这个文件不测讲题对话'); },
     async queue(student, subject) {
       sent.push({ op: 'p.queue', student, subject });
       return { kind: 'ok', status: 200, replayed: false, body: { subject, entries: [

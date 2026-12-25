@@ -50,6 +50,7 @@
   过期前（批改预留 10 分钟）同一道题的内容指纹处于 dedup_in_progress，学生立刻重交同一题会被拒（BFF 现有规则，未改）。规格写的“human_review_required / 排队”没有实现：
   要不要做“先收下作答、排队、恢复后或人工补判”（涉及判分与计量规则，必停项）？默认不做，维持“不答”。
 - **D2 讲解主备全失效**：讲解（teach）三科都未实现，无可测对象；默认“固定提示‘讲解暂不可用’，不生成内容，计量回滚”，讲解实现时按此补断言。
+  2026-12-25 补：阿鸦的讲题对话会调模型（specs/t5-tutoring），已补断言 `test_aya_chat_degradation`；道法、语文的讲解仍未实现。
   **更新（2026-12-19，T40）**：阿鸦的讲解已实现（提示阶梯、知识页面直出、讲评课打开与答疑），全部是确定性算法与预制内容，
   能力声明 `notes_code: deterministic_no_model`，不调模型，降级清单改为“不受影响”（`not_applicable`）；道法、语文仍未实现。
   `test_degradation.py::test_teach_policies_match_adapter_capabilities` 让清单跟能力声明走：哪科实现了讲解或改成调模型，这条就失败，

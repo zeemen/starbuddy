@@ -2,7 +2,7 @@
 // （逐题来源与准入决定、提示原文的 C9 词表检查）的关键规则逐条改坏，断言单测能发现。
 // 做法同仓库里其他变异脚本（services/learning/scripts/diagnosis_mutations.py、services/knowledge/tests/mutations.sh）：
 // 把 adapters/aya 的 src、tests 复制到临时目录（保持仓库结构：content、conformance、scripts、node_modules 与仓库根的
-// packages、docs 用软链接指回原件），每个变异改一处（或几处）源码，先过类型检查（不过 = 变异本身写错），再跑新方法的单测；
+// packages、docs、deploy 等用软链接指回原件），每个变异改一处（或几处）源码，先过类型检查（不过 = 变异本身写错），再跑新方法的单测；
 // 只有“测试失败”（node --test 退出码 1）算发现。先跑一次不变异的对照组，必须通过。
 //
 // 用法（在 adapters/aya 下）：npm run mutation；或在仓库根目录 make adapter-aya-mutation。
@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 const HERE = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const REPO = resolve(HERE, "../..");
 const TESTS = [
+  "tests/chat-wiring.test.ts",
   "tests/plan.test.ts",
   "tests/variation.test.ts",
   "tests/report.test.ts",
@@ -52,6 +53,7 @@ const LQ = "src/pack/lesson-quotes.ts";
 const CC = "src/core/chat-check.ts";
 const CP = "src/core/chat-prompt.ts";
 const CL = "src/core/chat-lexicon.ts";
+const CH = "src/methods/chat.ts";
 
 type Edit = [file: string, from: string, to: string];
 // 名字 → 改动（原文必须恰好出现，替换第一处）
@@ -83,6 +85,22 @@ const MUTATIONS: Record<string, Edit[]> = {
   "对话：模型报情绪信号时照常显示回复": [[CC, "if (o.signal === \"emotion\") return { kind: \"referral\" };", ""]],
   "对话：多出的字段不拒": [[CC, "Object.keys(o).sort().join(\",\") !== \"reply,signal\" || ", ""]],
   "对话：词表不做规范化": [[CL, "return rules.find((r) => r.re.test(text) || r.re.test(norm))?.id ?? null;", "void norm;\n  return rules.find((r) => r.re.test(text))?.id ?? null;"]],
+  // ---------- 讲题对话接线（specs/t5-tutoring 第三节） ----------
+  "接线：情绪信号照样调模型": [[CH, "if (emotionSignal(input.message)) return fixed(\"referral\", REFERRAL_LINE, \"referral\", false);", ""]],
+  "接线：拦下的原文照给": [[CH, "return fixed(\"blocked\", CHAT_LINES.blocked, `blocked:${verdict.reason}`, true);", "return { ...fixed(\"blocked\", CHAT_LINES.blocked, `blocked:${verdict.reason}`, true), text: reply.output };"]],
+  "接线：固定的话标成模型版本": [[CH, "text, item: input.item, modelVersion: `algo:${CHAT_FIXED[kind]}`", "text, item: input.item, modelVersion: \"model:synthetic/fixed@1\""]],
+  "接线：模型报情绪信号不标转介": [[CH, "if (verdict.kind === \"referral\") return fixed(\"referral\", REFERRAL_LINE, \"referral\", true);", "if (verdict.kind === \"referral\") return fixed(\"blocked\", CHAT_LINES.blocked, \"reply\", true);"]],
+  "接线：路由失败抛错": [[CH, "if (e instanceof RouteError) return fixed(\"unavailable\"", "if (e instanceof RouteError && e.failure === \"timeout\") return fixed(\"unavailable\""]],
+  "接线：没说提交过也按提交算": [[CH, "submitted: req.answer_submitted === true,", "submitted: req.answer_submitted !== false,"]],
+  "接线：含答案的提示也带给模型": [[CH, ".filter((_, level) => hintLevelFor(item, level) === level)", ""]],
+  "接线：提示不按平台给的等级截": [[CH, "Math.min(req.allowed_hint_level, DEFAULT_MAX", "Math.min(3, DEFAULT_MAX"]],
+  "接线：不核对节点": [[CH, "if (!item.mainNodes.includes(localId(req.skill_node))) {", "if (item.mainNodes.length < 0) {"]],
+  "接线：最后一句可以是老师的话": [[CH, "if (!last || last.role !== \"student\")", "if (!last)"]],
+  "接线：没有题面也调模型": [[CH, "if (problem === \"no_stem\") throw", "if (problem === \"empty_message\") throw"]],
+  "接线：同键换请求不拒": [[A, "    const remember = claimKey(\"teach\", req.context.idempotency_key, fp);\n    const r = req", "    const remember = () => {};\n    const r = req"]],
+  "接线：路由键不随请求变": [[A, "key: routeIdempotencyKey(req.context.idempotency_key, fp)", "key: routeIdempotencyKey(\"\", \"\")"]],
+  "接线：没配路由也走对话": [[A, "return deps.route != null && method", "return method"]],
+  "接线：空对话也走对话": [[A, "Array.isArray(b.conversation) && b.conversation.length > 0;", "Array.isArray(b.conversation);"]],
   // ---------- plan ----------
   "复测按时刻降序（或按字符串）排": [[P, "retests.sort((a, b) => a.at - b.at ||", "retests.sort((a, b) => b.at - a.at ||"]],
   "时刻不按时区解析（把本地时间当 UTC）": [[S, "  const t = Date.parse(ts);", "  const t = Date.parse(`${ts.slice(0, 19)}Z`);"]],
@@ -139,7 +157,7 @@ const MUTATIONS: Record<string, Edit[]> = {
   "身份披露置真（写了话术却不经人设层）": [[A, "          ai_disclosure_shown: false,", "          ai_disclosure_shown: true,"]],
   // ---------- 共同 ----------
   "0.9.0 请求也应答": [[A, 'if (version === "0.9.0") {\n      throw new ProblemError(501', 'if (version === "0.8.0" as string) {\n      throw new ProblemError(501']],
-  "能力声明 teach 未实现": [[A, 'teach: v1Methods ? { implemented: true, async: false, notes_code: "deterministic_no_model" } : { implemented: false },', "teach: { implemented: false },"]],
+  "能力声明 teach 未实现": [[A, 'teach: v1Methods ? { implemented: true, async: false, notes_code: deps.route ? "hint_chat_uses_model" : "deterministic_no_model" } : { implemented: false },', "teach: { implemented: false },"]],
   "新方法不做幂等冲突检测": [[A, "return idempotent(method, req.context.idempotency_key, fp, () => run(req, fp, version));", "return run(req, fp, version);"]],
   "内容包不检查提示阶梯": [[C, "problems.push(`题目 ${it.id} 的提示阶梯不合格`);", "void 0;"]],
   // ---------- 内容包格式 3：逐题来源与准入决定（冲刺 4-G） ----------
@@ -281,7 +299,7 @@ function copyTree(): { root: string; dst: string } {
   for (const d of ["src", "tests"]) cpSync(join(HERE, d), join(dst, d), { recursive: true });
   for (const f of ["tsconfig.json", "package.json"]) cpSync(join(HERE, f), join(dst, f));
   for (const d of ["content", "conformance", "scripts", "node_modules"]) symlinkSync(join(HERE, d), join(dst, d));
-  for (const d of ["packages", "docs", "evals"]) symlinkSync(join(REPO, d), join(root, "repo", d));
+  for (const d of ["packages", "docs", "evals", "deploy", "adapters/zhixing"]) symlinkSync(join(REPO, d), join(root, "repo", d));  // deploy：合成内容包；zhixing：路由客户端对照
   // 内容登记脚本已迁到 tools/content-register/（W13 T11）：复制进副本（不软链），它引用的内容包加载代码才是副本里改过的那份
   const reg = join(root, "repo/tools/content-register");
   mkdirSync(reg, { recursive: true });
@@ -329,7 +347,8 @@ async function main(): Promise<number> {
     console.log(`adapter-aya-mutation: 失败（对照组没有通过：${JSON.stringify(control)}）`);
     return 1;
   }
-  const entries = Object.entries(MUTATIONS);
+  // 可带一个参数只跑名字以它开头的变异（本地调试用；CI 与 make 不带）
+  const entries = Object.entries(MUTATIONS).filter(([name]) => name.startsWith(process.argv[2] ?? ""));
   const results: (string | null)[] = new Array(entries.length).fill(null);
   let next = 0;
   const worker = async () => {

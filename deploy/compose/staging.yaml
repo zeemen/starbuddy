@@ -83,6 +83,9 @@ services:
     environment:
       PORT: "8781"
       AYA_ADAPTER_SERVICE_TOKEN: ${AYA_ADAPTER_SERVICE_TOKEN:?由运行环境注入}
+      # 讲题对话（specs/t5-tutoring 第三节）：model_provider 解开 pending、且 aya-chat 的 Prompt 从草稿改为启用之后再设；不设就没有对话
+      #   AYA_ROUTE_URL: http://127.0.0.1:8785                           （学习服务的回环路由监听）
+      #   AYA_ROUTE_TOKEN: ${AYA_ROUTE_TOKEN:?由运行环境注入}               （与 LEARNING_ROUTE_CLIENT_AYA_TOKEN 同值）
     depends_on:
       learning: {condition: service_started}
 

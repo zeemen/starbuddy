@@ -27,7 +27,7 @@ services:
       - {name: LEARNING_SESSION_TOKEN, purpose: BFF → 学习服务会话令牌（≥ 32 字符、与其他令牌都不同；只开诊断、错题再练、复测、今日编排，PLT-24；dev / test 不设时这四组接口 401）, secret: true, default: null, envs: all, required_in_staging: true}
       - {name: LEARNING_ADAPTER_<SUBJECT>_URL, purpose: 适配器地址（同网络命名空间回环）, secret: false, default: null, envs: all}
       - {name: LEARNING_ADAPTER_<SUBJECT>_TOKEN, purpose: 学习服务 → 适配器令牌, secret: true, default: null, envs: all}
-      - {name: LEARNING_ROUTE_CLIENT_<SUBJECT>_TOKEN, purpose: 适配器 → 模型路由接口令牌（知行、文砺两科；设了即按 LEARNING_ENV 加载路由表，staging 占位未填时拒绝启动，所以人填好快照名与主机名、批准之前不设）, secret: true, default: null, envs: all}
+      - {name: LEARNING_ROUTE_CLIENT_<SUBJECT>_TOKEN, purpose: 适配器 → 模型路由接口令牌（知行、文砺，以及阿鸦的讲题对话；设了即按 LEARNING_ENV 加载路由表，staging 占位未填时拒绝启动，所以人填好快照名与主机名、批准之前不设）, secret: true, default: null, envs: all}
       # LT-02 模型供应商（变量名由路由表 services/learning/config/model_routes.yaml 的 staging 节登记，路由按名读取；值由人开通后经密钥管理注入）。
       # 地址也按密钥处理：仓库与编排文件里不出现真实地址（只经 secretKeyRef 注入）
       - {name: MODEL_BAILIAN_URL, purpose: 阿里云百炼 OpenAI 兼容接入地址（https，主机名须在路由表 allowed_hosts 与 vendors.md 登记）, secret: true, default: null, envs: staging}
@@ -51,6 +51,7 @@ services:
       - {name: LEARNING_PROCESS_DIAGNOSE_AFTER_GRADE, purpose: 再练、复测道法作答判分后接着跑过程诊断 0/1（specs/zhixing-process-diagnose-trigger）, secret: false, default: "0", envs: all}
       - {name: LEARNING_PROCESS_DIAGNOSE_BUDGET_SECONDS, purpose: 判分后过程诊断的时间预算（秒，大于 0 且不超过 10；超时只记计数）, secret: false, default: "3", envs: all}
       - {name: LEARNING_ENTRY_INTENT, purpose: 点点课堂外入口意图判断接口 0/1（specs/diandian-entry-intent PR 3；打开须同时设 LEARNING_SESSION_TOKEN，启动即建模型路由；staging 暂不打开）, secret: false, default: "0", envs: all}
+      - {name: LEARNING_PRACTICE_CHAT, purpose: 讲题对话接口 0/1（specs/t5-tutoring 第三节；对话 Prompt 是草稿，设 1 时 staging 拒绝启动；阿鸦另要配模型路由）, secret: false, default: "0", envs: local}
       - {name: LEARNING_DIAGNOSIS_PRESENTER, purpose: 合成题面（只 test）, secret: false, default: null, envs: local}
       - {name: LEARNING_DIAGNOSIS_SOURCE, purpose: fixture（只 test）或 knowledge, secret: false, default: fixture, envs: all}
       - {name: LEARNING_DIAGNOSIS_TARGETS, purpose: knowledge 模式的目标节点, secret: false, default: null, envs: all}
@@ -163,6 +164,7 @@ services:
       - {name: STARBUDDY_TRUST_UI, purpose: 信任界面开关（矩阵）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_STARMAP, purpose: 星图 v1 开关（矩阵）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_PRACTICE, purpose: 再练开关（矩阵）, secret: false, default: null, envs: all}
+      - {name: STARBUDDY_PRACTICE_CHAT, purpose: 讲题对话开关（只 dev/test；只认 practice_chat；specs/t5-tutoring）, secret: false, default: null, envs: local}
       - {name: STARBUDDY_RETEST_UI, purpose: 复测开关（矩阵）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_LESSON, purpose: 讲评课会话与目录开关（矩阵；只认 lesson；pilot、生产拒绝启动）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_ENTRY_INTENT, purpose: 点点课堂外入口意图判断开关（只 dev/test；只认 entry_intent；specs/diandian-entry-intent PR 3b）, secret: false, default: null, envs: local}
@@ -209,10 +211,12 @@ services:
       - {name: STARBUDDY_NEXT_DIST_DIR, purpose: 端到端测试构建目录（开发开关）, secret: false, default: null, envs: local}
       - {name: STARBUDDY_PWA_KILL_SWITCH, purpose: PWA 停用开关（LT-07：只认 1；打开时 /sw.js 发自毁版 Service Worker——清缓存、注销、重新导航，页面不再注册；缺省关）, secret: false, default: null, envs: all}
   adapter-aya:
-    sources: [adapters/aya/src/main.ts, adapters/aya/src/content.ts, adapters/aya/src/lessons.ts]
+    sources: [adapters/aya/src/main.ts, adapters/aya/src/startup.ts, adapters/aya/src/content.ts, adapters/aya/src/lessons.ts]
     vars:
       - {name: AYA_ADAPTER_SERVICE_TOKEN, purpose: 平台 → 适配器令牌, secret: true, default: null, envs: all, required_in_staging: true}
       - {name: PORT, purpose: 监听端口（只监听 127.0.0.1）, secret: false, default: "8787", envs: all}
+      - {name: AYA_ROUTE_URL, purpose: 模型路由接口地址，只给讲题对话用（https 或回环；staging 为 http://127.0.0.1:<LEARNING_ROUTE_PORT>，缺省 8785；不设就没有讲题对话，其余照常；对话 Prompt 还是草稿时 staging 不设）, secret: false, default: null, envs: all}
+      - {name: AYA_ROUTE_TOKEN, purpose: 适配器 → 模型路由令牌（与学习服务的 LEARNING_ROUTE_CLIENT_AYA_TOKEN 同值；不能与 AYA_ADAPTER_SERVICE_TOKEN 相同）, secret: true, default: null, envs: all}
       - {name: AYA_CONTRACT_VERSION, purpose: 默认契约版本, secret: false, default: "1.0.0", envs: all}
       - {name: STARBUDDY_ALLOW_CANDIDATE_CONTRACT, purpose: 候选契约开关（开发开关；适配器不改代码、自身不区分环境，staging 编排一律不设，由编排测试把关）, secret: false, default: null, envs: local}
       - {name: AYA_CONTENT_PACK, purpose: 换内容包（只给测试与演练；只在候选契约开关打开时才读，否则拒绝启动）, secret: false, default: null, envs: local}

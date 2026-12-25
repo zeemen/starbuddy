@@ -16,6 +16,8 @@
 !packages/stage/package.json
 !packages/stage/src
 !docs/mapping/error-taxonomy.v0.9.yaml
+!packages/personas/forbidden
+!docs/design/sie/forbidden-inference.v0.yaml
 **/node_modules
 **/.env*
 **/tests

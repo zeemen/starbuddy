@@ -52,7 +52,7 @@ import { callAs, ORIGIN, startShell, type Sess, type ShellHarness } from './shel
 
 /** 本次部署可能注册的全部路由（信任界面开关全开，H5 星图 v1 开关全开，错题再练开关打开，复测与验证题开关打开，家长诉求与月度计划打开，
  *  内部测试运营打开（LT-06：反馈、退出状态、退出测试），讲评课与点点课堂外入口打开） */
-const ALL: readonly Route[] = activeRoutes(new Set(TRUST_FEATURES), new Set(STAR_MAP_FEATURES), true, true, true, true, true, true, true);
+const ALL: readonly Route[] = activeRoutes(new Set(TRUST_FEATURES), new Set(STAR_MAP_FEATURES), true, true, true, true, true, true, true, true);
 const keyOf = (r: Route) => `${r.method} ${r.path}`;
 const OPS = operations();
 const opOf = (r: Route) => OPS.get(`${r.method} ${PREFIX}${r.path}`)!;
@@ -148,6 +148,7 @@ export const SAMPLES: Record<string, Sample> = {
   'POST /students/{student_id}/practice/{subject}/entries/{entry_id}/next': none,
   // （幂等键在票据里，前端不带）
   'POST /students/{student_id}/practice/{subject}/hint': b(() => ({ ticket: `sbp1.${'A'.repeat(64)}`, level: 0 })),
+  'POST /students/{student_id}/practice/{subject}/chat': b(() => ({ ticket: `sbp1.${'A'.repeat(64)}`, message: '1' })),
   'POST /students/{student_id}/practice/{subject}/answer': b(() => ({ ticket: `sbp1.${'A'.repeat(64)}`, answer: { text: '1' } })),
   // 复测与验证题（specs/retest-delivery-kge05，开关 retest）：同错题再练，作答的票据是格式合法的假票据（阳性对照 422 TICKET_INVALID）
   'GET /students/{student_id}/retest/{subject}': none,
@@ -269,6 +270,7 @@ const practiceLearning: PracticeLearning = {
       : { kind: 'failure', status: 404, problem: { code: 'ENTRY_NOT_FOUND' } };
   },
   async hint(student) { practiceCalls.push(`hint:${student}`); return { kind: 'failure', status: 409, problem: { code: 'PRACTICE_NOT_DUE' } }; },
+  async chat(student) { practiceCalls.push(`chat:${student}`); return { kind: 'failure', status: 409, problem: { code: 'PRACTICE_NOT_DUE' } }; },
   async answer(student) { practiceCalls.push(`answer:${student}`); return { kind: 'failure', status: 409, problem: { code: 'PRACTICE_NOT_DUE' } }; },
 };
 /** 复测与验证题的学习服务内部接口（同再练：越权请求一次也不能到达；阳性对照：S 自己的条目 409 RETEST_NOT_DUE，别人的或不存在的条目 404） */
@@ -462,7 +464,7 @@ before(async () => {
     shell: { plan, config: { ...loadShellConfig(), externalTemplates: new Set([`${TPL}@1`]) } }, diagnosis: { learning, retryDelaysMs: [1] },
     trust: { features: new Set(TRUST_FEATURES), dispute, exams, read: insightRead },
     starMap: { features: new Set(STAR_MAP_FEATURES), nodes: starNodes },
-    practice: { enabled: true, learning: practiceLearning, retryDelaysMs: [1] },
+    practice: { enabled: true, chat: true, learning: practiceLearning, retryDelaysMs: [1] },
     retest: { enabled: true, learning: retestLearning, retryDelaysMs: [1] },
     familyGoals: { enabled: true },
     monthlyPlan: { enabled: true, client: monthlyPlanClient },

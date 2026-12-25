@@ -44,10 +44,12 @@ POLICIES: tuple[Policy, ...] = (
     Policy("aya", "diagnose", False, None, None, "不受影响", "不受影响", "—", "not_applicable"),
     Policy("wenli", "diagnose", False, None, None, "不受影响（客观题）", "不受影响（客观题）", "—", "not_applicable"),
     Policy("zhixing", "diagnose", False, None, None, "不受影响（过程模式）", "不受影响（过程模式）", "—", "not_applicable"),
-    # 讲解（T40）：阿鸦的提示阶梯、知识页面直出、讲评课打开与答疑都是确定性算法与预制内容，能力声明 notes_code
-    # deterministic_no_model，不调模型；道法、语文仍未实现。清单与能力声明的一致性由 test_degradation.py 核对
-    Policy("aya", "teach", False, None, None, "不受影响（确定性算法与预制讲评课，不调模型）", "不受影响（同左）", "—",
-           "not_applicable"),
+    # 讲解（T40）：阿鸦的提示阶梯、知识页面直出、讲评课打开与答疑是确定性算法与预制内容，不受影响；只有讲题对话
+    # （teach 提示模式带 conversation、且配了模型路由，specs/t5-tutoring 第三节）调模型。道法、语文仍未实现
+    Policy("aya", "teach", True, "T1", "L2",
+           "切备选出结果；model_version 记备选的快照；不到境外供应商",
+           "讲题对话给一句登记过的固定话（algo:aya-chat-unavailable），不生成内容；BFF 释放这一条的预留，不扣时长；提示与讲评课不受影响",
+           "冷却后半开试探回到主模型，熔断关闭", "asserted"),
     Policy("zhixing", "teach", True, "T1", "L2", "（讲解未实现）", "规格默认：固定提示“讲解暂不可用”，不生成内容（lessons #D2）", "—",
            "not_implemented"),
     Policy("wenli", "teach", True, "T1", "L2", "（讲解未实现）", "规格默认：固定提示“讲解暂不可用”，不生成内容（lessons #D2）", "—",
@@ -57,6 +59,7 @@ POLICIES: tuple[Policy, ...] = (
 )
 
 MODEL_POLICIES = tuple(p for p in POLICIES if p.status == "asserted")
+GRADE_POLICIES = tuple(p for p in MODEL_POLICIES if p.method == "grade")
 
 _CALL = re.compile(r"callRoute\(")
 _TASK = re.compile(r'task:\s*"(T\d)"')

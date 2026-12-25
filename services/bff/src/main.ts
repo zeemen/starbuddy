@@ -39,9 +39,11 @@
 //   STARBUDDY_STARMAP      dev / test：H5 星图 v1 的开关（starmap_v1[,starmap_dashed]；src/star-map/features.ts）；缺省全关、
 //                          v1 路由不注册、v0 不变；其余环境设了就拒绝启动。星态经 BFF_LEARNING_URL 调学习服务 star-map/nodes（同一个服务间令牌），
 //                          不配学习服务时 v1 的星全部是中性底星
-//   STARBUDDY_PRACTICE     dev / test：错题再练的开关（只认 practice；src/practice/features.ts）；缺省关、四条路由不注册；
+//   STARBUDDY_PRACTICE     dev / test：错题再练的开关（只认 practice；src/practice/features.ts）；缺省关、各路由不注册；
 //                          其余环境设了就拒绝启动。经 BFF_LEARNING_URL 调学习服务 practice 内部接口（同一个服务间令牌），
 //                          不配学习服务时打开开关也一律 503。作答按题库自练计次（platform.meter_practice）
+//   STARBUDDY_PRACTICE_CHAT dev / test：讲题对话的开关（只认 practice_chat，要同时开 STARBUDDY_PRACTICE；specs/t5-tutoring 第三节）；
+//                          缺省关、路由不注册；其余环境（含 staging）设了就拒绝启动。每条预留 ai_active_time 1 分钟
 //   STARBUDDY_RETEST_UI    dev / test：复测与验证题的开关（只认 retest；src/retest/features.ts，KGE-05）；缺省关、三条路由不注册；
 //                          其余环境设了就拒绝启动。经 BFF_LEARNING_URL 调学习服务 retest 内部接口（同一个服务间令牌），
 //                          不配学习服务时打开开关也一律 503。作答默认沿用题库自练计次（platform.meter_practice，待人确认）
@@ -91,7 +93,7 @@ import { httpInsightReadClient } from './trust/report.ts';
 import { bffRoleRefusal } from './star-map/query.ts';
 import { parseStarMapFeatures } from './star-map/features.ts';
 import { httpStarMapClient } from './star-map/nodes-client.ts';
-import { parsePracticeFeature } from './practice/features.ts';
+import { parsePracticeChatFeature, parsePracticeFeature } from './practice/features.ts';
 import { httpPracticeLearning } from './practice/learning-client.ts';
 import { parseRetestFeature } from './retest/features.ts';
 import { httpRetestLearning } from './retest/learning-client.ts';
@@ -120,6 +122,7 @@ try {
   listenAddr = listenHost(process.env['BFF_HOST'], env);  // LT-01：只有 staging 能显式配置内网 IPv4
   const starMapFeatures = parseStarMapFeatures(env, process.env['STARBUDDY_STARMAP']);  // 非 dev / test 设了就拒绝启动
   const practiceOn = parsePracticeFeature(env, process.env['STARBUDDY_PRACTICE']);     // 同上
+  const practiceChatOn = parsePracticeChatFeature(env, process.env['STARBUDDY_PRACTICE_CHAT'], practiceOn);  // 只 dev / test
   const retestOn = parseRetestFeature(env, process.env['STARBUDDY_RETEST_UI']);        // 同上
   const lessonOn = parseLessonFeature(env, process.env['STARBUDDY_LESSON']);           // dev / test / staging；pilot、生产设了就拒绝启动
   const entryOn = parseEntryIntentFeature(env, process.env['STARBUDDY_ENTRY_INTENT']);  // 只 dev / test，其余环境设了就拒绝启动
@@ -157,7 +160,7 @@ try {
                 trustClientIpHeader: process.env['BFF_TRUST_CLIENT_IP'] === '1',
                 shell: { config: shellConfigPath === undefined ? loadShellConfig() : loadShellConfig(shellConfigPath), orch: { enabled: orchOn } },
                 trust: { features: parseTrustFeatures(env, process.env['STARBUDDY_TRUST_UI']) },
-                starMap: { features: starMapFeatures }, practice: { enabled: practiceOn }, retest: { enabled: retestOn },
+                starMap: { features: starMapFeatures }, practice: { enabled: practiceOn, chat: practiceChatOn }, retest: { enabled: retestOn },
                 familyGoals: { enabled: familyGoalsOn }, monthlyPlan: { enabled: monthlyPlanOn }, internalTest: { enabled: internalTestOn },
                 lesson: { enabled: lessonOn }, entry: { enabled: entryOn } };
   // 分学科并发闸门（PLT-16）：开关关时不读配置、不建闸门（与开关上线前逐字节一致）

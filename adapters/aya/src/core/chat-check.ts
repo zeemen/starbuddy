@@ -22,6 +22,10 @@ export const CHAT_LINES = {
   limit_after: "这道题先聊到这儿。换一道同类题，用刚才的方法走一遍。",
 } as const;
 
+/** 转介话术：点点规格书的登记原文（registry.yaml 点点的 referral，tests/chat-wiring.test.ts 逐字核对），老师不另写一份 */
+export const REFERRAL_LINE =
+  "这个我可能帮不了你，但这事儿值得找信得过的人聊聊——学校心理老师、班主任，或者家里人。要不我们先回到刚才那道题？";
+
 export type BlockReason =
   | "bad_output" | "too_long" | "bad_text" | "question_form"
   | "reveals_answer" | "judges_correctness" | "forbidden_phrase" | "student_statement" | "engine_only" | "quote_mismatch";

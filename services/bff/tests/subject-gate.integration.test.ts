@@ -59,6 +59,9 @@ describe('分学科并发闸门（BFF 路由集成）', { skip: HAS_DB ? false :
     `${kind}.${Buffer.from(JSON.stringify({ student, n: randomUUID() })).toString('base64url')}.c2ln`;
 
   const practice: PracticeLearning = {
+    async chat(student, subject) {
+      return (await record('practice.chat', subject, student)) ?? { kind: 'ok', status: 200, replayed: false, body: { status: 'reply', text: '（合成）你先说说看' } };
+    },
     async hint(student, subject, body) {
       return (await record('practice.hint', subject, student)) ?? { kind: 'ok', status: 200, replayed: false,
         body: { status: 'given', level: body.level, next_level: body.level + 1, text: '（合成）提示' } };

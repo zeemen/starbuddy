@@ -55,6 +55,9 @@
   点点课堂外入口的意图判断（specs/diandian-entry-intent PR 3）：
   LEARNING_ENTRY_INTENT          不设或 0 = 关（缺省：/internal/v1/entry/intent 一律 501 ENTRY_UNAVAILABLE）；1 = 开，启动时建模型路由
                                  （T1 × L2，环境从 LEARNING_ENV 读，配置不合规即拒绝启动）。必须同时设 LEARNING_SESSION_TOKEN。其他取值拒绝启动
+  讲题对话（specs/t5-tutoring 第三节）：
+  LEARNING_PRACTICE_CHAT         不设或 0 = 关（缺省：/internal/v1/practice/chat 一律 501 CHAT_UNAVAILABLE，取题响应不带 chat）；1 = 开。
+                                 对话 Prompt 还是草稿，只收 dev / test，staging 设 1 拒绝启动。阿鸦另要配模型路由（AYA_ROUTE_URL）
   模型调用记录落库（specs/plt-model-call-log，迁移 0060）：
   LEARNING_MODEL_CALL_LOG        不设或 0 = 关（缺省：调用记录只写结构化日志与指标，与之前一致）；1 = 另经有界队列异步批量写
                                  platform.model_call_log（单独的小连接池；启动时核对迁移 0060 已执行、当前登录角色对写入列有 INSERT 权限，
@@ -181,6 +184,8 @@ class Settings:
     model_call_log: bool = False
     # 点点课堂外入口的意图判断（specs/diandian-entry-intent PR 3）：缺省关；打开时建模型路由
     entry_intent: bool = False
+    # 讲题对话（specs/t5-tutoring 第三节）：对话 Prompt 是草稿，staging 拒绝打开
+    practice_chat: bool = False
     # 讲评课会话（specs/stage-lesson-session ③b-4，迁移 0064）：票据密钥；None = 讲评课接口一律 501。
     # 走插件契约 1.1.0 的 teach(lesson_ref / question)；1.1.0 已于 2026-11-29 签字，不再要求候选契约开关（specs/contract-v1.1-signoff）
     lesson_ticket_secret: str | None = field(default=None, repr=False)
@@ -307,6 +312,11 @@ class Settings:
             raise RuntimeError("LEARNING_ENTRY_INTENT 只能不设、0 或 1")
         if entry_raw == "1" and session_tok is None:
             raise RuntimeError("LEARNING_ENTRY_INTENT=1 的接口只认 BFF 会话令牌：必须同时设 LEARNING_SESSION_TOKEN")
+        chat_raw = e.get("LEARNING_PRACTICE_CHAT", "")
+        if chat_raw not in ("", "0", "1"):
+            raise RuntimeError("LEARNING_PRACTICE_CHAT 只能不设、0 或 1")
+        if chat_raw == "1" and env not in ALLOWED_ENVS:
+            raise RuntimeError("LEARNING_PRACTICE_CHAT=1 只收 dev / test：讲题对话的 Prompt 还是草稿（packages/personas/registry.yaml 的 aya-chat）")
         call_log_raw = e.get("LEARNING_MODEL_CALL_LOG", "")
         if call_log_raw not in ("", "0", "1"):
             raise RuntimeError("LEARNING_MODEL_CALL_LOG 只能不设、0 或 1")
@@ -327,7 +337,7 @@ class Settings:
                         present_item_source=present_source, retest_config=retest_cfg,
                         today_config=today_cfg, today_snapshot=snapshot_raw == "1", host=host, route_port=route_port,
                         metrics_port=mport, model_call_log=call_log_raw == "1", lesson_ticket_secret=lesson_secret,
-                        entry_intent=entry_raw == "1")
+                        entry_intent=entry_raw == "1", practice_chat=chat_raw == "1")
 
 
 def _route_port(raw: str | None, main_raw: str | None, env: str) -> int | None:

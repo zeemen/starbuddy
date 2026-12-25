@@ -79,6 +79,7 @@ describe('错题再练（BFF 学生端路由与计量）', { skip: HAS_DB ? fals
         ticket: learningTicket(student), expires_at: new Date(clock + TTL_MS).toISOString(), same_family_only: true,
         ...(hintsOn ? { hints: true } : {}) } };
     },
+    async chat() { throw new Error('讲题对话在 practice-chat.integration.test.ts'); },
     async hint(student, subject, body) {
       sent.push({ op: 'hint', student, subject, body: { ...body } });
       if (hintImpl) return hintImpl(body.level);

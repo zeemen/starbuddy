@@ -40,7 +40,7 @@ for _p in (ROOT / "tools/loadtest", ROOT / "tools/e2e-cohort"):
 from learning.model_router import (DEFAULT_PATH, DataClass, FakeProvider, MemorySink, ModelRouter, ProviderReply,  # noqa: E402
                                    RouteRequest, RouteUnavailable, Task, Usage, parse)
 from learning.model_router.breaker import CircuitBreaker  # noqa: E402
-from loadtest.degradation import MODEL_POLICIES, POLICIES, adapter_capabilities, adapter_model_calls  # noqa: E402
+from loadtest.degradation import GRADE_POLICIES, MODEL_POLICIES, POLICIES, adapter_capabilities, adapter_model_calls  # noqa: E402
 from loadtest.faults import FaultController, FaultSpec  # noqa: E402
 from loadtest.faults import faulty_behavior  # noqa: E402
 
@@ -176,13 +176,13 @@ def test_policy_list_covers_every_adapter_model_call():
     for p in MODEL_POLICIES:
         listed.setdefault(p.subject, set()).add(p.task)
     assert {s: t for s, t in found.items() if t} == listed
-    assert not found["aya"], "数学适配器不调模型（验证器判分）"
+    assert found["aya"] == {"T1"}, "数学只有讲题对话调模型；判分仍由验证器完成"
     assert {(p.subject, p.method) for p in POLICIES if p.status == "not_applicable"} >= {("aya", "grade"), ("aya", "diagnose")}
 
 
 def test_teach_policies_match_adapter_capabilities():
-    """讲解（T40）：清单里每科 teach 的状态跟能力声明走——实现了且声明不调模型 → not_applicable；没实现 → not_implemented。
-    哪一科以后实现了讲解（或改成调模型），这条失败，逼着先补降级口径与断言（lessons #D2）"""
+    """讲解（T40）：清单里每科 teach 的状态跟能力声明走——没实现 → not_implemented；配了路由会调模型 → asserted（下面有断言）；
+    实现了且从不调模型 → not_applicable。哪一科以后实现了讲解（或改成调模型），这条失败，逼着先补降级口径与断言（lessons #D2）"""
     caps = adapter_capabilities()
     rows = {p.subject: p for p in POLICIES if p.method == "teach"}
     assert set(rows) == set(caps) == {"aya", "wenli", "zhixing"}
@@ -190,9 +190,104 @@ def test_teach_policies_match_adapter_capabilities():
         teach = cap["teach"]
         if "implemented: false" in teach:
             assert rows[subject].status == "not_implemented", subject
+        elif "uses_model" in teach:
+            assert rows[subject].status == "asserted" and rows[subject].uses_model, subject
+            assert '"deterministic_no_model"' in teach, "没配路由时照旧不调模型"
+            assert rows[subject].task in adapter_model_calls()[subject], subject
         else:
             assert '"deterministic_no_model"' in teach and rows[subject].status == "not_applicable", subject
             assert not rows[subject].uses_model and not adapter_model_calls()[subject], subject
+
+
+async def test_aya_chat_degradation():
+    """讲题对话（T1 × L2）：真实阿鸦进程 + 真实内部路由接口，假供应商注入故障。主失效切境内备选；主备全失效给固定的话、
+    同时不带对话的提示照旧；恢复后回到主模型。固定的话不扣时长由学习服务与 BFF 的讲题对话测试断言"""
+    import json
+    import shutil
+    import subprocess
+
+    aya = ROOT / "adapters/aya"
+    if shutil.which("node") is None or not (aya / "node_modules").exists():
+        if os.environ.get("LEARNING_TEST_STRICT") == "1":
+            pytest.fail("没有 node 或没装阿鸦适配器依赖")
+        pytest.skip("没有 node 或没装阿鸦适配器依赖")
+    from learning.app import create_app
+    from learning.config import Settings
+
+    text = "先把题目里的已知条件圈出来。哪一个条件你还没有用到？"
+    ctl, clock = FaultController(), Clock()
+    cfg = parse(fast_doc(), "test")
+
+    async def ok(target, messages, key):
+        return ProviderReply(output=json.dumps({"reply": text, "signal": "none"}, ensure_ascii=False), usage=Usage(10, 5),
+                             reported_model=target.api_name)
+
+    providers = {v: FakeProvider(cfg.vendors[v], faulty_behavior(ctl, v, ok)) for v in cfg.vendors}
+    sink = MemorySink()
+    router = ModelRouter(cfg, providers, sink=sink, clock=clock, sleep=no_sleep)
+    service, route_token = "synthetic-learning-to-aya-degradation-0001", "synthetic-aya-to-learning-degradation-0001"
+    app = create_app(Settings(env="test", database_url="unused", service_credential="synthetic-bff-to-learning-degradation-0001",
+                              route_clients={"aya": route_token}), model_router=router)
+    pack = ROOT / "deploy/compose/trial-content/aya-pack.synthetic.json"
+    doc = json.loads(pack.read_text(encoding="utf-8"))
+    item = next(i for i in doc["items"] if i["format"] == "fill" and len(i["hintPath"]) == 3)
+    route = cfg.routes[Task.T1]
+    server, thread, url = _serve(app, "off")
+    port = _port()
+    proc = subprocess.Popen(["node", "--no-warnings", "src/main.ts"], cwd=aya, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            env={"PATH": os.environ["PATH"], "PORT": str(port), "AYA_ADAPTER_SERVICE_TOKEN": service,
+                                 "AYA_ROUTE_URL": url, "AYA_ROUTE_TOKEN": route_token, "AYA_CONTENT_PACK": str(pack),
+                                 "STARBUDDY_ALLOW_CANDIDATE_CONTRACT": "1"})
+    try:
+        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=20, trust_env=False,
+                                     headers={"authorization": f"Bearer {service}"}) as api:
+            for _ in range(150):
+                try:
+                    caps = (await api.get("/plugin/v0/capabilities")).json()
+                    break
+                except httpx.TransportError:
+                    assert proc.poll() is None, "阿鸦适配器没有启动"
+                    await asyncio.sleep(0.2)
+            else:
+                pytest.fail("阿鸦适配器没有启动")
+            assert caps["methods"]["teach"]["notes_code"] == "hint_chat_uses_model"
+
+            async def teach(chat: bool = True) -> dict:
+                body = {"context": {"request_id": str(uuid.uuid4()), "contract_version": "1.1.0", "subject": "aya", "student_ref": str(uuid.uuid4()),
+                                    "data_class": "L2", "usage_id": str(uuid.uuid4()), "idempotency_key": str(uuid.uuid4()),
+                                    "content_version": doc["curriculum"]},
+                        "mode": "hint", "skill_node": f"aya:{item['mainNodes'][0]}", "item_ref": f"aya:{item['id']}", "allowed_hint_level": 3,
+                        "persona": {"persona_id": "aya", "prompt_version": "1.1.0"}, "answer_submitted": False}
+                if chat:
+                    body["conversation"] = [{"turn_id": str(uuid.uuid4()), "role": "student", "content": "（合成）我不知道第一步做什么"}]
+                r = await api.post("/plugin/v0/teach", json=body)
+                assert r.status_code == 200, r.text
+                return r.json()
+
+            ctl.set(route.primary.vendor, FaultSpec(mode="unavailable"))
+            for _ in range(3):
+                r = await teach()
+                assert (r["model_version"], r["result"]["segments"][0]["text"]) == (route.backup.model_version, text)
+            assert router.breaker.state(route.primary.vendor, "T1") == "open"
+
+            ctl.set(route.backup.vendor, FaultSpec(mode="unavailable"))
+            for _ in range(2):
+                r = await teach()
+                assert r["model_version"].startswith("algo:aya-chat-unavailable@") and r["result"]["segments"][0]["text"] != text
+            hint = await teach(chat=False)
+            assert hint["model_version"].startswith("algo:aya-hint-ladder@") and hint["result"]["segments"]
+            assert sink.records[-1].outcome == "unavailable"
+
+            ctl.clear()
+            clock.t += cfg.cooldown_seconds + 1
+            assert (await teach())["model_version"] == route.primary.model_version
+            assert router.breaker.state(route.primary.vendor, "T1") == "closed"
+            assert {(x.data_class, x.subject) for x in sink.records} == {("L2", "aya")} and not providers["fake-x"].calls, "L2 不到境外供应商"
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        server.should_exit = True
+        thread.join(timeout=10)
 
 
 # ============================ 二、端到端 ============================
@@ -426,10 +521,10 @@ async def assert_provenance(e2e, fam, grade_result_id: str) -> None:
 
 
 def policy(subject: str):
-    return next(p for p in MODEL_POLICIES if p.subject == subject)
+    return next(p for p in GRADE_POLICIES if p.subject == subject)
 
 
-@pytest.mark.parametrize("subject", [p.subject for p in MODEL_POLICIES])
+@pytest.mark.parametrize("subject", [p.subject for p in GRADE_POLICIES])
 async def test_e2e_primary_down_switches_to_domestic_backup(fresh, subject):
     e2e, p = fresh, policy(subject)
     fam = next_family(e2e)
@@ -450,7 +545,7 @@ async def test_e2e_primary_down_switches_to_domestic_backup(fresh, subject):
     assert await bucket(e2e, fam.student) == {"settled": 1, "reserved": 0}, "同一题 24 小时内复看不重复扣次（BFF dedup）"
 
 
-@pytest.mark.parametrize("subject", [p.subject for p in MODEL_POLICIES])
+@pytest.mark.parametrize("subject", [p.subject for p in GRADE_POLICIES])
 async def test_e2e_all_down_no_score_unknown_then_expiry_rolls_back(fresh, subject):
     """主备全失效：学习服务 5xx（BFF 归为结果未知）→ 退避同键重试仍未知 → 不结算、不释放 → 过期回收，settled 不变；
     过期后同键重试只查不执行（replay 查无，键被封存）→ 前端换新键"""
@@ -481,7 +576,7 @@ async def test_e2e_all_down_no_score_unknown_then_expiry_rolls_back(fresh, subje
     assert direct.status_code == 409 and direct.json()["code"] == "IDEMPOTENCY_KEY_SEALED", direct.text
 
 
-@pytest.mark.parametrize("subject", [p.subject for p in MODEL_POLICIES])
+@pytest.mark.parametrize("subject", [p.subject for p in GRADE_POLICIES])
 async def test_e2e_recovery_returns_to_primary_after_cooldown(fresh, subject):
     e2e, p = fresh, policy(subject)
     fam = next_family(e2e)
@@ -503,7 +598,7 @@ async def test_e2e_recovery_returns_to_primary_after_cooldown(fresh, subject):
     await assert_provenance(e2e, fam, res["result"]["grade_result_id"])
 
 
-@pytest.mark.parametrize("subject", [p.subject for p in MODEL_POLICIES])
+@pytest.mark.parametrize("subject", [p.subject for p in GRADE_POLICIES])
 async def test_e2e_timeout_is_unknown_then_same_key_retry_settles_once(fresh, subject):
     """超时（结果未知）：主模型慢到超过 BFF 的请求时限 → 第一次请求超时 → 同键退避重试拿到学习服务的同一结果 →
     只写一次、只扣一次（其余故障类型只在路由层覆盖，见 lessons）"""
@@ -522,7 +617,7 @@ async def test_e2e_timeout_is_unknown_then_same_key_retry_settles_once(fresh, su
     await assert_provenance(e2e, fam, res["result"]["grade_result_id"])
 
 
-@pytest.mark.parametrize("subject", [p.subject for p in MODEL_POLICIES])
+@pytest.mark.parametrize("subject", [p.subject for p in GRADE_POLICIES])
 async def test_e2e_backup_garbage_goes_to_human_review_not_auto_score(fresh, subject):
     """宁可不答不乱答：主失效后备选给出不合格输出 → 转人工复核：待复核或总分为空；有分的维度只来自验证器或 Rubric 规则；
     证据里没有模型派生的分数。是否扣次见 lessons D10（维持现状：扣）"""

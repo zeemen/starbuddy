@@ -210,6 +210,25 @@ async def answer_hint_level(conn, student: str, subject: str, item_id: str, atte
     return (await hint_levels(conn, student, subject, item_id))[1]
 
 
+@dataclass(frozen=True)
+class GradedAnswer:
+    """这张票据那次作答的判分结论与当时的提示等级（讲题对话判断“提交后没做对”用；只读，不改判分）。"""
+    verdict: str
+    human_review_required: bool
+    hint_level: int
+
+
+async def graded_answer(conn, student: str, subject: str, item_id: str, attempt_id: str) -> GradedAnswer | None:
+    """现行判分（改判过取改判后的）；还没写成、或不是这道题的作答为空。"""
+    r = await conn.fetchrow(
+        """SELECT g.verdict, g.human_review_required, coalesce(a.hint_level_used, 0) FROM platform.attempt a
+             JOIN platform.grade_result g ON g.student_id = a.student_id AND g.subject = a.subject AND g.attempt_id = a.attempt_id
+                                         AND g.superseded_by IS NULL
+            WHERE a.student_id = $1::uuid AND a.subject = $2::platform.subject AND a.item_id = $3 AND a.attempt_id = $4::uuid
+            ORDER BY g.created_at DESC LIMIT 1""", student, subject, item_id, attempt_id)
+    return None if r is None else GradedAnswer(r[0], bool(r[1]), int(r[2]))
+
+
 async def hinted_items(conn, student: str, subject: str) -> frozenset[str]:
     """给出过提示、之后还没作答的题：复测与验证题不选它们（要测独立完成）。"""
     rows = await conn.fetch(f"SELECT DISTINCT h.item_id::text FROM platform.practice_hint h WHERE {SINCE_LAST_ATTEMPT} AND h.shown", student, subject)

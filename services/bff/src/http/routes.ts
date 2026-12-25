@@ -16,7 +16,7 @@ import { FEATURE_ROUTES } from './feature-routes.ts';
 import { asOf, SHELL_ROUTES } from './shell-routes.ts';
 import { TRUST_ROUTES } from './trust-routes.ts';
 import { STAR_MAP_V1_ROUTES } from './star-map-v1-routes.ts';
-import { PRACTICE_ROUTES } from './practice-routes.ts';
+import { PRACTICE_CHAT_ROUTES, PRACTICE_ROUTES } from './practice-routes.ts';
 import { RETEST_ROUTES } from './retest-routes.ts';
 import { LESSON_ROUTES } from './lesson-routes.ts';
 import { ENTRY_ROUTES } from './entry-routes.ts';
@@ -394,14 +394,15 @@ export const ROUTES: readonly Route[] = [
 
 /** 本次部署实际注册的路由：固定路由表 + 已打开开关的信任界面路由 + 星图 v1（starmap_v1）+ 错题再练（practice）+ 复测（retest）
  *  + 家长诉求（family_goals，PLT-14）+ 月度计划（monthly_plan，PLT-14 第 3 步）+ 讲评课（lesson，③b-4b）
- *  + 点点课堂外入口（entry_intent，specs/diandian-entry-intent PR 3b）（开关缺省全关） */
+ *  + 点点课堂外入口（entry_intent，specs/diandian-entry-intent PR 3b）+ 讲题对话（practice_chat，specs/t5-tutoring）（开关缺省全关） */
 export function activeRoutes(features: ReadonlySet<TrustFeature> = new Set(), starMap: ReadonlySet<StarMapFeature> = new Set(),
                              practice = false, retest = false, familyGoals = false, monthlyPlan = false, internalTest = false,
-                             lesson = false, entry = false): readonly Route[] {
+                             lesson = false, entry = false, practiceChat = false): readonly Route[] {
   return [...ROUTES, ...TRUST_ROUTES.filter((r) => r.feature !== undefined && features.has(r.feature)),
           ...(starMap.has('starmap_v1') ? STAR_MAP_V1_ROUTES : []), ...(practice ? PRACTICE_ROUTES : []), ...(retest ? RETEST_ROUTES : []),
           ...(familyGoals ? FAMILY_GOALS_ROUTES : []), ...(monthlyPlan ? MONTHLY_PLAN_ROUTES : []),
-          ...(internalTest ? INTERNAL_TEST_ROUTES : []), ...(lesson ? LESSON_ROUTES : []), ...(entry ? ENTRY_ROUTES : [])];
+          ...(internalTest ? INTERNAL_TEST_ROUTES : []), ...(lesson ? LESSON_ROUTES : []), ...(entry ? ENTRY_ROUTES : []),
+          ...(practice && practiceChat ? PRACTICE_CHAT_ROUTES : [])];
 }
 
 /** 路由模板编译成正则：路径参数（student_id、session_id、probe_id、claim_id、dispute_id、exam_id、export_job_id、request_id、entry_id）一律只匹配小写 UUID；学科码 {subject} 只匹配小写字母（H4） */

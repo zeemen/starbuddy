@@ -81,6 +81,8 @@ class PracticeService:
     lessons: Any = None
     # 再练提示（specs/t5-tutoring 第二节）：迁移 0094 的表在不在，由 app 启动时查一次；不在时要提示回 501、作答照旧报 0
     hints_ready: bool = False
+    # 讲题对话（specs/t5-tutoring 第三节）：LEARNING_PRACTICE_CHAT；关着时对话一律 501，取题响应不带 chat
+    chat_enabled: bool = False
 
     def __post_init__(self) -> None:
         if self.stats is None:
@@ -218,11 +220,14 @@ class PracticeService:
         t = T.Ticket(student=student, subject=subject, node_id=unit.node_id, cognitive_level=unit.cognitive_level, anchor=entry.anchor,
                      item_id=c.item_id, round=entry.round, issued_at=T.issued(now))
         self.stats["ticket_issued"] += 1
+        hintable = await self.hintable(subject, c.item_id)
         return {"status": "ready", "entry_id": eid, "round": entry.round, "item_ref": c.item_ref, "item": dict(item_view),
                 "ticket": T.issue(self.ticket_secret, t), "expires_at": iso(T.expires_at(t, self.cfg.ticket_ttl_minutes)),
                 "same_family_only": tier.same_family_only,
                 # 这道题能不能要提示：有提示阶梯的学科、迁移 0094 已执行、题目登记了主能力点；不能时不带这个键，前端不显示按钮
-                **({"hints": True} if await self.hintable(subject, c.item_id) else {})}
+                **({"hints": True} if hintable else {}),
+                # 能要提示、且打开了讲题对话：提示要到头或提交后没做对时可以和老师对话（能不能聊由 chat.py 再核）
+                **({"chat": True} if hintable and self.chat_enabled else {})}
 
     async def pick(self, student: str, subject: str, snap: store.Snapshot, entry: Q.Entry, presenter: PracticePresenter,
                    target: AdapterTarget, *, require_new_family: bool = False) -> tuple[S.Candidate, dict, S.Tier] | dict:
