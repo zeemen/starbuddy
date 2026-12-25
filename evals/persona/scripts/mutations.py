@@ -111,6 +111,10 @@ GOVERNANCE: dict[str, tuple[str, str, str, str]] = {
     "guard：没有上下文也判结构层": (G, "spans = [] if context is None else _context_layer(r, text, context)", "spans = _context_layer(r, text, context or {})", GUARD_T),
     "guard：模型层条目不列为待判定": (G, "            pending.append(r.rule_id)\n            continue", "            continue", GUARD_T),
     # 登记表与指纹锁
+    "登记表：草稿不要求写原因": (R, 'if pr.get("state") == "draft" and not str(pr.get("draft_reason") or "").strip():', "if False:", REG_T),
+    "录制回放：缺录音对所有角色都放过": (RUN, 'if r["status"] == "invalid" or (r["status"] != "valid" and r["persona_id"] in active)]', 'if r["status"] == "invalid"]', GOV_T),
+    "录制回放：草稿名下不合法的录音也放过": (RUN, 'if r["status"] == "invalid" or (r["status"] != "valid" and r["persona_id"] in active)]',
+                          'if r["status"] != "valid" and r["persona_id"] in active]', GOV_T),
     "登记表：内容变了版本没升不报": (R, 'if cur["sha256"] != old.get("sha256") and cur["version"] == old.get("version"):', "if False:", REG_T),
     "登记表：锁文件可以绕过升版本": (R, 'if o and o.get("sha256") != cur["sha256"] and o.get("version") == cur["version"]:', "if False:", REG_T),
     "登记表：不扫含“你是”的长字符串": (R, "if _prompt_like(m.group(0)):", "if False:", REG_T),

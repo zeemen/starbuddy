@@ -325,7 +325,13 @@ def run(root: Path, registry_rel: str, *, role: str | None = None, base: str | N
         for name, msg in review_orphans:
             human["invalid"] += 1
             reasons.append(f"{pid}/{name}：{msg}")
-    bad = [r for r in rec_items if r["status"] != "valid"]
+    # 名下 Prompt 全是草稿的角色：缺录音、录音过期照实列在报告里并记“未运行”，但不让严格模式失败（登记表 state: draft）。
+    # 不合法的录音照旧失败；名下只要有一份 Prompt 已启用，就按启用的口径要录音
+    active = {e.owner_id for e in iter_prompts(env.reg) if e.owner_type != "task" and not e.draft}
+    for r in rec_items:
+        if r["persona_id"] not in active and r["status"] in ("missing", "outdated"):
+            r["reason"] = f"草稿 Prompt，启用前必须补录音（{r['reason']}）"
+    bad = [r for r in rec_items if r["status"] == "invalid" or (r["status"] != "valid" and r["persona_id"] in active)]
     missing_recordings = bool(bad)
     pending_human = bool(human["items"])
     if pending_human and strict:

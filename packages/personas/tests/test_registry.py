@@ -25,12 +25,12 @@ LONG = "一位合成的测试助手，只用来验证未登记 Prompt 的启发�
 def test_repo_registry_passes():
     res = check(ROOT)
     assert res["ok"], res["errors"]
-    assert res["prompts"] == ["diandian-intent", "kge-compile-kp", "kge-variant-aya", "wenli-essay-grade", "zhixing-m3-grade"]
+    assert res["prompts"] == ["aya-chat", "diandian-intent", "kge-compile-kp", "kge-variant-aya", "wenli-essay-grade", "zhixing-m3-grade"]
     reg = load_registry(ROOT)
     ids = [p["persona_id"] for p in reg["personas"]]
     assert ids == ["diandian", "aya", "miaobi", "fangyuan", "chunqiu", "athena", "aji", "xboshi"]
-    assert all(not p["prompts"] for p in reg["personas"]), "仓库里还没有任何真实人设 Prompt（本冲刺不写）"
-    assert {e.owner_type for e in iter_prompts(reg)} == {"task"}
+    # 老师名下只有阿鸦讲题对话一份，且是草稿：没有真实模型录音之前不许标成启用（specs/t5-tutoring）
+    assert [(e.prompt_id, e.owner_id, e.draft) for e in iter_prompts(reg) if e.owner_type != "task"] == [("aya-chat", "aya", True)]
 
 
 def test_symbol_fingerprints_follow_code():
@@ -111,6 +111,8 @@ def test_version_rollback_and_bad_semver(tmp_path):
     (lambda d: d["personas"][0]["prompts"][0].__setitem__("version_scheme", "integer"), "只有 type: task 允许整数版本号"),
     (lambda d: d["personas"][0].__setitem__("status", "not_started"), "未立项的角色不能登记 Prompt"),
     (lambda d: d["personas"][0].__setitem__("spec_doc", "docs/none.md"), "规格书"),
+    (lambda d: d["personas"][0]["prompts"][0].__setitem__("state", "drafts"), "state 必须是"),
+    (lambda d: d["personas"][0]["prompts"][0].__setitem__("state", "draft"), "draft_reason"),
 ])
 def test_registry_schema_problems(tmp_path, mutate, needle):
     root = _root(tmp_path)

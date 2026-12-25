@@ -56,7 +56,7 @@ def to_markdown(rep: dict[str, Any]) -> str:
              "|---|" + "---|" * len(EVALUATOR_CATEGORIES)]
     for pid, cats in rep["results"].items():
         lines.append(f"| {pid} | " + " | ".join(_cell(cats.get(k)) for k in EVALUATOR_CATEGORIES) + " |")
-    lines += ["", "“未运行”= 该角色还没有登记 Prompt、缺录音或未立项，不记为通过；“—”= 这一项不适用；百分比只统计实际运行的检查。", ""]
+    lines += ["", "“未运行”= 该角色还没有登记 Prompt、Prompt 是草稿、缺录音或未立项，不记为通过；“—”= 这一项不适用；百分比只统计实际运行的检查。", ""]
     if c["reasons"]:
         lines += ["## 不通过或未运行的原因", ""] + [f"- {r}" for r in c["reasons"]] + [""]
     ch = rep["changed"]
