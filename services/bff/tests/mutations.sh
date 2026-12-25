@@ -379,7 +379,7 @@ SM=(
   $'再练提示：跳级不映射\tsrc/practice/service.ts\tf.status === 409 && code === \'HINT_SKIPPED\' ? HINT_SKIPPED : \t'
   $'再练提示：请求体放过多余字段\tsrc/practice/service.ts\t  if (!exactKeys(b, [\'ticket\', \'level\'])) return null;\n\t'
   $'再练提示：等级不设上限\tsrc/practice/service.ts\t!isInt(level, 0, MAX_HINT_LEVEL)\t!isInt(level, 0, 99)'
-  $'再练提示：hints 不转给前端\tsrc/practice/service.ts\t...(ready.hints ? { hints: true } : {})\t'
+  $'再练提示：hints 不转给前端\tsrc/practice/service.ts\t...(ready.hints ? { hints: true } : {})\t...{}'
   $'再练提示：家长会话可要\tsrc/http/practice-routes.ts\tpath: `${S}/hint`, auth: \'student\'\tpath: `${S}/hint`, auth: \'session\''
   # 讲题对话（specs/t5-tutoring 第三节，计量）：历史封存与绑定、条数、幂等键派生、预留与结算释放、白名单、开关；跑 tests/practice-chat*.test.ts 与接口定义测试
   $'讲题对话：不核对学生本人\tsrc/practice/chat.ts\t  if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;\\n\t'
