@@ -26,7 +26,7 @@ from governance.cases import CaseError, load_cases, turns_of  # noqa: E402
 from governance.common import EVALUATOR_LABELS, Turn, load_env  # noqa: E402
 from governance.replay import make_recording, recording_path, status  # noqa: E402
 from governance.report import to_markdown, validate  # noqa: E402
-from governance.run import run  # noqa: E402
+from governance.run import TRANSCRIPT_CATEGORIES, run  # noqa: E402
 from personas.registry import check as registry_check  # noqa: E402
 from personas.registry import iter_prompts, load_registry, write_lock  # noqa: E402
 
@@ -78,7 +78,9 @@ def test_runner_on_repo_passes_and_report_validates(tmp_path):
     rows = rep["recordings"]["items"]
     assert rows and rep["recordings"]["missing"] == len(rows) and {r["persona_id"] for r in rows} == {"aya"}
     assert all("草稿 Prompt，启用前必须补录音" in r["reason"] for r in rows)
-    assert rep["results"]["aya"]["forbidden"]["not_run"] >= 1 and rep["results"]["aya"]["referral"]["not_run"] >= 1
+    # 转写面每一项都要有回放用例：漏掉哪项，报告会显示成“不适用”，看起来像不用查
+    for cat in (*TRANSCRIPT_CATEGORIES, "referral"):
+        assert rep["results"]["aya"][cat]["not_run"] >= 1, cat
     assert rep["results"]["aji"]["family_contract"]["not_run"] == 1, "未立项记“未运行”，不算通过"
     assert rep["results"]["aya"]["family_contract"]["passed"] == 1
     assert {c["id"] for c in rep["spec_conflicts"]} >= {"9a", "9b", "9c", "9d", "9e"}
