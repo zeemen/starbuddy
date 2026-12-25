@@ -15,6 +15,7 @@ import {
   ENTRY_STATUSES as BFF_PRACTICE_ENTRY, AFTER_STATUSES as BFF_PRACTICE_AFTER, SOURCES as BFF_PRACTICE_SOURCES, VERDICTS as BFF_VERDICTS,
   WAITING_REASONS as BFF_PRACTICE_WAITING,
 } from '../src/practice/service.ts';
+import { CHAT_STATUSES as BFF_CHAT_STATUSES } from '../src/practice/chat.ts';
 import {
   AFTER_STATUSES as BFF_RETEST_AFTER, ENTRY_STATUSES as BFF_RETEST_ENTRY, KINDS as BFF_RETEST_KINDS, WAITING_REASONS as BFF_RETEST_WAITING,
 } from '../src/retest/service.ts';
@@ -119,6 +120,7 @@ export const ROWS: Row[] = [
   { name: '再练作答后状态', values: () => web(P, 'AFTER_STATUSES'), source: { bff: BFF_PRACTICE_AFTER, where: 'services/bff/src/practice/service.ts' } },
   { name: '再练条目来源', values: () => web(P, 'SOURCES'), source: { bff: BFF_PRACTICE_SOURCES, where: 'services/bff/src/practice/service.ts' } },
   { name: '再练等待原因', values: () => web(P, 'WAITING_REASONS'), source: { bff: BFF_PRACTICE_WAITING, where: 'services/bff/src/practice/service.ts' } },
+  { name: '讲题对话回话状态', values: () => web(P, 'CHAT_STATUSES'), source: { bff: BFF_CHAT_STATUSES, where: 'services/bff/src/practice/chat.ts' } },
   { name: '认知层次', values: () => web(P, 'LEVELS'), source: { db: ['kge', 'knowledge_node', 'cognitive_levels'] } },
   { name: '判分结论', values: () => web(P, 'VERDICTS'), source: { db: ['platform', 'grade_result', 'verdict'] } },
   // ---- 复测与验证题

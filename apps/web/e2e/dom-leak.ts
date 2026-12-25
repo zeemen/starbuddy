@@ -85,7 +85,7 @@ export const ATTRS: Record<string, Rule> = {
   frozen: BOOL, within: BOOL, 'pending-review': BOOL, retained: BOOL,
   'direction-index': /^[1-4]$/,                                        // 偏差方向只给序号，编码不进 DOM
   subject: [...keys(SUBJECT_LABEL), ...keys(EXAM_SUBJECT)],             // 学科编码与产品命名空间（周报客观栏按 aya 等）
-  'item-text': ['stem', 'option', 'hint'],                             // 题面、选项与再练提示原文（合成）
+  'item-text': ['stem', 'option', 'hint', 'chat'],                     // 题面、选项、再练提示原文与讲题对话双方的话（合成）
   kind: keys(TASK_KIND),
   rationale: ['content', 'claim'],
   resource: keys(RESOURCE_LABEL),

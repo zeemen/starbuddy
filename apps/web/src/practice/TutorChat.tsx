@@ -1,0 +1,88 @@
+'use client';
+// 讲题对话（specs/t5-tutoring 第三节）：学生就这道题打字，老师回一句。
+//   - 老师的话经阿鸦适配器检查过才到这里，这里只把 $…$ 之间按公式排版；双方的话都放在 data-item-text 里；
+//   - 票据与历史（BFF 封装的不透明串）只在组件内存；不写浏览器存储，刷新就没了；
+//   - 没收到回话时锁住这句话，原样再发：BFF 找回同一笔预留，不重复扣时长；
+//   - 标题下面一直写着这是 AI（规格第 7 条）。
+import { useId, useState, type FormEvent } from 'react';
+import { PRACTICE_CHAT as C, PRACTICE_CHAT_ERROR } from '../shell/copy.ts';
+import { RichRuns } from '../shell/RichItem.tsx';
+import type { RichInline } from '../lib/rich-item.ts';
+import { chatPracticeAction } from './actions.ts';
+import { MAX_CHAT_MESSAGE, stopsItem, type ChatError, type UiError } from './view.ts';
+
+interface Round { said: string; reply: RichInline[] }
+
+export function TutorChat({ csrf, student, subject, ticket, submitted, disabled, onStop }: {
+  csrf: string; student: string; subject: string; ticket: string; submitted: boolean; disabled: boolean;
+  /** 作答前遇到宵禁、票据失效等：这道题做不下去了，交给外层；作答后为空，只结束对话 */
+  onStop: ((e: UiError) => void) | null;
+}) {
+  const ids = { heading: useId(), input: useId() };
+  const [rounds, setRounds] = useState<Round[]>([]);
+  const [history, setHistory] = useState<string | null>(null);
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [text, setText] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<ChatError | null>(null);
+  const over = remaining === 0 || error === 'limit';
+  const ended = over || error === 'quota' || error === 'broken' || error === 'unavailable';
+  const locked = error === 'retry';
+
+  const send = async (e: FormEvent) => {
+    e.preventDefault();
+    const said = text.trim();
+    if (said === '' || asking || disabled || ended) return;
+    setAsking(true);
+    try {
+      const r = await chatPracticeAction(csrf, student, subject, ticket, said, history);
+      if (r.kind === 'chat') {
+        setRounds((x) => [...x, { said, reply: r.chat.runs }]);
+        setHistory(r.chat.history);
+        setRemaining(r.chat.remaining);
+        setText('');
+        setError(null);
+      } else if (r.error in PRACTICE_CHAT_ERROR || r.error === 'limit') {
+        setError(r.error as ChatError);
+      } else if (onStop && stopsItem(r.error as UiError)) {
+        onStop(r.error as UiError);
+      } else {
+        setError('unavailable');
+      }
+    } catch {
+      setError('retry');  // 请求断在半路：不知道收下没有
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  return (
+    <section className="practice-chat" data-testid="practice-chat" aria-labelledby={ids.heading}>
+      <h3 id={ids.heading}>{C.heading}</h3>
+      <p className="muted"><span data-testid="practice-chat-ai">{C.disclosure}</span></p>
+      <p className="muted"><span>{C.cost}</span>{submitted ? null : <>{' '}<span>{C.counts}</span></>}</p>
+      <ol aria-live="polite" data-testid="practice-chat-list">
+        {rounds.map((r, i) => (
+          <li key={i}>
+            <p><strong>{C.me}</strong>{' '}<span data-item-text="chat">{r.said}</span></p>
+            <p><strong>{C.tutor}</strong>{' '}<span data-item-text="chat"><RichRuns runs={r.reply} /></span></p>
+          </li>
+        ))}
+      </ol>
+      {ended ? null : (
+        <form onSubmit={send} noValidate>
+          <label htmlFor={ids.input}>{C.label}</label>
+          <textarea id={ids.input} rows={3} value={text} disabled={locked || asking} data-testid="practice-chat-input"
+                    onChange={(e) => setText([...e.target.value].slice(0, MAX_CHAT_MESSAGE).join(''))} />
+          <p className="diagnosis-actions">
+            <button type="submit" disabled={asking || disabled || text.trim() === ''} data-testid="practice-chat-send">{locked ? C.resend : C.send}</button>
+          </p>
+          {remaining === null ? null : <p className="muted"><span>{C.remaining}</span>{' '}<span data-value="chat-remaining">{remaining}</span></p>}
+        </form>
+      )}
+      <p role="status" data-testid="practice-chat-note">
+        {asking ? C.waiting : over ? (submitted ? C.limitAfter : C.limitBefore) : error ? PRACTICE_CHAT_ERROR[error] : ''}
+      </p>
+    </section>
+  );
+}

@@ -6,15 +6,17 @@
 import { redirect } from 'next/navigation';
 import type { Answer } from '../lib/diagnosis.ts';
 import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
-import { answerPractice, hintPractice, nextPracticeItem } from '../lib/practice-api.ts';
+import { answerPractice, chatPractice, hintPractice, nextPracticeItem } from '../lib/practice-api.ts';
 import { actionSession } from '../lib/session.ts';
 import { isPracticeSubject, practiceEnabled } from './features.ts';
-import { MAX_HINT_LEVEL, pickAnswer, pickHint, pickNext, uiError, UUID, type AnswerView, type HintView, type NextView, type UiError } from './view.ts';
+import { CHAT_HISTORY, chatError, MAX_CHAT_MESSAGE, MAX_HINT_LEVEL, pickAnswer, pickChat, pickHint, pickNext, uiError, UUID, type AnswerView, type ChatError, type ChatView,
+         type HintView, type NextView, type UiError } from './view.ts';
 
 export type NextOutcome = NextView | { kind: 'error'; error: UiError };
 /** retryAfterSec：只在作答被限流（rate_limited）时带，BFF 给的 retry-after 秒数，没有为 null（specs/retry-after-cooldown） */
 export type AnswerOutcome = { kind: 'result'; result: AnswerView } | { kind: 'error'; error: UiError; retryAfterSec?: number | null };
 export type HintOutcome = { kind: 'hint'; hint: HintView } | { kind: 'error'; error: UiError };
+export type ChatOutcome = { kind: 'chat'; chat: ChatView } | { kind: 'error'; error: ChatError | UiError };
 
 const TICKET = /^sbp1\.[A-Za-z0-9_-]{1,2395}$/;
 
@@ -59,6 +61,24 @@ export async function hintPracticeAction(csrf: string, student: string, subject:
   if (!r.ok) return err(uiError(r, 'hint'));
   const hint = pickHint(r.value, level);
   return hint ? { kind: 'hint', hint } : err('unavailable');
+}
+
+/** 和老师说一句：只传票据、这句话与上一轮的历史；幂等键与时长由 BFF 定 */
+export async function chatPracticeAction(csrf: string, student: string, subject: string, ticket: string, message: string, history: string | null)
+  : Promise<ChatOutcome> {
+  const b = await begin(csrf, student, subject);
+  if (!b) return err('not_found');
+  if (typeof ticket !== 'string' || !TICKET.test(ticket)) return err('ticket_used');
+  if (typeof message !== 'string' || message.trim() === '' || [...message].length > MAX_CHAT_MESSAGE) return err('unavailable');
+  if (history !== null && (typeof history !== 'string' || !CHAT_HISTORY.test(history))) return err('unavailable');
+  const r = await chatPractice(b.s, b.student, b.subject, ticket, message, history);
+  if (!r.ok) {
+    const e = chatError(r);
+    return e === 'login' ? err(e) : { kind: 'error', error: e };
+  }
+  const chat = pickChat(r.value);
+  // 形状不对时不知道 BFF 收下没有：按结果未知处理，原样再发
+  return chat ? { kind: 'chat', chat } : { kind: 'error', error: 'retry' };
 }
 
 export async function answerPracticeAction(csrf: string, student: string, subject: string, entry: string, ticket: string, answer: Answer)

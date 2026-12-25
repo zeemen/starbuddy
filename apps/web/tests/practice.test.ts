@@ -14,11 +14,11 @@ import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  ALL_PRACTICE_COPY, ALL_SHELL_COPY, PRACTICE, PRACTICE_AFTER, PRACTICE_ERROR, PRACTICE_LEVEL, PRACTICE_SOURCE, PRACTICE_STATUS, PRACTICE_VERDICT,
+  ALL_PRACTICE_COPY, ALL_SHELL_COPY, PRACTICE, PRACTICE_AFTER, PRACTICE_CHAT, PRACTICE_CHAT_ERROR, PRACTICE_ERROR, PRACTICE_LEVEL, PRACTICE_SOURCE, PRACTICE_STATUS, PRACTICE_VERDICT,
 } from '../src/shell/copy.ts';
 import { isPracticeSubject, PRACTICE_SUBJECTS, practiceEnabled } from '../src/practice/features.ts';
 import {
-  AFTER_STATUSES, ENTRY_STATUSES, keepsTicket, LEVELS, needsNewItem, stopsItem, pickAnswer, pickNodeName, pickHint, pickNext, pickQueue, resubmitsSnapshot, shanghaiMinute, uiError, VERDICTS,
+  AFTER_STATUSES, chatError, CHAT_STATUSES, ENTRY_STATUSES, pickChat, keepsTicket, LEVELS, needsNewItem, stopsItem, pickAnswer, pickNodeName, pickHint, pickNext, pickQueue, resubmitsSnapshot, shanghaiMinute, uiError, VERDICTS,
   type UiError,
 } from '../src/practice/view.ts';
 
@@ -74,6 +74,7 @@ test('开关关时 BFF 客户端不发任何请求（按 404 返回）；打开�
     assert.deepEqual(await api.nextPracticeItem(s, S, 'math', E1), OFF);
     assert.deepEqual(await api.answerPractice(s, S, 'math', TICKET, { choice: ['A'] }), OFF);
     assert.deepEqual(await api.hintPractice(s, S, 'math', TICKET, 0), OFF);
+    assert.deepEqual(await api.chatPractice(s, S, 'math', TICKET, '（合成）', null), OFF);
     process.env['STARBUDDY_ENV'] = 'pilot';
     process.env['STARBUDDY_PRACTICE'] = 'practice';
     assert.deepEqual(await api.fetchPracticeQueue(s, S, 'math'), OFF, 'pilot 以上开关一律关（LT-01 起 staging 可开）');
@@ -99,6 +100,7 @@ test('BFF 客户端：只有 call 一处 fetch，先过开关；作答请求体�
   assert.match(api, /\$\{bffBaseUrl\(\)\}\/bff\/v0\/students\/\$\{student\}\/practice\/\$\{subject\}\$\{tail\}/);
   assert.match(api, /'POST', '\/answer', \{ ticket, answer \}\)/);
   assert.match(api, /'POST', '\/hint', \{ ticket, level \}\)/);
+  assert.match(api, /'POST', '\/chat', \{ ticket, message, \.\.\.\(history === null \? \{\} : \{ history \}\) \}\)/);
   assert.ok(!/idempotency|usage_id|purpose|channel/.test(api));
 });
 
@@ -203,11 +205,13 @@ test('取题：只取题面（format、stem、options）与票据；题目引用
   const v = pickNext(ready, E1)!;
   assert.equal(v.kind, 'ready');
   assert.ok(v.kind === 'ready');
-  assert.deepEqual(v.ready, { entry_id: E1, round: 1, ticket: TICKET, hints: false, item: { format: 'single', stem: '（合成）题干', options: [{ key: 'A', text: '甲' }, { key: 'B', text: '乙' }] } });
+  assert.deepEqual(v.ready, { entry_id: E1, round: 1, ticket: TICKET, hints: false, chat: false, item: { format: 'single', stem: '（合成）题干', options: [{ key: 'A', text: '甲' }, { key: 'B', text: '乙' }] } });
   assert.ok(!/item_ref|aya:item|same_family|answer|solution|expires/.test(JSON.stringify(v)));
   assert.deepEqual(pickNext({ status: 'unavailable', empty_reason: 'all_excluded' }, E1), { kind: 'empty' });
   assert.equal((pickNext({ ...ready, hints: true }, E1) as { ready: { hints: boolean } }).ready.hints, true);
   assert.equal((pickNext({ ...ready, hints: 'yes' }, E1) as { ready: { hints: boolean } }).ready.hints, false, '只认 true');
+  assert.equal((pickNext({ ...ready, chat: true }, E1) as { ready: { chat: boolean } }).ready.chat, true);
+  assert.equal((pickNext({ ...ready, chat: 'yes' }, E1) as { ready: { chat: boolean } }).ready.chat, false, '只认 true');
   assert.equal(pickNext(ready, E2), null);
   assert.equal(pickNext({ ...ready, ticket: 'pt1.raw.learning.ticket' }, E1), null, '学习服务的原票据不该到前端');
   assert.equal(pickNext({ ...ready, item: { format: 'fill', stem: 'x', options: [{ key: 'A', text: '甲' }] } }, E1), null);
@@ -227,6 +231,57 @@ test('作答结果：只有判分结论与条目新状态；待复核（pending_
   assert.equal(pickAnswer({ verdict: 'correct', pending_review: false, entry }, E1), null);
   assert.equal(pickAnswer({ verdict: 'correct', entry: { ...entry, status: 'unavailable' } }, E1), null);
   assert.equal(pickAnswer({ verdict: 'correct', entry }, E2), null, '条目对不上');
+});
+
+test('对话回话：四种状态都要有文字、剩余条数与历史；缺一或越界整条不要；多出来的字段丢弃', () => {
+  const ok = { status: 'reply', text: '先看 $x^2$ 这一项', remaining: 9, history: `sbc1.${'A'.repeat(40)}`, usage_id: 'u' };
+  assert.deepEqual(pickChat(ok), { status: 'reply', runs: [{ type: 'text', text: '先看 ' }, { type: 'math', latex: 'x^2' }, { type: 'text', text: ' 这一项' }],
+                                   remaining: 9, history: ok.history });
+  for (const status of CHAT_STATUSES) assert.equal(pickChat({ ...ok, status })!.status, status);
+  assert.equal(pickChat({ ...ok, remaining: 0 })!.remaining, 0);
+  assert.ok(pickChat({ ...ok, text: '𠮷'.repeat(400) }), '按字符计');
+  for (const bad of [{ status: 'ok' }, { text: '' }, { text: ' ' }, { text: 1 }, { text: '长'.repeat(401) }, { remaining: -1 }, { remaining: 10 }, { remaining: 1.5 },
+                     { remaining: '9' }, { history: '' }, { history: 'pt1.AAAA' }, { history: `sbc1.${'A'.repeat(12000)}` }, { history: undefined }]) {
+    assert.equal(pickChat({ ...ok, ...bad }), null, JSON.stringify(bad).slice(0, 60));
+  }
+  assert.equal(pickChat(null), null);
+});
+
+test('对话的失败：不知道收下没有的锁住原样再发；宵禁、票据、条目沿用作答的编码；其余各自结束这段对话', () => {
+  const e = (status: number, code: string, reason: string | null = null) => chatError({ ok: false, status, code, reason });
+  for (const [s, c] of [[503, 'UPSTREAM_UNAVAILABLE'], [503, 'UNAVAILABLE'], [503, 'SUBJECT_BUSY'], [429, 'RATE_LIMITED']] as const) assert.equal(e(s, c), 'retry', c);
+  assert.equal(e(503, 'PRACTICE_UNAVAILABLE'), 'unavailable', '确定失败，不要再发');
+  assert.equal(e(409, 'CHAT_LIMIT'), 'limit');
+  assert.equal(e(409, 'CHAT_OUT_OF_SYNC'), 'broken');
+  assert.equal(e(422, 'CHAT_HISTORY_INVALID'), 'broken');
+  assert.equal(e(409, 'HINT_FIRST'), 'hint_first');
+  assert.equal(e(409, 'CHAT_NOT_ALLOWED'), 'unavailable');
+  assert.equal(e(402, 'QUOTA_UNAVAILABLE', 'curfew'), 'curfew');
+  assert.equal(e(402, 'QUOTA_UNAVAILABLE', 'daily_limit_reached'), 'quota');
+  assert.equal(e(402, 'QUOTA_UNAVAILABLE', 'no_entitlement'), 'quota');
+  assert.equal(e(410, 'TICKET_EXPIRED'), 'expired');
+  assert.equal(e(409, 'TICKET_USED'), 'ticket_used');
+  assert.equal(e(409, 'PRACTICE_NOT_DUE'), 'not_due');
+  assert.equal(e(401, 'UNAUTHENTICATED'), 'login');
+  assert.equal(e(404, 'NOT_FOUND'), 'not_found');
+});
+
+test('对话页面：AI 披露与到上限的两句是登记原文；一直写着是 AI；双方的话按题面处理；票据与历史只在内存；作答前先看完提示、作答后没做对才有', () => {
+  const registry = readFileSync(join(WEB, '../../packages/personas/registry.yaml'), 'utf8');
+  assert.ok(registry.includes(`disclosure: { text: "${PRACTICE_CHAT.disclosure}", source: "阿鸦 `), '登记表里阿鸦的披露原文');
+  const lines = readFileSync(join(WEB, '../../adapters/aya/src/core/chat-check.ts'), 'utf8');
+  assert.ok(lines.includes(`limit_before: "${PRACTICE_CHAT.limitBefore}"`));
+  assert.ok(lines.includes(`limit_after: "${PRACTICE_CHAT.limitAfter}"`));
+  const chat = code(read('src/practice/TutorChat.tsx'));
+  assert.match(chat, /<h3 id=\{ids\.heading\}>\{C\.heading\}<\/h3>\n\s+<p className="muted"><span data-testid="practice-chat-ai">\{C\.disclosure\}/);
+  assert.match(chat, /data-item-text="chat">\{r\.said\}/);
+  assert.match(chat, /data-item-text="chat"><RichRuns runs=\{r\.reply\} \/>/);
+  assert.equal(chat.match(/\bticket\b/g)?.length, 3, '参数、类型、传给 action，没有别的用处');
+  assert.match(chat, /chatPracticeAction\(csrf, student, subject, ticket, said, history\)/);
+  assert.ok(!/\{history\}|dangerouslySetInnerHTML|type="hidden"/.test(chat));
+  const item = code(read('src/practice/PracticeItem.tsx'));
+  assert.match(item, /ready\?\.chat === true && \(phase === 'item' \? !ready\.hints \|\| hintsDone\s+: phase === 'result' && \(result\?\.verdict === 'incorrect' \|\| result\?\.verdict === 'partial'\)\)/);
+  assert.equal(Object.keys(PRACTICE_CHAT_ERROR).join(), 'retry,quota,hint_first,broken,unavailable');
 });
 
 test('提示：等级必须是要的那一级；given 才有原文；$…$ 之间是公式，不成对时整段按文字；多出来的字段丢弃', () => {
@@ -322,7 +377,7 @@ test('页面与 action 先过开关（读会话之前）；只认学生本人；
 
 test('组件里没有中文文案；不渲染判断句、错因与票据；不写浏览器存储；题面与数值放在 data-item-text / data-value 里', () => {
   const tsx = src.filter((f) => f.path.startsWith('src/practice/') && f.path.endsWith('.tsx'));
-  assert.equal(tsx.length, 4);  // PracticeItem、PracticePages、提示 HintLadder 与简答输入框 TextAnswer（再练与复测共用）
+  assert.equal(tsx.length, 5);  // PracticeItem、PracticePages、提示 HintLadder、对话 TutorChat 与简答输入框 TextAnswer（再练与复测共用）
   for (const f of [...tsx, ...src.filter((x) => x.path.startsWith('src/app/s/[studentId]/learn/[subject]/practice/'))]) {
     assert.deepEqual(code(f.text).match(/[一-鿿]+/g) ?? [], [], f.path);
     assert.ok(!/data-claim-id|error_category|subject_category|mastery|confidence|evidence/.test(code(f.text)), f.path);
@@ -330,8 +385,9 @@ test('组件里没有中文文案；不渲染判断句、错因与票据；不�
   }
   const item = code(read('src/practice/PracticeItem.tsx'));
   // 票据只在组件内存：除了交给 HintLadder（它也只传给 action），不写进元素属性或文本
-  assert.equal(item.match(/ticket=\{ready\.ticket\}/g)?.length, 1);
-  const rest = item.replace(/<HintLadder key=\{ready\.ticket\} csrf=\{csrf\} student=\{student\} subject=\{subject\} ticket=\{ready\.ticket\}/, '');
+  assert.equal(item.match(/ticket=\{ready\.ticket\}/g)?.length, 2);
+  const rest = item.replace(/<HintLadder key=\{ready\.ticket\} csrf=\{csrf\} student=\{student\} subject=\{subject\} ticket=\{ready\.ticket\}/, '')
+    .replace(/<TutorChat key=\{ready\.ticket\} csrf=\{csrf\} student=\{student\} subject=\{subject\} ticket=\{ready\.ticket\}/, '');
   assert.ok(!/\{ready\.ticket\}|\{r\.ready\.ticket\}|type="hidden"|name="ticket"/.test(rest), '票据只在组件内存');
   const hints = code(read('src/practice/HintLadder.tsx'));
   assert.deepEqual(hints.match(/\bticket\b/g)?.length, 3, '参数、类型、传给 action，没有别的用处');

@@ -56,6 +56,10 @@ export function nextPracticeItem(s: BffSession, student: string, subject: string
 export const hintPractice = (s: BffSession, student: string, subject: string, ticket: string, level: number) =>
   call<unknown>(s, student, subject, 'POST', '/hint', { ticket, level });
 
+/** 和老师说一句（每条预留 1 分钟 AI 时长，BFF 记）：票据、这句话与上一轮给的历史；历史是不透明串，原样带回 */
+export const chatPractice = (s: BffSession, student: string, subject: string, ticket: string, message: string, history: string | null) =>
+  call<unknown>(s, student, subject, 'POST', '/chat', { ticket, message, ...(history === null ? {} : { history }) });
+
 /** 提交作答（BFF 按题库自练计次一次；同一张票据重试不再计次） */
 export const answerPractice = (s: BffSession, student: string, subject: string, ticket: string, answer: Answer) =>
   call<unknown>(s, student, subject, 'POST', '/answer', { ticket, answer });

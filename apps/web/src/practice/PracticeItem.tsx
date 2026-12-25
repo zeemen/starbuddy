@@ -16,6 +16,7 @@ import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';
 import { TextAnswer, TextStem } from './TextAnswer.tsx';
 import { HintLadder } from './HintLadder.tsx';
+import { TutorChat } from './TutorChat.tsx';
 import { answerPracticeAction, nextPracticeAction } from './actions.ts';
 import { cooldownMs } from '../lib/retry-after.ts';
 import { useCooldown } from './use-cooldown.ts';
@@ -39,6 +40,7 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
   const [text, setText] = useState('');
   const [choice, setChoice] = useState<string[]>([]);
   const [message, setMessage] = useState('');
+  const [hintsDone, setHintsDone] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const started = useRef(false);
   /** 这张票据首次提交时的作答快照（只在组件内存）；结果未知或限流后再提交时原样发它 */
@@ -47,7 +49,7 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
   const load = useCallback(async () => {
     setPhase('loading');
     sent.current = null;
-    setError(null); setMessage(''); setResult(null); setReady(null); setText(''); setChoice([]);
+    setError(null); setMessage(''); setResult(null); setReady(null); setHintsDone(false); setText(''); setChoice([]);
     clearCooldown();
     const r = await nextPracticeAction(csrf, student, subject, entry);
     if (r.kind === 'ready') {
@@ -105,6 +107,10 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
   const locked = error !== null && resubmitsSnapshot(error);
   const errorText = error && error !== 'not_found' && error !== 'login' ? PRACTICE_ERROR[error] : error === 'not_found' ? PRACTICE_ERROR['unavailable'] : '';
 
+  // 讲题对话：作答前要先看完提示，作答后没做对才能聊（学习服务另有同样的核对）。放在作答表单外面，作答前后是同一段对话
+  const chatting = ready?.chat === true && (phase === 'item' ? !ready.hints || hintsDone
+    : phase === 'result' && (result?.verdict === 'incorrect' || result?.verdict === 'partial'));
+
   return (
     <section className="practice-item" data-testid="practice-item" data-phase={phase} data-error={error ?? ''} aria-labelledby={ids.heading}>
       {phase === 'loading' ? <h2 id={ids.heading}><ProcessStatus stage="preparing" /></h2> : null}
@@ -148,7 +154,8 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
           {ready.hints ? (
             // 提交过一次（结果未知、限流）之后不再要提示：学习服务那边这次作答可能已经收下
             <HintLadder key={ready.ticket} csrf={csrf} student={student} subject={subject} ticket={ready.ticket} disabled={busy || locked}
-                        onStop={(e) => { setMessage(''); setError(e); if (!needsNewItem(e)) setPhase('stopped'); }} />
+                        onStop={(e) => { setMessage(''); setError(e); if (!needsNewItem(e)) setPhase('stopped'); }}
+                        onEnd={() => setHintsDone(true)} />
           ) : null}
           <p className="diagnosis-actions">
             {error && needsNewItem(error) ? (
@@ -176,6 +183,11 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
           ) : null}
           {lessonHref ? <p><a href={lessonHref} data-testid="practice-lesson">{LESSON.forItem}</a></p> : null}
         </div>
+      ) : null}
+      {chatting && ready ? (
+        <TutorChat key={ready.ticket} csrf={csrf} student={student} subject={subject} ticket={ready.ticket} submitted={phase === 'result'}
+                   disabled={phase === 'item' && (busy || locked)}
+                   onStop={phase === 'item' ? (e) => { setMessage(''); setError(e); if (!needsNewItem(e)) setPhase('stopped'); } : null} />
       ) : null}
       {phase === 'empty' ? <h2 id={ids.heading} ref={heading} tabIndex={-1} data-testid="practice-empty">{C.itemUnavailable}</h2> : null}
       {phase === 'stopped' ? <h2 id={ids.heading} ref={heading} tabIndex={-1} data-testid="practice-stopped">{errorText}</h2> : null}

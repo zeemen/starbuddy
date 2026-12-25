@@ -11,7 +11,7 @@
 // 视觉回归（@visual，只由 make web-visual 运行）：列表与作答页各一张，基线在 __screenshots__/practice.spec.ts/（首次提交要有视觉负责人签字）。
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ALL_SHELL_COPY, PRACTICE, PRACTICE_ERROR, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_SOURCE, PRACTICE_VERDICT, PROCESS_STATUS } from '../src/shell/copy.ts';
+import { ALL_SHELL_COPY, PRACTICE, PRACTICE_CHAT, PRACTICE_CHAT_ERROR, PRACTICE_ERROR, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_SOURCE, PRACTICE_VERDICT, PROCESS_STATUS } from '../src/shell/copy.ts';
 import { expectNoDomLeak } from './dom-leak.ts';
 import { checkHeaders, checkHtml } from './headers-check.ts';
 import { targets } from './crawl-pages.ts';
@@ -229,6 +229,67 @@ test('再练提示（specs/t5-tutoring）：能要提示的题才有按钮；点
   await page.goto(item(P1, E('106')));
   await page.getByTestId('practice-hint').click();
   await expect(got).toHaveCount(1);
+});
+
+test('讲题对话（specs/t5-tutoring 第三节）：看完提示才有；一直写着是 AI；一问一答、历史一轮轮带回；没收到时锁住原样再发；做错之后接着聊', async ({ page }) => {
+  await loginStudent(page, P1);
+  await page.goto(item(P1, E('106')));
+  await expect(itemSection(page)).toHaveAttribute('data-phase', 'item');
+  await expect(page.getByTestId('practice-chat'), '这道题不能聊').toHaveCount(0);
+  await page.goto(item(P1, E('10c')));
+  await expect(itemSection(page)).toHaveAttribute('data-phase', 'item');
+  await expect(page.getByTestId('practice-chat'), '提示还没看完').toHaveCount(0);
+  await page.getByTestId('practice-hint').click();
+  await expect(page.getByTestId('practice-hint-list').locator('li')).toHaveCount(1);
+  await expect(page.getByTestId('practice-chat'), '还能再要一级').toHaveCount(0);
+  await page.getByTestId('practice-hint').click();
+  const chat = page.getByTestId('practice-chat');
+  await expect(chat.getByTestId('practice-chat-ai')).toHaveText(PRACTICE_CHAT.disclosure);
+  await expect(chat).toContainText(PRACTICE_CHAT.counts);
+  const input = page.getByTestId('practice-chat-input');
+  const send = page.getByTestId('practice-chat-send');
+  const said = page.getByTestId('practice-chat-list').locator('li');
+  await expect(send, '空的不能发').toBeDisabled();
+  await onlyCopy(page);
+  await axe(page);
+  await input.fill('（合成）我不知道第一步做什么');
+  await send.click();
+  await expect(said).toHaveCount(1);
+  await expect(said.first()).toContainText('（合成）我不知道第一步做什么');
+  await expect(said.first()).toContainText('【合成回话】第 1 轮，先看 x² 这一项。');
+  await expect(input).toHaveValue('');
+  await expect(chat.locator('[data-value="chat-remaining"]')).toHaveText('9');
+  await expect(chat.getByTestId('practice-chat-ai'), '说过话之后仍写着是 AI').toBeVisible();
+  // 桩前 4 次 503：锁住这句话，原样再发一次就收到
+  await input.fill('（合成）SYN-DROP');
+  await send.click();
+  await expect(page.getByTestId('practice-chat-note')).toHaveText(PRACTICE_CHAT_ERROR.retry, { timeout: 20_000 });
+  await expect(input).toBeDisabled();
+  await expect(input).toHaveValue('（合成）SYN-DROP');
+  await expect(send).toHaveText(PRACTICE_CHAT.resend);
+  await onlyCopy(page);
+  await axe(page);
+  await send.click();
+  await expect(said).toHaveCount(2);
+  await expect(said.nth(1)).toContainText('【合成回话】第 2 轮');
+  await expect(input).toBeEnabled();
+  await input.fill('（合成）SYN-BLOCK');
+  await send.click();
+  await expect(said.nth(2)).toContainText('【合成固定话】换个问法。');
+  await onlyCopy(page);
+  await axe(page);
+  // 做错之后：同一段对话接着聊，不再写“不算独立做对”
+  await page.getByRole('radio', { name: /A/ }).check();
+  await page.getByTestId('practice-submit').click();
+  await expect(page.getByTestId('practice-result')).toHaveAttribute('data-verdict', 'incorrect');
+  await expect(said, '作答前聊的还在').toHaveCount(3);
+  await expect(chat).not.toContainText(PRACTICE_CHAT.counts);
+  await input.fill('（合成）那该怎么想');
+  await send.click();
+  await expect(said).toHaveCount(4);
+  await expect(chat.locator('[data-value="chat-remaining"]')).toHaveText('6');
+  await onlyCopy(page);
+  await axe(page);
 });
 
 test('作答被闸门拒：提交按钮按 retry-after 冷却，冷却完由学生再点，用同一张票据提交成功（specs/retry-after-cooldown）', async ({ page }) => {
