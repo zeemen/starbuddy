@@ -51,7 +51,14 @@ SELECT '5e000000-0000-4000-8000-0000000000e1', v.id, v.lv, v.p, CASE v.lv WHEN '
     ('MATH.SYN.QUAD.AXIS', 'node', 'MATH.SYN.QUAD', '对称轴与顶点'), ('MATH.SYN.QUAD.GENERAL_FORM', 'node', 'MATH.SYN.QUAD', '一般式与配方'),
     ('MATH.SYN.QUAD.COEF_SIGN', 'node', 'MATH.SYN.QUAD', '系数与图象位置'), ('MATH.SYN.QUAD.ROOTS', 'node', 'MATH.SYN.QUAD', '与一元二次方程的关系'),
     ('MATH.SYN.QUAD.INEQ', 'node', 'MATH.SYN.QUAD', '与一元二次不等式'), ('MATH.SYN.QUAD.EXTREMUM', 'node', 'MATH.SYN.QUAD', '最值'),
-    ('MATH.SYN.QUAD.APPLY', 'node', 'MATH.SYN.QUAD', '实际问题'), ('MATH.SYN.QUAD.ANALYTIC', 'node', 'MATH.SYN.QUAD', '求解析式')
+    ('MATH.SYN.QUAD.APPLY', 'node', 'MATH.SYN.QUAD', '实际问题'), ('MATH.SYN.QUAD.ANALYTIC', 'node', 'MATH.SYN.QUAD', '求解析式'),
+    -- 其余种子的判断引用、但地图里没有的节点：默认模板要写名称，取不到名称的判断整句不显示
+    ('MATH.FUNC', 'domain', NULL, '函数图象专题'), ('MATH.FUNC.QUAD', 'topic', 'MATH.FUNC', '抛物线的图象'), ('MATH.SYN.R1', 'topic', 'MATH.SYN', '抛物线的性质'),
+    ('MATH.FUNC.QUAD.GRAPH', 'node', 'MATH.FUNC.QUAD', '二次函数的图象'), ('MATH.FUNC.QUAD.AXIS', 'node', 'MATH.FUNC.QUAD', '对称轴'),
+    ('MATH.FUNC.QUAD.ROOTS', 'node', 'MATH.FUNC.QUAD', '图象与 x 轴的交点'), ('MATH.FUNC.QUAD.VERTEX', 'node', 'MATH.FUNC.QUAD', '顶点坐标'),
+    ('MATH.FUNC.QUAD.SHIFT', 'node', 'MATH.FUNC.QUAD', '图象的平移'), ('MATH.FUNC.QUAD.DOMAIN', 'node', 'MATH.FUNC.QUAD', '自变量的取值范围'),
+    ('MATH.SYN.R1.N1', 'node', 'MATH.SYN.R1', '开口方向'), ('MATH.SYN.R1.N2', 'node', 'MATH.SYN.R1', '增减性'),
+    ('MATH.SYN.R1.N3', 'node', 'MATH.SYN.R1', '图象的对称性')
   ) v (id, lv, p, name);
 -- 数学内容版本改指这张已发布的地图：作答按内容版本绑定的地图记版本，打标才对得上
 UPDATE platform.curriculum_version SET map_version_id = '5e000000-0000-4000-8000-0000000000e1' WHERE subject = 'aya' AND textbook_version = 'suke-2024';
@@ -158,6 +165,30 @@ SELECT '5c000000-0000-4000-8000-0000000000c1', 'aya', 'node', 'MATH.SV1A.T' || t
                (4, 1, 'syn.math.node_mastery', 'stable', 0.7, 'established'), (12, 2, 'syn.math.node_mastery', 'execute', 0.5, 'hypothesis'),
                (21, 3, 'syn.math.node_mastery', 'understand', 0.5, 'hypothesis')) v (n, t, k, g, c, st);
 RESET ROLE;
+
+-- ---------- ④b 判断句换成默认模板的文字（T3；与 deploy/signed-config/defaults/claim-templates.default.json 逐字一致，部署测试核对） ----------
+-- 其余种子的“【占位模板”前缀留着：端到端靠它认出“陈述必须带判断编号”（apps/web/e2e/claim-binding.ts）。周报存的是生成时的文字，守卫不许改，一次性库里直接换
+UPDATE insight.claim_template SET text_template = '“{node_name}”：已有做对的作答记录' WHERE template_key LIKE 'syn.%.node_mastery';
+UPDATE insight.claim_template SET text_template = '“{node_name}”：变式题也已独立做对' WHERE template_key LIKE 'syn.%.node_transfer';
+UPDATE insight.claim_template SET text_template = '这次考试的成绩已经和考前的估算核对过' WHERE template_key = 'syn.exam.reconcile';
+SET LOCAL session_replication_role = replica;
+UPDATE insight.weekly_report w SET sentences = (
+  SELECT jsonb_agg(CASE WHEN n.name IS NULL THEN e.s ELSE jsonb_set(e.s, '{text}', to_jsonb(replace(t.text_template, '{node_name}', n.name))) END ORDER BY e.i)
+    FROM jsonb_array_elements(w.sentences) WITH ORDINALITY e (s, i)
+    JOIN insight.claim c ON c.id = (e.s ->> 'claim_id')::uuid
+    JOIN insight.claim_template t ON t.template_key = c.template_key AND t.version = c.template_version
+    LEFT JOIN kge.knowledge_node n ON n.id = c.target_id AND n.map_version_id = '5e000000-0000-4000-8000-0000000000e1')
+ WHERE jsonb_array_length(w.sentences) > 0;
+SET LOCAL session_replication_role = origin;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM insight.weekly_report WHERE sentences::text LIKE '%占位模板%')
+     OR EXISTS (SELECT 1 FROM insight.claim_template WHERE text_template LIKE '%占位模板%')
+     OR EXISTS (SELECT 1 FROM insight.claim c WHERE c.target_type = 'node' AND NOT EXISTS (
+          SELECT 1 FROM kge.knowledge_node n WHERE n.id = c.target_id AND n.map_version_id = '5e000000-0000-4000-8000-0000000000e1')) THEN
+    RAISE EXCEPTION '试用种子：还有占位判断句，或判断引用的知识点不在试用地图里';
+  END IF;
+END $$;
 
 -- ---------- ⑤ 会员、在读与宵禁 ----------
 INSERT INTO platform.subject_enrollment (student_id, subject, status) VALUES

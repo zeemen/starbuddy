@@ -1,0 +1,55 @@
+{
+  "$comment": "v3.0 计划 T3 的默认值，未签字；正式环境不会直接用它，签字见 deploy/signed-config/README.md，取值依据见 specs/t3-default-configs/spec.md。",
+  "schema_version": "sie-weekly-policy/0.1",
+  "config_version": "1.0.0",
+  "synthetic": false,
+  "signed_by": "",
+  "signed_at": "",
+  "titles": {
+    "student": "成长手记",
+    "guardian": "本周周报"
+  },
+  "connectives": {
+    "lit": "这周的验证结果：",
+    "working_on": "这周在练的内容：",
+    "next": "接下来的安排：",
+    "progress": "这周的变化：",
+    "stuck": "还需要继续练的内容：",
+    "suggestion": "家里可以这样配合：",
+    "prediction": "考试预测："
+  },
+  "max_per_section": 5,
+  "sample": {
+    "ratio": 0.1,
+    "min": 5
+  },
+  "excluded_terms": {
+    "student": [
+      "家长说",
+      "家长认为",
+      "家长反映",
+      "家长观察",
+      "问卷"
+    ],
+    "guardian": [
+      "排名",
+      "名次",
+      "同学",
+      "同伴",
+      "同龄",
+      "班级平均",
+      "年级平均",
+      "超过了",
+      "领先",
+      "落后于",
+      "学霸",
+      "学困生",
+      "优等生",
+      "差生",
+      "尖子生",
+      "层级",
+      "梯队",
+      "档次"
+    ]
+  }
+}

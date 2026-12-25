@@ -1,0 +1,87 @@
+{
+  "$comment": "v3.0 计划 T3 的默认值，未签字；正式环境不会直接用它，签字见 deploy/signed-config/README.md，取值依据见 specs/t3-default-configs/spec.md。",
+  "schema_version": "sie-claims-policy/0.1",
+  "config_version": "1.0.0",
+  "synthetic": false,
+  "signed_by": "",
+  "signed_at": "",
+  "visible_subjects": [
+    "aya"
+  ],
+  "templates": {
+    "node_mastery": {
+      "key": "math.node_mastery",
+      "version": 1
+    },
+    "node_transfer": {
+      "key": "math.node_transfer",
+      "version": 1
+    },
+    "metric": {
+      "key": "metric.middle_circle",
+      "version": 1
+    }
+  },
+  "mastery_gates": [
+    "understand",
+    "execute",
+    "stable",
+    "transfer",
+    "retain"
+  ],
+  "establish": {
+    "min_gate": "stable",
+    "confidence_min": 0.6,
+    "evidence_min": 5
+  },
+  "ttl_days": {
+    "node_mastery": 30,
+    "node_transfer": 30,
+    "metric": 14
+  },
+  "confidence_bands": {
+    "moderate_min": 0.4,
+    "strong_min": 0.75
+  },
+  "metrics": {
+    "window_days": 14,
+    "min_samples": {
+      "independent_solve_rate": 10,
+      "hint_dependency": 15,
+      "transfer_gap": 10,
+      "self_assessment_calibration": 20,
+      "retention_rate": 8,
+      "plan_completion_rate_days": 14,
+      "reading_question_error_share_per_subject": 5,
+      "reading_question_error_share_subjects": 2,
+      "persistence_weeks": 4
+    },
+    "hint_ladder_length": {
+      "aya": 6,
+      "wenli": 6,
+      "zhixing": 6,
+      "echo": 6
+    },
+    "probe_probability": {
+      "yes": 1.0,
+      "no": 0.0,
+      "unsure": 0.5
+    },
+    "calibration_bias_epsilon": 0.05,
+    "persistence": {
+      "break_days": 3,
+      "recover_days": 7
+    }
+  },
+  "report": {
+    "notice": "这份报告根据目前的作答整理。标着“初步判断”的内容，会随着新的作答更新。",
+    "title": {
+      "student": "我的学习报告",
+      "guardian": "孩子的学习报告"
+    },
+    "connectives": {
+      "node_mastery": "从单个知识点的作答来看：",
+      "node_transfer": "换一种题型之后来看："
+    }
+  }
+}

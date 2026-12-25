@@ -1,0 +1,17 @@
+{
+  "format": "starbuddy-practice-config/1",
+  "synthetic": false,
+  "signed_by": null,
+  "signed_at": null,
+  "subjects_enabled": ["aya", "zhixing"],
+  "lookback_days": 30,
+  "max_rounds": 3,
+  "round_delay_hours": [0, 72, 336],
+  "variants_per_round": 1,
+  "exclude_window_days": 30,
+  "queue_cap": 10,
+  "ticket_ttl_minutes": 60,
+  "prefer_new_family": true,
+  "include_diagnosis_attempts": true,
+  "subjective_subjects": ["zhixing"]
+}

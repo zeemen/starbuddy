@@ -1,0 +1,62 @@
+{
+  "$comment": "判断模板默认版（v3.0 计划 T3）。登记由人执行：prepare.py 由它生成 claim-templates.sql。文本只说作答事实，对所有门槛都成立；节点用名称，不用编号；不写门槛编码。改文案要加新版本，不改旧版本。",
+  "format": "starbuddy-claim-templates/1",
+  "templates": [
+    {
+      "template_key": "math.node_mastery",
+      "version": 1,
+      "target_type": "node",
+      "max_visibility": [
+        "agent",
+        "student",
+        "guardian"
+      ],
+      "max_ttl_days": 60,
+      "text_template": "“{node_name}”：已有做对的作答记录"
+    },
+    {
+      "template_key": "math.node_transfer",
+      "version": 1,
+      "target_type": "node",
+      "max_visibility": [
+        "agent",
+        "student",
+        "guardian"
+      ],
+      "max_ttl_days": 60,
+      "text_template": "“{node_name}”：变式题也已独立做对"
+    },
+    {
+      "template_key": "metric.middle_circle",
+      "version": 1,
+      "target_type": "metric",
+      "max_visibility": [
+        "agent"
+      ],
+      "max_ttl_days": 30,
+      "text_template": null
+    },
+    {
+      "template_key": "exam.prediction",
+      "version": 1,
+      "target_type": "exam",
+      "max_visibility": [
+        "agent"
+      ],
+      "max_ttl_days": 120,
+      "text_template": "按考前的作答估算，这次考试的分数区间是 {low} 到 {high} 分"
+    },
+    {
+      "template_key": "exam.reconcile",
+      "version": 1,
+      "target_type": "exam",
+      "max_visibility": [
+        "agent",
+        "student",
+        "guardian"
+      ],
+      "max_ttl_days": 120,
+      "text_template": "这次考试的成绩已经和考前的估算核对过"
+    }
+  ]
+}

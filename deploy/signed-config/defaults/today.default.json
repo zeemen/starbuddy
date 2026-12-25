@@ -1,0 +1,9 @@
+{
+  "format": "starbuddy-today-config/1",
+  "synthetic": false,
+  "signed_by": null,
+  "signed_at": null,
+  "default_budget_minutes": 30,
+  "source_priority": ["retest", "practice", "plan"],
+  "entry_minutes": {"retest": 5, "verify": 5, "practice": 8}
+}
