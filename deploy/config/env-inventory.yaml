@@ -164,6 +164,7 @@ services:
       - {name: STARBUDDY_TRUST_UI, purpose: 信任界面开关（矩阵）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_STARMAP, purpose: 星图 v1 开关（矩阵）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_PRACTICE, purpose: 再练开关（矩阵）, secret: false, default: null, envs: all}
+      - {name: STARBUDDY_PRACTICE_CHAT, purpose: 讲题对话开关（只 dev/test；只认 practice_chat；specs/t5-tutoring）, secret: false, default: null, envs: local}
       - {name: STARBUDDY_RETEST_UI, purpose: 复测开关（矩阵）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_LESSON, purpose: 讲评课会话与目录开关（矩阵；只认 lesson；pilot、生产拒绝启动）, secret: false, default: null, envs: all}
       - {name: STARBUDDY_ENTRY_INTENT, purpose: 点点课堂外入口意图判断开关（只 dev/test；只认 entry_intent；specs/diandian-entry-intent PR 3b）, secret: false, default: null, envs: local}

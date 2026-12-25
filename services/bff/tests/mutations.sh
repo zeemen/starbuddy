@@ -367,7 +367,7 @@ SM=(
   $'再练：一张票据可扣多次（用前端或随机的键）\tsrc/practice/service.ts\tconst key = t.idempotencyKey;\tconst key = crypto.randomUUID();'
   $'再练：同票据换作答不回 TICKET_USED\tsrc/practice/service.ts\t(code === \'TICKET_USED\' || code === \'IDEMPOTENCY_CONFLICT\')\t(code === \'TICKET_USED\')'
   $'再练：确定失败兜底回 422\tsrc/practice/service.ts\t  return PRACTICE_UNAVAILABLE;\\n}\\n\\nconst replayHeader\t  return INVALID;\\n}\\n\\nconst replayHeader'
-  $'再练：取题收到其他 409 不回 503\tsrc/practice/service.ts\t  if (op !== \'answer\' && op !== \'hint\') return PRACTICE_UNAVAILABLE;\t'
+  $'再练：取题收到其他 409 不回 503\tsrc/practice/service.ts\t  if (op !== \'answer\' && op !== \'hint\' && op !== \'chat\') return PRACTICE_UNAVAILABLE;\t'
   # 再练提示（specs/t5-tutoring 第二节）：本人、票据、过期、宵禁、键与作答相同、响应白名单、失败映射、hints 只认 true
   $'再练提示：不核对学生本人\tsrc/practice/service.ts\t  if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;\n  const t = openTicket(deps.key, student, input.ticket);\n  if (!t || t.subject !== subject) return TICKET_INVALID;\n  if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS) return TICKET_EXPIRED;\t  const t = openTicket(deps.key, student, input.ticket);\n  if (!t || t.subject !== subject) return TICKET_INVALID;\n  if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS) return TICKET_EXPIRED;'
   $'再练提示：本地不判过期\tsrc/practice/service.ts\t  if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS) return TICKET_EXPIRED;\n\t'
@@ -381,6 +381,44 @@ SM=(
   $'再练提示：等级不设上限\tsrc/practice/service.ts\t!isInt(level, 0, MAX_HINT_LEVEL)\t!isInt(level, 0, 99)'
   $'再练提示：hints 不转给前端\tsrc/practice/service.ts\t...(ready.hints ? { hints: true } : {})\t'
   $'再练提示：家长会话可要\tsrc/http/practice-routes.ts\tpath: `${S}/hint`, auth: \'student\'\tpath: `${S}/hint`, auth: \'session\''
+  # 讲题对话（specs/t5-tutoring 第三节，计量）：历史封存与绑定、条数、幂等键派生、预留与结算释放、白名单、开关；跑 tests/practice-chat*.test.ts 与接口定义测试
+  $'讲题对话：不核对学生本人\tsrc/practice/chat.ts\t  if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;\\n\t'
+  $'讲题对话：换学科的票据也收\tsrc/practice/chat.ts\tif (!t || t.subject !== subject) return\tif (!t) return'
+  $'讲题对话：本地不判过期\tsrc/practice/chat.ts\t  if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS) return TICKET_EXPIRED;\\n\t'
+  $'讲题对话：宵禁不挡在预留之前\tsrc/practice/chat.ts\t  if (blocked) return blocked;\\n\t'
+  $'讲题对话：历史解不开当第一句\tsrc/practice/chat.ts\tif (!history) return PROBLEM.HISTORY_INVALID;\\n  if (history.count\tif (history && history.count'
+  $'讲题对话：不设条数上限\tsrc/practice/chat.ts\t  if (history.count >= CHAT_LIMIT) return PROBLEM.LIMIT;\\n\t'
+  $'讲题对话：条数上限多一条\tsrc/practice/chat.ts\thistory.count >= CHAT_LIMIT\thistory.count > CHAT_LIMIT'
+  $'讲题对话：历史不绑定学生\tsrc/practice/chat.ts\tv1:${student}:${ticketKey}`, \'utf8\')\tv1:${ticketKey}`, \'utf8\')'
+  $'讲题对话：历史不绑定票据\tsrc/practice/chat.ts\tv1:${student}:${ticketKey}`, \'utf8\')\tv1:${student}`, \'utf8\')'
+  $'讲题对话：历史不过期\tsrc/practice/chat.ts\t    if (now >= v.x) return null;\\n\t'
+  $'讲题对话：幂等键不分第几条\tsrc/practice/chat.ts\t${ticketKey}|${count}|${attempt}\t${ticketKey}|${attempt}'
+  $'讲题对话：幂等键不分第几次尝试\tsrc/practice/chat.ts\t${ticketKey}|${count}|${attempt}\t${ticketKey}|${count}'
+  $'讲题对话：释放过的键还用\tsrc/practice/chat.ts\t  return keys.find((k) => !closed.has(usageIdFor(k))) ?? null;\t  return keys[0] ?? null;'
+  $'讲题对话：指纹不含这句话\tsrc/practice/chat.ts\thistory: history.turns, message });\\n  const hold\thistory: history.turns });\\n  const hold'
+  $'讲题对话：固定的话也结算\tsrc/practice/chat.ts\t  if (out.status !== \'reply\') await release();\\n  else if (hold\t  if (hold'
+  $'讲题对话：老师的话不结算\tsrc/practice/chat.ts\t  else if (hold.holding) await settleSubjective(deps, account, hold, \'chat\');\\n\t'
+  $'讲题对话：确定失败不释放\tsrc/practice/chat.ts\t    await release();\\n    return fromFailure\t    return fromFailure'
+  $'讲题对话：没配好不释放\tsrc/practice/chat.ts\t    if (isDeterministic(r)) await release();\t    if (false) await release();'
+  $'讲题对话：结果未知也释放\tsrc/practice/chat.ts\t    if (isDeterministic(r)) await release();\t    await release();'
+  $'讲题对话：不合约定的应答不释放\tsrc/practice/chat.ts\t    await release();\\n    return UPSTREAM_UNAVAILABLE;\t    return UPSTREAM_UNAVAILABLE;'
+  $'讲题对话：额度不足照样调\tsrc/practice/chat.ts\t  if (hold.outcome === \'quota\') return quota(hold.reason);\t  if (hold.outcome === \'quota\') return UPSTREAM_UNAVAILABLE;'
+  $'讲题对话：冲突回成功之外的码\tsrc/practice/chat.ts\treturn PROBLEM.OUT_OF_SYNC\treturn PROBLEM.LIMIT'
+  $'讲题对话：用不了的那轮也进历史\tsrc/practice/chat.ts\tout.status === \'reply\' || out.status === \'blocked\'\tout.status !== \'referral\''
+  $'讲题对话：转介那轮也进历史\tsrc/practice/chat.ts\tout.status === \'reply\' || out.status === \'blocked\'\tout.status !== \'unavailable\''
+  $'讲题对话：历史不截到三轮\tsrc/practice/chat.ts\tturns: turns.slice(-2 * MAX_ROUNDS)\tturns'
+  $'讲题对话：条数不往前走\tsrc/practice/chat.ts\tconst count = history.count + 1;\tconst count = history.count;'
+  $'讲题对话：响应不查控制字符\tsrc/practice/chat.ts\t || HINT_CONTROL.test(text)\t'
+  $'讲题对话：响应不设字数上限\tsrc/practice/chat.ts\t || length(text) > MAX_CHAT_TEXT\t'
+  $'讲题对话：响应状态不按枚举\tsrc/practice/chat.ts\t || !(CHAT_STATUSES as readonly unknown[]).includes(v[\'status\'])\t'
+  $'讲题对话：请求体放过多余字段\tsrc/practice/chat.ts\t  if (!Object.keys(b).every((k) => k === \'ticket\' || k === \'message\' || k === \'history\')) return null;\\n\t'
+  $'讲题对话：一句话不设上限\tsrc/practice/chat.ts\t || length(message) > MAX_CHAT_MESSAGE\t'
+  $'讲题对话：计量方法记成判分\tsrc/practice/service.ts\tdomain === \'chat\' ? \'teach\' : \'grade\'\t\'grade\' as string as \'grade\''
+  $'讲题对话：取题不看开关就带 chat\tsrc/practice/service.ts\tready.chat && deps.chat ?\tready.chat ?'
+  $'讲题对话：先看提示不映射\tsrc/practice/service.ts\tcode === \'HINT_FIRST\' ? chatProblem.HINT_FIRST\\n      : \t'
+  $'讲题对话：开关关闭也注册路由\tsrc/http/routes.ts\t...(practice && practiceChat ? PRACTICE_CHAT_ROUTES : [])\t...(practice ? PRACTICE_CHAT_ROUTES : [])'
+  $'讲题对话：家长会话可聊\tsrc/http/practice-routes.ts\tpath: `${S}/chat`, auth: \'student\'\tpath: `${S}/chat`, auth: \'session\''
+  $'讲题对话：开关放到 staging\tsrc/practice/features.ts\t  if (!isLocalEnv(env)) throw new Error(\'STARBUDDY_PRACTICE_CHAT\t  if (!launchFeatureEnv(env)) throw new Error(\'STARBUDDY_PRACTICE_CHAT'
   $'再练：确定性拒绝也重试\tsrc/practice/service.ts\tconst DETERMINISTIC = /^(?:501\\b|502 ADAPTER_RESULT_REJECTED$)/;\tconst DETERMINISTIC = /^$/;'
   $'再练：重试不设总时限\tsrc/practice/service.ts\t    if (left() - d <= 0) {\t    if (false) {'
   $'再练：判分结论不按契约枚举\tsrc/practice/service.ts\t!(VERDICTS as readonly unknown[]).includes(v[\'verdict\'])\ttypeof v[\'verdict\'] !== \'string\''
@@ -888,6 +926,7 @@ star_run() {  # $1 副本根目录，$2 变异名（“计量：”开头的跑�
   [[ "${2:-}" == 语音：* ]] && tests="tests/voice-minutes.test.ts tests/voice-minutes.integration.test.ts"
   [[ "${2:-}" == 报告：* ]] && tests="tests/report-units.test.ts tests/report.integration.test.ts"
   [[ "${2:-}" == 再练：* || "${2:-}" == 再练提示：* ]] && tests="tests/practice-units.test.ts tests/practice.integration.test.ts tests/shell-openapi.test.ts"
+  [[ "${2:-}" == 讲题对话：* ]] && tests="tests/practice-chat-units.test.ts tests/practice-chat.integration.test.ts tests/shell-openapi.test.ts"
   [[ "${2:-}" == 复测：* ]] && tests="tests/retest-units.test.ts tests/retest.integration.test.ts tests/shell-openapi.test.ts"
   [[ "${2:-}" == 简答：* ]] && tests="tests/practice-subjective-units.test.ts tests/practice-subjective.integration.test.ts"
   [[ "${2:-}" == 讲评课：* ]] && tests="tests/lesson-units.test.ts tests/lesson.integration.test.ts tests/shell-openapi.test.ts"

@@ -13,6 +13,10 @@ export interface PracticeLearning {
   /** 再练提示（specs/t5-tutoring 第二节）：重发同一级是重看，不会多记一级，所以结果未知可以重试 */
   hint(studentRef: string, subject: string,
        body: { ticket: string; level: number; idempotency_key: string; usage_id: string }, timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
+  /** 讲题对话的一轮（specs/t5-tutoring 第三节）：同一个键、同样的内容重发，模型路由按键找回，所以结果未知可以重试 */
+  chat(studentRef: string, subject: string,
+       body: { ticket: string; answer_key: string; message: string; history: readonly { role: string; text: string }[]; idempotency_key: string; usage_id: string },
+       timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
   answer(studentRef: string, subject: string,
          body: { ticket: string; answer: unknown; idempotency_key: string; usage_id: string }, timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
 }
@@ -55,6 +59,8 @@ export function httpPracticeLearning(opts: HttpPracticeOptions): PracticeLearnin
     next: (student_ref, subject, entry_id, t) => call('next', { student_ref, subject, entry_id }, t),
     hint: (student_ref, subject, b, t) => call('hint', { student_ref, subject, ticket: b.ticket, level: b.level,
                                                          idempotency_key: b.idempotency_key, usage_id: b.usage_id }, t),
+    chat: (student_ref, subject, b, t) => call('chat', { student_ref, subject, ticket: b.ticket, answer_key: b.answer_key, message: b.message,
+                                                         history: b.history, idempotency_key: b.idempotency_key, usage_id: b.usage_id }, t),
     answer: (student_ref, subject, b, t) => call('answer', { student_ref, subject, ticket: b.ticket, answer: b.answer,
                                                              idempotency_key: b.idempotency_key, usage_id: b.usage_id }, t),
   };

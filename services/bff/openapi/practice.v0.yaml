@@ -7,7 +7,7 @@ info:
   version: 0.1.0
   description: >
     学生本人的错题再练：一科的错题条目列表、为一个开着的条目取一道再练题、提交作答。
-    挂在功能开关 practice 上，默认关闭：关闭时四条路由都不注册，与表外路径同一个 404（STARBUDDY_PRACTICE=practice，只在 dev / test）。
+    挂在功能开关 practice 上，默认关闭：关闭时各路由都不注册（讲题对话另有开关 practice_chat），与表外路径同一个 404（STARBUDDY_PRACTICE=practice，只在 dev / test）。
     只认学生本人（x-sb-auth: student）：家长会话在任何查询之前 403（家长看不到再练列表，spec 待人确认 #10）；
     兄妹、另一户学生、不存在的学生、路径参数不合法一律同一个 404（x-sb-not-self: 404），越权请求不到达学习服务、不计次。
     学科码 {subject} 用前端学科码：math（阿鸦）、politics（知行）、chinese（文砺，学习服务默认不开，回 404）；其余学科码 404。
@@ -16,7 +16,7 @@ info:
     “已做对 / 闭环”只是再练状态，不是掌握结论。
     票据：再练题的票据是 BFF 加密封装的不透明串（sbp1.），绑定当前学生；前端原样带回，读不到其中内容。
     票据里有 BFF 生成的幂等键（每张票据一个），前端不带幂等键：一张票据最多计一次。
-    计量（规则 4；spec 第 5 节，计量规则变更 [NEEDS-HUMAN]）：只有作答计次，按题库自练（platform.meter_practice，迁移 0015：
+    计量（规则 4；spec 第 5 节，计量规则变更 [NEEDS-HUMAN]）：只有作答与讲题对话计量；作答按题库自练（platform.meter_practice，迁移 0015：
     付费与试用不限次，留存态每天 5 次，开始即计数、没有释放）；列表与取题不计次。幂等键与 usage_id 都由 BFF 决定，前端不能指定。
     本地拒绝不计次：请求体不合格、学科码不认识、不是本人、票据伪造或换学生或换学科（422 TICKET_INVALID）、
     作答形状不合题型（422 INVALID_ANSWER）、票据已过期（410 TICKET_EXPIRED，留 30 秒余量）、宵禁（402 reason = curfew）、
@@ -142,6 +142,51 @@ paths:
         '422': { description: INVALID（请求体不合格）、TICKET_INVALID, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '429': { $ref: '#/components/responses/Problem' }
         '503': { description: PRACTICE_UNAVAILABLE（这道题现在拿不到提示）、UPSTREAM_UNAVAILABLE（可重试，不会多记一级）、SUBJECT_BUSY（带 retry-after）,
+                 headers: { retry-after: { description: 只在 SUBJECT_BUSY 时有：建议多少秒后重试, schema: { type: integer, minimum: 1 } } },
+                 content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /bff/v0/students/{student_id}/practice/{subject}/chat:
+    parameters:
+      - $ref: '#/components/parameters/StudentId'
+      - $ref: '#/components/parameters/Subject'
+      - $ref: '#/components/parameters/Session'
+    post:
+      x-sb-auth: student
+      x-sb-rate-buckets: [practice.session.minute]
+      x-sb-not-self: 404
+      operationId: chatPractice
+      description: >
+        和这一科的老师说一句（specs/t5-tutoring 第三节）。另有功能开关 practice_chat（STARBUDDY_PRACTICE_CHAT，只在 dev / test，要同时开 practice），
+        关闭时不注册，404。只有取题响应带 chat = true 的题能聊；作答前要先看完提示。每张票据最多 10 条，收到任何一句回话都算一条。
+        上一轮响应里的 history 原样带回；它是 BFF 加密封装的不透明串，绑定学生与票据，2 小时过期，前端读不到也改不了。
+        计量（规则 4，[NEEDS-HUMAN]）：每条以学生本人身份预留 ai_active_time 1 分钟（method = teach）。status = reply 时结算；
+        固定的话（blocked、unavailable、referral）与确定失败时释放；结果未知（503 UPSTREAM_UNAVAILABLE）不结算不释放，
+        原样重发（同一张票据、同一份 history、同一句话）找回同一笔预留，不重复扣。幂等键与 usage_id 由 BFF 派生，前端不带。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatInput' }
+      responses:
+        '200':
+          description: 老师的话，或一句固定的话
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatResult' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '402':
+          description: 额度不足、单日上限、留存态或宵禁（reason 见 QuotaProblem）；不调学习服务
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/QuotaProblem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: HINT_FIRST（先看完提示）、CHAT_NOT_ALLOWED（这次作答现在不能聊）、CHAT_LIMIT（说满 10 条）、CHAT_OUT_OF_SYNC（没有接着最近一轮说）、TICKET_USED、PRACTICE_NOT_DUE, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '410': { description: TICKET_EXPIRED, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+        '422': { description: INVALID（请求体不合格）、TICKET_INVALID、CHAT_HISTORY_INVALID（历史过期或不是这张票据的）, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { description: PRACTICE_UNAVAILABLE（这道题现在聊不了）、UPSTREAM_UNAVAILABLE（可原样重发）、SUBJECT_BUSY（带 retry-after）,
                  headers: { retry-after: { description: 只在 SUBJECT_BUSY 时有：建议多少秒后重试, schema: { type: integer, minimum: 1 } } },
                  content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /bff/v0/students/{student_id}/practice/{subject}/answer:
@@ -276,6 +321,7 @@ components:
                 stem: { type: array, minItems: 1, maxItems: 20, items: { type: object } }
                 options: { type: array, maxItems: 10, items: { type: object } }
         hints: { const: true, description: 这道题能要提示；不能时不带这个键 }
+        chat: { const: true, description: 这道题能和老师对话（开关 practice_chat 打开时才会有）；不能时不带这个键 }
         ticket: { type: string, pattern: '^sbp1\.[A-Za-z0-9_-]+$', maxLength: 2400, description: 不透明票据（含 BFF 生成的幂等键），作答时原样带回；重试用同一张 }
         expires_at: { type: string, format: date-time }
     HintInput:
@@ -294,6 +340,24 @@ components:
         level: { type: integer, minimum: 0, maximum: 3 }
         next_level: { type: [integer, 'null'], minimum: 1, maximum: 3, description: 还能要的下一级；没有就是空 }
         text: { type: string, maxLength: 4000, description: 提示原文（只在 given 时有；$…$ 之间是公式） }
+    ChatInput:
+      type: object
+      additionalProperties: false
+      required: [ticket, message]
+      description: 不收幂等键、usage_id、条数、角色与拼好的历史：带了即 422 INVALID
+      properties:
+        ticket: { type: string, pattern: '^sbp1\.[A-Za-z0-9_-]+$', maxLength: 2400 }
+        message: { type: string, minLength: 1, maxLength: 200, description: 学生的一句话；按字符计 }
+        history: { type: string, pattern: '^sbc1\.', maxLength: 12000, description: 上一轮响应里的 history 原样带回；第一句不带 }
+    ChatResult:
+      type: object
+      additionalProperties: false
+      required: [status, text, remaining, history]
+      properties:
+        status: { enum: [reply, blocked, unavailable, referral], description: reply 是模型写的话；其余是登记过的固定话（没答好、暂时用不了、转介） }
+        text: { type: string, minLength: 1, maxLength: 400 }
+        remaining: { type: integer, minimum: 0, maximum: 9, description: 这张票据还能说几条 }
+        history: { type: string, pattern: '^sbc1\.', maxLength: 12000 }
     NextUnavailable:
       type: object
       additionalProperties: false
@@ -349,7 +413,8 @@ components:
         code:
           enum: [UNAUTHENTICATED, FORBIDDEN, CSRF, NOT_FOUND, METHOD_NOT_ALLOWED, TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, INVALID, TOO_MANY_REQUESTS,
                  INTERNAL, IDEMPOTENCY_KEY_REUSED, PRACTICE_UNAVAILABLE, UPSTREAM_UNAVAILABLE, TICKET_INVALID, TICKET_EXPIRED, INVALID_ANSWER,
-                 PRACTICE_NOT_DUE, TICKET_USED, HINT_SKIPPED, KEY_SEALED, QUOTA_UNAVAILABLE, SUBJECT_BUSY, TEST_EXITED]
+                 PRACTICE_NOT_DUE, TICKET_USED, HINT_SKIPPED, KEY_SEALED, HINT_FIRST, CHAT_NOT_ALLOWED, CHAT_LIMIT, CHAT_OUT_OF_SYNC,
+                 CHAT_HISTORY_INVALID, QUOTA_UNAVAILABLE, SUBJECT_BUSY, TEST_EXITED]
           description: >
             SUBJECT_BUSY（503，PLT-16 分学科并发闸门，开关 STARBUDDY_SUBJECT_GATE 缺省关）：取题、作答在这一科已满且排队已满或排队超时、
             本学生在这一科已到上限；闸门在计次之前，本次请求没有新增计量、没有调学习服务，之前已计次的同一张票据重试不再计（且绕过闸门）；

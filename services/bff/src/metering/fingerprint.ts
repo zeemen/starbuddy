@@ -5,7 +5,7 @@ import { canonical, sha256Hex } from './canonical.ts';
 
 export type MeteredMethod = 'grade' | 'diagnose';
 
-export function meteringFingerprint(method: MeteredMethod, body: Record<string, unknown>): string {
+export function meteringFingerprint(method: MeteredMethod | 'teach', body: Record<string, unknown>): string {
   // 按实际发出去的 JSON 计算：Date、带 toJSON 的对象先按 JSON.stringify 的规则转换
   const b = JSON.parse(JSON.stringify(body)) as Record<string, unknown>;
   const context = b['context'];
