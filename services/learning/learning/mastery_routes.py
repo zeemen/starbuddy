@@ -116,9 +116,8 @@ def register(app: FastAPI, *, orchestrator_ok: Callable[[Request], bool], insigh
         check_request("MasteryExplainRequest", body)
         pool, _ = state["plan"]
         engine = state.get("mastery")
-        kw = {"item_type_of": engine.item_type_of} if engine is not None else {}
         t = engine.clock() if engine is not None else now()
-        return check_response("MasteryExplainResponse", await M.mastery_explain(pool, state["mastery_configs"], body, t, **kw))
+        return check_response("MasteryExplainResponse", await M.mastery_explain(pool, state["mastery_configs"], body, t))
 
     async def verification(body: dict) -> dict:
         c = internal_contract(INTERNAL)

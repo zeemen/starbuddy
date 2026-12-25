@@ -64,7 +64,6 @@ class MasteryEngine:
     pool: asyncpg.Pool
     configs: Mapping[str, MasteryConfig]
     clock: Callable[[], datetime] = utcnow
-    item_type_of: S.ItemTypeOf = S.no_item_type
     stats: Counter = field(default_factory=Counter)
     # 最近失败的单元（学科, 节点, 层次），不含学生；只留最近 1000 条，常驻进程里不无限增长
     failed_units: deque = field(default_factory=lambda: deque(maxlen=1000))
@@ -188,7 +187,7 @@ async def _compute_and_write(engine: MasteryEngine, conn, student: str, subject:
         return await _not_live(engine, conn, student, subject, unit, ctx, cur, existing, now, pre)
 
     # 同一批单元共用一次读出的证据（审查意见 1）；单独重算或重试时在锁内重读
-    ev = pre if pre is not None else await S.load_student(conn, student, subject, ctx, engine.item_type_of)
+    ev = pre if pre is not None else await S.load_student(conn, student, subject, ctx)
     rep = replay(ev.for_unit(unit), unit, cfg, now)
     write, why = write_decision(None if cur is None else cur.stored, rep.result, cfg)
     estimate_id = None if cur is None else cur.id
@@ -316,7 +315,7 @@ async def _student_units(engine: MasteryEngine, student: str, subject: str, *, a
         ctx = await S.load_map(conn, subject)
         if ctx.current_id is None:
             return set(), None
-        ev = await S.load_student(conn, student, subject, ctx, engine.item_type_of)
+        ev = await S.load_student(conn, student, subject, ctx)
         units = ev.units(attempt_ids)
         if with_records:
             for r in await conn.fetch(

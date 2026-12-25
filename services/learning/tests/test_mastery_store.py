@@ -88,14 +88,14 @@ def test_map_row_by_evidence_version():
 
 def test_to_evidence_fields():
     m = Mapped("MATH.A.B.N1", (), "apply", "fam-1")
-    e = to_evidence(row(), m, "syn-solve")
+    e = to_evidence(row(item_type="fill_blank"), m)
     assert (e.evidence_id, e.attempt_id, e.recorded_at, e.occurred_at) == ("ev-1", "att-1", T, T - timedelta(days=3))
-    assert (e.main_node_id, e.cognitive_level, e.family_id, e.item_type, e.tagged) == ("MATH.A.B.N1", "apply", "fam-1", "syn-solve", True)
+    assert (e.main_node_id, e.cognitive_level, e.family_id, e.item_type, e.tagged) == ("MATH.A.B.N1", "apply", "fam-1", "fill_blank", True)
     assert (e.has_grade, e.has_response_ref, e.source) == (True, True, "grade")
-    assert to_evidence(row(grade_id=None, verdict=None), m, None).has_grade is False
-    assert to_evidence(row(in_diagnosis=True), m, None).source == "diagnose"      # 诊断会话的判分按平台诊断来源
-    assert to_evidence(row(source_method="diagnose"), m, None).source == "diagnose"
-    assert to_evidence(row(), Mapped(None, (), None, None), None).tagged is False
+    assert to_evidence(row(grade_id=None, verdict=None), m).has_grade is False
+    assert to_evidence(row(in_diagnosis=True), m).source == "diagnose"      # 诊断会话的判分按平台诊断来源
+    assert to_evidence(row(source_method="diagnose"), m).source == "diagnose"
+    assert to_evidence(row(), Mapped(None, (), None, None)).tagged is False
     # 写库前自检用的事实：没有判分的按“待复核”处理（不合格）
     assert facts_of(row(grade_id=None)).human_review_required is True
     assert facts_of(row()).human_review_required is False
@@ -169,7 +169,7 @@ def test_unit_selection_is_by_main_node_and_level():
     from learning.mastery.store import StudentEvidence
     rows = [row(evidence_id="e1", attempt_id="a1"), row(evidence_id="e2", attempt_id="a2"), row(evidence_id="e3", attempt_id="a3")]
     mapped = {"e1": Mapped("N1", (), "apply", None), "e2": Mapped("N2", ("N1",), "apply", None), "e3": Mapped("N1", (), "know", None)}
-    se = StudentEvidence(rows, mapped, lambda s, i: None, "aya")
+    se = StudentEvidence(rows, mapped)
     assert {e.evidence_id for e in se.for_unit(Unit("N1", "apply"))} == {"e1", "e2"}  # 次要节点只为解释带进来（不计入）
     assert se.units() == {Unit("N1", "apply"), Unit("N2", "apply"), Unit("N1", "know")}
     assert se.units(["a2"]) == {Unit("N2", "apply")}                                    # 只按主节点

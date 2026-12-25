@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { registeredAdmission, registrationSql } from "../../../tools/content-register/aya.ts";
+import { ITEM_TYPE, registeredAdmission, registrationSql } from "../../../tools/content-register/aya.ts";
 import { indexPack } from "../src/content.ts";
 import { keysOf, realPack } from "./helpers.ts";
 
@@ -65,11 +65,12 @@ test("内容包引用不完整时拒绝加载", () => {
 test("登记 SQL：以 starbuddy_learning 身份写入，全部题目登记为 source_unverified，只增不改", () => {
   const sql = registrationSql(realPack);
   assert.match(sql, /SET LOCAL ROLE starbuddy_learning;/);
-  assert.equal((sql.match(/::platform\.admission\)/g) ?? []).length, 721);
+  assert.equal((sql.match(/::platform\.admission, '(single_choice|multi_choice|fill_blank)'\)/g) ?? []).length, 721);
   assert.equal((sql.match(/'source_unverified'::platform\.admission/g) ?? []).length, 721);
   assert.equal((sql.match(/ON CONFLICT .* DO NOTHING;/g) ?? []).length, 3);
   assert.doesNotMatch(sql, /\b(UPDATE|DELETE|TRUNCATE|DROP)\b/);
   assert.doesNotMatch(sql, /'admitted'::platform\.admission/);
+  for (const it of realPack.pack.items) assert.ok(sql.includes(`('${it.id}', `) && ITEM_TYPE[it.format], it.id);
 });
 
 test("登记不绕过发布闸门：内容包里 admitted 的题也只登记为 pending_review", () => {

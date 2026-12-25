@@ -19,7 +19,7 @@ def test_same_item_every_day_with_new_keys_stays_at_understand():
 
 def test_many_items_of_one_family_count_once():
     kinds = ["independent", "transfer", "delayed_retest"]
-    types = ["syn-solve", "syn-choice", "syn-proof"]
+    types = ["fill_blank", "single_choice", "short_answer"]
     evs = [ev(T0 + i * DAY, "fam-one", kind=kinds[i % 3], item_type=types[i % 3]) for i in range(30)]
     rep = replay(evs, UNIT, S, T0 + 31 * DAY)
     assert RANK[rep.result.state] <= RANK["understand"]
@@ -41,16 +41,16 @@ def test_replayed_request_and_duplicates_change_nothing():
 
 
 def test_many_families_one_item_type_group_stops_at_execute():
-    evs = [ev(T0 + i * DAY, f"fam-{i}", item_type="syn-solve", kind="transfer" if i == 5 else "independent") for i in range(12)]
+    evs = [ev(T0 + i * DAY, f"fam-{i}", item_type="fill_blank", kind="transfer" if i == 5 else "independent") for i in range(12)]
     rep = replay(evs, UNIT, S, T0 + 13 * DAY)
     assert rep.result.state == "execute"
-    # 同组的两种题型（syn-choice 与 syn-fill 同属一组）也不算两组
-    evs2 = [ev(T0 + i * DAY, f"fam-{i}", item_type="syn-choice" if i % 2 else "syn-fill") for i in range(12)]
+    # 同组的两种题型（single_choice 与 multi_choice 同属一组）也不算两组
+    evs2 = [ev(T0 + i * DAY, f"fam-{i}", item_type="single_choice" if i % 2 else "multi_choice") for i in range(12)]
     assert replay(evs2, UNIT, S, T0 + 13 * DAY).result.state == "execute"
 
 
 def test_heavy_hints_never_move_mastery():
-    evs = [ev(T0 + i * HOUR, f"fam-{i}", kind="hinted", hint=6, item_type=["syn-solve", "syn-proof"][i % 2]) for i in range(20)]
+    evs = [ev(T0 + i * HOUR, f"fam-{i}", kind="hinted", hint=6, item_type=["fill_blank", "short_answer"][i % 2]) for i in range(20)]
     rep = replay(evs, UNIT, S, T0 + 2 * DAY)
     assert rep.result.state is None and rep.result.p_mastery == S["bkt"]["p_init"]
     assert [t.reason for t in rep.tasks] == ["hint_followup"]
@@ -66,7 +66,7 @@ def test_redo_family_after_hint_or_guess_not_counted():
 
 def test_spam_within_retest_window_is_not_a_retest():
     evs = normal_path()[:2]
-    spam = [ev(evs[1].recorded_at + i * 10 * MIN, f"fam-s{i}", item_type="syn-proof") for i in range(1, 11)]
+    spam = [ev(evs[1].recorded_at + i * 10 * MIN, f"fam-s{i}", item_type="short_answer") for i in range(1, 11)]
     rep = replay(evs + spam, UNIT, S, evs[1].recorded_at + 2 * HOUR + MIN)
     # 到期前的十道都不算复测；到期后第一道新族题才算（这里没有到期后的作答）
     early = [s for s in spam if s.recorded_at < evs[1].recorded_at + 2 * HOUR]

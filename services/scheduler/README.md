@@ -44,7 +44,7 @@ SCHEDULER_ENV=dev <各身份的变量> .venv/bin/python -m scheduler            
 | 身份 | 可调用的子命令 | 运行环境变量 | 连接串变量 | 可声明的附加变量（显式白名单） | 子进程“拒绝”退出码 |
 |---|---|---|---|---|---|
 | scheduler | meter-expire、meter-renew、erasures、freeze、spot-check、model-call-purge | `SCHEDULER_ENV` | `SCHEDULER_DATABASE_URL`（登录角色只继承 starbuddy_scheduler） | 无 | 2 |
-| insight | sweep、weekly、metrics、predict、reconcile、triggers、disputes | `INSIGHT_ENV` | `INSIGHT_DATABASE_URL` | `INSIGHT_POLICY`、`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`、`INSIGHT_SIE03`、`INSIGHT_LEARNING_URL`（登记的服务地址）、`INSIGHT_LEARNING_TOKEN` | 2 |
+| insight | sync、sweep、weekly、metrics、predict、reconcile、triggers、disputes | `INSIGHT_ENV` | `INSIGHT_DATABASE_URL` | `INSIGHT_POLICY`、`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`、`INSIGHT_SIE03`、`INSIGHT_LEARNING_URL`（登记的服务地址）、`INSIGHT_LEARNING_TOKEN` | 2 |
 | learning | mastery-sweep、review-replace | `LEARNING_ENV` | `LEARNING_DATABASE_URL` | 前缀 `LEARNING_MASTERY_CONFIG_*` | 2 |
 | kge | expire-affairs | `REVIEW_CONSOLE_ENV` | `REVIEW_CONSOLE_KGE_DATABASE_URL` | 无 | 1、2 |
 
@@ -72,7 +72,7 @@ skipped_locked / skipped_running / dry_run）、`exit_code`、`child_exit`、开
 清洗后不含学生 ID）、`reason`（子进程标准错误末行：去掉连接串与 `user=…`，UUID 换成 `uuid`，只留 `[A-Za-z0-9_ .:()-]`，SQLSTATE 保留）。
 非 0 退出、超时（任务级默认 10 分钟）、锁丢失、`stale_estimate > 0`、上一轮未结束一律 `level: alert`。
 
-`triggers`、`predict`、`reconcile` 每次处理全部应处理的学生或考试安排，用时随人数增长（specs/insight-jobs-no-starve）。
+`sync`、`triggers`、`predict`、`reconcile` 每次处理全部应处理的学生或考试安排，用时随人数增长（specs/insight-jobs-no-starve）。
 这几个任务出现 `timeout` 时，已处理的都已提交，但下一轮又从头开始，排在后面的会一直轮不到：先在时间表里调大 `timeout_seconds`
 （最多 3600），仍不够再做分片。
 

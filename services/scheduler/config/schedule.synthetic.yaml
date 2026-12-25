@@ -53,6 +53,15 @@ jobs:
     identity: learning
     args: [mastery-sweep]
     env: [LEARNING_MASTERY_CONFIG_*]
+  claims-sync:
+    $comment: >-
+      判断生成（insight.jobs sync --all → jobs.sync_mastery_from_db；specs/t3b-formal-mode-gaps）：按当前节点键掌握行生成与流转判断，
+      首份报告、周报、星图都读它；依据没变的不重写。每小时 :47：做完题最多一小时后有判断，也排在 02:30 掌握对账之后、周一 03:00 周报
+      之前。频率为默认值，待人签字
+    schedule: "hourly :47"
+    identity: insight
+    args: [sync, --all]
+    env: [INSIGHT_POLICY]
   review-replace:
     $comment: >-
       复核结案后写出判分（learning.jobs review-replace，specs/review-replace-schedule）：教研以“维持原结果”或改判结案的判分复核任务，

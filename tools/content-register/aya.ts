@@ -12,10 +12,13 @@
 // 发布闸门，不由本脚本做：新题最高登记为 pending_review。准入降级（例如改为 rejected）同样不由本脚本同步，
 // 要走发布流程（lessons 待人确认）。
 import { fileURLToPath } from "node:url";
-import { loadPack, type Admission, type LoadedPack } from "../../adapters/aya/src/content.ts";
+import { loadPack, type Admission, type LoadedPack, type PackItem } from "../../adapters/aya/src/content.ts";
 
 /** 登记时的准入状态：内容包说 admitted 也只登记为 pending_review（准入升级属于发布闸门） */
 export const registeredAdmission = (a: Admission): Admission => (a === "admitted" ? "pending_review" : a);
+
+/** 题型编码（插件契约 v1.1 的 item_type；platform.item.item_type，迁移 0093）：掌握的“稳定”门槛按它数题型 */
+export const ITEM_TYPE: Record<PackItem["format"], string> = { single: "single_choice", multi: "multi_choice", fill: "fill_blank" };
 
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
@@ -27,7 +30,7 @@ export function registrationSql({ pack }: LoadedPack): string {
   const nodes = pack.nodes.map((n) => `(${lit(n.id)})`).join(",\n  ");
   const items = pack.items
     // 发布闸门：登记时最高只到 pending_review，admitted 只能由发布流程升级
-    .map((it) => `(${lit(it.id)}, ${lit(it.mainNodes[0]!)}, ${lit(registeredAdmission(it.admission))}::platform.admission)`)
+    .map((it) => `(${lit(it.id)}, ${lit(it.mainNodes[0]!)}, ${lit(registeredAdmission(it.admission))}::platform.admission, ${lit(ITEM_TYPE[it.format])})`)
     .join(",\n  ");
   return `-- 生成自 adapters/aya/content/pack.json（${pack.pack_name}@${pack.pack_version}，legacy ${pack.legacy_commit}）
 -- ${pack.items.length} 道题、${pack.nodes.length} 个能力点。以 starbuddy_learning 身份写入；只增不改。
@@ -45,11 +48,11 @@ SELECT 'aya', v.local_id, cv.id, v.local_id
   ${nodes}) AS v(local_id)
 ON CONFLICT (subject, local_id) DO NOTHING;
 
-INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission, admitted_at)
-SELECT 'aya', v.item_id, cv.id, v.skill_local_id, v.admission, NULL
+INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission, admitted_at, item_type)
+SELECT 'aya', v.item_id, cv.id, v.skill_local_id, v.admission, NULL, v.item_type::text
   FROM (SELECT id FROM platform.curriculum_version WHERE ${cvWhere} AND status = 'draft') cv,
        (VALUES
-  ${items}) AS v(item_id, skill_local_id, admission)
+  ${items}) AS v(item_id, skill_local_id, admission, item_type)
 ON CONFLICT (subject, item_id) DO NOTHING;
 
 COMMIT;

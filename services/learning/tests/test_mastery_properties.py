@@ -21,7 +21,7 @@ from test_mastery_support import DAY, MIN, T0, UNIT, ev, signed_cfg, unsigned_cf
 S = signed_cfg()
 U = unsigned_cfg()
 SEEDS = range(300)
-TYPES = ["syn-solve", "syn-choice", "syn-fill", "syn-proof", None]
+TYPES = ["fill_blank", "single_choice", "multi_choice", "short_answer", None]
 KINDS = ["independent", "independent", "transfer", "delayed_retest", "hinted", None]
 
 

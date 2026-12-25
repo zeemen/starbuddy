@@ -310,11 +310,11 @@ psql "$REPLICA_DSN" -X -c "SELECT name, default_version, installed_version FROM 
 
 ```
 python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica
-# 首次应列出全部迁移（0001–0092；副本演练覆盖到 0092，主实例首次到 0074、0075–0084 在第 4 节前端上线后执行、0085 在审核台新镜像上线且至少两名在职教研后另行执行、0086、0087、0088、0089、0090、0091、0092 依次在 0085 之后执行，见 3.3 第 2 步），复制打印出的“副本演练确认串”
+# 首次应列出全部迁移（0001–0093；副本演练覆盖到 0093，主实例首次到 0074、0075–0084 在第 4 节前端上线后执行、0085 在审核台新镜像上线且至少两名在职教研后另行执行、0086、0087、0088、0089、0090、0091、0092、0093 依次在 0085 之后执行，见 3.3 第 2 步），复制打印出的“副本演练确认串”
 python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --with-bootstrap --confirm staging-replica:rehearse:<个数>:<最后版本>
 ```
-- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0092 的 up / down / up）；
-- 再单独演练只回滚草稿段（0010–0092）再分十批升回（与主实例的顺序一致：先 `--to 0074`，再 `--to 0084`，再 `--to 0085`，再 `--to 0086`，再 `--to 0087`，再 `--to 0088`，再 `--to 0089`，再 `--to 0090`，再 `--to 0091`，最后 0092）：
+- 演练：bootstrap 角色 → 全部迁移 up → 校验 → 逐个 down 回到空基线 → 校验 → 再 up → 校验（覆盖草稿迁移 0010–0093 的 up / down / up）；
+- 再单独演练只回滚草稿段（0010–0093）再分十一批升回（与主实例的顺序一致：先 `--to 0074`，再 `--to 0084`，再 `--to 0085`，再 `--to 0086`，再 `--to 0087`，再 `--to 0088`，再 `--to 0089`，再 `--to 0090`，再 `--to 0091`，再 `--to 0092`，最后 0093）：
   ```
   python3 deploy/migrate/migrate.py down --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0009 --confirm staging-replica:down:<个数>:0009
   python3 deploy/migrate/migrate.py plan --dsn-env REPLICA_DSN --target-label staging-replica --to 0074
@@ -327,7 +327,8 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
   python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0089 --confirm staging-replica:up:<个数>:0089
   python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0090 --confirm staging-replica:up:<个数>:0090
   python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0091 --confirm staging-replica:up:<个数>:0091
-  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:0092
+  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --to 0092 --confirm staging-replica:up:<个数>:0092
+  python3 deploy/migrate/migrate.py up --dsn-env REPLICA_DSN --target-label staging-replica --replica --replica-host-allow <副本内网主机名> --confirm staging-replica:up:<个数>:0093
   ```
 - 演练后核对：
   ```
@@ -340,8 +341,9 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
   psql "$REPLICA_DSN" -X -c "SELECT pg_get_constraintdef(oid) LIKE '%slip_followup%' FROM pg_constraint WHERE conrelid = 'platform.retest_task'::regclass AND conname = 'retest_task_reason_check'"
   psql "$REPLICA_DSN" -X -c "SELECT insight.dispute_step_allowed('i_know', 'verifying', 'resolved_unsupported', 'verification_below_claim'), insight.dispute_step_allowed('i_know', 'open', 'resolved_unsupported', 'verification_below_claim')"
   psql "$REPLICA_DSN" -X -c "SELECT has_function_privilege('starbuddy_authz', 'insight.monthly_live_node(uuid, jsonb, text[])', 'EXECUTE'), has_function_privilege('starbuddy_bff', 'insight.monthly_live_node(uuid, jsonb, text[])', 'EXECUTE')"
+  psql "$REPLICA_DSN" -X -c "SELECT has_column_privilege('starbuddy_learning', 'platform.item', 'item_type', 'INSERT'), has_column_privilege('starbuddy_learning', 'platform.item', 'item_type', 'UPDATE')"
   ```
-  两个角色 `rolbypassrls = t`、`rolcanlogin = f`；pgcrypto 在 `starbuddy_ext`（或已有的 schema）；0058 的执行权为 t；0087 的等级列洞察服务两张表都为 t、BFF 为 f；0088 BFF 对本人导出为 t、对内部导出构建为 f、对发起人类型列为 t；0089 authz 对证据的学科、题目两列为 t、对幂等键为 f；0090 复测任务的原因枚举含 `slip_followup`（t）；0091 异议流转表放行验证中的“验证低于判断所述”结案（t），从 open 不放行（f）；0092 月度计划门槛复核函数 authz 为 t、BFF 为 f。
+  两个角色 `rolbypassrls = t`、`rolcanlogin = f`；pgcrypto 在 `starbuddy_ext`（或已有的 schema）；0058 的执行权为 t；0087 的等级列洞察服务两张表都为 t、BFF 为 f；0088 BFF 对本人导出为 t、对内部导出构建为 f、对发起人类型列为 t；0089 authz 对证据的学科、题目两列为 t、对幂等键为 f；0090 复测任务的原因枚举含 `slip_followup`（t）；0091 异议流转表放行验证中的“验证低于判断所述”结案（t），从 open 不放行（f）；0092 月度计划门槛复核函数 authz 为 t、BFF 为 f；0093 学习服务对题型列能写入（t）、不能修改（f）。
 - 任一步失败：记录失败的版本与报错首行，**不在主实例上执行**，回到开发修迁移（迁移内容变更属必停项）。
 - 收尾：释放副本实例，删除跳板上副本那一行 `PGPASSFILE`，`unset REPLICA_DSN`。
 
@@ -382,6 +384,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    0090（复测任务加原因 `slip_followup`，specs/t28-dispute-followups PR 1）**同样不随这一批**：排在 0089 之后，在 0089 执行之后单独执行，见第 4 节第 7f 步。它只把 `platform.retest_task.reason` 的 CHECK 换成多一个值 `slip_followup`（“那次只是失误”的 1 道同节点练习），不改权限、RLS、守卫与已有数据。学习服务只在 learning-internal 1.2.0 签字前的候选开关打开时才建这类任务，而 staging 带这个开关拒绝启动，所以执行前后 staging 的行为不变，**不受部署先后约束**。
    0091（异议流转表加“验证低于判断所述”结案，specs/t28-dispute-followups PR 3）**同样不随这一批**：排在 0090 之后，在 0090 执行之后单独执行，见第 4 节第 7g 步。它给 `insight.dispute_step_allowed` 加一行 `i_know: verifying → resolved_unsupported`（结论码 `verification_below_claim`），并让异议守卫按结论码核对判断状态（这条要求判断已推翻）；不改表、权限与已有数据。洞察服务带 PR 3 的镜像遇到库里还没有这一行时，定时清理退回只计数、不报错，所以**不受部署先后约束**。
    0092（月度计划读时复核门槛，specs/monthly-plan-gate-recheck）**同样不随这一批**：排在 0091 之后，在 0091 执行之后单独执行，见第 4 节第 7h 步。它新增 `insight.monthly_live_node`（只授 authz），并重定义 `insight.monthly_live_student_plan` 与家长视图 `insight.monthly_plan_guardian_view`：判断的门槛已到“迁移”的优先知识点不再当“待点亮”给，门槛退回“迁移”以下的上月点亮不再给；签名、属主与授权不变，不改表与已有数据。月度计划在 staging 不开，镜像都不用换，**不受部署先后约束**。
+   0093（题目登记加题型，specs/t3b-formal-mode-gaps）**同样不随这一批**：排在 0092 之后，在 0092 执行之后单独执行，见第 4 节第 7i 步。它给 `platform.item` 加一列可空的 `item_type`（契约里的四种编码），学习服务登记时写入、之后不能改；不改权限与已有数据。学习服务遇到还没有这一列的库时按“没有题型”处理，所以镜像**不受部署先后约束**；但**内容登记（`tools/content-register`）必须排在 0093 之后**：登记 SQL 写这一列，早了会报列不存在、一行都写不进。
    0059 执行后立即生效、不挂开关：学习服务的写入与模型处理入口、掌握对账、判分抽检只处理**档案存在、未删除、未退出测试、有有效同意**的学生（`platform.student_processing_allowed`），其余一律按“学生不存在”处理。第 6 节走查用的合成账号须先经家长端签好隐私政策（不满 14 周岁另签监护人同意书，版本即 4.2 登记的版本），否则学习服务接口回 404（与“学生不存在”同一个问题码）。0059、0060、0064、0065、0066 的数据库对象随这一批建好（0065 建好后审核台的“查看作答原文”即可用，0066 建好后改判即可用，都不挂开关）；内部测试入口（`STARBUDDY_INTERNAL_TEST`）与模型调用记录（`LEARNING_MODEL_CALL_LOG`）仍是第 5 节由人决定的开关。
    分区水位（0062，PLT-23）：四张按月分区表都要建到“当月 + 6 个月”以后，否则先以调度器身份跑一次 `python -m insight.scheduled partition-ensure`
    （或签字时间表里的 `partition-ensure` 任务）再核对；0062 的续建函数属主是本次执行迁移的高权限账号，迁移只能由同一个账号执行；
@@ -434,8 +437,8 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    - **以后改模板**：已登记的版本不改文案和可见范围——新增一个版本、签字配置改引用新版本；旧版本等使用它的判断过期或撤下后再改为 `retired`
      （同样由高权限账号执行）。模板一旦退役，引用它的判断前端立即看不到（0010 的 RLS）。
    - **壳与星图另有白名单**：BFF 的 `services/bff/config/shell.json`（`external_claim_templates`、`rationale_templates`、`star_map` 两张表）决定哪些模板的判断能在
-     统一壳的推荐理由与星图上显示。这份文件随镜像发布，staging 不能换；现在都为空，所以壳内不显示任何判断陈述、星全部是中性底星。要显示就另起 PR 改这份文件
-     （画像可见范围，必停）并重建 BFF 镜像。首份报告、周报、对账卡不经这份白名单。
+     统一壳的推荐理由与星图上显示。这份文件随镜像发布，staging 不能换；现值是默认模板里学生或家长可见的三个（`math.node_mastery@1`、`math.node_transfer@1`、`exam.reconcile@1`，specs/t3b-formal-mode-gaps）。
+     登记的模板换了键或版本，就另起 PR 改这份文件（画像可见范围，必停）并重建 BFF 镜像。首份报告、周报、对账卡不经这份白名单。
 5. 收尾：`unset PRIMARY_DSN`，删除跳板上的 `PGPASSFILE` 行；变更记录写版本核对与执行结果。
 
 ---
@@ -448,7 +451,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 | 学习服务（含三科适配器） | 0058 已执行且有执行权；连库 verify-full + `/run/rds-ca/ca.pem`；`LEARNING_MASTERY_CONFIG_AYA` 指向**签字**配置（未签字或合成配置只允许 test） | 拒绝启动；再练 / 复测 / 今日配置未签字时只是对应模块回 501 |
 | 知识服务 | **首次部署不部署（D3，见本表下方）**。部署时：页面快照卷（`knowledge-snapshot`）、只读角色与时区 | 快照为空时以启动日志为准；快照写入方式待人确认（LT-03 待人确认 7） |
 | 洞察服务 | `INSIGHT_POLICY`、`INSIGHT_REPORT_CHECK`、`INSIGHT_SIE03` 不收合成占位；首份报告一致性词表未签字只允许 test；签字配置引用的判断模板已登记（3.3 第 4 步） | 拒绝启动；模板未登记时照常启动，但对应判断不生成 |
-| 调度器 | 签字时间表 `schedule.signed.yaml`；周报任务另需 `weekly.signed.json`、`weekly-check.signed.json`（`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`）；考试预测任务 `predict` 读 `sie03.signed.json`（`INSIGHT_SIE03`），其中 `exam.prediction_visibility` 至少含 `agent`（specs/sie-exam-predict-trigger）；考后对账任务 `reconcile` 读同一份配置，其中 `exam.card_audience` 要与对账可见范围有交集（specs/sie-exam-reconcile-trigger）；触发规则评估任务 `triggers` 读同一份配置的 `triggers` 段，只写建议、不下发（specs/sie-triggers-evaluate-job）；异议定时清理任务 `disputes` 读同一份配置的 `dispute` 段，按已有规则结案、不撤练习（specs/sie-dispute-sweep-job）；学习服务地址与令牌（`INSIGHT_LEARNING_URL` / `INSIGHT_LEARNING_TOKEN`）在合成时间表的 `weekly`、`disputes` 已声明（specs/profile-page-weekly-compile），签字时间表与调度器容器是否配上（令牌经密钥注入）待人确认，未配时周报不编译学情档案页、异议清理不撤练习 | 时间表未签字拒绝启动；周报配置未签字时周报不生成，一致性词表未签字时周报任务失败（退出码记 alert）；`predict` 不填就不生成预测、对账卡无从生成，预测模板未登记或可见范围与模板上限没有交集时任务退出码 2（记 alert）；`reconcile` 不填就不生成对账卡，对账模板未登记或卡片读者与可见范围没有交集时任务退出码 2（记 alert）；`triggers` 不填就不写建议，有学生被核对拒收时退出码 1（记 alert）；`disputes` 不填时异议一直停在“处理中” |
+| 调度器 | 签字时间表 `schedule.signed.yaml`；周报任务另需 `weekly.signed.json`、`weekly-check.signed.json`（`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`）；考试预测任务 `predict` 读 `sie03.signed.json`（`INSIGHT_SIE03`），其中 `exam.prediction_visibility` 至少含 `agent`（specs/sie-exam-predict-trigger）；考后对账任务 `reconcile` 读同一份配置，其中 `exam.card_audience` 要与对账可见范围有交集（specs/sie-exam-reconcile-trigger）；触发规则评估任务 `triggers` 读同一份配置的 `triggers` 段，只写建议、不下发（specs/sie-triggers-evaluate-job）；判断生成任务 `claims-sync` 读 `claims.signed.json`（`INSIGHT_POLICY`），按掌握行写判断（specs/t3b-formal-mode-gaps）；异议定时清理任务 `disputes` 读同一份 `sie03.signed.json` 的 `dispute` 段，按已有规则结案、不撤练习（specs/sie-dispute-sweep-job）；学习服务地址与令牌（`INSIGHT_LEARNING_URL` / `INSIGHT_LEARNING_TOKEN`）在合成时间表的 `weekly`、`disputes` 已声明（specs/profile-page-weekly-compile），签字时间表与调度器容器是否配上（令牌经密钥注入）待人确认，未配时周报不编译学情档案页、异议清理不撤练习 | 时间表未签字拒绝启动；周报配置未签字时周报不生成，一致性词表未签字时周报任务失败（退出码记 alert）；`predict` 不填就不生成预测、对账卡无从生成，预测模板未登记或可见范围与模板上限没有交集时任务退出码 2（记 alert）；`reconcile` 不填就不生成对账卡，对账模板未登记或卡片读者与可见范围没有交集时任务退出码 2（记 alert）；`triggers` 不填就不写建议，有学生被核对拒收时退出码 1（记 alert）；`claims-sync` 不填就没有判断，首份报告、周报与星图都没有内容，有学生被核对拒收时退出码 1（记 alert）；`disputes` 不填时异议一直停在“处理中” |
 | BFF | 同意书版本（真实登记）、白名单 OTP 条目与审计文件、`BFF_SHELL_ORIGIN` 为 https | 拒绝启动 |
 | 前端 | 两份同意书版本与 BFF 一致、`WEB_HOST` 为 Pod IP | 拒绝启动 |
 | 审核台后端 | 两个登录角色 | 拒绝启动 |
@@ -725,23 +728,38 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
      ```
      `plan` 只列 0091 一个；最后版本 0091、条数 91；三个流转依次为 t、t、f；异议的类型、状态与结论码分布与执行前相同（执行前先记一份），没有 `verification_below_claim` 行。
    - 执行后核对：合成学生对一条判断提“我其实会”照常（经 BFF）；异议列表照常。洞察服务的异议定时清理（`sweep_disputes`）目前没有接进定时命令行，执行后不会自动出现这类结案。
-   - 回滚（只在执行后发现问题时，须人批准）：`down --to 0090`（已执行 0092 时先回滚 0092，见第 7h 步）。down 脚本发现有按 `verification_below_claim` 结案的异议就中止并报出条数，由人决定怎么处理后再回滚；没有就把流转表与异议守卫换回 0032 / 0072 的版本。不用重启服务。
+   - 回滚（只在执行后发现问题时，须人批准）：`down --to 0090`（已执行 0092、0093 时先回滚它们，见第 7h、7i 步）。down 脚本发现有按 `verification_below_claim` 结案的异议就中止并报出条数，由人决定怎么处理后再回滚；没有就把流转表与异议守卫换回 0032 / 0072 的版本。不用重启服务。
      ```
      python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0090 --confirm staging:down:<个数>:0090
      ```
 7h. **迁移 0092：月度计划读时复核门槛**（specs/monthly-plan-gate-recheck；须人批准、复核人在场；第 7g 步之后，0091 未执行时不执行）：
    - 前提：0091 已执行（`SELECT max(version) FROM deploy_meta.schema_migrations` 为 0091）。BFF、学习服务、洞察服务、调度器镜像都不用换，也不用重启。
      ```
-     python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging
-     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0092
+     python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging --to 0092
+     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --to 0092 --confirm staging:up:<个数>:0092
      psql "$PRIMARY_DSN" -X -c "SELECT max(version), count(*) FROM deploy_meta.schema_migrations; SELECT has_function_privilege('starbuddy_authz', 'insight.monthly_live_node(uuid, jsonb, text[])', 'EXECUTE'), has_function_privilege('starbuddy_bff', 'insight.monthly_live_node(uuid, jsonb, text[])', 'EXECUTE')"
      psql "$PRIMARY_DSN" -X -c "SELECT p.proname, p.prosecdef, p.proowner::regrole, has_function_privilege('starbuddy_bff', p.oid, 'EXECUTE') FROM pg_proc p WHERE p.oid = 'insight.monthly_plan_guardian_view(uuid, date)'::regprocedure"
      ```
      `plan` 只列 0092 一个；最后版本 0092、条数 92；门槛复核函数 authz 为 t、BFF 为 f；家长视图仍是 SECURITY DEFINER（t）、属主 `starbuddy_authz`、BFF 可执行（t）。
    - 执行后核对：staging 不开月度计划，没有页面可看；函数口径由库测试（79zc）把关。
-   - 回滚（只在执行后发现问题时，须人批准）：`down --to 0091`。两个函数换回 0054 的版本（读时不核门槛），删除门槛复核函数；不动数据，不用重启服务。
+   - 回滚（只在执行后发现问题时，须人批准）：`down --to 0091`（已执行 0093 时先回滚 0093，见第 7i 步）。两个函数换回 0054 的版本（读时不核门槛），删除门槛复核函数；不动数据，不用重启服务。
      ```
      python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0091 --confirm staging:down:<个数>:0091
+     ```
+7i. **迁移 0093：题目登记加题型**（specs/t3b-formal-mode-gaps；须人批准、复核人在场；第 7h 步之后，0092 未执行时不执行）：
+   - 前提：0092 已执行（`SELECT max(version) FROM deploy_meta.schema_migrations` 为 0092），且**还没有登记过正式内容**（下面第一条查询为 0）。镜像都不用换，也不用重启。
+     ```
+     psql "$PRIMARY_DSN" -X -c "SELECT count(*) FROM platform.item"
+     python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging
+     python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0093
+     psql "$PRIMARY_DSN" -X -c "SELECT max(version), count(*) FROM deploy_meta.schema_migrations; SELECT has_column_privilege('starbuddy_learning', 'platform.item', 'item_type', 'INSERT'), has_column_privilege('starbuddy_learning', 'platform.item', 'item_type', 'UPDATE')"
+     ```
+     `plan` 只列 0093 一个；最后版本 0093、条数 93；学习服务对题型列能写入（t）、不能修改（f）。
+   - 之后才做内容登记（`tools/content-register` 三科的 SQL，由人执行），登记后核对 `SELECT subject, item_type, count(*) FROM platform.item GROUP BY 1, 2`：数学、道法没有空值，语文只有作文为空。
+   - 已经登记过题目时：先停下。旧题没有题型，学生做这些题最多到“执行”，星不会亮；要登记一个新的内容版本，不能改旧行。
+   - 回滚（只在执行后发现问题时，须人批准）：`down --to 0092`。删除题型列，列里的数据随之删除；不用重启服务，掌握计算退回“没有题型”。
+     ```
+     python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0092 --confirm staging:down:<个数>:0092
      ```
 7. **服务间 readyz 一并核对**（从前端容器经 Service 的 clusterIP 访问，同时验证 `*_EXTRA_HOST` 的 Host 放行；每条应打印 200）。
    首次部署不含知识服务（D3），循环里没有它；补部署后把 `http://10.96.100.12:8790/readyz` 加回循环：

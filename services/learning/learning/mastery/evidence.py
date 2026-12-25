@@ -69,7 +69,7 @@ class Evidence:
     source: str = "grade"                  # source_method：grade（日常练习）/ diagnose（平台诊断）
     attempt_id: str | None = None
     family_id: str | None = None           # kge.item_tag.family_id；没有题目族的题按单题自成一族
-    item_type: str | None = None           # 题型（来源待人确认 #4）
+    item_type: str | None = None           # 题型（platform.item.item_type，0093）
     tagged: bool = True                    # 有 item_tag 且打标未被驳回
     main_node_id: str | None = None
     secondary_node_ids: tuple[str, ...] = ()

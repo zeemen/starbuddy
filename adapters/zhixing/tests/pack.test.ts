@@ -118,6 +118,7 @@ test("登记 SQL：只输出 SQL，题目一律 pending_review，只增不改", 
   const sql = registrationSql(realPack);
   assert.match(sql, /^-- 生成自 adapters\/zhixing\/content\/pack\.json/);
   assert.equal((sql.match(/::platform\.admission/g) ?? []).length, realPack.pack.items.length);
+  assert.equal((sql.match(/::platform\.admission, 'short_answer'\)/g) ?? []).length, realPack.pack.items.length);
   assert.ok(!sql.includes("'admitted'"));
   assert.equal((sql.match(/ON CONFLICT/g) ?? []).length, 3);
   assert.ok(!/\bUPDATE\b|\bDELETE\b/.test(sql));

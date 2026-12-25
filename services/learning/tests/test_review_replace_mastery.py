@@ -15,7 +15,7 @@ from learning import jobs as jobs_cli
 from learning import review_replace as RR
 from learning.mastery import recompute as R
 from learning.mastery.config import CONFIG_DIR
-from test_mastery_db import ITEM_TYPES, MIN, SIGNED, T0, current, explain, history, mpg, mpools, rc, student  # noqa: F401
+from test_mastery_db import MIN, SIGNED, T0, current, explain, history, mpg, mpools, rc, student  # noqa: F401
 from test_review_replace import (ENV, NOT_STAFF, ZNODE, accounts, grades_of, pending, regrade, resolve, run, since,  # noqa: F401
                                  zero)
 
@@ -24,9 +24,8 @@ NOW = T0 + MIN
 
 
 def eng_of(app_pool, configs=None, **kw) -> R.MasteryEngine:
-    """固定时钟的掌握引擎（与 test_mastery_db.engine 相同的题型注入；时钟不随别的模块改动）。"""
-    return R.MasteryEngine(app_pool, SIGNED if configs is None else configs, clock=lambda: NOW,
-                           item_type_of=lambda s, i: ITEM_TYPES.get(i), **kw)
+    """固定时钟的掌握引擎（时钟不随别的模块改动）。"""
+    return R.MasteryEngine(app_pool, SIGNED if configs is None else configs, clock=lambda: NOW, **kw)
 
 
 async def replace(app_pool, t0, eng=None, **kw) -> dict:

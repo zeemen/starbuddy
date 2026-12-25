@@ -270,7 +270,7 @@ class MasteryConfig:
         return g["by_item_type"].get(item_type or "", g["default"])
 
     def type_group(self, item_type: str | None) -> str | None:
-        # 题型来源未定（待人确认 #4）：没有题型或题型未映射的作答不计入任何题型组（保守）
+        # 题型取 platform.item.item_type（0093）：没有题型或题型未映射的作答不计入任何题型组（保守）
         return self.raw["item_type_groups"].get(item_type) if item_type else None
 
     def penalty(self, category: str | None) -> float:

@@ -107,11 +107,15 @@ INSERT INTO trial_item VALUES
   ('SYNP-0012', 'MATH.SYN.QUAD.EXTREMUM', 'S-FUN-0941'),
   ('SYNP-0014', 'MATH.SYN.QUAD.VERTEX_FORM', 'K-FUN-0920'),
   ('SYNP-0015', 'MATH.SYN.QUAD.VERTEX_FORM', 'K-FUN-0920');
-INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission, admitted_at, source_ref, source_type, license_status)
-SELECT 'aya', t.item_id, cv.id, t.skill, 'admitted', now(), 'SYN-TRIAL-ITEMS', 'self_authored', 'cleared'
+INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission, admitted_at, source_ref, source_type, license_status, item_type)
+SELECT 'aya', t.item_id, cv.id, t.skill, 'admitted', now(), 'SYN-TRIAL-ITEMS', 'self_authored', 'cleared',
+  -- 题型同内容包（0093；adapters/aya/tests/trial-content.test.ts 逐题核对）：掌握的“稳定”门槛要两种题型
+  CASE WHEN t.item_id IN (
+    'Q-FUN-U01-T-002', 'Q-FUN-U03-L-003', 'Q-FUN-U03-P-002', 'Q-FUN-U04-D-001', 'Q-FUN-U05-P-003', 'Q-FUN-U06-D-001',
+    'Q-FUN-U06-R-001', 'Q-FUN-U06-T-002', 'Q-FUN-U07-D-001', 'Q-FUN-U07-R-001', 'Q-FUN-U09-P-002', 'SYNP-0011') THEN 'single_choice' ELSE 'fill_blank' END
   FROM trial_item t, platform.curriculum_version cv WHERE cv.subject = 'aya' AND cv.textbook_version = 'suke-2024'
 ON CONFLICT (subject, item_id) DO UPDATE SET admission = 'admitted', admitted_at = now(), source_ref = 'SYN-TRIAL-ITEMS',
-  source_type = 'self_authored', license_status = 'cleared';
+  source_type = 'self_authored', license_status = 'cleared', item_type = EXCLUDED.item_type;
 -- 每题自成一族（再练与复测优先出不同族的题）
 INSERT INTO kge.item_tag (map_version_id, subject, item_id, main_node_id, cognitive_level, source_kind, license_state, tag_review_status)
 SELECT '5e000000-0000-4000-8000-0000000000e1', 'aya', item_id, node_id, 'apply', 'original', 'original', 'approved' FROM trial_item;
