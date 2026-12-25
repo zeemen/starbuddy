@@ -54,7 +54,7 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "不做处理判据": [(API, "            await allowed(student)\n", "")],
     "鉴权不查": [(API, "            if not authorized(request):", "            if False:")],
     "开关关着也服务": [(API, "            if not enabled:\n", "            if False:\n")],
-    "开关当成缺省开": [(CF, 'entry_intent=entry_raw == "1")', 'entry_intent=entry_raw != "0")')],
+    "开关当成缺省开": [(CF, 'entry_intent=entry_raw == "1",', 'entry_intent=entry_raw != "0",')],
     "开关取值放宽": [(CF, '        if entry_raw not in ("", "0", "1"):', "        if False:")],
     "开关不要求会话令牌": [(CF, '        if entry_raw == "1" and session_tok is None:', "        if False:")],
     "也认写入令牌": [(APP, "    entry_api.register(app, session_ok, state, enabled=settings.entry_intent)",
