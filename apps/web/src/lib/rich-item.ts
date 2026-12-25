@@ -132,7 +132,7 @@ function script(body: string, table: Record<string, string>, mark: string): stri
  */
 export const LATEX_COMMANDS: readonly string[] = ['dfrac', 'frac', 'sqrt', 'tfrac', ...Object.keys(SYMBOL)].sort();
 
-/** 提示原文里用到、但题面命令表（与 BFF、packages/stage 同一份，舞台包的版本锁着它）没有的几个命令：先换成字符再排版 */
+/** 提示原文里用到、但题面命令表（与 BFF、舞台包同一份，舞台包的版本锁着它）没有的几个命令：先换成字符再排版 */
 const HINT_SYMBOL: Record<string, string> = { leftrightarrow: '↔', dots: '…', square: '□', sum: 'Σ', dot: '', sin: 'sin', cos: 'cos', tan: 'tan', arctan: 'arctan' };
 const hintLatex = (s: string): string => s.replace(/\\([A-Za-z]+)/g, (m, name: string) => (Object.hasOwn(HINT_SYMBOL, name) ? HINT_SYMBOL[name]! : m));
 
