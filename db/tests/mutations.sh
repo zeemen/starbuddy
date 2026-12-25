@@ -2156,6 +2156,18 @@ M+=(
   ["题型：学习服务可改"]="GRANT UPDATE (item_type) ON platform.item TO starbuddy_learning;"
 )
 
+# 再练提示记录（0094，specs/t5-tutoring）：由 79zzj 发现（授权类的同时由 80 的快照发现）。DBMUT_FILTER=再练提示 只跑这一组
+M+=(
+  ["再练提示：不限等级"]="ALTER TABLE platform.practice_hint DROP CONSTRAINT practice_hint_level;"
+  ["再练提示：学习服务可指定时间"]="GRANT INSERT (created_at) ON platform.practice_hint TO starbuddy_learning;"
+  ["再练提示：学习服务可改等级"]="GRANT UPDATE (hint_level) ON platform.practice_hint TO starbuddy_learning;"
+  ["再练提示：学习服务可改有没有给出"]="GRANT UPDATE (shown) ON platform.practice_hint TO starbuddy_learning;"
+  ["再练提示：学习服务可删"]="GRANT DELETE ON platform.practice_hint TO starbuddy_learning;"
+  ["再练提示：BFF 可读"]="GRANT SELECT ON platform.practice_hint TO starbuddy_bff;"
+  ["再练提示：去掉删除封口"]="DROP TRIGGER erasure_fence ON platform.practice_hint;"
+  ["再练提示：没进导出"]="UPDATE platform.personal_table_registry SET export_topic = NULL, export_columns = NULL WHERE relname = 'practice_hint';"
+)
+
 # 并行执行（每个变异各起一个一次性 Postgres，互不影响）；DBMUT_JOBS 控制并发数，默认等于 CPU 核数
 JOBS="${DBMUT_JOBS:-$(nproc 2>/dev/null || echo 2)}"
 RES="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-dbmut.XXXXXX")"

@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from ..mastery import store as M
@@ -28,8 +28,12 @@ class RetestSnapshot:
     estimated: frozenset[Unit]            # 有当前掌握记录的单元（只在 8 周复测点打开时读）
 
 
-async def load(conn, student: str, subject: str, practice_cfg: PracticeConfig, now: datetime, *, with_estimates: bool) -> RetestSnapshot:
+async def load(conn, student: str, subject: str, practice_cfg: PracticeConfig, now: datetime, *, with_estimates: bool,
+               hints: bool = False) -> RetestSnapshot:
+    """hints：再练提示表在（PracticeService.hints_ready）。看过提示还没作答的题并进“做过的题”，复测不选（要测独立完成）。"""
     snap = await P.load(conn, student, subject, practice_cfg, now)
+    if hints:
+        snap = replace(snap, recent_items=snap.recent_items | await P.hinted_items(conn, student, subject))
     ctx = await M.load_map(conn, subject)
     rows = await conn.fetch(
         """SELECT id::text, node_id, cognitive_level, reason, due_at FROM platform.retest_task

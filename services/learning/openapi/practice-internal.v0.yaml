@@ -14,7 +14,7 @@ info:
     （只有同族时出同族题并标 same_family_only）→ 插件 API v1.0 generate_variation（选题不生成）→ 核对每道题都在候选档里且已准入，
     否则这一轮 unavailable。出题时签发再练票据（HMAC，不落库，有效期 ticket_ttl_minutes）。
     作答：验票 → 重新确认条目仍开着票据那一轮 → 组装 learning-internal v1 的 GradeIngest 信封经既有 grade 写入流程落库并同步重算
-    （channel = keypad、purpose = practice 由服务端写入；hint_level_used = 0）。判分请求的键就是作答的 idempotency_key：
+    （channel = keypad、purpose = practice 由服务端写入；hint_level_used 由服务端按提示记录写入，见 hint）。判分请求的键就是作答的 idempotency_key：
     同键同内容回原结果（响应头 idempotent-replayed: true），同键异内容 409 IDEMPOTENCY_CONFLICT；5xx 一律是结果未知，BFF 用同一个键重试。
     只查不执行的重放不另建：用既有的 GET /internal/v1/replay/grade/{idempotency_key}?student_ref=&usage_id=（learning-internal v1），
     BFF 只取其中的 verdict，条目状态另调 queue（重放摘要里的证据 ID、错因不得转给前端）。
@@ -94,6 +94,45 @@ paths:
         '409': { description: PRACTICE_NOT_DUE（条目在等下一轮、已闭环或做满） }
         '501': { description: PRACTICE_UNAVAILABLE、PRESENTER_UNAVAILABLE }
         '503': { description: KNOWLEDGE_UNAVAILABLE、UPSTREAM_UNAVAILABLE、BUSY（连接池忙），可重试 }
+  /internal/v1/practice/hint:
+    post:
+      operationId: practiceHint
+      description: >
+        再练提示（specs/t5-tutoring 第二节）：给这张票据的题下一级提示，或重看已要过的级别。只有数学；延迟复测没有对应接口。
+        原文经插件契约 1.1.0 的 teach(mode: hint) 取自内容包，不调模型，平台不改写。等级按“学生 × 题目”落库（迁移 0094），
+        写成了才返回原文；作答时据此写 hint_level_used（上次作答这道题之后给出过的最高等级），换票据不清零。不计量。
+        迁移 0094 没执行时一律 501 HINT_UNAVAILABLE，作答照旧报 0。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [student_ref, subject, ticket, level, idempotency_key, usage_id]
+              properties:
+                student_ref: { type: string, format: uuid }
+                subject: { enum: [aya], description: 其他学科 400 SUBJECT_NOT_SUPPORTED }
+                ticket: { type: string, maxLength: 1024, description: next 返回的票据 }
+                level: { type: integer, minimum: 0, maximum: 3, description: 要看第几级：已要过的级别，或紧接着的下一级 }
+                idempotency_key: { type: string, description: 这张票据作答用的那个键（小写 UUIDv4）；键已提交过作答就不再给提示 }
+                usage_id: { type: string, format: uuid, description: 同一个键派生的 usage_id；只为满足插件契约，不扣次 }
+      responses:
+        '200':
+          description: 提示原文，或这一级没有提示
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HintResult' }
+        '400': { description: INVALID_REQUEST、SUBJECT_NOT_SUPPORTED }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { description: TICKET_INVALID }
+        '409': { description: HINT_SKIPPED（跳级）、TICKET_USED（已经作答过）、PRACTICE_NOT_DUE }
+        '410': { description: TICKET_EXPIRED }
+        '422': { description: CONTENT_NOT_REGISTERED }
+        '501': { description: HINT_UNAVAILABLE、PRACTICE_UNAVAILABLE }
+        '502': { description: ADAPTER_RESULT_REJECTED（提示没通过平台核对；不记等级） }
+        '503': { description: BUSY、UPSTREAM_UNAVAILABLE，可重试 }
+        '500': { description: INTERNAL：没有给出提示，可重试 }
   /internal/v1/practice/answer:
     post:
       operationId: practiceAnswer
@@ -221,6 +260,7 @@ components:
         status: { const: ready }
         entry_id: { type: string, format: uuid }
         round: { type: integer, minimum: 1 }
+        hints: { const: true, description: 这道题能要提示（只有数学；迁移 0094 已执行、题目登记了主能力点）；不能时不带这个键 }
         item_ref: { type: string, description: 只给 BFF；前端只要题面 }
         item:
           type: object
@@ -237,6 +277,17 @@ components:
         ticket: { type: string, maxLength: 1024 }
         expires_at: { type: string, format: date-time }
         same_family_only: { type: boolean }
+    HintResult:
+      type: object
+      additionalProperties: false
+      required: [status, level, next_level]
+      properties:
+        status:
+          enum: [given, withheld, none]
+          description: given 给出原文；withheld 这一级原文含标准答案，没有给，不算看过提示；none 这道题没有这一级（不记等级）
+        level: { type: integer, minimum: 0, maximum: 3 }
+        next_level: { type: [integer, 'null'], minimum: 1, maximum: 3, description: 还能要的下一级；没有就是空 }
+        text: { type: string, maxLength: 4000, description: 提示原文，只在 given 时有（可能含 $…$ 公式） }
     NextUnavailable:
       type: object
       additionalProperties: false

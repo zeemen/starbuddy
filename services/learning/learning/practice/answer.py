@@ -5,7 +5,8 @@
   含待复核），409 TICKET_USED（审查 B1：同一张票据换个键不能再答一次）。
 - 组装 learning-internal v1 的 GradeIngest 信封，在进程内调 IngestService.ingest("grade", …, "1.0.0")：复用幂等、封存、核对、
   落库与同步重算（重算失败只记计数，不影响作答）。ingest.channel = keypad、ingest.purpose = practice 由服务端写入，
-  请求里出现这两个键按 400 处理（未知键）；hint_level_used = 0（本任务不提供提示，如实上报）。
+  请求里出现这两个键按 400 处理（未知键）；hint_level_used 是上次作答这道题之后学生看过的最高提示等级（hint.py 落库，
+  specs/t5-tutoring 第二节），由服务端读出，不收前端自报。
   写入前核对计量（LT-04）：usage_id + 幂等键 + 学生须对上 BFF 的题库自练计次（counted），否则 409 IDEMPOTENCY_KEY_SEALED。
   简答进再练的学科（配置 subjective_subjects）里的简答题（text）改按 AI 资源：只认 BFF 的 ai_active_time / grade 预留（预留中），
   作答 {text} 去掉首尾空白后非空、不超过题面 max_length（specs/zhixing-practice-subjective）。
@@ -76,12 +77,12 @@ def validate_answer(view: dict, answer: object) -> dict:
 
 
 def grade_envelope(*, student: str, subject: str, item_id: str, answer: dict, occurred_at: datetime, key: str, usage_id: str,
-                   rubric_version: str, content_version: dict) -> dict:
+                   rubric_version: str, content_version: dict, hint_level: int = 0) -> dict:
     request = {
         "context": {"request_id": str(uuid.uuid4()), "contract_version": GRADE_VERSION, "subject": subject, "student_ref": student,
                     "data_class": "L2", "usage_id": usage_id, "idempotency_key": key, "content_version": dict(content_version)},
         "attempt": {"attempt_id": v4_shaped(f"{key}|attempt"), "item_ref": f"{subject}:{item_id}",
-                    "occurred_at": occurred_at.astimezone(timezone.utc).isoformat(), "response": answer, "hint_level_used": 0},
+                    "occurred_at": occurred_at.astimezone(timezone.utc).isoformat(), "response": answer, "hint_level_used": hint_level},
         "rubric_version": rubric_version,
     }
     return {"request": request, "ingest": dict(INGEST)}
@@ -93,6 +94,11 @@ async def _lock(conn, name: str) -> bool:
 
 async def _unlock(conn, name: str) -> None:
     await conn.execute("SELECT pg_advisory_unlock(hashtextextended('platform.practice:' || $1, 0))", name)
+
+
+def lock_name(student: str, subject: str, unit: Q.Unit) -> str:
+    """单元锁的名字：再练作答、复测作答与要提示共用一把。"""
+    return f"{student}|{subject}|{unit.node_id}|{unit.cognitive_level}"
 
 
 @asynccontextmanager
@@ -124,7 +130,7 @@ def _settled(ks: store.KeyState | None, student: str) -> bool:
     return ks is not None and ks.settled_for(student)
 
 
-async def _check_round_open(svc: PracticeService, t, student: str, subject: str, unit: Q.Unit, now: datetime) -> None:
+async def check_round_open(svc: PracticeService, t, student: str, subject: str, unit: Q.Unit, now: datetime) -> None:
     """（锁内、键未提交过）条目仍开着票据那一轮；且这张票据的题在签发之后还没有被作答过（审查 B1：判分待复核等情况下
     条目状态不变，只看条目会让同一张票据换个键再答一次）。"""
     snap = await svc.snapshot(student, subject, now)
@@ -162,19 +168,20 @@ async def answer(svc: PracticeService, *, student: str, subject: str, ticket: ob
         raise err(501, "PRESENTER_UNAVAILABLE", "no item view for the ticket item")
     answer = validate_answer(dict(view), answer)
     unit = Q.Unit(t.node_id, t.cognitive_level)
-    async with unit_lock(svc, f"{student}|{subject}|{unit.node_id}|{unit.cognitive_level}"):
+    async with unit_lock(svc, lock_name(student, subject, unit)):
         # 拿到锁之后再读一次键（审查 S1）：等锁期间同键的另一请求可能已经提交或失败
         if not _settled(await _key_state(svc, key), student):
             if settled:
                 svc.ticket_of(ticket, svc.clock())         # 原先放过了过期票据，但那次执行已失败或租约已过期：按常规验票
-            await _check_round_open(svc, t, student, subject, unit, now)
+            await check_round_open(svc, t, student, subject, unit, now)
         async with store.tx(svc.pool) as conn:
             cv = await store.content_version(conn, subject, t.item_id)
+            hinted = await svc.answer_hint_level(conn, student, subject, t.item_id, v4_shaped(f"{key}|attempt"))
         if cv is None:
             raise err(422, "CONTENT_NOT_REGISTERED", "item has no registered content version")
         body = grade_envelope(student=student, subject=subject, item_id=t.item_id, answer=answer,
                               occurred_at=datetime.fromtimestamp(t.issued_at, tz=timezone.utc), key=key, usage_id=usage_id,
-                              rubric_version=rubric, content_version=cv)
+                              rubric_version=rubric, content_version=cv, hint_level=hinted)
         # 计量核对（LT-04）：BFF 按题库自练计次（meter_practice），只认 counted；简答进再练的学科里的简答题按 AI 资源，
         # BFF 预留 ai_active_time / grade，只认预留中（specs/zhixing-practice-subjective 第三节第 6 条）
         basis = svc.meter_basis(subject, view)

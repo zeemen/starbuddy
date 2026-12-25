@@ -18,7 +18,8 @@ info:
     不出同族题）→ 插件 API v1.0 generate_variation（选题不生成）→ 核对。出题时签发复测票据（HMAC，前缀 rt1，与再练票据 pt1 不能互换；
     不落库，有效期 ticket_ttl_minutes）；票据里的条目锚点带作答用途，签名覆盖。
     作答：验票 → 重新确认条目仍到期未做完、这张票据的题签发后没作答过 → 组装 learning-internal v1 的 GradeIngest 信封经既有 grade
-    写入流程落库并同步重算（channel = keypad、purpose 由服务端写入；hint_level_used = 0；
+    写入流程落库并同步重算（channel = keypad、purpose 由服务端写入；hint_level_used 由服务端按再练提示记录写入，
+    复测本身没有提示，选题避开看过提示还没作答的题；
     作答 ID 由幂等键与条目锚点确定地派生）。BFF 计次前可调 check 只读预检；宵禁时可调 replay 只找回原结果。
     判分请求的键就是作答的 idempotency_key：同键同内容回原结果（响应头 idempotent-replayed: true），同键异内容 409；
     5xx 一律是结果未知，BFF 用同一个键重试。只查不执行的重放用既有的 GET /internal/v1/replay/grade/{idempotency_key}。

@@ -93,7 +93,9 @@ SELECT t.ok(NOT EXISTS (
                                                -- 0089：作答记录与作答原文。字典里 inner.g3.evidence_events、inner.g3.answer_confidence 的可见范围
                                                -- 只有 agent（页面不展示）；导出是数据权利，不是画像视图，口径见 specs/b16-export-raw-answers 第六节
                                                -- #1、#4（待人确认字典要不要另记“可导出”）。列与 kind 由 79zzf 逐项核对
-                                               'platform.attempt', 'platform.evidence_event')
+                                               'platform.attempt', 'platform.evidence_event',
+                                               -- 0094：再练提示记录，与作答里的提示等级同一口径（列由 79zzj 逐项核对）
+                                               'platform.practice_hint')
      AND NOT EXISTS (SELECT 1 FROM t.export_col_ok o WHERE o.col = c)
      -- 0049（考情 PR3）：字典 outer.g1.grade 的落库改为届别 exam_cohort（来源列 exam_cohort_source）；建档年级 grade 照旧导出，只对这一列放行
      AND NOT (g.nspname = 'platform' AND g.relname = 'student_profile' AND c = 'grade')

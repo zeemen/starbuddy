@@ -43,6 +43,7 @@ from .plan import plan_today
 from .lesson import api as lesson_api
 from .practice import api as practice_api
 from .practice import config as practice_config
+from .practice.store import HINTS_TABLE_SQL
 from .retest import api as retest_api
 from .retest import config as retest_config
 from .route_api import MAX_ROUTE_BODY, RouteApiError, parse_request
@@ -358,6 +359,10 @@ def create_app(
                                                       **request_pool_kwargs())
                 own_lock_pool = True
             state["practice"] = _practice(settings, practice_cfg, p, client, state["service"], practice_clock, lock_pool)
+            # 再练提示（specs/t5-tutoring）：迁移 0094 没执行时要提示回 501、作答照旧报 0；执行后重启生效
+            state["practice"].hints_ready = bool(await p.fetchval(HINTS_TABLE_SQL))
+            if not state["practice"].hints_ready:
+                log.warning(json.dumps({"event": "practice_hints_unavailable", "reason": "migration_0094_missing"}, ensure_ascii=False))
             if retest_cfg is not None:
                 # 复测与验证题（KGE-05）：复用再练的选题、题面、票据密钥与单元锁；再练没启动时复测接口一律 501
                 from .retest.service import RetestService
