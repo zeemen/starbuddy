@@ -147,5 +147,6 @@ test('面板不渲染 BFF 返回的文字；原文不进浏览器存储、地址
 
 test('壳：开关关时仍是原来的占位，开时才渲染面板', () => {
   const shell = read('src/shell/StudentShell.tsx');
-  assert.match(shell, /entryIntentEnabled\(\) \? <EntryPanel csrf=\{csrf\} student=\{studentId\} \/> : <p>\{DIANDIAN\.placeholder\}<\/p>/);
+  assert.match(shell, /const qa = diandianQaEnabled\(\);/);
+  assert.match(shell, /\{qa \? <QaPanel [^\n]*\/> : null\}\n\s+\{entryIntentEnabled\(\) \? <EntryPanel csrf=\{csrf\} student=\{studentId\} \/> : qa \? null : <p>\{DIANDIAN\.placeholder\}<\/p>\}/);
 });

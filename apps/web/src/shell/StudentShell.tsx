@@ -1,6 +1,7 @@
 // 学生壳的公共布局（spec 第 10、11、18 节）：顶栏“今日”“星图”“科目”、额度与时长状态、连续使用提醒条、点点入口、退出学生模式。
 // 任何科目页一步回到星图（顶栏常驻“星图”）。点点入口默认只是占位面板（系统口吻“点点正在准备中”，没有台词、对话、模型调用、形象）；
-// 开关 entry_intent 打开时（只在 dev / test）换成课堂外带题来问的面板（src/entry/EntryPanel.tsx，specs/diandian-entry-intent PR 4）。
+// 开关 entry_intent 打开时（只在 dev / test）换成课堂外带题来问的面板（src/entry/EntryPanel.tsx，specs/diandian-entry-intent PR 4）；
+// 开关 diandian_qa 打开时（同样只在 dev / test）多两个按钮（src/entry/QaPanel.tsx，specs/t5-tutoring 第四节），与带题来问互不依赖。
 // 休息提醒系统口吻、只提醒不锁定；计时以 BFF 为准，这里只显示。不写 localStorage。
 // 会话起止（SIE-05 PR2）由 src/behavior/SessionBeacon.tsx 经本站 /s/{id}/presence 写入，壳本身不显示任何事件。
 import type { ReactNode } from 'react';
@@ -17,6 +18,8 @@ import { TrustNav } from '../trust/links.tsx';
 import { StudentFeedbackLink } from '../internal-test/links.tsx';
 import { EntryPanel } from '../entry/EntryPanel.tsx';
 import { entryIntentEnabled } from '../entry/features.ts';
+import { QaPanel } from '../entry/QaPanel.tsx';
+import { diandianQaEnabled, faqIds } from '../entry/qa-features.ts';
 
 export type ShellTab = 'today' | 'star-map' | 'learn';
 
@@ -25,6 +28,7 @@ export function StudentShell({ studentId, csrf, balance, rest, path, selfData = 
   studentId: string; csrf: string; balance: Balance | null; rest: RestView | null; path: string; selfData?: boolean; children: ReactNode;
 }) {
   const base = `/s/${studentId}`;
+  const qa = diandianQaEnabled();
   return (
     <div className="shell" data-testid="student-mode">
       {/* 会话起止（SIE-05 PR2）：不渲染元素；只按入口类别记 session_start / session_end，不记哪一页、停了多久 */}
@@ -59,7 +63,8 @@ export function StudentShell({ studentId, csrf, balance, rest, path, selfData = 
       {children}
       <details className="diandian" data-testid="diandian">
         <summary>{DIANDIAN.entry}</summary>
-        {entryIntentEnabled() ? <EntryPanel csrf={csrf} student={studentId} /> : <p>{DIANDIAN.placeholder}</p>}
+        {qa ? <QaPanel csrf={csrf} student={studentId} faqs={faqIds()} /> : null}
+        {entryIntentEnabled() ? <EntryPanel csrf={csrf} student={studentId} /> : qa ? null : <p>{DIANDIAN.placeholder}</p>}
       </details>
     </div>
   );

@@ -159,6 +159,7 @@ services:
       STARBUDDY_RETEST_UI: retest
       STARBUDDY_DIAGNOSIS_UI: diagnosis
       STARBUDDY_TODAY_ORCH: today_orch
+      STARBUDDY_DIANDIAN_QA: diandian_qa
     depends_on:
       bff: {condition: service_healthy}
 
