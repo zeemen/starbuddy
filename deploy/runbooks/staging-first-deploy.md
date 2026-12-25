@@ -500,7 +500,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 
 | Secret | 键 |
 |---|---|
-| `starbuddy-learning` | `database-url`、`service-token`、`session-token`（PLT-24：BFF → 学习服务会话令牌，学习服务与 BFF 共用这一项）、`insight-client-token`、`practice-ticket-secret`、`lesson-ticket-secret`（讲评课票据密钥，≥ 32 字符、与其他令牌都不同；specs/stage-lesson-staging PR 2）（模型供应商开通后另加 `route-client-zhixing`、`route-client-wenli`） |
+| `starbuddy-learning` | `database-url`、`service-token`、`session-token`（PLT-24：BFF → 学习服务会话令牌，学习服务与 BFF 共用这一项）、`insight-client-token`、`practice-ticket-secret`、`lesson-ticket-secret`（讲评课票据密钥，≥ 32 字符、与其他令牌都不同；specs/stage-lesson-staging PR 2）（模型供应商开通后另加 `route-client-zhixing`、`route-client-wenli`；讲题对话的 Prompt 启用后再加 `route-client-aya`） |
 | `starbuddy-adapters` | `aya-token`、`zhixing-token`、`wenli-token` |
 | `starbuddy-knowledge` | `database-url`、`learning-token`（首次部署不建，D3） |
 | `starbuddy-insight` | `database-url`、`bff-token` |

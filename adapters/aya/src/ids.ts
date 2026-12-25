@@ -27,3 +27,12 @@ export function deriveUuid(method: string, idempotencyKey: string, fingerprint: 
   const x = h.subarray(0, 16).toString("hex");
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
 }
+
+/** 发给模型路由的幂等键：由请求的 key 与指纹派生，UUIDv4 形状（路由接口的要求）。同一请求重试是同一个键，路由据此不再打供应商 */
+export function routeIdempotencyKey(idempotencyKey: string, fingerprint: string): string {
+  const h = createHash("sha256").update(`starbuddy/aya-adapter/route/v1\0${idempotencyKey}\0${fingerprint}`).digest();
+  h[6] = (h[6]! & 0x0f) | 0x40;
+  h[8] = (h[8]! & 0x3f) | 0x80;
+  const x = h.subarray(0, 16).toString("hex");
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
+}

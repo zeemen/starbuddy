@@ -140,6 +140,9 @@ spec:
           env:
             - {name: PORT, value: "8781"}
             - {name: AYA_ADAPTER_SERVICE_TOKEN, valueFrom: {secretKeyRef: {name: starbuddy-adapters, key: aya-token}}}
+            # 讲题对话（specs/t5-tutoring 第三节）：model_provider 解开 pending、且 aya-chat 的 Prompt 从草稿改为启用之后再设；不设就没有对话
+            # - {name: AYA_ROUTE_URL, value: "http://127.0.0.1:8785"}
+            # - {name: AYA_ROUTE_TOKEN, valueFrom: {secretKeyRef: {name: starbuddy-learning, key: route-client-aya}}}
           # 适配器不改代码、只监听回环（LT-03 决定记录（续）第 4 条）：exec 在容器里 TCP 连接 127.0.0.1:PORT（与 adapter.Dockerfile 同一写法）。
           # 启动探针兜住加载内容包的时间；存活探针等启动探针通过后才开始、周期拉长，避免启动慢被误杀
           startupProbe: &adapterstartup {exec: {command: &adaptertcp ["node", "-e", "const s=require('node:net').connect(Number(process.env.PORT),'127.0.0.1');s.setTimeout(2000);s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1));s.on('timeout',()=>process.exit(1))"]}, periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 24}

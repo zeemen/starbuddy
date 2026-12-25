@@ -1,6 +1,7 @@
 // teach v0（specs/adapter-aya-methods-sprint4/spec.md 设计要点第 4 节；待人确认 #1 默认）：确定性，不调模型，不写任何话术。
 // - hint：提示阶梯 aya-hint-ladder@0.1.0，只取内容包里该题该级的提示原文（legacy hintPath，索引即等级）；
 // - lesson：知识页面直出 aya-page-lesson@0.1.0，只切分编排层放进请求的已发布页面 body_md，原文不改、不加阿鸦话术。
+// 本文件的两种模式都不调模型；带 conversation 的提示请求在配了模型路由时另走 ./chat.ts（specs/t5-tutoring 第三节）。
 // 两种模式都不读、不存、不回显 conversation、recent_evidence、persona（只参与请求体指纹）；不做身份披露与转介
 // （由平台人设层负责）；不输出 verified_statements；不判对错，不写关于学生的判断（评审 sie-#3）；不产生证据。
 import {

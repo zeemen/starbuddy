@@ -2,6 +2,7 @@
 // plan、teach（提示阶梯与知识页面直出）、generate_variation（选题）、report（字段与证据引用）。
 // 规格：specs/adapter-aya-sprint1/spec.md“映射规则”；specs/adapter-aya-methods-sprint4/spec.md（四个新方法只按 v1.0 实现，
 // 0.9.0 请求返回 501；它们都是确定性的：不调模型、不写话术与关于学生的陈述、不产生证据、不读系统时钟）。
+// 唯一的例外是 teach 的讲题对话（specs/t5-tutoring 第三节，src/methods/chat.ts）：提示模式带 conversation、且配了模型路由时才调模型。
 // 契约：packages/contracts/openapi/plugin-api.v0.9.yaml 与 v1.0（2026-10-09 签字）plugin-api.v1.0.yaml：迁移期按请求的 context.contract_version 选版本校验与应答，
 // 能力声明报默认版本 1.0.0（specs/plugin-api-v1.0-step2/spec.md 第 3 条、specs/contract-v1.0-signoff）。v1.1 plugin-api.v1.1.yaml（PLT-12）：v1.0 的六个方法照旧，
 // 另加只读的 present_item（题面；只按 1.1.0 应答，见 src/methods/present.ts）。
@@ -10,7 +11,7 @@
 // 不输出掌握度（规则 2）；判分只来自验证器（规则 3）；响应和日志里不出现答案、解析、评分标准（decisions #4）。
 import { CANDIDATE_CONTRACT_VERSIONS, type ContractValidator, type ContractVersion, type SchemaName } from "./contract.ts";
 import type { Admission, LoadedPack, PackItem } from "./content.ts";
-import { canonical, deriveUuid, requestFingerprint } from "./ids.ts";
+import { canonical, deriveUuid, requestFingerprint, routeIdempotencyKey } from "./ids.ts";
 import { ProblemError, type ProblemCode } from "./problem.ts";
 import { planTasks, PLAN_ALGORITHM, type PlanInput } from "./methods/plan.ts";
 import { buildReport, REPORT_ALGORITHM, type ReportInput } from "./methods/report.ts";
@@ -19,6 +20,9 @@ import {
   teachLessonOpen, teachQuestion,
   type TeachConfig, type TeachQuestionInput,
 } from "./methods/teach.ts";
+import { chatInput, teachChat, type ChatRequest } from "./methods/chat.ts";
+import { loadChatLexicon } from "./core/chat-lexicon.ts";
+import type { FetchLike, RouteConfig } from "./route-client.ts";
 import { NO_LESSONS, type LoadedLessons } from "./lessons.ts";
 import { selectVariants, VARIANT_ALGORITHM, type VariationInput } from "./methods/variation.ts";
 import { LESSON_LIST_ALGORITHM, listLessons } from "./methods/list-lessons.ts";
@@ -113,6 +117,8 @@ export interface LogRecord {
   code?: ProblemCode;
   request_id?: string;
   duration_ms: number;
+  /** 只在讲题对话时出现：回答的类别编码（reply / referral / blocked:原因 / unavailable:路由失败类别），不含任何原文 */
+  outcome?: string;
   /** 只在 500 时出现：异常的类名（不含消息，消息可能带内容） */
   error_class?: string;
 }
@@ -132,6 +138,9 @@ export interface AdapterDeps {
   candidateVersions?: readonly ContractVersion[];
   /** 讲评课内容包（v1.1 草稿内追加的结构化提问，src/lessons.ts）。缺省没有讲评课：带 question 的请求一律 404 */
   lessons?: LoadedLessons;
+  /** 模型路由（specs/t5-tutoring 第三节）。没配就没有讲题对话：带 conversation 的提示请求照旧只给提示，不调模型 */
+  route?: RouteConfig | null;
+  fetchImpl?: FetchLike;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -139,6 +148,7 @@ const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
 export function createAdapter(deps: AdapterDeps) {
   const { content, taxonomy, contract } = deps;
+  if (deps.route) loadChatLexicon(); // 讲题对话的词表缺了或编译不过：启动时就失败，不等到学生说第一句话
   const lessons = deps.lessons ?? NO_LESSONS;
   const teachConfig = checkTeachConfig({ ...DEFAULT_TEACH_CONFIG, ...deps.teach });
   const log = deps.log ?? (() => {});
@@ -296,6 +306,13 @@ export function createAdapter(deps: AdapterDeps) {
    * 证据 ID 由 key 与指纹确定性派生、判分是确定性的，所以重算结果与第一次完全相同。
    */
   const idempotent = (method: string, key: string, fingerprint: string, run: () => HandlerResult): HandlerResult => {
+    const remember = claimKey(method, key, fingerprint);
+    const result = run();
+    if (result.status === 200) remember();
+    return result;
+  };
+  /** 同 key 不同请求体在这里拒绝；返回“成功后记下指纹”的函数（讲题对话是异步的，与上面共用同一份核对） */
+  const claimKey = (method: string, key: string, fingerprint: string): (() => void) => {
     const cacheKey = `${method}\0${key}`;
     const now = Date.now();
     let hit = idempotency.get(cacheKey);
@@ -306,12 +323,11 @@ export function createAdapter(deps: AdapterDeps) {
     if (hit && hit.fingerprint !== fingerprint) {
       throw new ProblemError(409, "IDEMPOTENCY_CONFLICT", "idempotency_key was used with a different request body");
     }
-    const result = run();
-    if (result.status === 200 && !hit) {
+    return () => {
+      if (hit || idempotency.has(cacheKey)) return;
       if (idempotency.size >= cacheSize) idempotency.delete(idempotency.keys().next().value!);
       idempotency.set(cacheKey, { fingerprint, at: now });
-    }
-    return result;
+    };
   };
 
   /** 出门前按契约自检：不合契约的响应不发出去（fail closed） */
@@ -334,7 +350,7 @@ export function createAdapter(deps: AdapterDeps) {
       methods: {
         diagnose: { implemented: true, async: false },
         plan: v1Methods ? { implemented: true, async: false } : { implemented: false },
-        teach: v1Methods ? { implemented: true, async: false, notes_code: "deterministic_no_model" } : { implemented: false },
+        teach: v1Methods ? { implemented: true, async: false, notes_code: deps.route ? "hint_chat_uses_model" : "deterministic_no_model" } : { implemented: false },
         grade: { implemented: true, async: false },
         generate_variation: v1Methods ? { implemented: true, async: false } : { implemented: false },
         report: v1Methods ? { implemented: true, async: false } : { implemented: false },
@@ -457,7 +473,7 @@ export function createAdapter(deps: AdapterDeps) {
 
   // ---------- 冲刺 4-D：四个确定性方法（只按 v1.0） ----------
   /** 共同入口：选版本（0.9.0 → 501）、按契约校验、查学科与内容版本、按请求体指纹做幂等 */
-  const v1Method = (method: (typeof V1_ONLY_METHODS)[number], schema: SchemaName, body: unknown, run: (req: Record<string, unknown> & { context: RequestContext }, fp: string, version: ContractVersion) => HandlerResult): HandlerResult => {
+  const v1Request = (method: (typeof V1_ONLY_METHODS)[number], schema: SchemaName, body: unknown) => {
     const version = requestVersion(body);
     if (version === "0.9.0") {
       throw new ProblemError(501, "METHOD_NOT_IMPLEMENTED", `${method} is implemented for contract 1.0.0 only`);
@@ -465,7 +481,10 @@ export function createAdapter(deps: AdapterDeps) {
     validateOrThrow(schema, body, version);
     const req = body as Record<string, unknown> & { context: RequestContext };
     checkContext(req.context, false);
-    const fp = requestFingerprint(req as unknown as Parameters<typeof requestFingerprint>[0]);
+    return { version, req, fp: requestFingerprint(req as unknown as Parameters<typeof requestFingerprint>[0]) };
+  };
+  const v1Method = (method: (typeof V1_ONLY_METHODS)[number], schema: SchemaName, body: unknown, run: (req: Record<string, unknown> & { context: RequestContext }, fp: string, version: ContractVersion) => HandlerResult): HandlerResult => {
+    const { version, req, fp } = v1Request(method, schema, body);
     return idempotent(method, req.context.idempotency_key, fp, () => run(req, fp, version));
   };
   /** 结果的效力与置信度：引用了未准入的题 → practice（不置 human_review_required：四个方法不判分，spec 设计要点第 0 节） */
@@ -533,6 +552,36 @@ export function createAdapter(deps: AdapterDeps) {
         ...contentEnvelope(out.item ? [out.item] : [], true),
       }, version);
     });
+
+  /** 讲题对话（specs/t5-tutoring 第三节）：配了模型路由、提示模式、带 conversation */
+  const isChat = (method: string, name: string, body: unknown): boolean => {
+    const b = body as { mode?: unknown; conversation?: unknown } | null | undefined;
+    return deps.route != null && method === "POST" && name === "teach" && b?.mode === "hint" && Array.isArray(b.conversation) && b.conversation.length > 0;
+  };
+  /** 重试时重新走一遍：路由按同一个键返回同一份模型输出（学习服务 route_guard.py），检查是确定性的，所以结果相同；这里不存任何原文 */
+  const chat = async (body: unknown): Promise<{ result: HandlerResult; outcome: string }> => {
+    const { version, req, fp } = v1Request("teach", "TeachRequest", body);
+    const remember = claimKey("teach", req.context.idempotency_key, fp);
+    const r = req as unknown as ChatRequest;
+    const out = await teachChat(chatInput(content, r), { usageId: req.context.usage_id!, key: routeIdempotencyKey(req.context.idempotency_key, fp) },
+      deps.route!, deps.fetchImpl);
+    const result = selfCheck("TeachResponse", {
+      contract_version: version,
+      result: {
+        segments: [{ type: "text", text: out.text }],
+        hint_level_used: Math.min(r.allowed_hint_level, teachConfig.max_hint_level_before_submit),
+        // 身份披露由平台在对话开头显示，不混进老师的话里
+        ai_disclosure_shown: false,
+        referral_triggered: out.referral,
+      },
+      evidence_ids: [],
+      source_version: sourceVersion(...out.sourceVersion),
+      model_version: out.modelVersion,
+      ...contentEnvelope([out.item], true),
+    }, version);
+    remember();
+    return { result, outcome: out.outcome };
+  };
 
   const generateVariation = (body: unknown): HandlerResult =>
     v1Method("generate_variation", "GenerateVariationRequest", body, (req, _fp, version) => {
@@ -643,17 +692,36 @@ export function createAdapter(deps: AdapterDeps) {
   };
   const KNOWN_ROUTES = new Set<string>(["capabilities", "grade", "diagnose", "present_item", "list_lessons", ...V1_ONLY_METHODS]);
 
-  /** 路由（路径不含 /plugin/v0 前缀）。所有错误都转成契约 Problem。 */
-  const handle = (method: string, path: string, body: unknown): HandlerResult => {
-    const started = performance.now();
+  /** 收尾：错误转成契约 Problem，记一行日志 */
+  const conclude = (started: number, path: string, body: unknown, done: { result: HandlerResult; outcome?: string } | { error: unknown }): HandlerResult => {
     const requestId = (body as { context?: { request_id?: unknown } } | undefined)?.context?.request_id;
     // 只接受 UUID 形状的 request_id，防止把任意字符串带进日志
     const rid = typeof requestId === "string" && UUID_RE.test(requestId) ? requestId : undefined;
     let result: HandlerResult;
     let code: ProblemCode | undefined;
     let errorClass: string | undefined;
+    if ("error" in done) {
+      const e = done.error;
+      if (!(e instanceof ProblemError)) errorClass = e instanceof Error ? e.constructor.name.slice(0, 48) : typeof e;
+      const err = e instanceof ProblemError ? e : new ProblemError(500, "INTERNAL", "internal error");
+      code = err.code;
+      result = problem(err, rid);
+    } else result = done.result;
+    const logged = path.replace(/^\/+/, "");
+    log({
+      method: KNOWN_ROUTES.has(logged) ? logged : logged.startsWith("jobs/") ? "jobs" : "unknown", status: result.status, ...(code ? { code } : {}),
+      ...(rid ? { request_id: rid } : {}), duration_ms: Math.round(performance.now() - started),
+      ...("outcome" in done && done.outcome ? { outcome: done.outcome } : {}), ...(errorClass ? { error_class: errorClass } : {}),
+    });
+    return result;
+  };
+
+  /** 路由（路径不含 /plugin/v0 前缀）。所有错误都转成契约 Problem。只含确定性的方法；讲题对话走下面的 serve */
+  const handle = (method: string, path: string, body: unknown): HandlerResult => {
+    const started = performance.now();
     try {
       const name = path.replace(/^\/+/, "");
+      let result: HandlerResult;
       if (method === "GET" && name === "capabilities") result = capabilities();
       else if (method === "POST" && name === "grade") result = grade(body);
       else if (method === "POST" && name === "diagnose") result = diagnose(body);
@@ -663,18 +731,24 @@ export function createAdapter(deps: AdapterDeps) {
       else if (method === "GET" && name.startsWith("jobs/")) {
         throw new ProblemError(404, "JOB_NOT_FOUND", "the aya adapter runs synchronously and has no jobs");
       } else throw new ProblemError(404, "INVALID_REQUEST", "unknown route");
-    } catch (e) {
-      if (!(e instanceof ProblemError)) errorClass = e instanceof Error ? e.constructor.name.slice(0, 48) : typeof e;
-      const err = e instanceof ProblemError ? e : new ProblemError(500, "INTERNAL", "internal error");
-      code = err.code;
-      result = problem(err, rid);
+      return conclude(started, path, body, { result });
+    } catch (error) {
+      return conclude(started, path, body, { error });
     }
-    const logged = path.replace(/^\/+/, "");
-    log({ method: KNOWN_ROUTES.has(logged) ? logged : logged.startsWith("jobs/") ? "jobs" : "unknown", status: result.status, ...(code ? { code } : {}), ...(rid ? { request_id: rid } : {}), duration_ms: Math.round(performance.now() - started), ...(errorClass ? { error_class: errorClass } : {}) });
-    return result;
   };
 
-  return { capabilities, handle };
+  /** HTTP 入口：讲题对话要等模型，其余原样交给 handle */
+  const serve = async (method: string, path: string, body: unknown): Promise<HandlerResult> => {
+    if (!isChat(method, path.replace(/^\/+/, ""), body)) return handle(method, path, body);
+    const started = performance.now();
+    try {
+      return conclude(started, path, body, await chat(body));
+    } catch (error) {
+      return conclude(started, path, body, { error });
+    }
+  };
+
+  return { capabilities, handle, serve };
 }
 
 export type Adapter = ReturnType<typeof createAdapter>;

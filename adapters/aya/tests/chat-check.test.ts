@@ -184,13 +184,17 @@ test("固定的话：与登记表逐字一致，自己也过得了检查", () =>
   }
 });
 
-test("草稿 Prompt 不接线：登记表标着 draft 时，src 里除 core/chat-* 自己以外没有文件引用它", () => {
+test("草稿 Prompt 不能悄悄上线：登记表标着 draft 时，部署编排里没有阿鸦的模型路由（学习服务与 BFF 的开关另在各自的测试里核对只收 dev / test）", () => {
   const reg = parse(readFileSync(new URL("packages/personas/registry.yaml", ROOT), "utf8")) as
     { personas: { persona_id: string; prompts: { prompt_id: string; state?: string }[] }[] };
   const p = reg.personas.find((x) => x.persona_id === "aya")!.prompts.find((x) => x.prompt_id === "aya-chat")!;
   if (p.state !== "draft") return;
-  const src = new URL("../src/", import.meta.url);
-  const users = (readdirSync(src, { recursive: true }) as string[])
-    .filter((f) => f.endsWith(".ts") && !/^core\/chat-/.test(f) && /core\/chat-|\.\/chat-(prompt|check)/.test(readFileSync(new URL(f, src), "utf8")));
-  assert.deepEqual(users, [], "接线前先换成“草稿不能在 staging 及以上打开”的部署核对（specs/t5-tutoring/lessons.md）");
+  const dir = new URL("deploy/", ROOT);
+  const files = (["compose", "k8s"] as const).flatMap((d) => (readdirSync(new URL(`${d}/`, dir), { recursive: true }) as string[]).map((f) => new URL(`${d}/${f}`, dir)))
+    .filter((u) => /\.(ya?ml|env|sh)$/.test(u.pathname));
+  assert.ok(files.length >= 3);
+  for (const f of files) {
+    const live = readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+    assert.doesNotMatch(live, /AYA_ROUTE_(URL|TOKEN)|LEARNING_ROUTE_CLIENT_AYA_TOKEN/, f.pathname);
+  }
 });

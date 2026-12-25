@@ -5,7 +5,7 @@
 // - 给模型的内容全部由服务端组装：题面、已经给过的提示、本题最近 3 轮对话与学生这一句。不带学生姓名、掌握、画像、历史作答；
 //   作答提交前不带标准答案（这里直接不收，不靠 Prompt 约束）；
 // - 学生的话是 L2，走模型路由 T1（境内已备案模型）。模型输出一律先过 ./chat-check.ts，不过就换成固定的话。
-// 本模块只组装消息，不调模型；接线（teach 带 conversation）随 T5 第二步的 PR ②。
+// 本模块只组装消息，不调模型；接线在 ../methods/chat.ts（teach 带 conversation）。
 import type { PackItem } from "../content.ts";
 import { runsPlain } from "../rich-text.ts";
 

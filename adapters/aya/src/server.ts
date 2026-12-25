@@ -72,7 +72,7 @@ export function createAdapterServer(adapter: Adapter, serviceCredential: string)
           return send(400, httpProblem(400, "request body is not valid JSON"));
         }
       }
-      const r = adapter.handle(req.method ?? "GET", url.pathname.slice(PATH_PREFIX.length), body);
+      const r = await adapter.serve(req.method ?? "GET", url.pathname.slice(PATH_PREFIX.length), body);
       send(r.status, r.body);
     } catch {
       // 多半是客户端中途断开（ECONNRESET / aborted）：连接已不可用，直接销毁

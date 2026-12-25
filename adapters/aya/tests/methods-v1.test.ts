@@ -188,7 +188,12 @@ test("适配器代码里没有指向知识服务、洞察服务、考情库或�
     const src = stripComments(readFileSync(f, "utf8"));
     assert.doesNotMatch(src, /\bfetch\s*\(|XMLHttpRequest|from\s+"node:(https|net|tls|dgram)"|\bhttp\.request\b|\bundici\b|\baxios\b/, f);
     assert.doesNotMatch(src, /(postgres(ql)?|mysql|redis|mongodb):\/\//i, f);
-    assert.doesNotMatch(src, /https?:\/\/(?!adapter\.invalid)/, f);
+    // 唯一会往外发请求的是模型路由客户端（讲题对话，specs/t5-tutoring 第三节）：地址由运行环境给、只收 https 或回环，只发到学习服务的路由接口
+    if (f.endsWith("/route-client.ts")) assert.match(src, /ROUTE_PATH = "\/internal\/v1\/model\/route"/);
+    else {
+      assert.doesNotMatch(src, /https?:\/\/(?!adapter\.invalid)/, f);
+      assert.doesNotMatch(src, /= fetch\b/, f);
+    }
     assert.doesNotMatch(src, /(KNOWLEDGE|INSIGHT|POLICY|DATABASE)_[A-Z_]*(URL|HOST|DSN)/, f);
     assert.doesNotMatch(src, /\b(kge|insight|policy)\.[a-z_]+\b/, f);
     // 只有 HTTP 层起服务端（createServer），别处不碰 node:http

@@ -26,7 +26,11 @@ v1.1（`plugin-api.v1.1.yaml`，PLT-12）：六个方法照旧，另加只读的
 | `POST /plugin/v0/generate_variation` | 只按 v1.0：从 `item_family` 或内容包**选**已准入的题（目前 721 道全部未准入，一律返回空结果 `no_admitted_candidate`；准入随平台导出的准入决定重建，见下文“内容包格式 3”） |
 | `POST /plugin/v0/report` | 只按 v1.0：时间窗内的能力点趋势与作答数、错因分布、亮点编码；不写结论句、没有预测 |
 
-四个新方法在 0.9.0 下能力声明为未实现，0.9.0 请求返回 501 `METHOD_NOT_IMPLEMENTED`。它们都是确定性的：不调模型、不读系统时钟、
+**讲题对话**（`specs/t5-tutoring` 第三节）：配了 `AYA_ROUTE_URL` 与 `AYA_ROUTE_TOKEN` 后，`teach(mode: hint)` 带 `conversation` 时经学习服务的模型路由（T1、L2）回答，
+输出先过 `src/core/chat-check.ts`；`model_version` 是 `model:…` 才是模型的话，`algo:aya-chat-{blocked,unavailable,referral}@…` 是固定的话。没配路由时照旧只给提示。
+Prompt `aya-chat` 还是草稿，staging 及以上不配路由。
+
+四个新方法在 0.9.0 下能力声明为未实现，0.9.0 请求返回 501 `METHOD_NOT_IMPLEMENTED`。除讲题对话外都是确定性的：不调模型、不读系统时钟、
 不产生证据、不置 `human_review_required`（引用了未准入的题时 `semantics = practice`）。
 
 ## 边界
