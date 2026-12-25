@@ -40,7 +40,7 @@ def signed_cfg():
 _n = [0]
 
 
-def ev(t: datetime, family: str | None, *, item_type: str | None = "syn-solve", kind: str | None = "independent",
+def ev(t: datetime, family: str | None, *, item_type: str | None = "fill_blank", kind: str | None = "independent",
        level: str | None = "A", hint: int | None = 0, verdict: str = "correct", eid: str | None = None, **kw) -> Evidence:
     _n[0] += 1
     i = _n[0]
@@ -55,9 +55,9 @@ def ev(t: datetime, family: str | None, *, item_type: str | None = "syn-solve", 
 def normal_path(t0: datetime = T0) -> list[Evidence]:
     """按合成配置：执行 → 当日复测 → 第二轮 → 第三轮，依次到达执行、稳定、迁移、保持。"""
     return [
-        ev(t0, "fam-a", item_type="syn-solve"),
-        ev(t0 + 5 * MIN, "fam-b", item_type="syn-choice"),        # 执行（两族），排 rung0：+2h
-        ev(t0 + 3 * HOUR, "fam-c", item_type="syn-proof"),         # rung0 通过 → 稳定，排 rung1：+2d
+        ev(t0, "fam-a", item_type="fill_blank"),
+        ev(t0 + 5 * MIN, "fam-b", item_type="single_choice"),        # 执行（两族），排 rung0：+2h
+        ev(t0 + 3 * HOUR, "fam-c", item_type="short_answer"),         # rung0 通过 → 稳定，排 rung1：+2d
         ev(t0 + 3 * DAY, "fam-d", kind="transfer"),                # rung1 通过 → 迁移，排 rung2：+9d
         ev(t0 + 13 * DAY, "fam-e", kind="delayed_retest"),         # rung2 通过 → 保持
     ]

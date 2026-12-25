@@ -153,8 +153,7 @@ async def star_map_nodes(pool, configs: Mapping[str, MasteryConfig], student_ref
     return {"subject": subject, "status": "ok", "map_version": cur["version"], "nodes": out}
 
 
-async def mastery_explain(pool, configs: Mapping[str, MasteryConfig], body: Mapping[str, Any], now: datetime,
-                          item_type_of: S.ItemTypeOf = S.no_item_type) -> dict:
+async def mastery_explain(pool, configs: Mapping[str, MasteryConfig], body: Mapping[str, Any], now: datetime) -> dict:
     student = norm_student(body["context"]["student_ref"])
     node_id = body["node_id"]
     chain: list[dict] = []
@@ -178,7 +177,7 @@ async def mastery_explain(pool, configs: Mapping[str, MasteryConfig], body: Mapp
             cited = list(dict.fromkeys(cited))
             evidence = cited
             ctx = await S.load_map(conn, subject)
-            ev = await S.load_student(conn, student, subject, ctx, item_type_of)
+            ev = await S.load_student(conn, student, subject, ctx)
             by_id = {row.evidence_id: row for row in ev.rows}
             # 重放（只读、与写入同一套纯函数）取每条证据的生效情境、等级与更新强度；没有可用配置时不重放，强度记 0
             cls: dict[str, Any] = {}

@@ -39,6 +39,14 @@ jobs:
     identity: learning
     args: [mastery-sweep]
     env: [LEARNING_MASTERY_CONFIG_*]
+  claims-sync:
+    $comment: >-
+      判断生成（specs/t3b-formal-mode-gaps）：按当前掌握行生成与流转判断，首份报告、周报、星图都读它；不填就没有判断。可见范围读
+      claims.signed.json（画像可见范围，必停项）。要排在 mastery-sweep 之后、weekly 之前；频率由人填（合成默认每小时 :47）
+    schedule: "hourly :47"
+    identity: insight
+    args: [sync, --all]
+    env: [INSIGHT_POLICY]
   review-replace:
     $comment: >-
       复核结案后写出判分（specs/review-replace-schedule）：教研以“维持原结果”或改判结案后，写一条不需复核的判分取代原判分。

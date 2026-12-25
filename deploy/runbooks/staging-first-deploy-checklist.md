@@ -86,7 +86,7 @@ tfvars 必填项（取值不写在这里）：
 | 3-4 | 主实例手动备份，恢复到新实例作副本 | 3.1 第 2 条 | 运维 | ⬜ |
 | 3-5 | 副本：`ssl = t`、`sslmode=disable` 必须失败 | 3.2 | 运维 | ⬜ |
 | 3-6 | 副本：BYPASSRLS 与 pgcrypto 实测（`--with-bootstrap` 演练）；任一不能做就停下，属必停 | 3.2 | 运维 + 用户 | ⬜ |
-| 3-7 | 副本：`plan` → `rehearse`（全部 up / down / up）→ 草稿段 `down --to 0009` 再 `up`；演练后核对两个 BYPASSRLS 角色、pgcrypto、0058 与 0086 执行权、0087 等级列的读权限、0088 本人导出执行权与发起人类型列读权限、0089 authz 证据两列读权限、0090 复测任务原因枚举含 `slip_followup`、0091 异议流转表放行“验证低于判断所述”结案、0092 月度计划门槛复核函数只授 authz。范围 0001–0092（副本演练覆盖到 0092；草稿段升回分十批：先 `--to 0074`、再 `--to 0084`、再 `--to 0085`、再 `--to 0086`、再 `--to 0087`、再 `--to 0088`、再 `--to 0089`、再 `--to 0090`、再 `--to 0091`、最后 0092，与主实例顺序一致，D2） | 3.2 | 运维 + 复核人 | ⬜ |
+| 3-7 | 副本：`plan` → `rehearse`（全部 up / down / up）→ 草稿段 `down --to 0009` 再 `up`；演练后核对两个 BYPASSRLS 角色、pgcrypto、0058 与 0086 执行权、0087 等级列的读权限、0088 本人导出执行权与发起人类型列读权限、0089 authz 证据两列读权限、0090 复测任务原因枚举含 `slip_followup`、0091 异议流转表放行“验证低于判断所述”结案、0092 月度计划门槛复核函数只授 authz、0093 学习服务对题型列只能写入不能修改。范围 0001–0093（副本演练覆盖到 0093；草稿段升回分十一批：先 `--to 0074`、再 `--to 0084`、再 `--to 0085`、再 `--to 0086`、再 `--to 0087`、再 `--to 0088`、再 `--to 0089`、再 `--to 0090`、再 `--to 0091`、再 `--to 0092`、最后 0093，与主实例顺序一致，D2） | 3.2 | 运维 + 复核人 | ⬜ |
 | 3-8 | 释放副本、清 `PGPASSFILE` 行 | 3.2 收尾 | 运维 | ⬜ |
 | 3-9 | **批准在主实例执行迁移**（`[NEEDS-HUMAN]` 级） | 3.3 | 用户 | ✅ 12-04 有条件批准：3-8 副本演练通过、结果记入后，按 3.3 在主实例执行，复核人在场 |
 | 3-10 | 主实例：`db/bootstrap/roles.sql` | 3.3 第 1 条 | 运维 + 复核人 | ⬜ |
@@ -94,7 +94,7 @@ tfvars 必填项（取值不写在这里）：
 | 3-12 | 分区水位：`platform.partition_horizon()` 都到“当月 + 6 个月”以后（需 0062） | 3.3 第 2 条 | 运维 | ⬜ |
 | 3-13 | 建登录角色（每个只继承一个组角色，口令用 `\password`），各服务连接串只存 OOS。共 7 个，首次部署建 6 个：知识服务的 `starbuddy_kge_read` 先不建（D3） | 3.3 第 3 条 | 运维 | ⬜ |
 | 3-14 | **判断模板登记**：`claims` 三个、`sie03` 两个模板引用，各登记一行 `approved`（`claims` 的 `metric` 模板首次可以先不登记：staging 不启用 `metrics` 任务）（对象类型、可见范围上限、结论文本、有效期上限按手册表格）；结论文本先过禁用推断词表；高权限账号用 psql 执行，复核人在场。不登记时服务照常启动但判断不生成，首份报告、周报、对账卡没有内容。**首批模板文案未定**（SIE-02b lessons 待人确认 #3；判断模板属必停） | 3.3 第 4 步 | SIE 负责人 + 产品（文案）、教研（核对）、用户（批准）、运维 + 复核人（执行） | ⬜ 草稿已起（12-04，`specs/staging-first-deploy-checklist/lessons.md`），待产品教研审。用户已定：节点模板首次直接登记 @1、用 `{node_name}`、可见范围 `{agent,student,guardian}`（12-04 改定，原“只给 agent”作废），对账 agent + 家长 |
-| 3-15 | 统一壳推荐理由与星图的模板白名单：BFF `shell.json` 的 `external_claim_templates`、`rationale_templates`、`star_map` 两张表随镜像发布，现为空（壳内不显示判断陈述、星为中性底星）。要显示须另起 PR（`[NEEDS-HUMAN]`）并重建 BFF 镜像；不做时走查记为预期 | 3.3 第 4 步最后一条 | 产品 + SIE 负责人、用户（批准） | ✅ 12-04 已定：**首次部署保持为空**，走查记为预期；模板文案定稿后另起 PR 放开 |
+| 3-15 | 统一壳推荐理由与星图的模板白名单：BFF `shell.json` 的 `external_claim_templates`、`rationale_templates`、`star_map` 两张表随镜像发布，现值是默认模板里学生或家长可见的三个（specs/t3b-formal-mode-gaps）；登记的模板换了键或版本时，另起 PR（`[NEEDS-HUMAN]`）改表并重建 BFF 镜像 | 3.3 第 4 步最后一条 | 产品 + SIE 负责人、用户（批准） | ✅ 12-04 定首次部署保持为空；模板默认文案随 T3 定稿后，12-25 由 T3b 的 PR 放开（合并即批准） |
 
 ## 六、第 4 节 k8s
 
@@ -148,7 +148,8 @@ tfvars 必填项（取值不写在这里）：
 | 4-12f | **迁移 0089：导出包加入原始作答**（specs/b16-export-raw-answers，手册 4.4 第 7e 步）：前提是 0088 已执行（0089 排在它后面）；上线前以专业法律意见为准（规格第六节 #1）；镜像都不用换、不用重启；`plan --to 0089`（只列 0089）→ `up --to 0089 --confirm staging:up:<个数>:0089`；核对 authz 对证据 `subject`、`item_id` 为 t、对幂等键为 f，BFF 对证据表仍为 f；清单 `attempt` → `attempts`（7 列）、`evidence_event` → `responses`（6 列，只取四类学生作答 kind），受众都是 `both`；家长端导出一次，包里有两个新主题，没有验证器轨迹、判分点片段、交互信号与幂等键；开关 `self_data_rights` 保持关 | 4-12e；3-9 的批准；复核人在场 | ⬜ |
 | 4-12g | **迁移 0090：复测任务加原因 `slip_followup`**（specs/t28-dispute-followups PR 1，手册 4.4 第 7f 步）：前提是 0089 已执行（0090 排在它后面）；镜像都不用换、不用重启，不受部署先后约束（staging 不开候选开关，学习服务不会建这类任务）；执行前记一份任务的原因与状态分布；`plan --to 0090`（只列 0090）→ `up --to 0090 --confirm staging:up:<个数>:0090`；核对原因枚举是六个旧值加 `slip_followup`，分布与执行前相同；回滚 `down --to 0089`（表里有 `slip_followup` 行时中止，由人处理） | 4-12f；3-9 的批准；复核人在场 | ⬜ |
 | 4-12h | **迁移 0091：异议流转表加“验证低于判断所述”结案**（specs/t28-dispute-followups PR 3，手册 4.4 第 7g 步）：前提是 0090 已执行（0091 排在它后面）；镜像都不用换、不用重启，不受部署先后约束（洞察服务遇到没有这一行的库只计数）；执行前记一份异议的类型、状态与结论码分布；`plan --to 0091`（只列 0091）→ `up --to 0091 --confirm staging:up:<个数>:0091`；核对验证中 → `resolved_unsupported`（`verification_below_claim`）为 t、`verification_not_supported` 仍为 t、从 open 为 f，分布与执行前相同；回滚 `down --to 0090`（有按 `verification_below_claim` 结案的异议时中止，由人处理） | 4-12g；3-9 的批准；复核人在场 | ⬜ |
-| 4-12i | **迁移 0092：月度计划读时复核门槛**（specs/monthly-plan-gate-recheck，手册 4.4 第 7h 步）：前提是 0091 已执行（0092 排在它后面）；镜像都不用换、不用重启，不受部署先后约束（staging 不开月度计划）；`plan`（只列 0092）→ `up --confirm staging:up:<个数>:0092`；核对 `insight.monthly_live_node` 只授 authz（authz 为 t、BFF 为 f），家长视图的属主、SECURITY DEFINER 与 BFF 执行权不变；回滚 `down --to 0091` | 4-12h；3-9 的批准；复核人在场 | ⬜ |
+| 4-12i | **迁移 0092：月度计划读时复核门槛**（specs/monthly-plan-gate-recheck，手册 4.4 第 7h 步）：前提是 0091 已执行（0092 排在它后面）；镜像都不用换、不用重启，不受部署先后约束（staging 不开月度计划）；`plan --to 0092`（只列 0092）→ `up --to 0092 --confirm staging:up:<个数>:0092`；核对 `insight.monthly_live_node` 只授 authz（authz 为 t、BFF 为 f），家长视图的属主、SECURITY DEFINER 与 BFF 执行权不变；回滚 `down --to 0091` | 4-12h；3-9 的批准；复核人在场 | ⬜ |
+| 4-12j | **迁移 0093：题目登记加题型**（specs/t3b-formal-mode-gaps，手册 4.4 第 7i 步）：前提是 0092 已执行（0093 排在它后面）且 `platform.item` 还没有行；镜像都不用换、不用重启；`plan`（只列 0093）→ `up --confirm staging:up:<个数>:0093`；核对学习服务对 `platform.item.item_type` 能写入（t）、不能修改（f）；**内容登记排在它之后**，登记后核对题型分布；回滚 `down --to 0092` | 4-12i；3-9 的批准；复核人在场 | ⬜ |
 | 4-13 | 学习服务（Pod 4/4） | 迁移完成；`mastery-aya.signed.json` 已签字（未签字拒绝启动） | ⬜ |
 | 4-14 | 洞察服务 | `claims`、`report-check`、`sie03` 签字配置（合成拒绝；词表未签字拒绝启动） | ⬜ |
 | 4-15 | 调度器 | `schedule.signed.yaml` 已签字（未签字拒绝启动）；周报另需 `weekly`、`weekly-check` 两份签字配置 | ⬜ |
@@ -174,7 +175,7 @@ tfvars 必填项（取值不写在这里）：
 | `claims.signed.json` | `claims.skeleton.json` | SIE 负责人 + 教研（阈值）、产品（文案） | 合成拒绝启动；未签字能启动但判断最高到“假设”、异议核实挂起 | ⬜ |
 | `report-check.signed.json` | `report-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 洞察服务拒绝启动 | ⬜ |
 | `sie03.signed.json` | `sie03.skeleton.json` | SIE 负责人 + 产品 + 教研 | 合成拒绝启动；未签字能启动但干预建议不下发 | ⬜ |
-| `schedule.signed.yaml` | `schedule.skeleton.yaml`（不含 `metrics`：staging 不启用，2026-12-04 决定；含复核结案后写出判分 `review-replace`、考试预测 `predict`（要排在考试当天零点之前，specs/sie-exam-predict-trigger）、考后对账 `reconcile`（specs/sie-exam-reconcile-trigger，对账判断对学生、家长可见属必停）、触发规则评估 `triggers`（specs/sie-triggers-evaluate-job，只写建议）、异议定时清理 `disputes`（specs/sie-dispute-sweep-job，不撤练习），频率由人填） | 用户 + 各任务的负责人（计量、删除、掌握对账属必停） | 调度器拒绝启动 | ⬜ |
+| `schedule.signed.yaml` | `schedule.skeleton.yaml`（不含 `metrics`：staging 不启用，2026-12-04 决定；含复核结案后写出判分 `review-replace`、考试预测 `predict`（要排在考试当天零点之前，specs/sie-exam-predict-trigger）、考后对账 `reconcile`（specs/sie-exam-reconcile-trigger，对账判断对学生、家长可见属必停）、触发规则评估 `triggers`（specs/sie-triggers-evaluate-job，只写建议）、异议定时清理 `disputes`（specs/sie-dispute-sweep-job，不撤练习），判断生成 `claims-sync`（specs/t3b-formal-mode-gaps，写对学生、家长可见的判断，属必停；要排在 `mastery-sweep` 之后、`weekly` 之前），频率由人填） | 用户 + 各任务的负责人（计量、删除、掌握对账属必停） | 调度器拒绝启动 | ⬜ |
 | `weekly.signed.json` | `weekly.skeleton.json` | SIE 负责人 + 产品 | 周报不生成 | ⬜ |
 | `weekly-check.signed.json` | `weekly-check.skeleton.json` | SIE 负责人 + 数学教研 + 产品 | 周报任务失败 | ⬜ |
 
@@ -224,6 +225,7 @@ tfvars 必填项（取值不写在这里）：
    **再改（2026-12-19，0090）**：新增 0090（复测任务加原因 `slip_followup`，specs/t28-dispute-followups PR 1）：只换 `platform.retest_task.reason` 的 CHECK，不改权限与数据；学习服务只在 learning-internal 1.2.0 候选开关打开时建这类任务，staging 不开，不受部署先后约束。排在 0089 之后单独执行（4-12g）；4-12f 与副本演练第七批改为带 `--to 0089`，副本演练改为八批。手册 3.2、3.3、4.4 第 7e、7f 步与本清单同步。
    **再改（2026-12-20，0091）**：新增 0091（异议流转表加“验证低于判断所述”结案，specs/t28-dispute-followups PR 3）：`insight.dispute_step_allowed` 加一行、异议守卫按结论码核对判断状态，不改表、权限与数据；洞察服务遇到没有这一行的库只计数，不受部署先后约束。排在 0090 之后单独执行（4-12h）；4-12g 与副本演练第八批改为带 `--to 0090`，副本演练改为九批。手册 3.2、3.3、4.4 第 7f、7g 步与本清单同步。
    **再改（2026-12-22，0092）**：新增 0092（月度计划读时复核门槛，specs/monthly-plan-gate-recheck）：新增 `insight.monthly_live_node`（只授 authz），重定义学习计划过滤与家长视图，不改表与数据；staging 不开月度计划，不受部署先后约束。排在 0091 之后单独执行（4-12i）；4-12h 与副本演练第九批改为带 `--to 0091`，副本演练改为十批。手册 3.2、3.3、4.4 第 7g、7h 步与本清单同步。
+   **再改（2026-12-25，0093）**：新增 0093（题目登记加题型，specs/t3b-formal-mode-gaps）：`platform.item` 加可空列 `item_type`，不改权限与已有数据。排在 0092 之后单独执行（4-12j），内容登记排在它之后；4-12i 与副本演练第十批改为带 `--to 0092`，副本演练改为十一批。手册 3.2、3.3、4.4 第 7h、7i 步与本清单同步。
 3. ~~判断模板登记没有写进手册~~ **已补（2026-12-03）**：手册 3.3 第 4 步写明为什么只能由高权限账号登记、要登记哪五个、各列怎么填、结论文本检查、登记与核对命令、
    以后怎么改版本，以及 BFF `shell.json` 白名单（3-15）。还缺的是人：首批模板文案与可见范围上限（3-14）。
 4. ~~讲评课票据密钥与 0064 的顺序~~ **已消解**：D2 定为一次到 0064，清单里的讲评课票据密钥照原样保留。

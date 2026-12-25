@@ -106,7 +106,7 @@ def test_jobs_run_on_local_db(insightdb):
         p = _run("sync", "--student", S1, env=env)
         assert p.returncode == 0, p.stderr
         out = json.loads(p.stdout)
-        assert out["job"] == "sync" and out["students"] == 1 and isinstance(out["writes"], dict) and "skipped_rows" in out
+        assert out["job"] == "sync" and out["students"] == 1 and isinstance(out["writes"], dict) and "skipped_rows" in out and out["failed"] == 0
         p = _run("sync", "--all", env=env)
         assert p.returncode == 0, p.stderr
         assert json.loads(p.stdout)["job"] == "sync"
@@ -383,6 +383,39 @@ async def test_disputes_output_reports_practice_cancel(monkeypatch):
                    "i_know_stuck": 1, "practice_cancel": "off", "slip_practice_cancelled": 1, "slip_practice_cancel_failed": 2}
     on = await jobs_cli._disputes(object(), object(), object(), 7)
     assert on["practice_cancel"] == "on" and jobs_cli.exit_code(on) == 0
+
+
+@pytest.mark.anyio
+async def test_sync_isolates_a_rejected_student(insightdb, monkeypatch):
+    """每小时的判断生成（specs/t3b-formal-mode-gaps）：一个学生被核对拒收或被库里守卫拒收，计 failed、继续下一个，退出码 1；
+    别的库错误（例如连接断开）照旧中止整个任务"""
+    import asyncpg
+
+    from insight import jobs
+    monkeypatch.setenv("INSIGHT_ENV", "test")
+    monkeypatch.setenv("INSIGHT_DATABASE_URL", _url(insightdb, APP_ROLE))
+    monkeypatch.delenv("INSIGHT_POLICY", raising=False)
+    real, seen = jobs.sync_mastery_from_db, []
+
+    def first_raises(exc):
+        async def fake(store, student, policy):
+            seen.append(student)
+            if len(seen) == 1:
+                raise exc
+            return await real(store, student, policy)
+        return fake
+    try:
+        for exc in (ValueError("syn"), asyncpg.CheckViolationError("syn")):
+            seen.clear()
+            monkeypatch.setattr(jobs, "sync_mastery_from_db", first_raises(exc))
+            out = await jobs_cli._run("sync", [S1, S3], False, None)
+            assert out["students"] == 2 and len(seen) == 2 and out["failed"] == 1 and jobs_cli.exit_code(out) == 1
+        seen.clear()
+        monkeypatch.setattr(jobs, "sync_mastery_from_db", first_raises(asyncpg.ConnectionDoesNotExistError("syn")))
+        with pytest.raises(asyncpg.ConnectionDoesNotExistError):
+            await jobs_cli._run("sync", [S1, S3], False, None)
+    finally:
+        reset(insightdb)
 
 
 @pytest.mark.parametrize("cmd,default", [("triggers", None), ("predict", None), ("reconcile", None), ("sweep", 1000), ("disputes", 1000)])

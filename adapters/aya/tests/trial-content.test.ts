@@ -46,6 +46,14 @@ test("合成题库盖住诊断夹具的全部题目，题型与选项键一致�
   assert.deepEqual(reg.items.map((r: { item_id: string }) => r.item_id).sort(), items.map((i) => i.id).sort());
 });
 
+test("试用种子登记的题型与题库一致（掌握的“稳定”门槛按它数题型）", () => {
+  const sql = readFileSync(fileURLToPath(new URL("../../../db/seeds/dev/trial-synthetic.sql", import.meta.url)), "utf8");
+  const ids = [...sql.matchAll(/\('((?:Q|SYNP)-[A-Z0-9-]+)', 'MATH/g)].map((m) => m[1]!);
+  const single = new Set([...sql.match(/CASE WHEN t\.item_id IN \(([^)]*)\) THEN 'single_choice' ELSE 'fill_blank' END/)![1]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!));
+  assert.ok(ids.length > 0 && [...single].every((id) => ids.includes(id)));
+  for (const id of ids) assert.equal(loaded.itemById.get(id)?.format, single.has(id) ? "single" : "fill", id);
+});
+
 test("合成讲评课能读入，绑定的题在题库里；没开候选版开关时题库与讲评课都拒绝加载", () => {
   const lessons = loadLessonsFrom(path("aya-lessons.synthetic.json"), loaded, true);
   assert.equal(lessons.byRef.size, 3);

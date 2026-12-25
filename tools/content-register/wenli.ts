@@ -10,10 +10,14 @@
 // 只增不改：已登记的行 ON CONFLICT DO NOTHING。题目一律登记为 pending_review：准入由教研在审核台做（发布闸门），
 // 不由本脚本做。量表与字数规则（rubric_version、rule_ref）只随判分结果落库（platform.grade_dimension），平台目前没有注册表，不在这里登记。
 import { fileURLToPath } from "node:url";
-import { loadPack, type Admission, type LoadedPack } from "../../adapters/wenli/src/content.ts";
+import { loadPack, type Admission, type EssayItem, type LoadedPack, type ObjectiveItem } from "../../adapters/wenli/src/content.ts";
 
 /** 登记时的准入状态：一律 pending_review；已被拒的保持 rejected（只会更严） */
 export const registeredAdmission = (a: Admission): Admission => (a === "rejected" ? "rejected" : "pending_review");
+
+/** 题型编码（插件契约 v1.1 的 item_type；platform.item.item_type，迁移 0093）：掌握的“稳定”门槛按它数题型；作文不在契约题型里，留空 */
+export const itemTypeOf = (it: ObjectiveItem | EssayItem): string | null =>
+  !("type" in it) ? null : it.type === "fill" ? "fill_blank" : it.answer.length > 1 ? "multi_choice" : "single_choice";
 
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
@@ -24,7 +28,7 @@ export function registrationSql({ pack }: LoadedPack): string {
     `textbook_version = ${lit(c.textbook_version)} AND subject = 'wenli' AND content_version = ${lit(c.content_version)}`;
   const nodes = pack.cells.map((n) => `(${lit(n.id)})`).join(",\n  ");
   const items = [...pack.items, ...pack.essays]
-    .map((it) => `(${lit(it.id)}, ${lit(it.cell)}, ${lit(registeredAdmission(it.admission))}::platform.admission)`)
+    .map((it) => { const t = itemTypeOf(it); return `(${lit(it.id)}, ${lit(it.cell)}, ${lit(registeredAdmission(it.admission))}::platform.admission, ${t ? lit(t) : "NULL"})`; })
     .join(",\n  ");
   return `-- 生成自 adapters/wenli/content/pack.json（${pack.pack_name}@${pack.pack_version}；合成内容、非真题）
 -- ${pack.items.length} 道客观题、${pack.essays.length} 道作文题、${pack.cells.length} 个能力格。以 starbuddy_learning 身份写入；只增不改；题目一律 pending_review。
@@ -42,11 +46,11 @@ SELECT 'wenli', v.local_id, cv.id, v.local_id
   ${nodes}) AS v(local_id)
 ON CONFLICT (subject, local_id) DO NOTHING;
 
-INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission, admitted_at)
-SELECT 'wenli', v.item_id, cv.id, v.skill_local_id, v.admission, NULL
+INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission, admitted_at, item_type)
+SELECT 'wenli', v.item_id, cv.id, v.skill_local_id, v.admission, NULL, v.item_type::text
   FROM (SELECT id FROM platform.curriculum_version WHERE ${cvWhere} AND status = 'draft') cv,
        (VALUES
-  ${items}) AS v(item_id, skill_local_id, admission)
+  ${items}) AS v(item_id, skill_local_id, admission, item_type)
 ON CONFLICT (subject, item_id) DO NOTHING;
 
 COMMIT;

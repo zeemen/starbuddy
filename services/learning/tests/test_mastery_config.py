@@ -143,7 +143,7 @@ def test_missing_slot_rejected():
     ("low_hint_max_level", 6),                    # 没有留出高级提示
     ("grade_confidence_min", 0.0),
     ("bkt.p_slip", 0.85),                         # slip + guess ≥ 1：做对会让掌握下调
-    ("bkt.p_guess.by_item_type", {"syn-choice": 0.95}),
+    ("bkt.p_guess.by_item_type", {"single_choice": 0.95}),
     ("bkt.p_learn", 1.0),
 ])
 def test_direction_and_range_rejected(path, value):

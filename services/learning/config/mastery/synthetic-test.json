@@ -23,7 +23,7 @@
   "source_weights": {"diagnose": 1.0, "practice": 0.9},
   "error_penalty": {"default": 1.0, "computation_or_grammar": 0.6},
   "delayed_retest_min_interval_seconds": 432000,
-  "item_type_groups": {"syn-choice": "syn-g1", "syn-fill": "syn-g1", "syn-solve": "syn-g2", "syn-proof": "syn-g3"},
+  "item_type_groups": {"single_choice": "syn-g1", "multi_choice": "syn-g1", "fill_blank": "syn-g2", "short_answer": "syn-g3"},
   "gates": {
     "understand": {"correct_min": 1},
     "execute": {"families_min": 2, "p_floor": 0.3},
@@ -31,7 +31,7 @@
     "transfer": {"transfer_evidence_min": 1, "p_floor": 0.6}
   },
   "retest": {"rung0_min_gap_seconds": 7200, "rung1_interval_seconds": 172800, "rung2_interval_seconds": 777600},
-  "bkt": {"p_init": 0.2, "p_learn": 0.15, "p_slip": 0.1, "p_guess": {"default": 0.2, "by_item_type": {"syn-choice": 0.25}}},
+  "bkt": {"p_init": 0.2, "p_learn": 0.15, "p_slip": 0.1, "p_guess": {"default": 0.2, "by_item_type": {"single_choice": 0.25}}},
   "confidence_formula": {"k": 2.0},
   "confidence_decay": {"grace_seconds": 864000, "half_life_seconds": 1728000},
   "review_confidence_floor": 0.3,

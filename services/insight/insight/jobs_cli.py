@@ -9,7 +9,8 @@
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs triggers (--student <uuid> ... | --all) [--limit N]
   INSIGHT_ENV=dev INSIGHT_DATABASE_URL=... python -m insight.jobs disputes [--limit 1000]
 
-- sync：判断生成接真实掌握（jobs.sync_mastery_from_db）：读该学生全部当前节点键掌握行，生成与流转判断；
+- sync：判断生成接真实掌握（jobs.sync_mastery_from_db）：读该学生全部当前节点键掌握行，生成与流转判断；依据没变的不重写。调度器每小时跑
+  （specs/t3b-formal-mode-gaps）。某个学生被核对拒收时该学生整笔回滚、计 failed，继续下一个；有拒收时退出码 1；
 - sweep：每天的到期扫描（jobs.sweep）：到期的假设 / 成立判断转待验证；另兜底处理被录入人删除的考试记录遗留的考试判断与异议
   （jobs.sweep_deleted_exams，输出 deleted_exams：学生数、撤回的判断数、结案的异议数）；
 - metrics：中圈指标静默重算（jobs.recompute_metrics）：结果只写 visibility = {agent} 的指标判断；题目打标注入要等待人确认 E，
@@ -76,6 +77,8 @@ from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Sequence
+
+import asyncpg
 
 from . import processing
 from .policy import CONFIG_DIR, PolicyError, load_check_config, load_policy
@@ -336,10 +339,14 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int | N
         reasons: Counter[str] = Counter()
         skipped = 0
         missing: set[str] = set()
-        results = 0
+        results = failed = 0
         for s in students:
             if cmd == "sync":
-                r = await jobs.sync_mastery_from_db(store, s, policy)
+                try:
+                    r = await jobs.sync_mastery_from_db(store, s, policy)
+                except (ValueError, asyncpg.CheckViolationError):  # 同 jobs.evaluate_students：一个学生被拒收不拖住其他学生
+                    failed += 1
+                    continue
             else:
                 metric_results, r = await jobs.recompute_metrics(store, s, policy, skip=skip)
                 results += len(metric_results)
@@ -350,6 +357,7 @@ async def _run(cmd: str, students: list[str], all_students: bool, limit: int | N
                                "missing_templates": sorted(missing)}
         if cmd == "sync":
             out["skipped_rows"] = skipped
+            out["failed"] = failed
         else:
             out["metric_results"] = results
             out["skipped_metrics"] = sorted(skip)
@@ -406,10 +414,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def exit_code(out: dict[str, Any]) -> int:
-    """0 正常；1 周报有学生被拒收、触发规则评估有学生被核对拒收"""
+    """0 正常；1 周报有学生被拒收、判断生成或触发规则评估有学生被核对拒收"""
     if out["job"] == "weekly":
         return 1 if out["outcomes"]["failed"] else 0
-    if out["job"] == "triggers":
+    if out["job"] in ("sync", "triggers"):
         return 1 if out["failed"] else 0
     return 0
 

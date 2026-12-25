@@ -43,7 +43,6 @@ CV_WL = "e0000000-0000-4000-8000-0000000000e3"
 N1, N2, N3 = "MATH.SYN.T1.N1", "MATH.SYN.T1.N2", "MATH.SYN.T1.N3"
 LEVEL = "apply"
 U1 = Unit(N1, LEVEL)
-ITEM_TYPES: dict[str, str] = {}   # 题型注入（来源待人确认 #4；生产默认没有题型）
 NOW = [T0]
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
@@ -135,8 +134,7 @@ async def mpools(mpg):
 
 
 def engine(app_pool, configs=None, **kw) -> R.MasteryEngine:
-    return R.MasteryEngine(app_pool, SIGNED if configs is None else configs, clock=lambda: NOW[0],
-                           item_type_of=lambda s, i: ITEM_TYPES.get(i), **kw)
+    return R.MasteryEngine(app_pool, SIGNED if configs is None else configs, clock=lambda: NOW[0], **kw)
 
 
 @pytest.fixture
@@ -213,7 +211,7 @@ _n = [0]
 
 
 async def item(admin, subject: str, version: str, node: str, *, family: str | None = None, level: str = LEVEL,
-               admission: str = "admitted", item_type: str | None = "syn-solve", secondary: tuple[str, ...] = (),
+               admission: str = "admitted", item_type: str | None = "fill_blank", secondary: tuple[str, ...] = (),
                item_id: str | None = None, cv: str | None = None) -> str:
     _n[0] += 1
     iid = item_id or f"SYNM-{_n[0]:05d}"
@@ -225,12 +223,12 @@ async def item(admin, subject: str, version: str, node: str, *, family: str | No
             async with c.transaction():
                 await c.execute("SET LOCAL session_replication_role = replica")
                 await c.execute(
-                    """INSERT INTO platform.item (subject, item_id, curriculum_version_id, admission, admitted_at, source_ref, source_type, license_status)
+                    """INSERT INTO platform.item (subject, item_id, curriculum_version_id, admission, admitted_at, source_ref, source_type, license_status, item_type)
                        VALUES ($1::platform.subject, $2, $3::uuid, $4::platform.admission, CASE WHEN $4 = 'admitted' THEN now() END,
                                CASE WHEN $4 = 'admitted' THEN 'SYN-SRC-MASTERY' END,
                                CASE WHEN $4 = 'admitted' THEN 'self_authored' ELSE 'unknown' END,
-                               CASE WHEN $4 = 'admitted' THEN 'cleared' ELSE 'unverified' END)""",
-                    subject, iid, cv, admission)
+                               CASE WHEN $4 = 'admitted' THEN 'cleared' ELSE 'unverified' END, $5)""",
+                    subject, iid, cv, admission, item_type)
         fid = None
         if family:
             fid = await c.fetchval("SELECT id::text FROM kge.item_family WHERE map_version_id = $1::uuid AND code = $2", version, family)
@@ -245,8 +243,6 @@ async def item(admin, subject: str, version: str, node: str, *, family: str | No
                                              source_kind, tag_review_status)
                    VALUES ($1::uuid, $2::platform.subject, $3, $4, $5::text[], $6, $7::uuid, 'original', 'approved')""",
                 version, subject, iid, node, list(secondary), level, fid)
-    if item_type:
-        ITEM_TYPES[iid] = item_type
     return iid
 
 
@@ -320,15 +316,15 @@ async def explain(app_pool, student, unit=U1, subject="aya", cfg=None, now=None)
     from learning.store import learning_tx
     async with learning_tx(app_pool) as conn:
         ctx = await S.load_map(conn, subject)
-        ev = await S.load_student(conn, student, subject, ctx, lambda s, i: ITEM_TYPES.get(i))
+        ev = await S.load_student(conn, student, subject, ctx)
     return explain_gates(replay(ev.for_unit(unit), unit, cfg or SIGNED[subject], now or NOW[0]))
 
 
 async def normal_path(admin, eng, student, *, upto: int = 5, check=None) -> list[tuple[str, str]]:
     """按合成配置：执行 → 当日复测 → 第二轮 → 第三轮（同第一步 tests/test_mastery_support.normal_path）。每条作答后同步重算。"""
-    steps = [(T0, "fam-a", "syn-solve", "independent"), (T0 + 5 * MIN, "fam-b", "syn-choice", "independent"),
-             (T0 + 3 * HOUR, "fam-c", "syn-proof", "independent"), (T0 + 3 * DAY, "fam-d", "syn-solve", "transfer"),
-             (T0 + 13 * DAY, "fam-e", "syn-solve", "delayed_retest")]
+    steps = [(T0, "fam-a", "fill_blank", "independent"), (T0 + 5 * MIN, "fam-b", "single_choice", "independent"),
+             (T0 + 3 * HOUR, "fam-c", "short_answer", "independent"), (T0 + 3 * DAY, "fam-d", "fill_blank", "transfer"),
+             (T0 + 13 * DAY, "fam-e", "fill_blank", "delayed_retest")]
     out = []
     for i, (t, fam, typ, kind) in enumerate(steps[:upto]):
         it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-{fam}", item_type=typ)
@@ -430,12 +426,12 @@ async def test_same_family_and_single_type_group_capped(mpools, student):
     app_pool, admin = mpools
     eng = engine(app_pool)
     for i in range(4):  # 同一题目族的不同题：按一族计，不超过“理解”
-        it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-fam", item_type="syn-choice")
+        it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-fam", item_type="single_choice")
         await answer(admin, student, "aya", it, T0 + i * HOUR)
     await rc(eng, student, now=T0 + 4 * HOUR)
     assert (await current(admin, student))["state"] == "understand"
-    for i in range(4):  # 不同族都做对，但只覆盖一个题型组（syn-choice / syn-fill 同属 syn-g1）→ 不超过“执行”
-        it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-g{i}", item_type=("syn-choice", "syn-fill")[i % 2])
+    for i in range(4):  # 不同族都做对，但只覆盖一个题型组（single_choice / multi_choice 同属 syn-g1）→ 不超过“执行”
+        it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-g{i}", item_type=("single_choice", "multi_choice")[i % 2])
         await answer(admin, student, "aya", it, T0 + 5 * HOUR + i * 3 * HOUR)
     await rc(eng, student, now=T0 + 2 * DAY)
     assert (await current(admin, student))["state"] == "execute"
@@ -462,7 +458,7 @@ async def test_retest_interval_uses_server_time(mpools, student):
     app_pool, admin = mpools
     eng = engine(app_pool)
     await normal_path(admin, eng, student, upto=2)                  # 执行，rung0 到期 T0+5m+2h
-    it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-early", item_type="syn-proof")
+    it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-early", item_type="short_answer")
     await answer(admin, student, "aya", it, T0 + 30 * MIN, occurred=T0 + 5 * HOUR)
     await rc(eng, student, now=T0 + 6 * HOUR)
     assert (await current(admin, student))["state"] == "execute"
@@ -475,9 +471,9 @@ async def test_failed_retest_then_other_correct_still_failed(mpools, student):
     eng = engine(app_pool)
     await normal_path(admin, eng, student, upto=2)
     t_fail = T0 + 3 * HOUR
-    it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-x1", item_type="syn-proof")
+    it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-x1", item_type="short_answer")
     att_fail, _ = await answer(admin, student, "aya", it, t_fail, correct=False)
-    it2 = await item(admin, "aya", V1, N1, family=f"{student[:8]}-x2", item_type="syn-proof")
+    it2 = await item(admin, "aya", V1, N1, family=f"{student[:8]}-x2", item_type="short_answer")
     await answer(admin, student, "aya", it2, t_fail + 10 * MIN)     # 换题做对：本轮仍记失败
     await rc(eng, student, now=t_fail + HOUR)
     cur = await current(admin, student)
@@ -488,8 +484,8 @@ async def test_failed_retest_then_other_correct_still_failed(mpools, student):
 
 # ---------- 证据等级、旧证据、待复核、未准入、未签字 ----------
 async def _full_path(admin, eng, student, **answer_kw) -> None:
-    steps = [(T0, "a", "syn-solve", "independent"), (T0 + 5 * MIN, "b", "syn-choice", "independent"),
-             (T0 + 3 * HOUR, "c", "syn-proof", "independent"), (T0 + 3 * DAY, "d", "syn-solve", "transfer")]
+    steps = [(T0, "a", "fill_blank", "independent"), (T0 + 5 * MIN, "b", "single_choice", "independent"),
+             (T0 + 3 * HOUR, "c", "short_answer", "independent"), (T0 + 3 * DAY, "d", "fill_blank", "transfer")]
     for t, fam, typ, kind in steps:
         it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-{fam}", item_type=typ,
                         admission=answer_kw.get("admission", "admitted"))
@@ -684,7 +680,7 @@ async def test_rung2_failure_drops_to_stable(mpools, student):
     app_pool, admin = mpools
     eng = engine(app_pool)
     await normal_path(admin, eng, student, upto=4)
-    it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-fail", item_type="syn-solve")
+    it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-fail", item_type="fill_blank")
     att, _ = await answer(admin, student, "aya", it, T0 + 13 * DAY, correct=False, kind="delayed_retest")
     await rc(eng, student, now=T0 + 13 * DAY)
     cur = await current(admin, student)
@@ -702,7 +698,7 @@ async def test_concurrent_recompute_single_write_no_retry(mpools, student):
 
     eng = engine(app_pool, after_read=slow)
     for i in range(3):
-        it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-c{i}", item_type=("syn-solve", "syn-choice", "syn-proof")[i])
+        it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-c{i}", item_type=("fill_blank", "single_choice", "short_answer")[i])
         await answer(admin, student, "aya", it, T0 + i * MIN)
     outs = await asyncio.gather(*(rc(eng, student, now=T0 + HOUR) for _ in range(6)))
     assert sorted(o.status for o in outs) == ["unchanged"] * 5 + ["written"]
@@ -738,7 +734,7 @@ ZN = {k: f"MORAL.SYN.T1.{k}" for k in ("N3", "N4", "N5", "N6", "N7", "N8", "N3R"
 async def test_map_version_switch(mpools, student):
     app_pool, admin = mpools
     eng = engine(app_pool)
-    types = ("syn-solve", "syn-choice", "syn-proof", "syn-solve")
+    types = ("fill_blank", "single_choice", "short_answer", "fill_blank")
     by_node: dict[str, list[str]] = {}
     for node in ("N3", "N4", "N5", "N6", "N8"):
         by_node[node] = []
@@ -925,7 +921,7 @@ async def test_uppercase_student_id_same_lock_and_task(mpools, student):
 
     eng = engine(app_pool, after_read=slow)
     for i in range(3):
-        it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-u{i}", item_type=("syn-solve", "syn-choice", "syn-proof")[i])
+        it = await item(admin, "aya", V1, N1, family=f"{student[:8]}-u{i}", item_type=("fill_blank", "single_choice", "short_answer")[i])
         await answer(admin, student, "aya", it, T0 + i * MIN)
     ids = [student.upper(), student, student.upper(), student]
     outs = await asyncio.gather(*(rc(eng, s, now=T0 + HOUR) for s in ids))
@@ -1204,10 +1200,10 @@ async def test_recompute_item_skips_students_not_allowed(mpools, student, monkey
     eng = engine(app_pool)
     blocked = {k: await new_student(admin, consent=k != "no_consent") for k in BLOCKED_KINDS}
     everyone = [student, *blocked.values()]
-    shared = await item(admin, "aya", V1, N1, family=f"{student[:8]}-gate-shared", item_type="syn-solve")
+    shared = await item(admin, "aya", V1, N1, family=f"{student[:8]}-gate-shared", item_type="fill_blank")
     for s in everyone:
         await answer(admin, s, "aya", shared, T0)
-        own = await item(admin, "aya", V1, N1, family=f"{s[:8]}-gate-own", item_type="syn-choice")
+        own = await item(admin, "aya", V1, N1, family=f"{s[:8]}-gate-own", item_type="single_choice")
         await answer(admin, s, "aya", own, T0 + 5 * MIN)
         await rc(eng, s, now=T0 + 5 * MIN)
         assert (await current(admin, s))["state"] == "execute"        # 两道不同族、不同题型的题：执行

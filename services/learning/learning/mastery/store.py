@@ -6,14 +6,15 @@
 - 准入取证据自身与题目当前登记里更严的那个；
 - 打标按证据自身的地图版本（evidence_event.map_version_id）解析 kge.item_tag，再经 kge.id_migration 映射到当前已发布版本：
   rename / merge 延续，split 的新节点重新判定（旧证据不归属），retire 不再计算；证据没有地图版本时不猜，按未打标处理；
-- 题型来源未定（第一步 #4）：读取层留注入口 item_type_of，生产默认没有题型（真实数据到不了“稳定”，与第一步偏差 8 一致）。
+- 题型取 platform.item.item_type（迁移 0093，内容登记时写入）；没有登记题型的题不算进题型组。经 to_jsonb 读列：库还没执行 0093 时
+  读到空而不是报错，部署顺序不受约束（specs/t3b-formal-mode-gaps）。
 另有能力视图的读时汇总（skill_link 权重，不写库、不点亮）与只读查询。本模块不写任何表。
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 from .evidence import Evidence, Unit
 from .gates import GATES, RANK
@@ -21,11 +22,6 @@ from .write import EvidenceFacts, StoredEstimate
 
 COMPUTABLE_KINDS = ("kp", "ability_kp", "viewpoint")       # 只有这三类节点带认知层次、参与掌握计算（迁移 0011）
 ADMISSION_RANK = {"admitted": 0, "pending_review": 1, "source_unverified": 2, "rejected": 3}
-ItemTypeOf = Callable[[str, str], "str | None"]
-
-
-def no_item_type(subject: str, item_id: str) -> str | None:  # noqa: ARG001 — 题型来源待人确认 #4
-    return None
 
 
 def stricter(*admissions: str | None) -> str:
@@ -121,6 +117,7 @@ class EvidenceRow:
     in_diagnosis: bool
     error_category: str | None
     review_confirmed: bool = False      # 当前判分是复核确认的判分（specs/review-confirmed-mastery 第三节第 2 条）
+    item_type: str | None = None        # 题型（platform.item.item_type，0093；空 = 未登记）
 
 
 @dataclass(frozen=True)
@@ -135,7 +132,7 @@ class Tag:
 _EVIDENCE_SQL = """
 SELECT a.attempt_id::text, e.evidence_id::text, a.item_id::text, a.occurred_at, e.recorded_at, a.hint_level_used, a.self_report,
        e.source_method, e.evidence_kind, e.evidence_level, e.map_version_id::text,
-       e.admission::text AS ev_adm, i.admission::text AS item_adm,
+       e.admission::text AS ev_adm, i.admission::text AS item_adm, to_jsonb(i) ->> 'item_type' AS item_type,
        g.id::text AS grade_id, g.verdict, g.confidence AS grade_conf, g.human_review_required, g.review_reasons::text[] AS review_reasons,
        g.semantics::text AS semantics,
        (g.id IS NOT NULL AND EXISTS (SELECT 1 FROM platform.diagnosis_step d WHERE d.grade_result_id = g.id)) AS in_diagnosis,
@@ -169,7 +166,7 @@ def _row(r: Mapping[str, Any]) -> EvidenceRow:
         verdict=r["verdict"], grade_confidence=None if r["grade_conf"] is None else float(r["grade_conf"]),
         human_review_required=bool(r["human_review_required"]), review_reasons=tuple(r["review_reasons"] or ()),
         semantics=r["semantics"], in_diagnosis=bool(r["in_diagnosis"]), error_category=r["error_category"],
-        review_confirmed=bool(r["review_confirmed"]))
+        review_confirmed=bool(r["review_confirmed"]), item_type=r["item_type"])
 
 
 async def load_rows(conn, student: str, subject: str, *, attempt_ids: Sequence[str] | None = None) -> list[EvidenceRow]:
@@ -218,11 +215,11 @@ def map_row(row: EvidenceRow, tags: Mapping[tuple[str, str], Tag], ctx: MapConte
     return Mapped(main, tuple(secondary), tag.cognitive_level, tag.family_id)
 
 
-def to_evidence(row: EvidenceRow, m: Mapped, item_type: str | None) -> Evidence:
+def to_evidence(row: EvidenceRow, m: Mapped) -> Evidence:
     return Evidence(
         evidence_id=row.evidence_id, recorded_at=row.recorded_at, item_id=row.item_id,
         source="diagnose" if row.source_method == "diagnose" or row.in_diagnosis else "grade",
-        attempt_id=row.attempt_id, family_id=m.family_id, item_type=item_type, tagged=m.main is not None,
+        attempt_id=row.attempt_id, family_id=m.family_id, item_type=row.item_type, tagged=m.main is not None,
         main_node_id=m.main, secondary_node_ids=m.secondary, cognitive_level=m.level,
         evidence_kind=row.evidence_kind, evidence_level=row.evidence_level, hint_level=row.hint_level,
         admission=row.admission, has_grade=row.grade_id is not None, has_response_ref=True,
@@ -241,15 +238,13 @@ class StudentEvidence:
     """一个学生一科的全部作答证据，已映射到当前地图。"""
     rows: list[EvidenceRow]
     mapped: dict[str, Mapped]                     # evidence_id → 归属
-    item_type_of: ItemTypeOf
-    subject: str
 
     def for_unit(self, unit: Unit) -> list[Evidence]:
         out = []
         for r in self.rows:
             m = self.mapped[r.evidence_id]
             if (m.main == unit.node_id and m.level == unit.cognitive_level) or unit.node_id in m.secondary:
-                out.append(to_evidence(r, m, self.item_type_of(self.subject, r.item_id)))
+                out.append(to_evidence(r, m))
         return out
 
     def units(self, attempt_ids: Iterable[str] | None = None) -> set[Unit]:
@@ -264,11 +259,11 @@ class StudentEvidence:
         return {r.evidence_id: r.attempt_id for r in self.rows}
 
 
-async def load_student(conn, student: str, subject: str, ctx: MapContext, item_type_of: ItemTypeOf = no_item_type,
-                       *, attempt_ids: Sequence[str] | None = None) -> StudentEvidence:
+async def load_student(conn, student: str, subject: str, ctx: MapContext, *,
+                       attempt_ids: Sequence[str] | None = None) -> StudentEvidence:
     rows = await load_rows(conn, student, subject, attempt_ids=attempt_ids)
     tags = await load_tags(conn, subject, (r.item_id for r in rows))
-    return StudentEvidence(rows, {r.evidence_id: map_row(r, tags, ctx) for r in rows}, item_type_of, subject)
+    return StudentEvidence(rows, {r.evidence_id: map_row(r, tags, ctx) for r in rows})
 
 
 # ---------- 当前掌握记录与开着的任务 ----------

@@ -15,6 +15,9 @@ import { itemNodes, loadPack, type Admission, type LoadedPack } from "../../adap
 /** 登记时的准入状态：一律 pending_review；已被拒的保持 rejected（只会更严） */
 export const registeredAdmission = (a: Admission): Admission => (a === "rejected" ? "rejected" : "pending_review");
 
+/** 题型编码（插件契约 v1.1 的 item_type；platform.item.item_type，迁移 0093）：掌握的“稳定”门槛按它数题型；道法适配器只出简答 */
+export const ITEM_TYPE = "short_answer";
+
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
 export function registrationSql({ pack }: LoadedPack): string {
@@ -24,7 +27,7 @@ export function registrationSql({ pack }: LoadedPack): string {
     `textbook_version = ${lit(c.textbook_version)} AND subject = 'zhixing' AND content_version = ${lit(c.content_version)}`;
   const nodes = pack.nodes.map((n) => `(${lit(n.id)})`).join(",\n  ");
   const items = pack.items
-    .map((it) => `(${lit(it.id)}, ${lit(itemNodes(it)[0]!)}, ${lit(registeredAdmission(it.admission))}::platform.admission)`)
+    .map((it) => `(${lit(it.id)}, ${lit(itemNodes(it)[0]!)}, ${lit(registeredAdmission(it.admission))}::platform.admission, ${lit(ITEM_TYPE)})`)
     .join(",\n  ");
   return `-- 生成自 adapters/zhixing/content/pack.json（${pack.pack_name}@${pack.pack_version}；合成内容、非真题）
 -- ${pack.items.length} 道题、${pack.nodes.length} 个能力视图节点。以 starbuddy_learning 身份写入；只增不改；题目一律 pending_review。
@@ -42,11 +45,11 @@ SELECT 'zhixing', v.local_id, cv.id, v.local_id
   ${nodes}) AS v(local_id)
 ON CONFLICT (subject, local_id) DO NOTHING;
 
-INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission, admitted_at)
-SELECT 'zhixing', v.item_id, cv.id, v.skill_local_id, v.admission, NULL
+INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission, admitted_at, item_type)
+SELECT 'zhixing', v.item_id, cv.id, v.skill_local_id, v.admission, NULL, v.item_type::text
   FROM (SELECT id FROM platform.curriculum_version WHERE ${cvWhere} AND status = 'draft') cv,
        (VALUES
-  ${items}) AS v(item_id, skill_local_id, admission)
+  ${items}) AS v(item_id, skill_local_id, admission, item_type)
 ON CONFLICT (subject, item_id) DO NOTHING;
 
 COMMIT;

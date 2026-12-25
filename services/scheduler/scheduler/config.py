@@ -8,7 +8,8 @@
                                                                                                                      INSIGHT_LEARNING_URL（服务地址）、INSIGHT_LEARNING_TOKEN
   learning   learning · learning.jobs                            LEARNING_ENV / LEARNING_DATABASE_URL                LEARNING_MASTERY_CONFIG_*
   kge        learning · review_console                           REVIEW_CONSOLE_ENV / REVIEW_CONSOLE_KGE_DATABASE_URL （无）
-- 子命令按身份限定在本步范围内（判断生成 sync、admission-recompute、审核台 serve 等不在里面，spec“不做”）；
+- 子命令按身份限定在本步范围内（admission-recompute、审核台 serve 等不在里面，spec“不做”）；
+  判断生成 sync 由 specs/t3b-formal-mode-gaps 放行给 insight 身份（读 INSIGHT_POLICY）：按当前掌握行写判断账本，可见范围取签字策略与模板上限的交集；
   中圈指标静默重算 metrics 由 SIE-05（specs/sie05-silent-metrics）放行给 insight 身份，结果只写 agent 可见的指标判断；
   考试预测 predict 由 specs/sie-exam-predict-trigger 放行给 insight 身份（读 INSIGHT_SIE03），写考试判断与预测行（可见范围取签字配置与模板上限的交集）；
   考后对账 reconcile 由 specs/sie-exam-reconcile-trigger 放行给 insight 身份（读 INSIGHT_SIE03），写对账判断与对账卡（可见范围同上，卡片读者再取交集）；
@@ -82,7 +83,7 @@ IDENTITIES: Mapping[str, Identity] = {
     "scheduler": Identity("scheduler", "insight", "insight.scheduled", "SCHEDULER_ENV", "SCHEDULER_DATABASE_URL",
                           frozenset({"meter-expire", "meter-renew", "erasures", "freeze", "spot-check", "model-call-purge",
                                      "partition-ensure", "retention-purge"})),
-    "insight": Identity("insight", "insight", "insight.jobs", "INSIGHT_ENV", "INSIGHT_DATABASE_URL", frozenset({"sweep", "weekly", "metrics", "predict", "reconcile", "triggers", "disputes"}),
+    "insight": Identity("insight", "insight", "insight.jobs", "INSIGHT_ENV", "INSIGHT_DATABASE_URL", frozenset({"sync", "sweep", "weekly", "metrics", "predict", "reconcile", "triggers", "disputes"}),
                         extra_names=frozenset({"INSIGHT_POLICY", "INSIGHT_WEEKLY_POLICY", "INSIGHT_WEEKLY_CHECK", "INSIGHT_SIE03",
                                                "INSIGHT_LEARNING_URL", "INSIGHT_LEARNING_TOKEN"}),
                         # 学习服务地址（specs/profile-page-weekly-compile）：HTTP 服务地址，不是连接串；值由子命令按 learning_endpoint 核对

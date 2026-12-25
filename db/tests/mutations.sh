@@ -2149,6 +2149,13 @@ M+=(
   ["月度计划读时门槛：洞察服务可调"]="GRANT EXECUTE ON FUNCTION $MPN TO starbuddy_insight;"
 )
 
+# 题目登记的题型（0093，specs/t3b-formal-mode-gaps）：由 79zzi 发现（授权类的同时由 80 的快照发现）。DBMUT_FILTER=题型 只跑这一组
+M+=(
+  ["题型：不限编码"]="ALTER TABLE platform.item DROP CONSTRAINT item_type_known;"
+  ["题型：不许留空"]="ALTER TABLE platform.item DROP CONSTRAINT item_type_known, ADD CONSTRAINT item_type_known CHECK (item_type IS NOT NULL) NOT VALID;"
+  ["题型：学习服务可改"]="GRANT UPDATE (item_type) ON platform.item TO starbuddy_learning;"
+)
+
 # 并行执行（每个变异各起一个一次性 Postgres，互不影响）；DBMUT_JOBS 控制并发数，默认等于 CPU 核数
 JOBS="${DBMUT_JOBS:-$(nproc 2>/dev/null || echo 2)}"
 RES="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-dbmut.XXXXXX")"

@@ -68,7 +68,7 @@ def test_retest_due_times_equal_arrival_plus_interval():
 
 def test_retest_too_early_does_not_count():
     evs = normal_path()
-    early = ev(evs[1].recorded_at + HOUR, "fam-early", item_type="syn-proof", eid="syn-early")  # rung0 到期前
+    early = ev(evs[1].recorded_at + HOUR, "fam-early", item_type="short_answer", eid="syn-early")  # rung0 到期前
     rep = replay(evs[:2] + [early], UNIT, S, early.recorded_at)
     assert rep.result.state == "execute"
     assert ("syn-early", E.RETEST_TOO_EARLY) in rep.annotations
@@ -77,7 +77,7 @@ def test_retest_too_early_does_not_count():
 
 def test_forged_client_time_does_not_pass_interval():
     evs = normal_path()
-    forged = ev(evs[1].recorded_at + HOUR, "fam-forged", item_type="syn-proof", eid="syn-forged",
+    forged = ev(evs[1].recorded_at + HOUR, "fam-forged", item_type="short_answer", eid="syn-forged",
                 occurred_at=evs[1].recorded_at + 5 * DAY)
     rep = replay(evs[:2] + [forged], UNIT, S, forged.recorded_at)
     assert rep.result.state == "execute" and ("syn-forged", E.RETEST_TOO_EARLY) in rep.annotations
@@ -86,8 +86,8 @@ def test_forged_client_time_does_not_pass_interval():
 def test_retest_fail_then_other_item_correct_still_failed():
     evs = normal_path()
     t_fail = evs[1].recorded_at + 3 * HOUR
-    fail = ev(t_fail, "fam-f1", item_type="syn-proof", verdict="incorrect", eid="syn-fail")
-    retry = ev(t_fail + 10 * MIN, "fam-f2", item_type="syn-proof", eid="syn-retry")
+    fail = ev(t_fail, "fam-f1", item_type="short_answer", verdict="incorrect", eid="syn-fail")
+    retry = ev(t_fail + 10 * MIN, "fam-f2", item_type="short_answer", eid="syn-retry")
     rep = replay(evs[:2] + [fail, retry], UNIT, S, retry.recorded_at)
     assert [(o.rung, o.outcome, o.evidence_id) for o in rep.retests] == [("rung0", "failed", "syn-fail")]
     assert rep.result.state == "execute"
@@ -222,7 +222,7 @@ def test_transfer_requires_transfer_kind_evidence():
 
 
 def test_single_item_type_group_stops_at_execute():
-    evs = [with_(e, item_type="syn-solve") for e in normal_path()]
+    evs = [with_(e, item_type="fill_blank") for e in normal_path()]
     rep = replay(evs, UNIT, S, T0 + 14 * DAY)
     assert rep.result.state == "execute" and cond(rep, "stable.item_type_groups_min").met is False
 
@@ -412,7 +412,7 @@ def test_explain_codes_numbers_and_ids_only(scenario):
     evs = normal_path()
     cfg = S
     if scenario == "early":
-        evs = evs[:2] + [ev(evs[1].recorded_at + HOUR, "fam-early", item_type="syn-proof")]
+        evs = evs[:2] + [ev(evs[1].recorded_at + HOUR, "fam-early", item_type="short_answer")]
     elif scenario == "b_only":
         evs = _lit_path(evidence_level="B")
     elif scenario == "spam":

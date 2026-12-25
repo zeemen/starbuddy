@@ -93,9 +93,14 @@ test('试用剩余天数按上海自然日：跨 UTC 零点仍是同一天', () 
   assert.equal(shanghaiDaysBetween('2026-10-01T16:01:00Z', '2026-10-02T15:00:00Z'), 0);   // 同一个上海日
 });
 
-test('显示规则配置：仓库里的白名单为空（人登记前不显示任何判断陈述）；格式错误拒绝加载', () => {
+test('显示规则配置：白名单正好是默认模板里学生或家长可见、有文案的那几个；格式错误拒绝加载', () => {
   const c = loadShellConfig();
-  assert.equal(c.externalTemplates.size, 0);
+  // 与 deploy/signed-config/defaults/claim-templates.default.json 对齐（specs/t3b-formal-mode-gaps）：只给 Agent 看的、没有文案的不在里面
+  const tpl = (JSON.parse(readFileSync(new URL('../../../deploy/signed-config/defaults/claim-templates.default.json', import.meta.url), 'utf8')) as
+    { templates: { template_key: string; version: number; max_visibility: string[]; text_template: string | null }[] }).templates
+    .filter((t) => t.text_template !== null && t.max_visibility.some((v) => v !== 'agent')).map((t) => `${t.template_key}@${t.version}`);
+  assert.deepEqual([...c.externalTemplates].sort(), tpl.sort());
+  assert.ok(!c.externalTemplates.has('exam.prediction@1') && !c.externalTemplates.has('metric.middle_circle@1'));
   assert.ok(c.contentRationale.has('high_exam_weight') && c.studentRationale.has('retest_scheduled'));
   assert.equal(c.rest.continuousMinutes, 40);
   const dir = tmpdir();
@@ -120,14 +125,15 @@ test('显示规则配置：仓库里的白名单为空（人登记前不显示�
   assert.throws(bad((x) => { x.rationale_templates = { b: ['z.w@1'] }; }), '登记的模板必须在白名单里');
   assert.throws(bad((x) => { x.meter_defaults.curfew_start = '22'; }));
   assert.throws(bad((x) => { x.rest_reminder.single_instance = false; }), /已删除/, '计时已落库（0080），单实例声明不再接受');
-  // H5 星图 v1：两维模板表必须是白名单子集、互不相交；仓库里两张表为空（画像可见范围，由人登记）
+  // H5 星图 v1：两维模板表必须是白名单子集、互不相交
   assert.throws(bad((x) => { delete x.star_map; }));
   assert.throws(bad((x) => { x.star_map.mastery_templates = ['z.w@1']; }), '知识掌握模板必须在白名单里');
   assert.throws(bad((x) => { x.star_map.transfer_templates = ['x.y@1']; }), '同一模板不能两维都算');
   assert.throws(bad((x) => { x.star_map.transfer_templates = ['z.w@1']; }), '知识迁移模板必须在白名单里');
   assert.throws(bad((x) => { x.star_map.timeout_ms = 60_000; }));
-  assert.equal(c.starMap.masteryTemplates.size + c.starMap.transferTemplates.size, 0);
-  assert.equal(c.rationaleTemplates.size, 0, '仓库里的编码—模板映射为空（画像可见范围，由人登记）');
+  assert.deepEqual([[...c.starMap.masteryTemplates], [...c.starMap.transferTemplates]], [['math.node_mastery@1'], ['math.node_transfer@1']]);
+  // 现有模板只说做对过：可以当复测的理由，不能当“薄弱”的理由
+  assert.deepEqual([...c.rationaleTemplates.keys()].sort(), ['retest_due', 'retest_scheduled']);
   assert.equal(c.explain.concurrency, 4);
   assert.equal(c.explain.pageDeadlineMs, 3000);
 });

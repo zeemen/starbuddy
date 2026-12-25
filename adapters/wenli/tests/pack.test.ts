@@ -113,6 +113,9 @@ test("登记 SQL：只输出 SQL，题目一律 pending_review，只增不改；
   assert.ok(!/\bUPDATE\b|\bDELETE\b/.test(sql));
   assert.equal(registeredAdmission("admitted"), "pending_review");
   assert.equal(registeredAdmission("rejected"), "rejected");
-  for (const it of all) assert.ok(sql.includes(`('${it.id}', '${it.cell}'`));
+  for (const it of all) {
+    const t = !("type" in it) ? "NULL" : it.type === "fill" ? "'fill_blank'" : it.answer.length > 1 ? "'multi_choice'" : "'single_choice'";
+    assert.ok(sql.includes(`('${it.id}', '${it.cell}', '${registeredAdmission(it.admission)}'::platform.admission, ${t})`), it.id);
+  }
   for (const c of realPack.pack.cells) assert.ok(sql.includes(`('${c.id}')`));
 });
