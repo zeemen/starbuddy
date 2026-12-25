@@ -14,6 +14,7 @@ test('点点入口开关关：面板仍是占位、没有输入框；BFF 的入�
   await panel.locator('summary').click();
   await expect(panel).toContainText(DIANDIAN.placeholder);
   await expect(page.getByTestId('diandian-entry')).toHaveCount(0);
+  await expect(page.getByTestId('diandian-qa')).toHaveCount(0);  // 按钮式问答是另一个开关（STARBUDDY_DIANDIAN_QA），这套也关
   await expect(panel.locator('textarea, form, input')).toHaveCount(0);
   const s = await cookieSession(page);
   const r = await fetch(`${BFF}/bff/v0/students/${P1}/entry/intent`, {

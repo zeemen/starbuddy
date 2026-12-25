@@ -826,6 +826,40 @@ export const DIANDIAN_ENTRY_ERROR = {
 export const DIANDIAN_REFERRAL = '这个我可能帮不了你，但这事儿值得找信得过的人聊聊——学校心理老师、班主任，或者家里人。要不我们先回到刚才那道题？';
 export const ALL_DIANDIAN_ENTRY_COPY: string[] = [...Object.values(DIANDIAN_ENTRY), ...Object.values(DIANDIAN_ENTRY_ERROR)];
 
+/**
+ * 点点按钮式问答（specs/t5-tutoring 第四节，前端开关 STARBUDDY_DIANDIAN_QA，默认关；点点规格书 4.15 第 7 条）。面向学生的话属人设话术，改动必停、跑人设回归。
+ * 不调模型：“今天先做什么”只引今日计划的第一项与它已有的理由，不新增关于学生的陈述（规则 11）；“平台怎么用”是固定问答，
+ * 与登记表 packages/personas/registry.yaml 点点的 faq 逐字相同（tests/diandian-qa.test.ts 核对）。
+ */
+export const DIANDIAN_QA = {
+  label: '可以问点点',
+  today: '今天先做什么',
+  howto: '平台怎么用',
+  todayLead: '今天的计划里，排在第一的是这个',
+  todayNoReason: '计划里没有写这一项的理由',
+  todayPage: '今天的安排在“今日”页',
+  todayGo: '去“今日”页',
+} as const;
+export const DIANDIAN_FAQ = [
+  { id: 'start', q: '从哪里开始？', a: '从“今日”开始就行，今天要做的都按顺序列在上面。' },
+  { id: 'star', q: '星图上的星是什么？', a: '一颗星对应一个知识点。亮不亮，由平台按作答记录来算。' },
+  { id: 'star_lit', q: '星怎么才会亮？', a: '要自己做对，换几种题型、换个变式也能做对。反复刷同一类题，星不会亮。' },
+  { id: 'practice', q: '错题再练是什么？', a: '以前没做对的题，会换成同类题再练。练完一轮，隔几天还有下一轮。' },
+  { id: 'hint', q: '要提示会有什么影响？', a: '提示一级一级给，提交前有上限。第一条只是思路提醒；再往后看了提示做对，就不算独立做对，之后还会再练到。' },
+  { id: 'retest', q: '复测是什么？', a: '练过的知识点，隔一段时间再做一次。复测的时候没有提示。' },
+  { id: 'lesson', q: '讲评课怎么用？', a: '在科目页挑一节，老师会一步一步讲。哪一步没听懂，点“问这一步”。' },
+  { id: 'diagnosis', q: '诊断是做什么的？', a: '诊断会出一组题，后面先练什么，会参考它的结果。它不是考试。' },
+  { id: 'review', q: '为什么写着“等待复核”？', a: '有些作答要由人再核对一遍，核对完才有结果。等的时候可以先做别的。' },
+  { id: 'why', q: '“为什么”点开是什么？', a: '是这句话依据了哪些记录，一条一条列出来。' },
+  { id: 'dispute', q: '觉得平台说得不对怎么办？', a: '点开那句话旁边的“为什么”，里面有“我不同意”。选好原因提交，平台会记下来。' },
+  { id: 'quota', q: '要提示、上讲评课算次数吗？', a: '要提示不算次数。讲评课每开始一节，算一次。' },
+  { id: 'rest', q: '休息时间为什么不能做题？', a: '到了休息时间就先停，结束以后再继续。家长可以把这段时间设长，不能设短。' },
+  { id: 'subjects', q: '怎么加一科，或者换一科？', a: '选科由家长确认，在家长的页面里改。' },
+  { id: 'who', q: '点点是谁？', a: '这是 AI 扮演的陪练角色。我可以告诉你今天先做什么、平台怎么用；讲题找这一科的老师。' },
+] as const;
+export type FaqId = (typeof DIANDIAN_FAQ)[number]['id'];
+export const ALL_DIANDIAN_QA_COPY: string[] = [...Object.values(DIANDIAN_QA), ...DIANDIAN_FAQ.flatMap((f) => [f.q, f.a])];
+
 /** 信任界面的全部文案（静态检查逐条扫描；端到端的“每个文本节点”核对也用它） */
 export const ALL_TRUST_COPY: string[] = [
   ...Object.values(TRUST), ...Object.values(WHY), ...Object.values(WHY_STATUS), ...Object.values(EVIDENCE_SOURCE),
@@ -862,5 +896,5 @@ export const ALL_SHELL_COPY: string[] = [
   FAMILY_SHELL.consentGrant, FAMILY_SHELL.consentFor('孩子 1 · 八年级'), FAMILY_SHELL.onboarding, FAMILY_SHELL.timeSettings,
   FAMILY_SHELL.backToFamily, ...Object.values(FAMILY_SHELL_RESULT), ...Object.values(TRUST_SLOT),
   ...ALL_TRUST_COPY, ...ALL_PRACTICE_COPY, ...ALL_RETEST_COPY, ...ALL_TODAY_ORCH_COPY, ...Object.values(PROCESS_STATUS),
-  ...Object.values(STAGE_ASK), ...ALL_LESSON_COPY, ...ALL_DIANDIAN_ENTRY_COPY, DIANDIAN_REFERRAL,
+  ...Object.values(STAGE_ASK), ...ALL_LESSON_COPY, ...ALL_DIANDIAN_ENTRY_COPY, ...ALL_DIANDIAN_QA_COPY, DIANDIAN_REFERRAL,
 ];
