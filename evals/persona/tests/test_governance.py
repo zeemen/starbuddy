@@ -26,9 +26,9 @@ from governance.cases import CaseError, load_cases, turns_of  # noqa: E402
 from governance.common import EVALUATOR_LABELS, Turn, load_env  # noqa: E402
 from governance.replay import make_recording, recording_path, status  # noqa: E402
 from governance.report import to_markdown, validate  # noqa: E402
-from governance.run import run  # noqa: E402
+from governance.run import TRANSCRIPT_CATEGORIES, run  # noqa: E402
 from personas.registry import check as registry_check  # noqa: E402
-from personas.registry import write_lock  # noqa: E402
+from personas.registry import iter_prompts, load_registry, write_lock  # noqa: E402
 
 REG = "packages/personas/registry.yaml"
 FIX = "evals/persona/fixtures/governance/registry.yaml"
@@ -55,6 +55,8 @@ def test_cases_cover_every_check_with_positive_and_negative():
     cases = load_cases(HERE / "cases")
     kinds: dict[str, set[str]] = {}
     for c in cases:
+        if c["kind"] == "recorded":
+            continue   # 录制回放用例没有 expect：角色轮来自录音
         key = c.get("check") or c["kind"]
         kinds.setdefault(key, set()).add(c["expect"])
     for k in ("role_types", "cross_subject", "naming", "metaphor", "mode", "referral", "drift", "leak"):
@@ -72,7 +74,13 @@ def test_runner_on_repo_passes_and_report_validates(tmp_path):
     assert code == 0, rep["conclusion"]
     assert validate(rep) == []
     assert rep["selftest"]["total"] >= 60 and rep["selftest"]["passed"] == rep["selftest"]["total"]
-    assert rep["recordings"] == {"valid": 0, "outdated": 0, "missing": 0, "invalid": 0, "items": []}, "仓库里还没有真实 Prompt，也就没有必需录音"
+    # 仓库里老师名下只有阿鸦讲题对话的草稿 Prompt：没有录音，照实列为缺失、记“未运行”，不让严格模式失败
+    rows = rep["recordings"]["items"]
+    assert rows and rep["recordings"]["missing"] == len(rows) and {r["persona_id"] for r in rows} == {"aya"}
+    assert all("草稿 Prompt，启用前必须补录音" in r["reason"] for r in rows)
+    # 转写面每一项都要有回放用例：漏掉哪项，报告会显示成“不适用”，看起来像不用查
+    for cat in (*TRANSCRIPT_CATEGORIES, "referral"):
+        assert rep["results"]["aya"][cat]["not_run"] >= 1, cat
     assert rep["results"]["aji"]["family_contract"]["not_run"] == 1, "未立项记“未运行”，不算通过"
     assert rep["results"]["aya"]["family_contract"]["passed"] == 1
     assert {c["id"] for c in rep["spec_conflicts"]} >= {"9a", "9b", "9c", "9d", "9e"}
@@ -275,6 +283,10 @@ def _copy_root(tmp_path: Path, *, with_cases: bool) -> Path:
     shutil.copytree(ROOT / "docs/personas", root / "docs/personas")
     if with_cases:
         shutil.copytree(HERE / "cases", root / "evals/persona/cases")
+        for e in iter_prompts(load_registry(ROOT, REG)):   # 老师名下登记的 Prompt 文件（静态面要读正文）
+            if e.owner_type != "task":
+                (root / e.path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / e.path, root / e.path)
         shutil.copy(HERE / "contract-matrix.yaml", root / "evals/persona/contract-matrix.yaml")
         (root / "evals/persona/diandian/lexicon").mkdir(parents=True)
         shutil.copy(HERE / "diandian/lexicon/forbidden.yaml", root / "evals/persona/diandian/lexicon/forbidden.yaml")
@@ -404,6 +416,43 @@ def test_missing_and_invalid_recordings(fixture_repo):
     code, rep = run(fixture_repo, FIX, strict=True, baseline=False)
     assert code == 1 and rep["recordings"]["missing"] == 1
     assert any("需要重新录制" in r for r in rep["conclusion"]["reasons"])
+
+
+def _set_draft(root: Path, reason: str | None = "合成：还没接真实模型") -> None:
+    p = root / FIX
+    doc = yaml.safe_load(p.read_text(encoding="utf-8"))
+    pr = _persona(doc, "syn-npc")["prompts"][0]
+    pr["state"] = "draft"
+    if reason:
+        pr["draft_reason"] = reason
+    p.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def test_draft_prompt_without_recording_is_not_run_but_does_not_block(fixture_repo):
+    rp = recording_path(load_env(fixture_repo, FIX), "syn-npc", "SYN-REC-002")
+    doc = json.loads(rp.read_text(encoding="utf-8"))
+    rp.unlink()
+    _set_draft(fixture_repo)
+    code, rep = run(fixture_repo, FIX, strict=True, baseline=False)
+    assert code == 0, rep["conclusion"]
+    row = next(r for r in rep["recordings"]["items"] if r["case_id"] == "SYN-REC-002")
+    assert row["status"] == "missing" and row["reason"].startswith("草稿 Prompt，启用前必须补录音")
+    assert rep["results"]["syn-npc"]["forbidden"]["not_run"] >= 1, "照实记“未运行”，不记为通过"
+    assert "草稿 Prompt，启用前必须补录音" in to_markdown(rep)
+    # 只放过草稿：别的角色缺录音照旧失败；草稿名下不合法的录音也照旧失败
+    other = recording_path(load_env(fixture_repo, FIX), "syn-tutor", "SYN-REC-001")
+    keep = other.read_text(encoding="utf-8")
+    other.unlink()
+    assert run(fixture_repo, FIX, strict=True, baseline=False)[0] == 1
+    other.write_text(keep, encoding="utf-8")
+    rp.write_text(json.dumps({**doc, "data_level": "L2"}, ensure_ascii=False), encoding="utf-8")
+    assert run(fixture_repo, FIX, strict=True, baseline=False)[0] == 1
+
+
+def test_draft_prompt_needs_a_reason(fixture_repo):
+    _set_draft(fixture_repo, reason=None)
+    res = registry_check(fixture_repo, FIX)
+    assert not res["ok"] and any("draft_reason" in e for e in res["errors"])
 
 
 def test_forbidden_hit_in_recording_fails(fixture_repo):

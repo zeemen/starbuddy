@@ -209,6 +209,8 @@ python diandian/compare.py --candidates 清单.yaml --r2 [--revisions-dir diandi
 - `python -m governance lessons --draft <草稿>`（在 `evals/persona` 下，`specs/lesson-authoring-check` PR 2）：讲评课草稿（`aya-lesson-pack/1`）的人设自检，
   给人设审核人在批准之前跑；同一套转写与检查，输出同一口径（只列位置），有违规或结构不对退出码 1。`make eval-persona` 不读草稿，草稿不进报告与基线。
   录音缺失或过期：严格模式（`CONTRACT_STRICT=1`，CI）失败并提示“需要重新录制”；非严格打印“跳过（缺录音）”、报告记“未运行”（退出码 3）。
+  **例外**：角色名下的 Prompt 全是草稿（登记表 `state: draft`，要写 `draft_reason`）时，缺录音或过期照实列在报告里、记“未运行”，但不让严格模式失败；
+  不合法的录音照旧失败。草稿只用于还没接真实模型的 Prompt，对学生打开之前要补录音并改回 `active`（specs/t5-tutoring）。
   `ROLE` 只跑一个角色并跳过变异测试（persona-evaluator 子代理用）。
 - 报告：md 第一屏是前后对比表，列与 persona-evaluator 的七项一致（身份披露、禁语 A–G、转介话术、出场协议、星图话术、跨科静默、比喻隔离），
   可以直接贴进 PR 描述；“未运行”不记为通过；另列家族级七类、漂移、泄露、禁语命中（只列编号与位置）、判定来源占比、录音状态、规格冲突与扫描豁免。

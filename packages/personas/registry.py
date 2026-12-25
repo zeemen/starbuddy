@@ -34,6 +34,7 @@ LOCK_FORMAT = "persona-prompts-lock/1"
 PERSONA_TYPES = ("peer", "resident", "examiner", "scene")
 TYPES = PERSONA_TYPES + ("task",)
 STATUSES = ("active", "not_started")
+PROMPT_STATES = ("active", "draft")
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$")
 INTEGER = re.compile(r"^[1-9]\d*$")
 CODE_EXT = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
@@ -54,6 +55,8 @@ class PromptEntry:
     version_scheme: str = "semver"
     version_symbol: str | None = None
     template_symbol: str | None = None
+    # 草稿：还没接真实模型，做不了录音。缺录音只记“未运行”，不让严格模式失败；启用前必须改回 active 并补录音
+    draft: bool = False
 
 
 def load_registry(root: Path | str = REPO_ROOT, rel: str = REGISTRY_REL) -> dict[str, Any]:
@@ -80,7 +83,7 @@ def iter_prompts(reg: dict[str, Any]) -> list[PromptEntry]:
             out.append(PromptEntry(owner_id=str(oid), owner_type=str(otype), prompt_id=str(pr.get("prompt_id")), path=str(pr.get("path")),
                                    version=str(pr.get("prompt_version")), symbols=tuple(pr.get("symbols") or ()),
                                    version_scheme=str(pr.get("version_scheme") or "semver"), version_symbol=pr.get("version_symbol"),
-                                   template_symbol=pr.get("template_symbol")))
+                                   template_symbol=pr.get("template_symbol"), draft=pr.get("state") == "draft"))
     return out
 
 
@@ -121,6 +124,12 @@ def schema_problems(reg: dict[str, Any], root: Path, classes: tuple[str, ...]) -
     for t in reg.get("tasks") or []:
         if t.get("type") != "task":
             errs.append(f"{t.get('task_id')}: tasks 里的条目 type 必须是 task")
+    for owner in [*(reg.get("personas") or []), *(reg.get("tasks") or [])]:
+        for pr in owner.get("prompts") or []:
+            if pr.get("state", "active") not in PROMPT_STATES:
+                errs.append(f"{pr.get('prompt_id')}: state 必须是 {PROMPT_STATES} 之一")
+            if pr.get("state") == "draft" and not str(pr.get("draft_reason") or "").strip():
+                errs.append(f"{pr.get('prompt_id')}: 草稿 Prompt 要写 draft_reason（为什么还没有录音、什么时候补）")
     pids = [e.prompt_id for e in iter_prompts(reg)]
     for dup in sorted({i for i in pids if pids.count(i) > 1}):
         errs.append(f"prompt_id 重复：{dup}")

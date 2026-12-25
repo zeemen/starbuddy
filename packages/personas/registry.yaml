@@ -78,7 +78,20 @@ personas:
     spec_doc: docs/personas/阿鸦-规格书-V1.1.md
     spec_version: V1.1
     forbidden_classes: [A, B, C, D, E, "F:math"]
-    prompts: []   # 阿鸦适配器还没有 teach；实现时 Prompt 必须迁进这里才能被调用（implement-adapter 自检清单，后续冲刺）
+    prompts:   # 讲题对话（specs/t5-tutoring 第三节）；提示与讲评课取自内容包，不用 Prompt
+      - prompt_id: aya-chat
+        path: adapters/aya/src/core/chat-prompt.ts
+        symbols: [ROLE_RULES, HARD_LIMITS, OUTPUT_FORMAT, itemText, buildChatMessages]
+        prompt_version: 0.1.0
+        version_symbol: PROMPT_VERSION
+        template_symbol: PROMPT_TEMPLATE
+        state: draft
+        draft_reason: "还没接真实模型（2026-12-25 用户定“先不接模型”），做不了录音；接模型时（T5b）补录音并改回 active，之后才能对学生打开"
+    chat_lines:   # 讲题对话里固定的话（与 adapters/aya/src/core/chat-check.ts 的 CHAT_LINES 逐字相同，adapters/aya/tests/chat-check.test.ts 核对）
+      blocked: "这一步我换个问法。先把题目里的已知圈出来，再告诉我：你卡在哪一步？"
+      unavailable: "我这会儿接不上话。先看看给过的提示，或者把想到的第一步写下来。"
+      limit_before: "这道题先聊到这儿。把你现在的答案提交上去，再看结果。"
+      limit_after: "这道题先聊到这儿。换一道同类题，用刚才的方法走一遍。"
     address_terms: { diandian: 鸦老师 }   # 阿鸦 V1.1 第六章“称呼”：点点称阿鸦“鸦老师”
     catchphrases:
       - { text: "你现在是怎么想的", source: "阿鸦 V1.1 §3.2、§5.3 主句式" }

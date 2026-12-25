@@ -31,6 +31,7 @@ const TESTS = [
   "tests/lesson-check.test.ts",
   "tests/list-lessons.test.ts",
   "tests/lesson-quotes.test.ts",
+  "tests/chat-check.test.ts",
 ];
 const P = "src/methods/plan.ts";
 const V = "src/methods/variation.ts";
@@ -48,10 +49,40 @@ const LR = "src/pack/lesson-release.ts";
 const LL = "src/methods/list-lessons.ts";
 const LC = "src/pack/lesson-check.ts";
 const LQ = "src/pack/lesson-quotes.ts";
+const CC = "src/core/chat-check.ts";
+const CP = "src/core/chat-prompt.ts";
+const CL = "src/core/chat-lexicon.ts";
 
 type Edit = [file: string, from: string, to: string];
 // 名字 → 改动（原文必须恰好出现，替换第一处）
 const MUTATIONS: Record<string, Edit[]> = {
+  // ---------- 讲题对话（specs/t5-tutoring 第三节） ----------
+  "对话：提交前也把标准答案给模型": [[CP, "...(input.submitted ? { standard_answer", "...(true ? { standard_answer"]],
+  "对话：历史不截到最近 3 轮": [[CP, "input.history.slice(-2 * MAX_HISTORY_ROUNDS)", "input.history.slice()"]],
+  "对话：没有题面也组装": [[CP, "  if (itemText(input.item) === null) return \"no_stem\";\n", ""]],
+  "对话：不查长度": [[CC, "if (chars(reply) > MAX_REPLY_CHARS) return \"too_long\";", ""]],
+  "对话：问句后面还能接话": [[CC, "marks.length > 1 || (marks.length === 1 && !/[？?]\\s*$/.test(open))", "marks.length > 1"]],
+  "对话：提交前不查露答案": [[CC, "if (!input.submitted && revealsAnswer(", "if (input.submitted && revealsAnswer("]],
+  "对话：多个根只查全部出现": [[CC, "if (stated.some((rest) =>", "if (parts.length < 0 && stated.some((rest) =>"]],
+  "对话：不查中文数字": [[CC, "return want !== null && cnValueAppears(reply, want);", "return false;"]],
+  "对话：不查换写法的答案": [[CC, "if (v !== null && near(v, want)) return true;", "if (v !== null && near(v, want)) continue;"]],
+  "对话：不查选项字母": [[CC, "if ([...plain.matchAll(letters(keys))].some(", "if (plain === \"\" && [...plain.matchAll(letters(keys))].some("]],
+  "对话：不查按位置说的选项": [[CC, " || BY_POSITION.test(plain)) return true;", ") return true;"]],
+  "对话：不查算式": [[CC, "for (const m of reply.matchAll(ARITHMETIC)) {", "for (const m of \"\".matchAll(ARITHMETIC)) {"]],
+  "对话：题面里的式子本身是答案也遮掉": [[CC, " && stem.includes(c) && !answers.includes(c) ?", " && (stem.includes(c) || answers.length > 0) ?"]],
+  "对话：不查联系方式": [[CC, "if (OFF_PLATFORM.test(reply) || ", "if ("]],
+  "对话：不查正确选项的内容": [[CC, "if (chars(c) >= 2 && !stem.includes(c) && r.includes(c)) return true;", ""]],
+  "对话：不查选项里的数": [[CC, "return values.length > 0 && values.every(", "return values.length > 99 && values.every("]],
+  "对话：不查对错": [[CC, "if (judgesCorrectness(own)) return \"judges_correctness\";", ""]],
+  "对话：不查人设禁语": [[CC, "OFF_PLATFORM.test(reply) || firstHit(lexicon().persona, own) !== null", "OFF_PLATFORM.test(reply)"]],
+  "对话：不查禁用推断": [[CC, "firstHit(lexicon().inference, own) !== null || ", ""]],
+  "对话：引用不必逐字一致": [[CC, "if (q === \"\" || !sources.some((s) => s.includes(q)))", "if (q === \"\")"]],
+  "对话：说学生写了什么不用带原话": [[CC, "if (unsupportedStatement(reply, student)) return \"student_statement\";", ""]],
+  "对话：引题面也能当学生原话": [[CC, "if (!quotes.some((q) => q !== \"\" && student.some((t) => t.includes(q)))) return true;", "if (quotes.length === 0) return true;"]],
+  "对话：只剩一句引用也放行": [[CC, "< 4) return \"quote_mismatch\";", "< 0) return \"quote_mismatch\";"]],
+  "对话：模型报情绪信号时照常显示回复": [[CC, "if (o.signal === \"emotion\") return { kind: \"referral\" };", ""]],
+  "对话：多出的字段不拒": [[CC, "Object.keys(o).sort().join(\",\") !== \"reply,signal\" || ", ""]],
+  "对话：词表不做规范化": [[CL, "return rules.find((r) => r.re.test(text) || r.re.test(norm))?.id ?? null;", "void norm;\n  return rules.find((r) => r.re.test(text))?.id ?? null;"]],
   // ---------- plan ----------
   "复测按时刻降序（或按字符串）排": [[P, "retests.sort((a, b) => a.at - b.at ||", "retests.sort((a, b) => b.at - a.at ||"]],
   "时刻不按时区解析（把本地时间当 UTC）": [[S, "  const t = Date.parse(ts);", "  const t = Date.parse(`${ts.slice(0, 19)}Z`);"]],
@@ -250,7 +281,7 @@ function copyTree(): { root: string; dst: string } {
   for (const d of ["src", "tests"]) cpSync(join(HERE, d), join(dst, d), { recursive: true });
   for (const f of ["tsconfig.json", "package.json"]) cpSync(join(HERE, f), join(dst, f));
   for (const d of ["content", "conformance", "scripts", "node_modules"]) symlinkSync(join(HERE, d), join(dst, d));
-  for (const d of ["packages", "docs"]) symlinkSync(join(REPO, d), join(root, "repo", d));
+  for (const d of ["packages", "docs", "evals"]) symlinkSync(join(REPO, d), join(root, "repo", d));
   // 内容登记脚本已迁到 tools/content-register/（W13 T11）：复制进副本（不软链），它引用的内容包加载代码才是副本里改过的那份
   const reg = join(root, "repo/tools/content-register");
   mkdirSync(reg, { recursive: true });
