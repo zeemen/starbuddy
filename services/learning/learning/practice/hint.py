@@ -25,11 +25,10 @@ from ..lesson.service import DEFINITE, SUBJECTS as PERSONA
 from . import answer as A
 from . import queue as Q
 from . import store
-from .service import UUID_RE, PracticeService, err
+from .service import HINT_SUBJECTS, UUID_RE, PracticeService, err
 
 log = logging.getLogger("starbuddy.learning.practice")
 CONTRACT = "1.1.0"
-SUBJECTS = frozenset({"aya"})
 MAX_LEVEL = 3
 TIMEOUT = 5.0
 GIVEN, WITHHELD, NONE = "given", "withheld", "none"
@@ -73,7 +72,7 @@ async def _ask(svc: PracticeService, req: dict, item_ref: str, level: int) -> tu
 
 async def hint(svc: PracticeService, *, student: str, subject: str, ticket: object, level: object, key: object, usage_id: object) -> dict:
     svc.check_subject(student, subject)
-    if subject not in SUBJECTS:
+    if subject not in HINT_SUBJECTS:
         raise err(400, "SUBJECT_NOT_SUPPORTED", "hints are only available for aya")
     if not isinstance(level, int) or isinstance(level, bool) or not 0 <= level <= MAX_LEVEL:
         raise err(400, "INVALID_REQUEST", "level must be an integer between 0 and 3")

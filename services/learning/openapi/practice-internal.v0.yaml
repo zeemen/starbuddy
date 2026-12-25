@@ -260,6 +260,7 @@ components:
         status: { const: ready }
         entry_id: { type: string, format: uuid }
         round: { type: integer, minimum: 1 }
+        hints: { const: true, description: 这道题能要提示（只有数学；迁移 0094 已执行、题目登记了主能力点）；不能时不带这个键 }
         item_ref: { type: string, description: 只给 BFF；前端只要题面 }
         item:
           type: object

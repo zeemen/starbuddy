@@ -58,6 +58,10 @@ def iso(t: datetime | None) -> str | None:
     return None if t is None else t.astimezone(timezone.utc).isoformat()
 
 
+# 有提示阶梯的学科（specs/t5-tutoring 第二节第 1 条）：只有数学
+HINT_SUBJECTS = frozenset({"aya"})
+
+
 @dataclass
 class PracticeService:
     pool: asyncpg.Pool
@@ -116,6 +120,12 @@ class PracticeService:
     async def answer_hint_level(self, conn, student: str, subject: str, item_id: str, attempt_id: str) -> int:
         """作答要上报的提示等级（再练与复测共用）；提示表不在时没有给过提示，就是 0。"""
         return await store.answer_hint_level(conn, student, subject, item_id, attempt_id) if self.hints_ready else 0
+
+    async def hintable(self, subject: str, item_id: str) -> bool:
+        if not self.hints_ready or subject not in HINT_SUBJECTS:
+            return False
+        async with store.tx(self.pool) as conn:
+            return await store.item_skill(conn, subject, item_id) is not None
 
     async def snapshot(self, student: str, subject: str, now: datetime) -> store.Snapshot:
         async with store.tx(self.pool) as conn:
@@ -210,7 +220,9 @@ class PracticeService:
         self.stats["ticket_issued"] += 1
         return {"status": "ready", "entry_id": eid, "round": entry.round, "item_ref": c.item_ref, "item": dict(item_view),
                 "ticket": T.issue(self.ticket_secret, t), "expires_at": iso(T.expires_at(t, self.cfg.ticket_ttl_minutes)),
-                "same_family_only": tier.same_family_only}
+                "same_family_only": tier.same_family_only,
+                # 这道题能不能要提示：有提示阶梯的学科、迁移 0094 已执行、题目登记了主能力点；不能时不带这个键，前端不显示按钮
+                **({"hints": True} if await self.hintable(subject, c.item_id) else {})}
 
     async def pick(self, student: str, subject: str, snap: store.Snapshot, entry: Q.Entry, presenter: PracticePresenter,
                    target: AdapterTarget, *, require_new_family: bool = False) -> tuple[S.Candidate, dict, S.Tier] | dict:

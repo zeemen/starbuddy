@@ -32,7 +32,8 @@ async def ticket_of(api: Api, student: str) -> str:
     await api.grade(student, "SYNP-0001", "41")
     e = await due_entry(api, student)
     n = (await api.next(student, e["entry_id"])).json()
-    assert n["item_ref"] == "aya:SYNP-0003"
+    assert n["item_ref"] == "aya:SYNP-0003" and n.get("hints", False) is api.svc.hints_ready
+    _validator("NextReady").validate(n)
     return n["ticket"]
 
 
@@ -275,10 +276,21 @@ async def test_item_without_skill_node(api, ppools, student):
     async with admin.acquire() as c:
         await c.execute("UPDATE platform.item SET skill_local_id = NULL WHERE item_id = 'SYNP-0003'")
     try:
+        e = await due_entry(api, student)
+        assert "hints" not in (await api.next(student, e["entry_id"])).json()
         assert code(await api.hint(student, tok, 0), 422) == "CONTENT_NOT_REGISTERED"
     finally:
         async with admin.acquire() as c:
             await c.execute("UPDATE platform.item SET skill_local_id = 'K-SYNP-01' WHERE item_id = 'SYNP-0003'")
+
+
+async def test_only_math_is_hintable(api, monkeypatch, student):
+    assert await api.svc.hintable("aya", "SYNP-0003") is True
+
+    async def registered(*a, **kw):
+        return "K-SYNP-01"
+    monkeypatch.setattr(P, "item_skill", registered)
+    assert await api.svc.hintable("zhixing", "SYNP-0003") is False
 
 
 async def test_migration_missing_keeps_practice_working(ppools, plock, monkeypatch, student):

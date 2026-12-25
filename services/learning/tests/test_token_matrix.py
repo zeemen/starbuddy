@@ -41,6 +41,7 @@ GROUPS: dict[tuple[str, str], str] = {
     ("POST", "/internal/v1/practice/queue"): "bff_session",
     ("POST", "/internal/v1/practice/next"): "bff_session",
     ("POST", "/internal/v1/practice/answer"): "bff_session",
+    ("POST", "/internal/v1/practice/hint"): "bff_session",
     ("POST", "/internal/v1/retest/queue"): "bff_session",
     ("POST", "/internal/v1/retest/next"): "bff_session",
     ("POST", "/internal/v1/retest/answer"): "bff_session",

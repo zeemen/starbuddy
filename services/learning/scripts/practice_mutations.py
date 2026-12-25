@@ -246,7 +246,10 @@ HINT: dict[str, list[tuple[str, str, str]]] = {
     "作答之后还给提示": [(H, "        if submitted:", "        if False:")],
     "不看条目是否开着": [(H, "        await A.check_round_open(svc, t, student, subject, unit, now)\n", "")],
     "不核对票据属于谁": [(H, "    if t.student != student or t.subject != subject:", "    if False:")],
-    "不限学科": [(H, "    if subject not in SUBJECTS:", "    if False:")],
+    "不限学科": [(H, "    if subject not in HINT_SUBJECTS:", "    if False:")],
+    "取题不看表在不在": [(SV, "if not self.hints_ready or subject not in HINT_SUBJECTS:", "if subject not in HINT_SUBJECTS:")],
+    "取题不看学科": [(SV, "if not self.hints_ready or subject not in HINT_SUBJECTS:", "if not self.hints_ready:")],
+    "取题不看主能力点": [(SV, "return await store.item_skill(conn, subject, item_id) is not None", "return True")],
     "不拿单元锁": [(H, "    async with A.unit_lock(svc, A.lock_name(student, subject, unit)):", "    if True:")],
     "落库失败照给": [(H, "                await store.insert_hint(conn, student, subject, t.item_id, level, status == GIVEN)",
                 "                try:\n                    await store.insert_hint(conn, student, subject, t.item_id, level, status == GIVEN)\n"
