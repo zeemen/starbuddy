@@ -19,12 +19,13 @@ from .. import processing
 from ..diagnosis.api import _body, _keys
 from ..errors import IngestError
 from . import answer as answer_mod
+from . import hint as hint_mod
 
 log = logging.getLogger("starbuddy.learning.practice")
 
 
 def register(app: FastAPI, authorized: Callable[[Request], bool], state: dict) -> None:
-    # 库层处理判据（LT-06 决定记录（续）第 4 条）：三个接口都先问库（退出、删除、没有有效同意 → 404 STUDENT_NOT_FOUND）
+    # 库层处理判据（LT-06 决定记录（续）第 4 条）：四个接口都先问库（退出、删除、没有有效同意 → 404 STUDENT_NOT_FOUND）
     allowed = processing.gate(state)
 
     def svc():
@@ -78,6 +79,17 @@ def register(app: FastAPI, authorized: Callable[[Request], bool], state: dict) -
             await allowed(b["student_ref"])
             return 200, await svc().next(b["student_ref"], b["subject"], b["entry_id"]), None
         return await run("next", request, fn)
+
+    @app.post("/internal/v1/practice/hint")
+    async def hint(request: Request) -> JSONResponse:
+        async def fn():
+            b = await _body(request)
+            _keys(b, {"student_ref", "subject", "ticket", "level", "idempotency_key", "usage_id"})
+            strings(b, "student_ref", "subject", "ticket", "idempotency_key", "usage_id")
+            await allowed(b["student_ref"])
+            return 200, await hint_mod.hint(svc(), student=b["student_ref"], subject=b["subject"], ticket=b["ticket"], level=b["level"],
+                                            key=b["idempotency_key"], usage_id=b["usage_id"]), None
+        return await run("hint", request, fn)
 
     @app.post("/internal/v1/practice/answer")
     async def answer(request: Request) -> JSONResponse:

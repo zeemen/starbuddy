@@ -80,13 +80,14 @@ INSERT INTO kge.knowledge_node (map_version_id, id, level, parent_id, kind, name
   ('{PV}', '{N3}', 'node', 'MATH.SYP.T1', 'kp', '（合成）节点三', '{{apply}}');
 INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version, map_version_id)
   VALUES ('{CVP}', 'nanjing', 2027, 9, 'synp-2024', 'aya', '0.1.0', '{PV}');
+INSERT INTO platform.skill_node (subject, local_id, curriculum_version_id, label_code) VALUES ('aya', 'K-SYNP-01', '{CVP}', 'K-SYNP-01');
 """]
     for f in fams:
         sql.append(f"INSERT INTO kge.item_family (id, map_version_id, main_node_id, code) VALUES ('{fam_id[f]}', '{PV}', '{node_of[f]}', '{f}');")
     for iid, node, level, fam, adm, lic in ITEMS:
         ok = adm == "admitted"
-        sql.append(f"""INSERT INTO platform.item (subject, item_id, curriculum_version_id, admission, admitted_at, source_ref, source_type, license_status)
-  VALUES ('aya', '{iid}', '{CVP}', '{adm}', {"now()" if ok else "NULL"}, {"'SYN-SRC-PRACTICE'" if ok else "NULL"},
+        sql.append(f"""INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission, admitted_at, source_ref, source_type, license_status)
+  VALUES ('aya', '{iid}', '{CVP}', 'K-SYNP-01', '{adm}', {"now()" if ok else "NULL"}, {"'SYN-SRC-PRACTICE'" if ok else "NULL"},
           '{"self_authored" if ok else "unknown"}', '{"cleared" if ok else "unverified"}');""")
         sql.append(f"""INSERT INTO kge.item_tag (map_version_id, subject, item_id, main_node_id, node_ids, cognitive_level, family_id, source_kind,
                                  license_state, tag_review_status)
@@ -197,6 +198,8 @@ class Fakes:
         self.present_mode = "complete"     # PLT-12 present_item：complete / withheld
         self.present_requests: list[dict] = []
         self.diagnose_requests: list[dict] = []
+        self.hint_mode = "ladder"           # T5 再练提示（teach）：见 teach()
+        self.teach_requests: list[dict] = []
 
     def _count(self, name: str) -> None:
         self.calls[name] = self.calls.get(name, 0) + 1
@@ -274,6 +277,35 @@ class Fakes:
                                          "model_version": "algo:aya-present@0.1.0", "human_review_required": False,
                                          "semantics": "formal"})
 
+    def teach(self, body: dict) -> httpx.Response:
+        """T5 再练提示：照真实阿鸦的 teach(mode: hint) 应答（测试在 test_practice_hint.py）。"""
+        self._count("teach")
+        self.teach_requests.append(body)
+        assert body["mode"] == "hint" and body["answer_submitted"] is False
+        level, mode = body["allowed_hint_level"], self.hint_mode
+        if mode == "busy":
+            return httpx.Response(503, json={"code": "BUSY", "retryable": True})
+        if mode == "not_found":
+            return httpx.Response(404, json={"code": "ITEM_NOT_FOUND", "retryable": False})
+        used = min(level, 1) if mode == "short" else level              # short：这道题只有 0、1 两级
+        seg: dict = {"type": "text", "text": f"（合成）第 {used} 级提示"}
+        if mode == "withheld_1" and level == 1:                         # 第 1 级含标准答案：只指回题目
+            seg, used = {"type": "item_ref", "item_ref": body["item_ref"]}, 0
+        if mode == "over":
+            used = level + 1
+        if mode == "other_item":
+            seg, used = {"type": "item_ref", "item_ref": "aya:SYNP-0004"}, 0
+        if mode == "blank":
+            seg = {"type": "text", "text": "  "}
+        segs = [seg, seg] if mode == "two" else [seg]
+        if mode == "ref_with_level":
+            segs, used = [{"type": "item_ref", "item_ref": body["item_ref"]}], level
+        return httpx.Response(200, json={
+            "contract_version": "1.1.0", "result": {"segments": segs, "hint_level_used": used, "ai_disclosure_shown": False,
+                                                    "referral_triggered": False},
+            "evidence_ids": [], "confidence": 1, "source_version": "algo:aya-hint-ladder@0.1.0;items:syn-practice@0.0.1",
+            "model_version": "algo:aya-hint-ladder@0.1.0", "human_review_required": False, "semantics": "formal"})
+
     async def handler(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         if request.url.host == "knowledge.invalid":
@@ -285,6 +317,8 @@ class Fakes:
             return self.variation(body)
         if method == "present_item":
             return self.present(body)
+        if method == "teach":
+            return self.teach(body)
         if method == "diagnose":
             # 判分后的过程诊断（specs/zhixing-process-diagnose-trigger）：阿鸦不支持 process，照真实阿鸦回 422 MODE_NOT_SUPPORTED
             self._count("diagnose")
@@ -354,6 +388,12 @@ class Api:
                 "idempotency_key": key or str(uuid.uuid4()), "usage_id": usage or str(uuid.uuid4())}
         body.update(extra or {})
         return await self.c.post("/internal/v1/practice/answer", json=body)
+
+    async def hint(self, student, ticket, level, *, key=None, usage=None, subject="aya", extra=None):
+        body = {"student_ref": student, "subject": subject, "ticket": ticket, "level": level,
+                "idempotency_key": key or str(uuid.uuid4()), "usage_id": usage or str(uuid.uuid4())}
+        body.update(extra or {})
+        return await self.c.post("/internal/v1/practice/hint", json=body)
 
     async def grade(self, student, item, text, hint=0):
         """平台作答（不经再练）：learning-internal v1 的 grade（键盘通道；计量记录由 conftest 代建）。"""
@@ -1077,7 +1117,7 @@ def test_internal_openapi_matches_api_keys():
     src = (Path(__file__).resolve().parents[1] / "learning/practice/api.py").read_text(encoding="utf-8")
     routes = re.findall(r'@app\.post\("([^"]+)"\)(.*?)(?=@app\.|\Z)', src, re.S)
     assert {p for p, _ in routes} == set(doc["paths"]) == {"/internal/v1/practice/queue", "/internal/v1/practice/next",
-                                                           "/internal/v1/practice/answer"}
+                                                           "/internal/v1/practice/answer", "/internal/v1/practice/hint"}
     for path, body in routes:
         m = re.search(r"_keys\(b, (\{[^}]*\})(?:, (\{[^}]*\}))?\)", body)
         assert m, path

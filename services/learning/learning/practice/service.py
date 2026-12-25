@@ -75,6 +75,8 @@ class PracticeService:
     lock_pool: asyncpg.Pool | None = None
     # 讲评课目录（specs/lesson-catalog PR B；只用 by_item）：讲评课开着时由 app 接上，条目视图据此带讲这道原题的那节课；None = 不带
     lessons: Any = None
+    # 再练提示（specs/t5-tutoring 第二节）：迁移 0094 的表在不在，由 app 启动时查一次；不在时要提示回 501、作答照旧报 0
+    hints_ready: bool = False
 
     def __post_init__(self) -> None:
         if self.stats is None:
@@ -110,6 +112,10 @@ class PracticeService:
             raise err(400, "INVALID_REQUEST", "student_ref must be a lowercase UUID")
         if subject not in self.cfg.subjects_enabled:
             raise err(400, "SUBJECT_NOT_SUPPORTED", "practice is not enabled for this subject")
+
+    async def answer_hint_level(self, conn, student: str, subject: str, item_id: str, attempt_id: str) -> int:
+        """作答要上报的提示等级（再练与复测共用）；提示表不在时没有给过提示，就是 0。"""
+        return await store.answer_hint_level(conn, student, subject, item_id, attempt_id) if self.hints_ready else 0
 
     async def snapshot(self, student: str, subject: str, now: datetime) -> store.Snapshot:
         async with store.tx(self.pool) as conn:

@@ -9,6 +9,7 @@
   没有本机 Postgres 时退出码 3（Makefile 决定是否算失败）。
 - 题面来源（PLT-12，specs/present-item-contract）：learning/present_item.py 与开关（配置、create_app），不连库，
   跑 tests/test_present_item.py；再练里开关打开时的接线在“库上”一组。
+- 再练提示（specs/t5-tutoring 第二节）：learning/practice/hint.py、提示记录的读写、作答与复测的等级，跑 tests/test_practice_hint.py（库上）。
 """
 from __future__ import annotations
 
@@ -232,6 +233,45 @@ PRESENT: dict[str, list[tuple[str, str, str]]] = {
 }
 
 
+H, RV, RST = "learning/practice/hint.py", "learning/retest/service.py", "learning/retest/store.py"
+HINT_TESTS = ["tests/test_practice_hint.py"]
+HINT: dict[str, list[tuple[str, str, str]]] = {
+    "作答照旧固定报 0": [(AN, "content_version=cv, hint_level=hinted)", "content_version=cv, hint_level=0)")],
+    "没给出原文的也算看过": [(ST, "coalesce(max(h.hint_level) FILTER (WHERE h.given), 0)", "coalesce(max(h.hint_level), 0)")],
+    "旧提示一直算": [(ST, "SELECT max(a.recorded_at) FROM platform.attempt a", "SELECT NULL::timestamptz FROM platform.attempt a")],
+    "不分题目": [(ST, "WHERE {SINCE_LAST_ATTEMPT} AND h.item_id = $3", "WHERE {SINCE_LAST_ATTEMPT} AND $3::text IS NOT NULL")],
+    "同键重放重新算等级": [(ST, "    if own is not None:\n        return int(own[0] or 0)\n", "")],
+    "可以跳级": [(H, "        if level > asked + 1:", "        if False:")],
+    "上限放到第 4 级": [(H, "MAX_LEVEL = 3", "MAX_LEVEL = 4")],
+    "作答之后还给提示": [(H, "        if submitted:", "        if False:")],
+    "不看条目是否开着": [(H, "        await A.check_round_open(svc, t, student, subject, unit, now)\n", "")],
+    "不核对票据属于谁": [(H, "    if t.student != student or t.subject != subject:", "    if False:")],
+    "不限学科": [(H, "    if subject not in SUBJECTS:", "    if False:")],
+    "不拿单元锁": [(H, "    async with A.unit_lock(svc, A.lock_name(student, subject, unit)):", "    if True:")],
+    "落库失败照给": [(H, "                await store.insert_hint(conn, student, subject, t.item_id, level, status == GIVEN)",
+                "                try:\n                    await store.insert_hint(conn, student, subject, t.item_id, level, status == GIVEN)\n"
+                "                except Exception:\n                    pass")],
+    "不落库": [(H, "        if status != NONE and level > asked:", "        if False:")],
+    "重看也写行": [(H, "        if status != NONE and level > asked:", "        if status != NONE:")],
+    "没有这一级也记": [(H, "        if status != NONE and level > asked:", "        if level > asked:")],
+    "没给出也记成给出": [(H, "level, status == GIVEN)", "level, True)")],
+    "平台不核对结果": [(H, "        await verify_output(svc.pool, \"teach\", req, data)", "        pass")],
+    "低一级的原文照给": [(H, "return (GIVEN, seg[\"text\"]) if used == level else (NONE, None)", "return GIVEN, seg[\"text\"]")],
+    "多段取第一段": [(H, "    if len(segs) != 1:\n        return None\n", "")],
+    "空白原文照给": [(H, "or not seg[\"text\"].strip()", "")],
+    "题目引用不看等级": [(H, "seg[\"item_ref\"] == item_ref and used == 0", "seg[\"item_ref\"] == item_ref")],
+    "确定的拒绝当暂时失败": [(H, "        if e.status in DEFINITE and not e.retryable:", "        if False:")],
+    "暂时失败当没有提示": [(H, "        if e.status in DEFINITE and not e.retryable:", "        if True:")],
+    "表不在也去查": [(SV, "if self.hints_ready else 0", "if True else 0")],
+    "表不在照给": [(H, "    if not svc.hints_ready or subject not in svc.adapters:", "    if subject not in svc.adapters:")],
+    "日志带学生": [(H, '"subject": subject, "level": level', '"subject": subject, "student": student, "level": level')],
+    "复测照选看过提示的题": [(RST, "    if hints:\n", "    if False:\n")],
+    "复测把没给出的也排除": [(ST, "WHERE {SINCE_LAST_ATTEMPT} AND h.given\"", "WHERE {SINCE_LAST_ATTEMPT}\"")],
+    "复测固定报 0": [(RV, "content_version=cv, hint_level=hinted)", "content_version=cv, hint_level=0)")],
+    "复测按再练的作答 ID 认重放": [(RV, "t.item_id, K.attempt_id_for(key, t.anchor))\n", "t.item_id, PA.v4_shaped(f\"{key}|attempt\"))\n")],
+}
+
+
 def _copy(tmp: Path) -> Path:
     root = tmp / "repo"
     dst = root / "services" / "learning"
@@ -303,6 +343,9 @@ def main() -> int:
     if not (os.environ.get("PGBIN") or glob("/usr/lib/postgresql/*/bin/initdb")):
         print("practice-mutation（库上）：跳过（本机没有 Postgres 服务端）")
         return 3
+    rc = group("再练提示", HINT, HINT_TESTS, 4)
+    if rc:
+        return rc
     return group("库上", DB, DB_TESTS, 4)
 
 

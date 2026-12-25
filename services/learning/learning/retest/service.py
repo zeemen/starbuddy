@@ -55,7 +55,8 @@ class RetestService:
 
     async def snapshot(self, student: str, subject: str, now: datetime) -> RS.RetestSnapshot:
         async with P.tx(self.practice.pool) as conn:
-            return await RS.load(conn, student, subject, self.practice.cfg, now, with_estimates=self.cfg.followup_enabled)
+            return await RS.load(conn, student, subject, self.practice.cfg, now, with_estimates=self.cfg.followup_enabled,
+                                 hints=self.practice.hints_ready)
 
     def entries(self, subject: str, rs: RS.RetestSnapshot, now: datetime, *, capped: bool = True) -> list[K.Entry]:
         pc = self.practice.cfg
@@ -80,7 +81,8 @@ class RetestService:
         lessons = await self.practice.lesson_refs(subject)  # 网络调用放在事务之外
         now = self.clock()
         async with P.tx(self.practice.pool) as conn:
-            rs = await RS.load(conn, student, subject, self.practice.cfg, now, with_estimates=self.cfg.followup_enabled)
+            rs = await RS.load(conn, student, subject, self.practice.cfg, now, with_estimates=self.cfg.followup_enabled,
+                               hints=self.practice.hints_ready)
             entries = self.entries(subject, rs, now)
             cands, admission = await P.unit_candidates(conn, subject, rs.practice.map_id, {e.unit for e in entries})
         objective = self.practice.objective(subject)
@@ -191,18 +193,20 @@ class RetestService:
         answer = PA.validate_answer(dict(view), answer)
         unit = Q.Unit(t.node_id, t.cognitive_level)
         # 与再练同一把单元锁（同一个锁名）：同一单元的再练与复测作答互相串行
-        async with PA.unit_lock(svc, f"{student}|{subject}|{unit.node_id}|{unit.cognitive_level}"):
+        async with PA.unit_lock(svc, PA.lock_name(student, subject, unit)):
             if not PA._settled(await PA._key_state(svc, key), student):
                 if settled:
                     self.ticket_of(ticket, self.clock())          # 原先放过了过期票据，但那次已失败或租约已过期：按常规验票
                 await self._check_open(t, student, subject, unit, now)
             async with P.tx(svc.pool) as conn:
                 cv = await P.content_version(conn, subject, t.item_id)
+                # 出题时已避开看过提示的题；取题之后又在再练里看了同一道题的提示，就如实上报
+                hinted = await svc.answer_hint_level(conn, student, subject, t.item_id, K.attempt_id_for(key, t.anchor))
             if cv is None:
                 raise err(422, "CONTENT_NOT_REGISTERED", "item has no registered content version")
             body = PA.grade_envelope(student=student, subject=subject, item_id=t.item_id, answer=answer,
                                      occurred_at=datetime.fromtimestamp(t.issued_at, tz=timezone.utc), key=key, usage_id=usage_id,
-                                     rubric_version=rubric, content_version=cv)
+                                     rubric_version=rubric, content_version=cv, hint_level=hinted)
             # 用途由服务端按票据锚点（签名覆盖）写入，映射只在 tasks.PURPOSE 一处（签字前：衰减 → retest，其余 → practice）
             body["ingest"] = {"channel": INGEST_CHANNEL, "purpose": purpose}
             # 作答 ID 由幂等键与锚点派生：读时据此认出“用本任务票据作答的题”（自述验证与失误练习的题道数），重试不变

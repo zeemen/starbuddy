@@ -1,4 +1,4 @@
-"""再练的读取层（spec 第 1、2 节）。只读，不写任何表；每次读都在 starbuddy_learning 角色的事务里（learning.store.learning_tx）。
+"""再练的读取层（spec 第 1、2 节）。除再练提示记录（platform.practice_hint，见文件末尾）外不写任何表；每次读都在 starbuddy_learning 角色的事务里（learning.store.learning_tx）。
 
 - 作答：复用掌握读取层（mastery/store.load_rows、load_tags、map_row）：同一套作答 + 作答证据 + 当前判分 + 准入 + 打标口径，
   按作答时的地图版本解析打标，再经 ID 迁移映射到当前已发布版本（与掌握单元同粒度）；另读作答的输入通道（platform.attempt.channel）；
@@ -171,3 +171,46 @@ async def grade_key_student(conn, key: str) -> KeyState | None:
         """SELECT student_id::text, status, coalesce(lease_until > now(), false) FROM platform.ingest_request
             WHERE method = 'grade' AND idempotency_key = $1""", key)
     return None if r is None else KeyState(r[0], r[1], bool(r[2]))
+
+
+# ---------- 再练提示记录（迁移 0094，specs/t5-tutoring 第二节）：按学生 × 题目，不按票据 ----------
+HINTS_TABLE_SQL = "SELECT to_regclass('platform.practice_hint') IS NOT NULL"
+# 上次作答这道题（任何入口）之后的提示才算数：两边都是库里的时钟，且要提示与作答拿同一把单元锁，先后分明
+SINCE_LAST_ATTEMPT = """h.student_id = $1::uuid AND h.subject = $2::platform.subject
+  AND h.created_at > coalesce((SELECT max(a.recorded_at) FROM platform.attempt a
+                                WHERE a.student_id = h.student_id AND a.subject = h.subject AND a.item_id = h.item_id), '-infinity')"""
+
+
+async def item_skill(conn, subject: str, item_id: str) -> str | None:
+    """题目登记的主能力点（学科自己的坐标，teach 的 skill_node 要用；不是知识节点）。"""
+    return await conn.fetchval("SELECT skill_local_id::text FROM platform.item WHERE subject = $1::platform.subject AND item_id = $2",
+                               subject, item_id)
+
+
+async def hint_levels(conn, student: str, subject: str, item_id: str) -> tuple[int, int]:
+    """（要过的最高等级，没要过为 -1；给出过原文的最高等级，没有为 0）。"""
+    r = await conn.fetchrow(
+        f"""SELECT coalesce(max(h.hint_level), -1), coalesce(max(h.hint_level) FILTER (WHERE h.given), 0)
+              FROM platform.practice_hint h WHERE {SINCE_LAST_ATTEMPT} AND h.item_id = $3""", student, subject, item_id)
+    return int(r[0]), int(r[1])
+
+
+async def insert_hint(conn, student: str, subject: str, item_id: str, level: int, given: bool) -> None:
+    await conn.execute("INSERT INTO platform.practice_hint (student_id, subject, item_id, hint_level, given)"
+                       " VALUES ($1::uuid, $2::platform.subject, $3, $4, $5)", student, subject, item_id, level, given)
+
+
+async def answer_hint_level(conn, student: str, subject: str, item_id: str, attempt_id: str) -> int:
+    """作答要上报的 hint_level_used。这个作答键已经写过作答（同键重放）时用当时写下的等级：请求指纹不能因重试而变。"""
+    own = await conn.fetchrow(
+        "SELECT hint_level_used FROM platform.attempt WHERE student_id = $1::uuid AND subject = $2::platform.subject AND attempt_id = $3::uuid",
+        student, subject, attempt_id)
+    if own is not None:
+        return int(own[0] or 0)
+    return (await hint_levels(conn, student, subject, item_id))[1]
+
+
+async def hinted_items(conn, student: str, subject: str) -> frozenset[str]:
+    """给出过提示、之后还没作答的题：复测与验证题不选它们（要测独立完成）。"""
+    rows = await conn.fetch(f"SELECT DISTINCT h.item_id::text FROM platform.practice_hint h WHERE {SINCE_LAST_ATTEMPT} AND h.given", student, subject)
+    return frozenset(r[0] for r in rows)
