@@ -237,7 +237,7 @@ H, RV, RST = "learning/practice/hint.py", "learning/retest/service.py", "learnin
 HINT_TESTS = ["tests/test_practice_hint.py"]
 HINT: dict[str, list[tuple[str, str, str]]] = {
     "作答照旧固定报 0": [(AN, "content_version=cv, hint_level=hinted)", "content_version=cv, hint_level=0)")],
-    "没给出原文的也算看过": [(ST, "coalesce(max(h.hint_level) FILTER (WHERE h.given), 0)", "coalesce(max(h.hint_level), 0)")],
+    "没给出原文的也算看过": [(ST, "coalesce(max(h.hint_level) FILTER (WHERE h.shown), 0)", "coalesce(max(h.hint_level), 0)")],
     "旧提示一直算": [(ST, "SELECT max(a.recorded_at) FROM platform.attempt a", "SELECT NULL::timestamptz FROM platform.attempt a")],
     "不分题目": [(ST, "WHERE {SINCE_LAST_ATTEMPT} AND h.item_id = $3", "WHERE {SINCE_LAST_ATTEMPT} AND $3::text IS NOT NULL")],
     "同键重放重新算等级": [(ST, "    if own is not None:\n        return int(own[0] or 0)\n", "")],
@@ -269,7 +269,7 @@ HINT: dict[str, list[tuple[str, str, str]]] = {
     "表不在照给": [(H, "    if not svc.hints_ready or subject not in svc.adapters:", "    if subject not in svc.adapters:")],
     "日志带学生": [(H, '"subject": subject, "level": level', '"subject": subject, "student": student, "level": level')],
     "复测照选看过提示的题": [(RST, "    if hints:\n", "    if False:\n")],
-    "复测把没给出的也排除": [(ST, "WHERE {SINCE_LAST_ATTEMPT} AND h.given\"", "WHERE {SINCE_LAST_ATTEMPT}\"")],
+    "复测把没给出的也排除": [(ST, "WHERE {SINCE_LAST_ATTEMPT} AND h.shown\"", "WHERE {SINCE_LAST_ATTEMPT}\"")],
     "复测固定报 0": [(RV, "content_version=cv, hint_level=hinted)", "content_version=cv, hint_level=0)")],
     "复测按再练的作答 ID 认重放": [(RV, "t.item_id, K.attempt_id_for(key, t.anchor))\n", "t.item_id, PA.v4_shaped(f\"{key}|attempt\"))\n")],
 }

@@ -39,7 +39,7 @@ async def ticket_of(api: Api, student: str) -> str:
 
 async def rows(admin, student) -> list[tuple]:
     async with admin.acquire() as c:
-        return [tuple(r) for r in await c.fetch("""SELECT item_id::text, hint_level, given FROM platform.practice_hint
+        return [tuple(r) for r in await c.fetch("""SELECT item_id::text, hint_level, shown FROM platform.practice_hint
                                                      WHERE student_id = $1::uuid ORDER BY created_at, id""", student)]
 
 
@@ -334,10 +334,10 @@ async def rapi(ppools, plock):
             yield RApi(c, fakes, None)
 
 
-async def _see(admin, student: str, item: str, level: int, given: bool = True) -> None:
+async def _see(admin, student: str, item: str, level: int, shown: bool = True) -> None:
     async with admin.acquire() as c:
-        await c.execute("INSERT INTO platform.practice_hint (student_id, subject, item_id, hint_level, given) VALUES ($1::uuid, 'aya', $2, $3, $4)",
-                        student, item, level, given)
+        await c.execute("INSERT INTO platform.practice_hint (student_id, subject, item_id, hint_level, shown) VALUES ($1::uuid, 'aya', $2, $3, $4)",
+                        student, item, level, shown)
 
 
 async def test_retest_skips_hinted_items(rapi, ppools, student):
@@ -345,7 +345,7 @@ async def test_retest_skips_hinted_items(rapi, ppools, student):
     await reach_execute(rapi, student)
     e = await one_entry(rapi, student)
     first = (await rapi.next(student, e["entry_id"])).json()["item_ref"].split(":")[1]
-    await _see(admin, student, first, 1, given=False)                     # 没给出原文的不算看过
+    await _see(admin, student, first, 1, shown=False)                     # 没给出原文的不算看过
     assert (await rapi.next(student, e["entry_id"])).json()["item_ref"] == f"aya:{first}"
     await _see(admin, student, first, 2)
     second = (await rapi.next(student, e["entry_id"])).json()["item_ref"]

@@ -190,14 +190,14 @@ async def item_skill(conn, subject: str, item_id: str) -> str | None:
 async def hint_levels(conn, student: str, subject: str, item_id: str) -> tuple[int, int]:
     """（要过的最高等级，没要过为 -1；给出过原文的最高等级，没有为 0）。"""
     r = await conn.fetchrow(
-        f"""SELECT coalesce(max(h.hint_level), -1), coalesce(max(h.hint_level) FILTER (WHERE h.given), 0)
+        f"""SELECT coalesce(max(h.hint_level), -1), coalesce(max(h.hint_level) FILTER (WHERE h.shown), 0)
               FROM platform.practice_hint h WHERE {SINCE_LAST_ATTEMPT} AND h.item_id = $3""", student, subject, item_id)
     return int(r[0]), int(r[1])
 
 
-async def insert_hint(conn, student: str, subject: str, item_id: str, level: int, given: bool) -> None:
-    await conn.execute("INSERT INTO platform.practice_hint (student_id, subject, item_id, hint_level, given)"
-                       " VALUES ($1::uuid, $2::platform.subject, $3, $4, $5)", student, subject, item_id, level, given)
+async def insert_hint(conn, student: str, subject: str, item_id: str, level: int, shown: bool) -> None:
+    await conn.execute("INSERT INTO platform.practice_hint (student_id, subject, item_id, hint_level, shown)"
+                       " VALUES ($1::uuid, $2::platform.subject, $3, $4, $5)", student, subject, item_id, level, shown)
 
 
 async def answer_hint_level(conn, student: str, subject: str, item_id: str, attempt_id: str) -> int:
@@ -212,5 +212,5 @@ async def answer_hint_level(conn, student: str, subject: str, item_id: str, atte
 
 async def hinted_items(conn, student: str, subject: str) -> frozenset[str]:
     """给出过提示、之后还没作答的题：复测与验证题不选它们（要测独立完成）。"""
-    rows = await conn.fetch(f"SELECT DISTINCT h.item_id::text FROM platform.practice_hint h WHERE {SINCE_LAST_ATTEMPT} AND h.given", student, subject)
+    rows = await conn.fetch(f"SELECT DISTINCT h.item_id::text FROM platform.practice_hint h WHERE {SINCE_LAST_ATTEMPT} AND h.shown", student, subject)
     return frozenset(r[0] for r in rows)

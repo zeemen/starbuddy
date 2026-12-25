@@ -380,7 +380,7 @@ BEGIN
   PERFORM t.m_as('starbuddy_learning', NULL, format($f$UPDATE platform.lesson_session SET status = 'open' WHERE id = %L RETURNING 'ok'$f$,
       t.q_id(s, 'lesson')));
   -- 再练提示记录（0094）：学习服务写；不存文字，覆盖靠逐表计数
-  PERFORM t.m_as('starbuddy_learning', NULL, format($f$INSERT INTO platform.practice_hint (student_id, subject, item_id, hint_level, given)
+  PERFORM t.m_as('starbuddy_learning', NULL, format($f$INSERT INTO platform.practice_hint (student_id, subject, item_id, hint_level, shown)
       SELECT %L, a.subject, a.item_id, 1, true FROM platform.attempt a WHERE a.student_id = %L LIMIT 1 RETURNING 'ok'$f$, s, s));
   -- 内部测试反馈与退出测试（0059，LT-06）：学生本人一条（学生自述）、家长一条（家长观察），文本都带该学生的内容标记，经 BFF 身份写；
   -- 随后家长发起退出测试（撤回同意、作废学生会话、写退出记录；退出记录是豁免表，已有数据保留到删除执行）
