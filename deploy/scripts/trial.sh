@@ -5,6 +5,7 @@
 #   bash deploy/scripts/trial.sh accounts      列出合成账号
 #   bash deploy/scripts/trial.sh down          停掉并清空全部数据
 # up 加 --no-build 用已有镜像。令牌每次随机生成，不落盘。
+# 云上试用机不直接用本脚本：deploy/scripts/trial-cloud.sh 经 TRIAL_OVERLAY、TRIAL_URL 调它，多叠加一层带口令的 HTTPS 入口。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 export STARBUDDY_REGISTRY="${STARBUDDY_REGISTRY:-starbuddy-local}" STARBUDDY_IMAGE_TAG="${STARBUDDY_IMAGE_TAG:-trial}" STARBUDDY_IMAGE_ENV=test STARBUDDY_DEV_PAGES=1
@@ -15,18 +16,11 @@ export POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:16-bookworm@sha256:13549a9e842
 VARS=(LEARNING_SERVICE_TOKEN LEARNING_SESSION_TOKEN AYA_ADAPTER_SERVICE_TOKEN ZHIXING_ADAPTER_SERVICE_TOKEN WENLI_ADAPTER_SERVICE_TOKEN KNOWLEDGE_TOKEN_LEARNING
   LEARNING_INSIGHT_CLIENT_TOKEN LEARNING_PRACTICE_TICKET_SECRET LEARNING_LESSON_TICKET_SECRET INSIGHT_TOKEN_BFF)
 for v in "${VARS[@]}"; do export "$v=syn-$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"; done
-C=(docker compose -p starbuddy-trial -f "$ROOT/deploy/compose/local-test.yaml" -f "$ROOT/deploy/compose/trial.yaml")
-accounts() { cat <<'T'
-合成账号（全部是虚构的；页面上点“获取验证码”后运行 trial.sh code 取码）
-  +99900000101  星图与登录：两个孩子
-  +99900000105  数学诊断
-  +99900000106  今日计划、科目、额度、周报（三个孩子）
-  +99900000107  星图 v1（有点亮的星）
-  +99900000108  首份报告（家长登录后打开 http://127.0.0.1:3000/dev/first-report/5c000000-0000-4000-8000-0000000000c1）
-  +99900000109  错题再练、复测、讲评课
-  +99900000110  升学目标
-  +99900000111  月度计划
-T
+FILES="local-test.yaml trial.yaml${TRIAL_OVERLAY:+ $TRIAL_OVERLAY}" URL="${TRIAL_URL:-http://127.0.0.1:3000}"
+C=(docker compose -p starbuddy-trial); for f in $FILES; do C+=(-f "$ROOT/deploy/compose/$f"); done
+accounts() {
+  echo "合成账号（全部是虚构的；页面上点“获取验证码”后运行 trial.sh code 取码）"
+  awk -F'\t' -v u="$URL" '{ print "  " $1 "  " $2 ($3 ? "：" u $3 : "") }' "$ROOT/deploy/compose/trial-accounts.tsv"
 }
 case "${1:-}" in
   up)
@@ -45,10 +39,10 @@ case "${1:-}" in
     "${C[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
     "${C[@]}" up -d --wait --wait-timeout 300 db knowledge learning adapter-aya adapter-zhixing adapter-wenli insight review-console bff web gateway \
       || { "${C[@]}" ps; "${C[@]}" logs --tail 20; echo "trial: 没有全部启动"; exit 1; }
-    SB_COMPOSE_PROJECT=starbuddy-trial SB_COMPOSE_FILES="local-test.yaml trial.yaml" bash "$ROOT/deploy/compose/local-init/seed-synthetic.sh" all
+    SB_COMPOSE_PROJECT=starbuddy-trial SB_COMPOSE_FILES="$FILES" bash "$ROOT/deploy/compose/local-init/seed-synthetic.sh" all
     "${C[@]}" exec -T -e PGOPTIONS='-c starbuddy.allow_synthetic_seed=on' db psql -X -q -v ON_ERROR_STOP=1 -U postgres -d starbuddy_test_local \
       -f /repo/db/seeds/dev/trial-synthetic.sql
-    accounts; echo; echo "已就绪：打开 http://127.0.0.1:3000/login" ;;
+    accounts; echo; echo "已就绪：打开 $URL/login" ;;
   code)
     "${C[@]}" exec -T bff node -e '
       const l = require("node:fs").readFileSync("/var/lib/starbuddy/audit/sms-capture.jsonl", "utf8").trim().split("\n").map(JSON.parse)

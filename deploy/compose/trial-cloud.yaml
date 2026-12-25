@@ -1,0 +1,37 @@
+# 云上试用机（specs/t4-cloud-trial）：再叠加在 trial.yaml 上，由 deploy/scripts/trial-cloud.sh 起停。
+# 与本机试用的差别只有四点：① 入口换成 HTTPS + 访问口令（trial-cloud/gateway.mjs），发布到 443；
+# ② 数据库放在数据卷里，机器重启不丢（down -v 才清空）；③ 验证码在入口的“试用账号”页显示；
+# ④ 前端与 BFF 采用入口给的客户端地址，按来源限流才分得开。
+# 仍是 test 模式、全部合成数据，不接模型、短信与任何外部服务；不得放真实学生数据。安全组只放行试用者的地址。
+services:
+  db:
+    ports: !override ["443:3443"]
+    tmpfs: !override ["/var/run/postgresql:size=1m"]
+    volumes: ["trial-db:/var/lib/postgresql/data"]
+
+  # 取码、验码按来源地址限流：入口用真实客户端地址覆盖 X-Real-IP，所以可信；不设的话全部试用者共用一份额度
+  web:
+    environment: {WEB_TRUST_CLIENT_IP: "1"}
+
+  bff:
+    environment: {BFF_TRUST_CLIENT_IP: "1"}
+
+  gateway:
+    restart: on-failure # 入口进程意外退出时自己拉起；其余服务由开机单元按依赖顺序启动
+    mem_limit: 512m # 被大量连接占满时只重启入口，不拖垮数据库
+    entrypoint: ["node", "/srv/trial/gateway.mjs"]
+    volumes:
+      - ./trial-cloud/gateway.mjs:/srv/trial/gateway.mjs:ro
+      - ./trial-accounts.tsv:/srv/trial/accounts.tsv:ro
+      - ./.trial-tls:/srv/trial/tls:ro
+      - bff-audit:/srv/trial/audit:ro
+    environment:
+      TRIAL_HOST: ${TRIAL_HOST:?公网地址}
+      TRIAL_PASSWORD: ${TRIAL_PASSWORD:?访问口令}
+      TRIAL_CERT_FILE: /srv/trial/tls/cert.pem
+      TRIAL_KEY_FILE: /srv/trial/tls/key.pem
+      TRIAL_ACCOUNTS_FILE: /srv/trial/accounts.tsv
+      TRIAL_CODES_FILE: /srv/trial/audit/sms-capture.jsonl
+
+volumes:
+  trial-db: {}

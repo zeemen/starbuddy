@@ -50,7 +50,9 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
   done
   env "${envs[@]}" docker compose -f deploy/compose/local-test.yaml -f deploy/compose/trial.yaml config -q \
     || { echo "deploy-check: 失败（试用环境叠加配置结构校验）"; exit 1; }
-  echo "deploy-check: compose 结构校验通过（3 份）"
+  env "${envs[@]}" TRIAL_HOST=192.0.2.1 TRIAL_PASSWORD=syn-placeholder docker compose -f deploy/compose/local-test.yaml -f deploy/compose/trial.yaml \
+    -f deploy/compose/trial-cloud.yaml config -q || { echo "deploy-check: 失败（云上试用叠加配置结构校验）"; exit 1; }
+  echo "deploy-check: compose 结构校验通过（4 份）"
 else
   skip "compose 结构校验（没有 docker compose 命令行）"
 fi
