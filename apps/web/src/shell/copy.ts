@@ -553,6 +553,34 @@ export const PRACTICE = {
   hintFailed: '提示暂时拿不到，可以先自己试试',
 } as const;
 
+/**
+ * 讲题对话（specs/t5-tutoring 第三节；目前只有数学阿鸦）。老师的话由模型写、阿鸦适配器检查，这里只有页面文字。
+ * disclosure 是登记表里阿鸦的身份披露原文；limitBefore、limitAfter 是阿鸦登记过的两句到上限的话（tests/practice.test.ts 逐字核对）
+ */
+export const PRACTICE_CHAT = {
+  heading: '和阿鸦聊这道题',
+  disclosure: '我是 AI 扮演的数学教练',
+  cost: '老师每回一句，用 1 分钟 AI 时长。',
+  counts: '聊过之后做对，不算独立做对。',
+  me: '我',
+  tutor: '阿鸦',
+  label: '卡在哪一步？写给阿鸦',
+  send: '发给阿鸦',
+  resend: '原样再发一次',
+  remaining: '还能说的句数',
+  waiting: '阿鸦正在想',
+  limitBefore: '这道题先聊到这儿。把你现在的答案提交上去，再看结果。',
+  limitAfter: '这道题先聊到这儿。换一道同类题，用刚才的方法走一遍。',
+} as const;
+/** 对话的失败提示（src/practice/view.ts 的 ChatError） */
+export const PRACTICE_CHAT_ERROR = {
+  retry: '没收到回话，过一会儿原样再发一次',
+  quota: '现在没有可用的 AI 时长，先自己试试',
+  hint_first: '先把上面的提示看完，再来聊',
+  broken: '这段对话接不上了，换一道题可以重新聊',
+  unavailable: '这道题现在聊不了，先自己试试',
+} as const;
+
 /** 条目来源（wrong / hint_followup → 来源）：只说来自哪里，不说对错（待人确认：是否算关于学生的陈述） */
 export const PRACTICE_SOURCE: Record<string, string> = { wrong: '来自以前的作答', hint_followup: '来自看过提示的题' };
 /** 题目的认知层次（描述题目，不描述学生） */
@@ -607,6 +635,7 @@ export const PRACTICE_ERROR: Record<string, string> = {
 export const ALL_PRACTICE_COPY: string[] = [
   ...Object.values(PRACTICE), ...Object.values(PRACTICE_SOURCE), ...Object.values(PRACTICE_LEVEL), ...Object.values(PRACTICE_STATUS),
   ...Object.values(PRACTICE_VERDICT), ...Object.values(PRACTICE_AFTER), ...Object.values(PRACTICE_PENDING_REVIEW_WAIT), ...Object.values(PRACTICE_ERROR),
+  ...Object.values(PRACTICE_CHAT), ...Object.values(PRACTICE_CHAT_ERROR),
 ];
 
 /**

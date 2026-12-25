@@ -9,8 +9,10 @@ import { RichRuns } from '../shell/RichItem.tsx';
 import { hintPracticeAction } from './actions.ts';
 import { stopsItem, type HintView, type UiError } from './view.ts';
 
-export function HintLadder({ csrf, student, subject, ticket, disabled, onStop }: {
+export function HintLadder({ csrf, student, subject, ticket, disabled, onStop, onEnd }: {
   csrf: string; student: string; subject: string; ticket: string; disabled: boolean; onStop: (e: UiError) => void;
+  /** 这道题没有下一级提示了：讲题对话从这时起才开放 */
+  onEnd: () => void;
 }) {
   const heading = useId();
   const [seen, setSeen] = useState<HintView[]>([]);
@@ -26,7 +28,10 @@ export function HintLadder({ csrf, student, subject, ticket, disabled, onStop }:
     setFailed(false);
     try {
       const r = await hintPracticeAction(csrf, student, subject, ticket, level);
-      if (r.kind === 'hint') setSeen((s) => [...s, r.hint]);
+      if (r.kind === 'hint') {
+        setSeen((s) => [...s, r.hint]);
+        if (r.hint.next === null) onEnd();
+      }
       else if (stopsItem(r.error)) onStop(r.error);
       else setFailed(true);
     } finally {

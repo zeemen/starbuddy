@@ -1,6 +1,6 @@
 // 端到端用的合成学习服务桩（specs/practice-loop-stage1 PR 4：错题再练学生端页面，e2e/practice.spec.ts）：只在 scripts/e2e.sh 的一次性环境里起，
 // 只监听 127.0.0.1，只认 BFF 的服务间令牌（会话令牌 FAKE_LEARNING_TOKEN、写入令牌 FAKE_LEARNING_WRITE_TOKEN，PLT-24；每次随机生成、只经环境变量传）。
-// 只实现错题再练的三个内部接口（services/learning/openapi/practice-internal.v0.yaml）：queue、next、answer，按该文件的响应形状返回；
+// 只实现错题再练的五个内部接口（services/learning/openapi/practice-internal.v0.yaml）：queue、next、hint、chat、answer，按该文件的响应形状返回；
 // 另实现复测与验证题的内部接口（retest-internal.v0.yaml，specs/retest-delivery-kge05：queue、next、answer 与只读的 check、replay，
 // 剧本见文件后部）与今日计划跨科编排的只读接口（today-internal.v0.yaml，PLT-11：/internal/v1/today，剧本见文件后部）；
 // 另实现讲评课的三个内部接口（lesson-internal.v0.yaml，specs/stage-lesson-session ③b-5：open、ask；specs/lesson-catalog PR D：catalog，剧本见文件后部）；
@@ -17,6 +17,7 @@
 //   E9 due：取题 501（BFF 503 PRACTICE_UNAVAILABLE）    E10 due：取题 200 unavailable（all_excluded）
 //   E11 due 填空：同一个键前 4 次作答 503（BFF 自己重试 3 次后回 UPSTREAM_UNAVAILABLE），第 5 次起判错 → waiting；
 //       同一个键换了作答 409 IDEMPOTENCY_CONFLICT（页面再提交必须原样发首次作答）
+//   E12（10c）due 单选、不进列表：一级提示、可以讲题对话；B 判对，其余判错
 // 学生 P2（宵禁 09:00–06:00）、P3（没有权益）各一个 due 单选条目：BFF 在调桩之前就回 402，所以桩的作答剧本只是兜底。
 // 道法简答进再练（specs/zhixing-practice-subjective PR 3，学生 P1，zhixing）：
 //   ED1 due 简答（max_length 300）：作答后判分待复核（verdict needs_review、pending_review），条目变 waiting / pending_review
@@ -60,7 +61,11 @@ interface Entry {
   play: { format?: Format; correct?: string[]; next?: 'ready' | 'unavailable' | 'error501'; nextReason?: string;
           answer?: 'grade' | 'pending' | 'not_due' | 'flaky' | 'review'; ttlMs?: number;
           /** 再练提示（specs/t5-tutoring）：按级给原文；null = 这一级含答案、没有给；数组之后的级别 = 没有更多提示。不设 = 这道题不能要提示 */
-          hints?: (string | null)[] };
+          hints?: (string | null)[];
+          /** 讲题对话（specs/t5-tutoring 第三节）：看完提示才能聊；回话按学生那句话里的记号走（见 chat） */
+          chat?: true;
+          /** 不进列表：只能按条目编号打开（列表的行数与视觉基线不受影响） */
+          unlisted?: true };
 }
 /** 道法简答的合成题面（材料与设问两段，字数上限 300） */
 const ZX_TEXT_ITEM = (node: string) => ({ format: 'text', stem: `【合成材料】${node} 的一段合成材料。\n【合成设问】结合材料，说说你的看法。`, max_length: 300 });
@@ -91,6 +96,7 @@ const STATE: Record<string, Entry[]> = {
     entry('109', 'MATH.SYN.P1.N9', 'due', { next: 'error501' }),
     entry('10a', 'MATH.SYN.P1.NA', 'due', { next: 'unavailable', nextReason: 'all_excluded' }),
     entry('10b', 'MATH.SYN.P1.NB', 'due', { format: 'fill', correct: ['42'], next: 'ready', answer: 'flaky' }),
+    entry('10c', 'MATH.SYN.P1.NC', 'due', { format: 'single', correct: ['B'], next: 'ready', answer: 'grade', hints: HINTS.slice(0, 1), chat: true, unlisted: true }),
   ],
   [P2]: [entry('201', 'MATH.SYN.P2.N1', 'due', { format: 'single', correct: ['B'], next: 'ready', answer: 'grade' })],
   [P3]: [entry('301', 'MATH.SYN.P3.N1', 'due', { format: 'single', correct: ['B'], next: 'ready', answer: 'grade' })],
@@ -152,7 +158,7 @@ const entriesOf = (b: Record<string, unknown>): Entry[] =>
 
 function queue(b: Record<string, unknown>) {
   if (!exact(b, ['student_ref', 'subject'])) return problem(400, 'INVALID_REQUEST');
-  return subjectCheck(b) ?? { status: 200, body: { subject: b['subject'], entries: entriesOf(b).map(wire) } };
+  return subjectCheck(b) ?? { status: 200, body: { subject: b['subject'], entries: entriesOf(b).filter((e) => !e.play.unlisted).map(wire) } };
 }
 
 function next(b: Record<string, unknown>) {
@@ -174,7 +180,7 @@ function next(b: Record<string, unknown>) {
       status: 'ready', entry_id: e.entry_id, round: e.round, item_ref: `aya:item-SYN-${e.entry_id.slice(-3)}-var`,
       item: format === 'text' ? ZX_TEXT_ITEM(e.node_id)
         : { format, stem: `【合成题面】${e.node_id} 的一道同类占位题`, ...(format === 'fill' ? {} : { options: OPTIONS }) },
-      ticket, expires_at: new Date(expiresAt).toISOString(), same_family_only: false, ...(e.play.hints ? { hints: true } : {}),
+      ticket, expires_at: new Date(expiresAt).toISOString(), same_family_only: false, ...(e.play.hints ? { hints: true } : {}), ...(e.play.chat ? { chat: true } : {}),
     },
   };
 }
@@ -193,10 +199,46 @@ function hint(b: Record<string, unknown>) {
   if (!hints) return problem(501, 'HINT_UNAVAILABLE');
   const seen = `${t.student}:${t.entry}`;
   if (level > (HINTED.get(seen) ?? -1) + 1) return problem(409, 'HINT_SKIPPED');
+  if (level + 1 >= hints.length) HINTS_DONE.add(seen);
   if (level >= hints.length) return { status: 200, body: { status: 'none', level, next_level: null } };
   HINTED.set(seen, Math.max(level, HINTED.get(seen) ?? -1));
   const text = hints[level]!;
   return { status: 200, body: { status: text === null ? 'withheld' : 'given', level, next_level: level < 3 ? level + 1 : null, ...(text === null ? {} : { text }) } };
+}
+
+/** 问到“没有更多提示”的票据：真实服务看库里的等级，桩按学生 × 条目记 */
+const HINTS_DONE = new Set<string>();
+const CHAT_FLAKY = new Map<string, number>();
+/** 同 E11：BFF 自己先重试 3 次，再回 UPSTREAM_UNAVAILABLE */
+const CHAT_DROPS = 4;
+/**
+ * 讲题对话的一轮。记号：SYN-BLOCK 回话没过检查；SYN-FEEL 转介；SYN-DROP 同一个键先 503，页面原样再发才回；其余回第几轮（按带来的历史数，
+ * 端到端借此核对历史确实一轮一轮带了回来）
+ */
+function chat(b: Record<string, unknown>) {
+  if (!exact(b, ['student_ref', 'subject', 'ticket', 'answer_key', 'message', 'history', 'idempotency_key', 'usage_id'])) return problem(400, 'INVALID_REQUEST');
+  const bad = subjectCheck(b);
+  if (bad) return bad;
+  const t = typeof b['ticket'] === 'string' ? TICKETS.get(b['ticket']) : undefined;
+  if (!t || t.student !== b['student_ref'] || t.subject !== b['subject']) return problem(403, 'TICKET_INVALID');
+  if (!entriesOf(b).find((x) => x.entry_id === t.entry)?.play.chat) return problem(501, 'CHAT_UNAVAILABLE');
+  const done = KEYS.get(String(b['answer_key']));
+  if (done) {
+    if ((done.body as { verdict?: string }).verdict !== 'incorrect') return problem(409, 'CHAT_NOT_ALLOWED');
+  } else if (!HINTS_DONE.has(`${t.student}:${t.entry}`)) {
+    return problem(409, 'HINT_FIRST');
+  }
+  const said = String(b['message']);
+  if (said.includes('SYN-DROP')) {
+    const key = String(b['idempotency_key']);
+    const n = (CHAT_FLAKY.get(key) ?? 0) + 1;
+    CHAT_FLAKY.set(key, n);
+    if (n <= CHAT_DROPS) return problem(503, 'UPSTREAM_UNAVAILABLE', true);
+  }
+  if (said.includes('SYN-BLOCK')) return { status: 200, body: { status: 'blocked', text: '【合成固定话】换个问法。' } };
+  if (said.includes('SYN-FEEL')) return { status: 200, body: { status: 'referral', text: '【合成转介】去找你信任的大人。' } };
+  const round = (b['history'] as unknown[]).length / 2 + 1;
+  return { status: 200, body: { status: 'reply', text: `【合成回话】第 ${round} 轮，先看 $x^2$ 这一项。` } };
 }
 
 function answer(b: Record<string, unknown>) {
@@ -552,7 +594,8 @@ function entryIntent(b: Record<string, unknown>): { status: number; body: unknow
 const SLOW_ANSWER = 'SLOW-SYN';
 const SLOW_MS = 5_000;  // 比过程状态显示秒数的 3 秒阈值长（specs/process-status），也够第二页在占位期间被拒
 const DIAG_BASE = '/internal/v1/diagnosis/sessions';
-const PRACTICE_PATHS = ['/internal/v1/practice/queue', '/internal/v1/practice/next', '/internal/v1/practice/answer', '/internal/v1/practice/hint'];
+const PRACTICE_PATHS = ['/internal/v1/practice/queue', '/internal/v1/practice/next', '/internal/v1/practice/answer', '/internal/v1/practice/hint',
+                        '/internal/v1/practice/chat'];
 const RETEST_PATHS = ['/internal/v1/retest/queue', '/internal/v1/retest/next', '/internal/v1/retest/answer', '/internal/v1/retest/check',
                       '/internal/v1/retest/replay'];
 
@@ -599,7 +642,7 @@ createServer((req, res) => {
       const given = b && typeof b['answer'] === 'object' && b['answer'] !== null ? (b['answer'] as Record<string, unknown>)['text'] : undefined;
       if (path === '/internal/v1/practice/answer' && given === SLOW_ANSWER) await new Promise((r) => setTimeout(r, SLOW_MS));
       out = !b ? problem(400, 'INVALID_REQUEST')
-        : path.endsWith('/hint') ? hint(b) : path.endsWith('/check') ? rcheck(b) : path.endsWith('/replay') ? rreplay(b)
+        : path.endsWith('/hint') ? hint(b) : path.endsWith('/chat') ? chat(b) : path.endsWith('/check') ? rcheck(b) : path.endsWith('/replay') ? rreplay(b)
         : path.endsWith('/queue') ? (retest ? rqueue(b) : queue(b)) : path.endsWith('/next') ? (retest ? rnext(b) : next(b)) : (retest ? ranswer(b) : answer(b));
     }
     const headers: Record<string, string> = { 'content-type': out.status === 200 ? 'application/json' : 'application/problem+json' };

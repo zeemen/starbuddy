@@ -25,6 +25,10 @@ export const FORMATS = ['single', 'multi', 'fill', 'text'] as const;
 export const HINT_STATUSES = ['given', 'withheld', 'none'] as const;
 export const MAX_HINT_LEVEL = 3;
 
+export const CHAT_STATUSES = ['reply', 'blocked', 'unavailable', 'referral'] as const;
+/** 学生一句的上限（按字符计，与 BFF 同一口径） */
+export const MAX_CHAT_MESSAGE = 200;
+export const CHAT_HISTORY = /^sbc1\.[A-Za-z0-9_-]{1,11995}$/;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 export type AfterStatus = (typeof AFTER_STATUSES)[number];
 export type WaitingReason = (typeof WAITING_REASONS)[number];
@@ -41,8 +45,10 @@ export interface EntryView {
  * format = text：道法简答（specs/zhixing-practice-subjective），max_length 是作答字数上限（1–4000），只在 text 题出现，没有选项
  */
 export interface ItemView { format: (typeof FORMATS)[number]; stem: string; options?: { key: string; text: string }[]; max_length?: number; rich?: RichItem }
-/** hints：这道题能不能要提示（BFF 给 hints = true 时才有按钮） */
-export interface ReadyView { entry_id: string; round: number; item: ItemView; ticket: string; hints: boolean }
+/** hints：这道题能不能要提示；chat：这道题能不能和老师对话（BFF 给 true 时才有入口） */
+export interface ReadyView { entry_id: string; round: number; item: ItemView; ticket: string; hints: boolean; chat: boolean }
+/** 对话的一轮：老师的话（或一句固定的话）按 $…$ 切好；remaining 还能说几句；history 是 BFF 封装的不透明串，下一句原样带回 */
+export interface ChatView { status: (typeof CHAT_STATUSES)[number]; runs: RichInline[]; remaining: number; history: string }
 /** 一级提示：runs 是原文按 $…$ 切成的文字与公式，没有给时为 null；next：还能要的下一级，没有就是 null */
 export interface HintView { status: (typeof HINT_STATUSES)[number]; level: number; next: number | null; runs: RichInline[] | null }
 export interface AnswerView {
@@ -131,7 +137,7 @@ export function pickNext(raw: unknown, entry: string): NextView | null {
   const { entry_id, round, ticket } = raw;
   if (entry_id !== entry || !isInt(round) || typeof ticket !== 'string' || ticket.length > 2400 || !TICKET.test(ticket)) return null;
   const item = pickItem(raw['item']);
-  return item ? { kind: 'ready', ready: { entry_id: entry, round, ticket, item, hints: raw['hints'] === true } } : null;
+  return item ? { kind: 'ready', ready: { entry_id: entry, round, ticket, item, hints: raw['hints'] === true, chat: raw['chat'] === true } } : null;
 }
 
 /** 提示：等级必须是要的那一级；given 才有原文，其余状态带了原文就整条不要（与 BFF 同一口径） */
@@ -142,6 +148,16 @@ export function pickHint(raw: unknown, level: number): HintView | null {
   if (status !== 'given') return text === undefined ? { status, level, next: next_level, runs: null } : null;
   if (typeof text !== 'string' || text.trim() === '' || text.length > 4000) return null;
   return { status, level, next: next_level, runs: mathRuns(text) };
+}
+
+/** 对话回话：状态、文字、剩余条数与历史缺一或不合格，整条不要 */
+export function pickChat(raw: unknown): ChatView | null {
+  if (!isRecord(raw) || !oneOf(CHAT_STATUSES, raw['status'])) return null;
+  const { status, text, remaining, history } = raw;
+  if (typeof text !== 'string' || text.trim() === '' || [...text].length > 400) return null;
+  if (typeof remaining !== 'number' || !Number.isInteger(remaining) || remaining < 0 || remaining > 9) return null;
+  if (typeof history !== 'string' || !CHAT_HISTORY.test(history)) return null;
+  return { status, runs: mathRuns(text), remaining, history };
 }
 
 /** 作答结果：判分结论（契约枚举）与条目新状态；待复核（pending_review 或 needs_review）时不给结论 */
@@ -169,7 +185,7 @@ export type UiError =
  *   503（UPSTREAM_UNAVAILABLE / 断连：作答时结果未知，用同一张票据再提交一次，BFF 不再计次；PRACTICE_UNAVAILABLE：确定失败；
  *   SUBJECT_BUSY：分学科并发闸门满了，本次没有新增计量；作答时按 429 同样处理（留票据、原样重发），取题时按“稍后再试”）。
  */
-export function uiError(r: Extract<PracticeApi<unknown>, { ok: false }>, op: 'next' | 'answer' | 'hint'): UiError {
+export function uiError(r: Extract<PracticeApi<unknown>, { ok: false }>, op: 'next' | 'answer' | 'hint' | 'chat'): UiError {
   const { status, code, reason } = r;
   if (status === 401) return 'login';
   if (status === 404) return 'not_found';
@@ -185,6 +201,22 @@ export function uiError(r: Extract<PracticeApi<unknown>, { ok: false }>, op: 'ne
   if (op === 'answer' && status === 503 && (code === 'UPSTREAM_UNAVAILABLE' || code === 'UNAVAILABLE')) return 'retry';
   if (op === 'answer' && status === 429) return 'rate_limited';
   return 'unavailable';
+}
+
+/**
+ * 对话的失败 → 页面编码（PRACTICE_CHAT_ERROR 的键）：
+ *   retry：结果未知、被限流或这一科正忙。之前那次可能已经收下，所以这句话锁住，原样再发（BFF 找回同一笔预留，不重复扣时长）；
+ *   curfew 与票据、条目的问题沿用 uiError；其余是这段对话自己的结束原因。
+ */
+export type ChatError = 'retry' | 'quota' | 'hint_first' | 'limit' | 'broken' | 'unavailable';
+export function chatError(r: Extract<PracticeApi<unknown>, { ok: false }>): ChatError | UiError {
+  const { status, code, reason } = r;
+  if (code === 'CHAT_LIMIT') return 'limit';
+  if (code === 'CHAT_OUT_OF_SYNC' || code === 'CHAT_HISTORY_INVALID') return 'broken';
+  if (code === 'HINT_FIRST') return 'hint_first';
+  if (status === 402 && reason !== 'curfew') return 'quota';
+  if (status === 429 || (status === 503 && (code === 'UPSTREAM_UNAVAILABLE' || code === 'UNAVAILABLE' || code === 'SUBJECT_BUSY'))) return 'retry';
+  return uiError(r, 'chat');
 }
 
 /** 这张票据还能不能再用：结果未知（retry）、被限流（rate_limited）与作答形状不对（invalid_answer）留着票据；其余要换一道题或回列表 */
