@@ -1117,7 +1117,8 @@ def test_internal_openapi_matches_api_keys():
     src = (Path(__file__).resolve().parents[1] / "learning/practice/api.py").read_text(encoding="utf-8")
     routes = re.findall(r'@app\.post\("([^"]+)"\)(.*?)(?=@app\.|\Z)', src, re.S)
     assert {p for p, _ in routes} == set(doc["paths"]) == {"/internal/v1/practice/queue", "/internal/v1/practice/next",
-                                                           "/internal/v1/practice/answer", "/internal/v1/practice/hint"}
+                                                           "/internal/v1/practice/answer", "/internal/v1/practice/hint",
+                                                           "/internal/v1/practice/chat"}
     for path, body in routes:
         m = re.search(r"_keys\(b, (\{[^}]*\})(?:, (\{[^}]*\}))?\)", body)
         assert m, path

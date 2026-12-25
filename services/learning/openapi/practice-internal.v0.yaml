@@ -133,6 +133,58 @@ paths:
         '502': { description: ADAPTER_RESULT_REJECTED（提示没通过平台核对；不记等级） }
         '503': { description: BUSY、UPSTREAM_UNAVAILABLE，可重试 }
         '500': { description: INTERNAL：没有给出提示，可重试 }
+  /internal/v1/practice/chat:
+    post:
+      operationId: practiceChat
+      description: >
+        讲题对话的一轮（specs/t5-tutoring 第三节）：提示已要到头仍卡住、或提交后没做对时，和这一科的老师就这道题打字对话。只有数学；延迟复测没有对应接口。
+        经插件契约 1.1.0 的 teach(mode: hint，带 conversation) 由阿鸦适配器调模型并检查输出；对话原文不落库、不进日志。
+        老师的话给出之前先按“学生 × 题目”记看过第 3 级提示，写不成就不给；固定的话不记。
+        对话历史由 BFF 从自己封存的内容里取出，不得转发前端拼的历史。计量在 BFF：reply 结算，其他状态释放预留。
+        LEARNING_PRACTICE_CHAT 没开、迁移 0094 没执行、适配器没配模型路由时一律 501 CHAT_UNAVAILABLE。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [student_ref, subject, ticket, answer_key, message, history, idempotency_key, usage_id]
+              properties:
+                student_ref: { type: string, format: uuid }
+                subject: { enum: [aya], description: 其他学科 400 SUBJECT_NOT_SUPPORTED }
+                ticket: { type: string, maxLength: 1024, description: next 返回的票据 }
+                answer_key: { type: string, description: 这张票据作答用的那个键（小写 UUIDv4）；据此看有没有作答、判分是什么 }
+                message: { type: string, minLength: 1, maxLength: 200, description: 学生这一句（按字符计） }
+                history:
+                  type: array
+                  maxItems: 6
+                  description: 本题最近 3 轮，一问一答、先后排好
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [role, text]
+                    properties:
+                      role: { enum: [student, tutor] }
+                      text: { type: string, minLength: 1, maxLength: 400, description: 学生的话最多 200 字 }
+                idempotency_key: { type: string, description: 这一轮的键（小写 UUIDv4，与 answer_key 不同）；重试用同一个键、同样的内容 }
+                usage_id: { type: string, format: uuid, description: 这一轮的计量预留；模型路由调用前核对它还在预留中 }
+      responses:
+        '200':
+          description: 老师的话，或固定的话
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatResult' }
+        '400': { description: INVALID_REQUEST、SUBJECT_NOT_SUPPORTED }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { description: TICKET_INVALID }
+        '409': { description: HINT_FIRST（提示还没要完）、CHAT_NOT_ALLOWED（作答后没判错、待复核或还没判完）、TICKET_USED、PRACTICE_NOT_DUE }
+        '410': { description: TICKET_EXPIRED }
+        '422': { description: CONTENT_NOT_REGISTERED、CHAT_NOT_SUPPORTED（适配器确定地拒绝，例如这道题没有题干） }
+        '501': { description: CHAT_UNAVAILABLE、PRACTICE_UNAVAILABLE }
+        '502': { description: ADAPTER_RESULT_REJECTED（没通过平台核对；不外露、不记等级） }
+        '503': { description: BUSY、UPSTREAM_UNAVAILABLE，可重试 }
+        '500': { description: INTERNAL：没有给出老师的话，可重试 }
   /internal/v1/practice/answer:
     post:
       operationId: practiceAnswer
@@ -260,6 +312,7 @@ components:
         status: { const: ready }
         entry_id: { type: string, format: uuid }
         round: { type: integer, minimum: 1 }
+        chat: { const: true, description: 这道题能和老师对话（能要提示、且 LEARNING_PRACTICE_CHAT=1）；不能时不带这个键 }
         hints: { const: true, description: 这道题能要提示（只有数学；迁移 0094 已执行、题目登记了主能力点）；不能时不带这个键 }
         item_ref: { type: string, description: 只给 BFF；前端只要题面 }
         item:
@@ -288,6 +341,15 @@ components:
         level: { type: integer, minimum: 0, maximum: 3 }
         next_level: { type: [integer, 'null'], minimum: 1, maximum: 3, description: 还能要的下一级；没有就是空 }
         text: { type: string, maxLength: 4000, description: 提示原文，只在 given 时有（可能含 $…$ 公式） }
+    ChatResult:
+      type: object
+      additionalProperties: false
+      required: [status, text]
+      properties:
+        status:
+          enum: [reply, blocked, unavailable, referral]
+          description: reply 模型的话（已过检查）；blocked 模型的话没过检查，换成固定的话；unavailable 模型暂时用不了；referral 学生的话有情绪信号，给转介话术
+        text: { type: string, minLength: 1, maxLength: 4000 }
     NextUnavailable:
       type: object
       additionalProperties: false

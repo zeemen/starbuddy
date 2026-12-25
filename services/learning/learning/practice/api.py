@@ -20,6 +20,7 @@ from ..diagnosis.api import _body, _keys
 from ..errors import IngestError
 from . import answer as answer_mod
 from . import hint as hint_mod
+from . import chat as chat_mod
 
 log = logging.getLogger("starbuddy.learning.practice")
 
@@ -90,6 +91,18 @@ def register(app: FastAPI, authorized: Callable[[Request], bool], state: dict) -
             return 200, await hint_mod.hint(svc(), student=b["student_ref"], subject=b["subject"], ticket=b["ticket"], level=b["level"],
                                             key=b["idempotency_key"], usage_id=b["usage_id"]), None
         return await run("hint", request, fn)
+
+    @app.post("/internal/v1/practice/chat")
+    async def chat(request: Request) -> JSONResponse:
+        async def fn():
+            b = await _body(request)
+            _keys(b, {"student_ref", "subject", "ticket", "answer_key", "message", "history", "idempotency_key", "usage_id"})
+            strings(b, "student_ref", "subject", "ticket", "answer_key", "message", "idempotency_key", "usage_id")
+            await allowed(b["student_ref"])
+            return 200, await chat_mod.chat(svc(), student=b["student_ref"], subject=b["subject"], ticket=b["ticket"],
+                                            answer_key=b["answer_key"], message=b["message"], history=b["history"],
+                                            key=b["idempotency_key"], usage_id=b["usage_id"]), None
+        return await run("chat", request, fn)
 
     @app.post("/internal/v1/practice/answer")
     async def answer(request: Request) -> JSONResponse:

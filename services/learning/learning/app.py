@@ -211,7 +211,7 @@ def _practice(settings: Settings, cfg, pool, client: httpx.AsyncClient, ingest: 
                  if settings.knowledge is not None else None)
     return PracticeService(pool=pool, ingest=ingest, client=client, cfg=cfg, adapters=dict(settings.adapters),
                            ticket_secret=settings.practice_ticket_secret, presenter=presenter, knowledge=knowledge,
-                           clock=clock or utcnow, lock_pool=lock_pool)
+                           clock=clock or utcnow, lock_pool=lock_pool, chat_enabled=settings.practice_chat)
 
 
 def create_app(

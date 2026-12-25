@@ -275,6 +275,50 @@ HINT: dict[str, list[tuple[str, str, str]]] = {
 }
 
 
+CH = "learning/practice/chat.py"
+CHAT_TESTS = ["tests/test_practice_chat.py"]
+CHAT: dict[str, list[tuple[str, str, str]]] = {
+    "提示没要完也能聊": [(CH, "if (await H._ask(svc, probe, item_ref, asked + 1))[0] != H.NONE:", "if False:")],
+    "第 3 级没看就当要完": [(CH, "if asked < H.MAX_LEVEL:", "if asked < 0:")],
+    "探测用学生要提示的键": [(CH, 'f"{key}|chat-probe|{asked + 1}"', 'f"{answer_key}|hint|{t.item_id}|{asked + 1}"')],
+    "判对也能聊": [(CH, 'graded.verdict not in ("incorrect", "partial")', "False")],
+    "待复核也能聊": [(CH, "graded.human_review_required or ", "")],
+    "没判完也能聊": [(CH, "or graded is None or graded.human_review_required or graded.verdict not in", "or graded is not None and graded.verdict not in"),
+                 (CH, "level = graded.hint_level", "level = graded.hint_level if graded else 0")],
+    "别人的作答键": [(CH, "if state.student != student or graded is None", "if graded is None"),
+                (ST, "WHERE a.student_id = $1::uuid AND a.subject = $2::platform.subject AND a.item_id = $3 AND a.attempt_id = $4::uuid",
+                 "WHERE $1::text IS NOT NULL AND a.subject = $2::platform.subject AND a.item_id = $3 AND a.attempt_id = $4::uuid")],
+    "不告诉适配器已提交": [(CH, "submitted=state is not None, **common)", "submitted=False, **common)")],
+    "没提交说成已提交": [(CH, "submitted=state is not None, **common)", "submitted=True, **common)")],
+    "不看条目是否开着": [(CH, "        await A.check_round_open(svc, t, student, subject, unit, now)\n", "")],
+    "不核对票据属于谁": [(CH, "    if t.student != student or t.subject != subject:", "    if False:")],
+    "不限学科": [(CH, "    if subject not in HINT_SUBJECTS:", "    if False:")],
+    "开关关着照聊": [(CH, "if not svc.chat_enabled or not svc.hints_ready", "if not svc.hints_ready")],
+    "提示表不在照聊": [(CH, "if not svc.chat_enabled or not svc.hints_ready", "if not svc.chat_enabled")],
+    "取题不看开关": [(SV, "if hintable and self.chat_enabled else {}", "if hintable else {}")],
+    "聊过不记等级": [(CH, "    if status == REPLY:\n", "    if False:\n")],
+    "固定的话也记等级": [(CH, "    if status == REPLY:\n", "    if True:\n")],
+    "记等级失败照给": [(CH, "        await _record_level(svc, student, subject, unit, t.item_id) ",
+                 "        try:\n            await _record_level(svc, student, subject, unit, t.item_id)\n        except Exception:\n            pass ")],
+    "重试再写一行": [(CH, "[1] < H.MAX_LEVEL:", "[1] < 99:")],
+    "记成没给出": [(CH, "item_id, H.MAX_LEVEL, True)", "item_id, H.MAX_LEVEL, False)")],
+    "提示原文当老师的话": [(CH, 'if data["model_version"].startswith("algo:aya-hint-ladder@"):', "if False:"),
+                   (CH, "status is None or ", ""), (CH, "None)\n    # 转介", "REPLY)\n    # 转介")],
+    "平台不核对结果": [(CH, '        await verify_output(svc.pool, "teach", req, data)', "        pass"), (CH, 'or not segs[0]["text"].strip()', "")],
+    "转介标记不核对": [(CH, '(result["referral_triggered"] is True) != (status == REFERRAL)', "False")],
+    "历史带上不认的键": [(CH, 'set(h) != {"role", "text"} or ', "")],
+    "历史不看先后": [(CH, ' or h["role"] != role', "")],
+    "历史不限轮数": [(CH, "MAX_HISTORY = 6 ", "MAX_HISTORY = 40 ")],
+    "学生的话不限长": [(CH, "MAX_MESSAGE = 200", "MAX_MESSAGE = 400")],
+    "历史不发": [(CH, 'return [*turns, ("student", message)]', 'return [("student", message)]')],
+    "轮次 ID 每次不同": [(CH, 'A.v4_shaped(f"{key}|turn|{i}")', "str(uuid.uuid4())")],
+    "等级随记录变": [(CH, "        level = H.MAX_LEVEL\n", "        level = max(asked, 0)\n")],
+    "确定的拒绝当暂时失败": [(CH, "if e.status not in DEFINITE or e.retryable:", "if True:")],
+    "日志带学生": [(CH, '"event": "practice_chat", "subject": subject', '"event": "practice_chat", "student": student, "subject": subject')],
+    "staging 也能打开": [("learning/config.py", 'if chat_raw == "1" and env not in ALLOWED_ENVS:', "if False:")],
+}
+
+
 def _copy(tmp: Path) -> Path:
     root = tmp / "repo"
     dst = root / "services" / "learning"
@@ -347,6 +391,9 @@ def main() -> int:
         print("practice-mutation（库上）：跳过（本机没有 Postgres 服务端）")
         return 3
     rc = group("再练提示", HINT, HINT_TESTS, 4)
+    if rc:
+        return rc
+    rc = group("讲题对话", CHAT, CHAT_TESTS, 4)
     if rc:
         return rc
     return group("库上", DB, DB_TESTS, 4)
