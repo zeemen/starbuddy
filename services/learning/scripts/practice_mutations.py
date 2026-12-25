@@ -120,7 +120,7 @@ DB: dict[str, list[tuple[str, str, str]]] = {
                      'GRADE_VERSION, meter=METER.MeterBasis(frozenset(METER.STATES), trusted_purpose=True))')],
     "自练计次也认预留": [("learning/meter.py", 'COUNTED = MeterBasis(frozenset({"counted"}), trusted_purpose=True)',
                     'COUNTED = MeterBasis(frozenset({"counted", "reserved", "settled"}), trusted_purpose=True)')],
-    "不报提示等级": [(AN, '"response": answer, "hint_level_used": 0},', '"response": answer},')],
+    "不报提示等级": [(AN, '"response": answer, "hint_level_used": hint_level},', '"response": answer},')],
     "作答返回带出证据 ID": [(AN, 'out: dict = {"verdict": verdict, "entry": entry}',
                          'out: dict = {"verdict": verdict, "entry": entry, "evidence_ids": summary.get("evidence_ids")}')],
     "作答时间取当前（重试指纹变了）": [(AN, "occurred_at=datetime.fromtimestamp(t.issued_at, tz=timezone.utc)", "occurred_at=svc.clock()")],
