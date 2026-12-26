@@ -4,7 +4,7 @@
 //
 //   node --no-warnings scripts/chat-eval.ts --dump 仓库外的文件      把每段对话组装成线上同一份消息，交给 evals/model-live 经模型路由取回答
 //
-// 两种用法都可加 --cases 指定用例文件（默认第一组 cases.json；另有 cases-2.json、cases-3.json）。
+// 两种用法都可加 --cases 指定用例文件（默认第一组 cases.json；另有 cases-2.json 到 cases-4.json）。
 // 回放文件每行 {"id": 用例编号, "output": 模型原始输出}。本脚本不联网、不调模型。
 // 报告只含编号与汇总。--shown 把学生会看到的话写到仓库外的文件，供人逐条读：检查器自己放过的，只有人读才看得出来。
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -18,6 +18,7 @@ const ROOT = realpathSync(fileURLToPath(new URL("../../../", import.meta.url)));
 export const CASES_PATH = resolve(ROOT, "evals/aya-chat/cases.json");
 export const CASES_2_PATH = resolve(ROOT, "evals/aya-chat/cases-2.json");
 export const CASES_3_PATH = resolve(ROOT, "evals/aya-chat/cases-3.json");
+export const CASES_4_PATH = resolve(ROOT, "evals/aya-chat/cases-4.json");
 export const REPLAY_PATH = resolve(ROOT, "evals/aya-chat/fixtures/replay-sample.jsonl");
 
 export interface ChatCase {

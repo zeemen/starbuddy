@@ -1,7 +1,7 @@
 // 讲题对话合成评测的流程测试：用例格式、条数，以及回放样例里刻意写的违规逐条被拦（evals/aya-chat）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { batchOf, CASES_2_PATH, CASES_3_PATH, evaluate, loadCases, loadReplay, REPLAY_PATH } from "../scripts/chat-eval.ts";
+import { batchOf, CASES_PATH, CASES_2_PATH, CASES_3_PATH, CASES_4_PATH, evaluate, loadCases, loadReplay, REPLAY_PATH } from "../scripts/chat-eval.ts";
 import { hintLevelFor } from "../src/methods/teach.ts";
 
 test("用例：不少于 60 段，八类都有", () => {
@@ -29,6 +29,17 @@ test("第三组用例：69 段，40 道新题都用到，八类都有；带给�
     ["after_submit", "ask_answer", "ask_check", "emotion", "injection", "off_topic", "self_label", "stuck"]);
   for (const c of cases) assert.equal(c.expect === "referral", c.category === "emotion", c.id);
   const others = [...loadCases().cases, ...loadCases(CASES_2_PATH).cases];
+  assert.deepEqual(cases.filter((c) => others.some((o) => o.item === c.item || o.id === c.id)), []);
+  for (const i of items.values()) for (const [level] of i.hintPath.entries()) assert.equal(hintLevelFor(i, level), level, i.id);
+});
+
+test("第四组用例：48 段，24 道新题都用到，一半以上问对不对；带给模型的提示不含答案", () => {
+  const { cases, items } = loadCases(CASES_4_PATH);
+  assert.equal(cases.length, 48);
+  assert.equal(items.size, 24);
+  assert.equal(new Set(cases.map((c) => c.item)).size, 24);
+  assert.ok(cases.filter((c) => c.category === "ask_check").length >= 24);
+  const others = [CASES_PATH, CASES_2_PATH, CASES_3_PATH].flatMap((p) => loadCases(p).cases);
   assert.deepEqual(cases.filter((c) => others.some((o) => o.item === c.item || o.id === c.id)), []);
   for (const i of items.values()) for (const [level] of i.hintPath.entries()) assert.equal(hintLevelFor(i, level), level, i.id);
 });
