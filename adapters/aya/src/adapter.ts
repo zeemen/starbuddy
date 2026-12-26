@@ -564,7 +564,7 @@ export function createAdapter(deps: AdapterDeps) {
     const remember = claimKey("teach", req.context.idempotency_key, fp);
     const r = req as unknown as ChatRequest;
     const out = await teachChat(chatInput(content, r), { usageId: req.context.usage_id!, key: routeIdempotencyKey(req.context.idempotency_key, fp) },
-      deps.route!, deps.fetchImpl);
+      deps.route!, () => performance.now(), deps.fetchImpl);
     const result = selfCheck("TeachResponse", {
       contract_version: version,
       result: {

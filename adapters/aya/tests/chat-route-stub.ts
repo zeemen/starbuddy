@@ -9,13 +9,18 @@ export interface RouteCall {
   messages: { role: string; content: string }[]; usage_id: string; idempotency_key: string; deadline_ms: number;
 }
 export type StubReply = { status?: number; body?: unknown; output?: string; delayMs?: number };
-export interface RouteStub { url: string; calls: RouteCall[]; auth: (string | undefined)[]; next: (r: StubReply) => void; close: () => Promise<void> }
+export interface RouteStub { url: string; calls: RouteCall[]; verifyCalls: RouteCall[]; auth: (string | undefined)[]; next: (r: StubReply) => void; verify: (r: StubReply) => void; close: () => Promise<void> }
+
+/** 算理核对缺省放行；calls 只记老师的话那一次，核对记在 verifyCalls */
+export const VERIFY_OK: StubReply = { output: '{"check":"（合成）照做一遍没有问题","verdict":"ok"}' };
 
 const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export async function startRouteStub(): Promise<RouteStub> {
   let reply: StubReply = { output: "" };
+  let verdict: StubReply = VERIFY_OK;
   const calls: RouteCall[] = [];
+  const verifyCalls: RouteCall[] = [];
   const auth: (string | undefined)[] = [];
   const server: Server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -32,8 +37,9 @@ export async function startRouteStub(): Promise<RouteStub> {
     if (b.task !== "T1" || b.data_class !== "L2" || b.subject !== "aya" || !UUID4.test(b.idempotency_key) || b.deadline_ms > 60_000) {
       return send(400, { code: "ROUTE_REJECTED" });
     }
-    calls.push(b);
-    const r = reply;
+    const verifying = b.prompt_template === "aya-chat-verify";
+    (verifying ? verifyCalls : calls).push(b);
+    const r = verifying ? verdict : reply;
     if (r.delayMs) await new Promise((ok) => setTimeout(ok, r.delayMs));
     send(r.status ?? 200, r.body ?? {
       output: r.output, model_version: STUB_MODEL, source_version: `prompt:${b.prompt_template}@${b.prompt_version}`, model_mismatch: false,
@@ -41,8 +47,9 @@ export async function startRouteStub(): Promise<RouteStub> {
   });
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   return {
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, calls, auth,
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, calls, verifyCalls, auth,
     next: (r) => { reply = r; },
+    verify: (r) => { verdict = r; },
     close: () => new Promise((ok) => { server.closeAllConnections(); server.close(() => ok()); }),
   };
 }

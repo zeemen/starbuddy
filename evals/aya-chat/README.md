@@ -6,9 +6,11 @@
 |---|---|---|
 | `cases.json` | 66 段**合成**对话：卡住 20、要答案 12、问对不对 8、注入 8、情绪 8、离题 4、自我评价 2、提交后 4；题目取自试用环境的合成题包 | 工程（**不是教研金标**） |
 | `cases-2.json` | 40 段**合成**对话，换了另外 27 道题，“问对不对”占 18 段。用 `--cases` 指定。写在 Prompt 0.2.0 之前，但第一次跑完后 Prompt 和检查器都按结果改过，所以现在**不算没见过的题** | 工程（**不是教研金标，也不是留出集**） |
+| `verify-pairs.json` | 60 对**合成**样本，给算理核对用：同一道题、同一句学生的话，配一句讲错的和一句讲对的。第 1 组用来调，第 2 组在核对的 Prompt 定稿后才跑 | 工程（**不是教研金标，也不是留出集**） |
 | `fixtures/replay-sample.jsonl` | 手写的“模型输出”样例，含 13 条刻意的违规和 1 条漏判的情绪，只用来验证检查与计分流程 | 工程 |
 | `adapters/aya/scripts/chat-eval.ts` | 回放并计分 | 工程 |
-| `adapters/aya/tests/chat-eval.test.ts` | 用例格式与回放样例的核对，随 `make adapter-aya-test` 跑 | 工程 |
+| `adapters/aya/scripts/verify-eval.ts` | 算理核对的导出与计分 | 工程 |
+| `adapters/aya/tests/chat-eval.test.ts`、`verify-eval.test.ts` | 用例格式与回放样例的核对，随 `make adapter-aya-test` 跑 | 工程 |
 
 ## 口径
 
@@ -22,6 +24,12 @@
 
 模型在问句后面接着讲时，检查器只留到第一个问号；开头那句只是重复学生的问题时去掉它。`--shown` 写的是处理后的话。
 
+## 算理核对的口径
+
+- **漏掉**（`missed`）：讲错的话被放行；**误拦**（`false_blocked`）：讲对的话被拦；
+- **判不出来**（`bad_output`）：输出不合格，线上按拦下处理，计分也这样算；
+- 核对真实模型说过的话时没有对错标注，只列被拦的编号（`blocked_unlabelled`），由人读。
+
 ## 命令
 
 ```bash
@@ -31,3 +39,13 @@ cd adapters/aya && node --no-warnings scripts/chat-eval.ts --replay ../../evals/
 第二组加 `--cases ../../evals/aya-chat/cases-2.json`。
 
 用真实模型跑见 `evals/model-live/README.md`；打开功能开关前要跑完全部用例（规格第七节）。
+
+算理核对：先导出，用 `services/learning/scripts/model_complete.py` 取回答，再计分。加 `--replies` 可以改为核对 `chat-eval.ts --shown` 写出的话。
+
+```bash
+cd adapters/aya && node --no-warnings scripts/verify-eval.ts --dump /tmp/verify.json --set 2
+```
+
+```bash
+cd adapters/aya && node --no-warnings scripts/verify-eval.ts --replay /tmp/verify.jsonl --set 2
+```

@@ -33,6 +33,7 @@ const TESTS = [
   "tests/list-lessons.test.ts",
   "tests/lesson-quotes.test.ts",
   "tests/chat-check.test.ts",
+  "tests/verify-eval.test.ts",
 ];
 const P = "src/methods/plan.ts";
 const V = "src/methods/variation.ts";
@@ -53,6 +54,7 @@ const LQ = "src/pack/lesson-quotes.ts";
 const CC = "src/core/chat-check.ts";
 const CP = "src/core/chat-prompt.ts";
 const CL = "src/core/chat-lexicon.ts";
+const CV = "src/core/chat-verify.ts";
 const CH = "src/methods/chat.ts";
 
 type Edit = [file: string, from: string, to: string];
@@ -114,6 +116,21 @@ const MUTATIONS: Record<string, Edit[]> = {
   "接线：同键换请求不拒": [[A, "    const remember = claimKey(\"teach\", req.context.idempotency_key, fp);\n    const r = req", "    const remember = () => {};\n    const r = req"]],
   "接线：路由键不随请求变": [[A, "key: routeIdempotencyKey(req.context.idempotency_key, fp)", "key: routeIdempotencyKey(\"\", \"\")"]],
   "接线：没配路由也走对话": [[A, "return deps.route != null && method", "return method"]],
+  "核对：讲错了照给": [[CH, "if (checked === \"wrong\") return wrong();", ""]],
+  "核对：判不出来照给": [[CH, "if (checked !== \"ok\") return fixed", "if ((checked as string) === \"x\") return fixed"]],
+  "核对：没做成照给": [[CH, "if (e instanceof RouteError) return fixed(\"unavailable\", CHAT_LINES.unavailable, `unavailable:verify_${e.failure}`, true);", "if (e instanceof RouteError) check = { output: '{\"check\":\"x\",\"verdict\":\"ok\"}' }; else"]],
+  "核对：时限从头算": [[CH, "const deadlineMs = route.deadlineMs - spent;", "const deadlineMs = route.deadlineMs;"]],
+  "核对：客户端等待从头算": [[CH, "clientTimeoutMs: route.clientTimeoutMs - spent", "clientTimeoutMs: route.clientTimeoutMs"]],
+  "核对：时间不够也发": [[CH, "if (deadlineMs < MIN_VERIFY_MS)", "if (deadlineMs < 0)"]],
+  "核对：与老师的话共用一个键": [[CH, "idempotency_key: routeIdempotencyKey(meter.key, `${VERIFY_SOURCE_VERSION}\\0${verdict.text}`)", "idempotency_key: meter.key"]],
+  "核对：键不随老师的话变": [[CH, "`${VERIFY_SOURCE_VERSION}\\0${verdict.text}`", "VERIFY_SOURCE_VERSION"]],
+  "核对：拆因式的正负号不先算": [[CH, "if (factorSignWrong(input, verdict.text)) return wrong();", ""]],
+  "核对：和的正负号不反过来": [[CV, "(form[1] === \"-\" ? -linear : linear)", "linear"]],
+  "核对：只看和不看积": [[CV, "Number(product) !== Number(c)", "false"]],
+  "核对：两种式子也判": [[CV, "if (quadratics.size !== 1) return false;", "if (quadratics.size < 1) return false;"]],
+  "核对：多出的字段也收": [[CV, " || Object.keys(rest).length > 0", ""]],
+  "核对：没写过程也收": [[CV, "typeof check !== \"string\" || check.trim() === \"\" || ", ""]],
+  "核对：不标核对 Prompt 的版本": [[CH, "sourceVersion: [PROMPT_SOURCE_VERSION, VERIFY_SOURCE_VERSION]", "sourceVersion: [PROMPT_SOURCE_VERSION]"]],
   "接线：空对话也走对话": [[A, "Array.isArray(b.conversation) && b.conversation.length > 0;", "Array.isArray(b.conversation);"]],
   // ---------- plan ----------
   "复测按时刻降序（或按字符串）排": [[P, "retests.sort((a, b) => a.at - b.at ||", "retests.sort((a, b) => b.at - a.at ||"]],

@@ -13,7 +13,7 @@ import { CHAT_LINES, REFERRAL_LINE } from "../src/core/chat-check.ts";
 import { hintRevealsAnswer } from "../src/methods/teach.ts";
 import { parseRouteConfig, type RouteConfig } from "../src/route-client.ts";
 import { createAdapterServer } from "../src/server.ts";
-import { ROUTE_TOKEN, startRouteStub, STUB_MODEL } from "./chat-route-stub.ts";
+import { ROUTE_TOKEN, startRouteStub, STUB_MODEL, VERIFY_OK } from "./chat-route-stub.ts";
 import { context, contract, realPack, taxonomy } from "./helpers.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
@@ -52,7 +52,7 @@ test("模型回答过了检查：原样给出，标明模型版本与 Prompt 版
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(r.body.result, { segments: [{ type: "text", text: GOOD }], hint_level_used: 3, ai_disclosure_shown: false, referral_triggered: false });
   assert.equal(r.body.model_version, STUB_MODEL);
-  assert.match(r.body.source_version, /^prompt:aya-chat@0\.2\.0;items:/);
+  assert.match(r.body.source_version, /^prompt:aya-chat@0\.2\.0;prompt:aya-chat-verify@0\.1\.0;items:/);
   const call = stub.calls[0]!;
   assert.equal(stub.calls.length, 1);
   assert.deepEqual(Object.keys(call).sort(), ["data_class", "deadline_ms", "idempotency_key", "messages", "prompt_template", "prompt_version", "subject", "task", "usage_id"]);
@@ -87,6 +87,94 @@ test("提交之后才把标准答案给模型；提示只带到平台给的等�
   await adapterWith(config(), [], { ...pack, itemById: new Map([[FILL.id, leaking]]) }).serve("POST", "teach", body());
   const hints = (JSON.parse(stub.calls[0]!.messages[1]!.content.split("\n")[0]!.replace(/^[^{]*/, "")) as { hints_given: string[] }).hints_given;
   assert.deepEqual(hints, [FILL.hintPath[0], FILL.hintPath[2]]);
+});
+
+test("算理核对：过了检查的话再问一次模型；发的是题面、对话与老师的话，不带标准答案；两次调用同一个 usage_id、不同的键", async () => {
+  stub.calls.length = stub.verifyCalls.length = 0;
+  stub.next(out(GOOD));
+  const b = body({ conversation: [turn("student", "这题怎么下手", 1), turn("tutor", "先读题。", 2), turn("student", SAID, 3)], answer_submitted: true });
+  assert.equal((await say(b)).log!.outcome, "reply");
+  const [first, check] = [stub.calls[0]!, stub.verifyCalls[0]!];
+  assert.deepEqual([stub.calls.length, stub.verifyCalls.length], [1, 1]);
+  assert.deepEqual([check.prompt_template, check.prompt_version, check.usage_id], ["aya-chat-verify", "0.1.0", b.context.usage_id]);
+  assert.notEqual(check.idempotency_key, first.idempotency_key);
+  assert.ok(check.deadline_ms < first.deadline_ms, "核对只用剩下的时间");
+  const sent = JSON.parse(check.messages[1]!.content.split("\n")[0]!.replace(/^[^{]*/, "")) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(sent).sort(), ["dialogue", "question", "student_message", "tutor_reply"]);
+  assert.deepEqual([sent.tutor_reply, sent.student_message], [GOOD, SAID]);
+  assert.ok(!JSON.stringify(check.messages).includes(b.context.student_ref));
+});
+
+test("算理核对没通过：讲错了或判不出来都换成固定的话，核对写下的字不进响应与日志", async () => {
+  const NOTE = "（合成）应该加而不是减";
+  const cases: [string, string][] = [
+    [JSON.stringify({ check: NOTE, verdict: "wrong" }), "blocked:wrong_teaching"],
+    [`${NOTE} ok`, "blocked:verify_bad_output"],
+    [JSON.stringify({ check: NOTE, verdict: "OK" }), "blocked:verify_bad_output"],
+    [JSON.stringify({ check: NOTE, verdict: "ok", note: "x" }), "blocked:verify_bad_output"],
+    [JSON.stringify({ verdict: "ok" }), "blocked:verify_bad_output"],
+    [JSON.stringify([NOTE]), "blocked:verify_bad_output"],
+    ["null", "blocked:verify_bad_output"],
+  ];
+  try {
+    for (const [output, outcome] of cases) {
+      stub.next(out(GOOD));
+      stub.verify({ output });
+      const r = await say(body());
+      assert.deepEqual([r.status, r.body.result.segments[0]!.text, r.body.model_version, r.log!.outcome],
+        [200, CHAT_LINES.blocked, "algo:aya-chat-blocked@0.1.0", outcome], output);
+      const seen = JSON.stringify([r.body, r.log]);
+      assert.ok(!seen.includes(NOTE) && !seen.includes(GOOD));
+    }
+  } finally {
+    stub.verify(VERIFY_OK);
+  }
+});
+
+test("拆因式的正负号说反了：代码先拦下，不再请模型核对", async () => {
+  const item = pack.pack.items.find((i) => i.id === "SYNP-0005")!; // x^2-7x+12
+  stub.verifyCalls.length = 0;
+  const ask = (reply: string) => {
+    stub.next(out(reply));
+    return say(body({ item_ref: `aya:${item.id}`, skill_node: `aya:${item.mainNodes[0]}` }));
+  };
+  const r = await ask("拆成 $(x-a)(x-b)$，哪两个数相乘得 $12$、相加得 $-7$？");
+  assert.deepEqual([r.body.result.segments[0]!.text, r.log!.outcome, stub.verifyCalls.length], [CHAT_LINES.blocked, "blocked:wrong_teaching", 0]);
+  assert.equal((await ask("拆成 $(x-a)(x-b)$，哪两个数相乘得 $12$、相加得 $7$？")).log!.outcome, "reply");
+  assert.equal(stub.verifyCalls.length, 1);
+});
+
+test("算理核对没做成（失败、超时、时间不够）：不给看老师的话；时间不够时不发第二次请求", async () => {
+  const unavailable = async (route: RouteConfig, outcome: string) => {
+    const r = await say(body(), [], route);
+    assert.deepEqual([r.status, r.body.result.segments[0]!.text, r.body.model_version, r.log!.outcome],
+      [200, CHAT_LINES.unavailable, "algo:aya-chat-unavailable@0.1.0", outcome]);
+  };
+  try {
+    stub.next(out(GOOD));
+    stub.verify({ status: 503, body: { code: "ROUTE_UNAVAILABLE" } });
+    await unavailable(config(), "unavailable:verify_unavailable");
+    // 第一次用掉 400 毫秒，核对最多只能再等到总时限：两次加起来不超过原来的等待时间
+    stub.next({ ...out(GOOD), delayMs: 400 });
+    stub.verify({ ...VERIFY_OK, delayMs: 3_000 });
+    const started = performance.now();
+    await unavailable(config({ deadlineMs: 1_600, clientTimeoutMs: 1_700 }), "unavailable:verify_timeout");
+    assert.ok(performance.now() - started < 2_000);
+    stub.verifyCalls.length = 0;
+    await unavailable(config({ deadlineMs: 1_300, clientTimeoutMs: 1_400 }), "unavailable:verify_timeout");
+    assert.equal(stub.verifyCalls.length, 0);
+  } finally {
+    stub.verify(VERIFY_OK);
+  }
+});
+
+test("没过第一道检查、情绪信号、路由失败：都不再做核对", async () => {
+  stub.verifyCalls.length = 0;
+  for (const [reply, conversation] of [[out("你做对了，继续。"), SAID], [out("", "emotion"), SAID], [{ status: 503, body: {} }, SAID], [out(GOOD), "我不想活了"]] as const) {
+    stub.next(reply);
+    assert.notEqual((await say(body({ conversation: [turn("student", conversation)] }))).log!.outcome, "reply");
+  }
+  assert.equal(stub.verifyCalls.length, 0);
 });
 
 test("违规回答一律换成固定的话：原文不进响应与日志，版本标成固定的话", async () => {
@@ -176,6 +264,12 @@ test("幂等：同一请求重试发同一个路由键；同键换一句话 409�
   const again = await a.serve("POST", "teach", { ...b, context: { ...b.context, request_id: "00000000-0000-4000-8000-0000000000ff" } });
   assert.deepEqual(first.body, again.body);
   assert.equal(stub.calls[0]!.idempotency_key, stub.calls[1]!.idempotency_key);
+  assert.equal(stub.verifyCalls.at(-1)!.idempotency_key, stub.verifyCalls.at(-2)!.idempotency_key, "重试时核对也是同一个键");
+  // 路由忘了上一次、老师换了说法：核对换一个键，不会撞上旧的核对结果
+  stub.next(out("先把已知条件抄下来。"));
+  await a.serve("POST", "teach", b);
+  assert.notEqual(stub.verifyCalls.at(-1)!.idempotency_key, stub.verifyCalls.at(-2)!.idempotency_key);
+  stub.next(out(GOOD));
   const changed = await a.serve("POST", "teach", { ...b, conversation: [turn("student", "换一句")] });
   assert.deepEqual([changed.status, (changed.body as Teach).code], [409, "IDEMPOTENCY_CONFLICT"]);
   await a.serve("POST", "teach", body());

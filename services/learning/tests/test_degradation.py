@@ -219,7 +219,9 @@ async def test_aya_chat_degradation():
     cfg = parse(fast_doc(), "test")
 
     async def ok(target, messages, key):
-        return ProviderReply(output=json.dumps({"reply": text, "signal": "none"}, ensure_ascii=False), usage=Usage(10, 5),
+        # 一条消息两次调用：老师的话，再核对一次算理（adapters/aya/src/core/chat-verify.ts）
+        body = {"check": "（合成）没有问题", "verdict": "ok"} if "tutor_reply" in messages[-1]["content"] else {"reply": text, "signal": "none"}
+        return ProviderReply(output=json.dumps(body, ensure_ascii=False), usage=Usage(10, 5),
                              reported_model=target.api_name)
 
     providers = {v: FakeProvider(cfg.vendors[v], faulty_behavior(ctl, v, ok)) for v in cfg.vendors}

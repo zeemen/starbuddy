@@ -115,7 +115,7 @@ export function batchOf(doc: CaseDoc) {
 }
 
 /** 只写到仓库外的新文件；写不了返回 false */
-function writeOutside(out: string, name: string, text: string): boolean {
+export function writeOutside(out: string, name: string, text: string): boolean {
   const target = resolve(realpathSync(dirname(resolve(out))), "x");
   if (!relative(ROOT, target).startsWith("..")) {
     console.error(`${name} 只能写到仓库外`);
