@@ -9,7 +9,7 @@
 //   幂等键由“票据的键、第几条、第几次尝试”派生，前端不带。同一条同样的内容重发 → 同一笔预留，学习服务与模型路由按键找回，不重复扣。
 //   老师的话（reply）→ 结算；固定的话（没答好、用不了、转介）与确定失败 → 释放；结果未知 → 不结算不释放，原样重发即可。
 //   释放过、过期了的那一次尝试不能再用（库里是终态），重发时换下一次尝试的键重新预留。
-// 学生的话、老师的话、历史都不进日志；转介那一轮不进历史，也不另存（谁来跟进待人确认）。
+// 学生的话、老师的话、历史都不进日志；转介那一轮不进历史；学习服务只记“触发过”，不存原话（迁移 0095，specs/t6-referral-record）。
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
 import { withSubjectSlot } from '../gate/subject-gate.ts';

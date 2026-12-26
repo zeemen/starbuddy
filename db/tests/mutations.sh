@@ -2168,6 +2168,26 @@ M+=(
   ["再练提示：没进导出"]="UPDATE platform.personal_table_registry SET export_topic = NULL, export_columns = NULL WHERE relname = 'practice_hint';"
 )
 
+# 转介记录（0095，specs/t6-referral-record）：由 79zzk 发现（授权类的同时由 80 的快照发现）。DBMUT_FILTER=转介 只跑这一组
+M+=(
+  ["转介：同一入口可开多条"]="DROP INDEX platform.referral_notice_open_uq; CREATE UNIQUE INDEX referral_notice_open_uq ON platform.referral_notice (student_id, source) WHERE resolved_at IS NULL AND times > 9000;"
+  ["转介：入口不限"]="ALTER TABLE platform.referral_notice DROP CONSTRAINT referral_source_known;"
+  ["转介：结果不限"]="ALTER TABLE platform.referral_notice DROP CONSTRAINT referral_outcome_known;"
+  ["转介：再触发不加次数"]="$(afr 'platform.record_referral(uuid, text)' "'least(n.times + 1, 9999)'" "'n.times'")"
+  ["转介：学习服务可读"]="GRANT SELECT ON platform.referral_notice TO starbuddy_learning;"
+  ["转介：BFF 可调汇总"]="GRANT EXECUTE ON FUNCTION platform.referral_overview() TO starbuddy_bff;"
+  ["转介：汇总不核在职"]="$(afr 'platform.referral_overview()' "'PERFORM platform.review_current_staff();'" "''")"
+  ["转介：不核跟进权限"]="$(afr 'platform.referral_current_follower()' "'IF NOT EXISTS'" "'IF false AND NOT EXISTS'")"
+  ["转介：别的权限也算"]="$(afr 'platform.referral_current_follower()' "' AND p.permission = ''referral_followup'''" "''")"
+  ["转介：列表给学生 ID"]="$(afr 'platform.referral_open_list()' "'platform.review_student_ref(x.student_id)'" "'x.student_id'")"
+  ["转介：领取不记看过的人"]="$(afr 'platform.take_referral(uuid)' "'ELSE n.seen_by || v_me END'" "'ELSE n.seen_by END'")"
+  ["转介：跟进完还能领取"]="$(afr 'platform.take_referral(uuid)' "' AND n.resolved_at IS NULL'" "''")"
+  ["转介：不是领取人也能标记"]="$(afr 'platform.resolve_referral(uuid, text)' "'ELSIF r.taken_by IS DISTINCT FROM v_me'" "'ELSIF false'")"
+  ["转介：跟进完还能改结果"]="$(afr 'platform.resolve_referral(uuid, text)' "' OR r.resolved_at IS NOT NULL'" "''")"
+  ["转介：家长也导出"]="UPDATE platform.personal_table_registry SET export_audience = 'both' WHERE relname = 'referral_notice';"
+  ["转介：去掉删除封口"]="DROP TRIGGER erasure_fence ON platform.referral_notice;"
+)
+
 # 并行执行（每个变异各起一个一次性 Postgres，互不影响）；DBMUT_JOBS 控制并发数，默认等于 CPU 核数
 JOBS="${DBMUT_JOBS:-$(nproc 2>/dev/null || echo 2)}"
 RES="$(mktemp -d "${TMPDIR:-/tmp}/starbuddy-dbmut.XXXXXX")"

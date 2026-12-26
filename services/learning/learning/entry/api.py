@@ -21,7 +21,7 @@ from typing import Any, Awaitable, Callable
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from .. import processing
+from .. import processing, referral
 from ..diagnosis.api import _body, _keys
 from ..errors import IngestError
 from ..lesson.service import UUID_RE
@@ -136,5 +136,8 @@ def register(app: FastAPI, authorized: Callable[[Request], bool], state: dict, *
             else:
                 result = await classify(router, text, {s: SUBJECT_NAMES[s] for s in subjects}, catalog,
                                         usage_id=str(uuid.uuid4()), idempotency_key=str(uuid.uuid4()), deadline_ms=DEADLINE_MS)
-            return decide(result)
+            out = decide(result)
+            if out["decision"] == "referral":
+                await referral.record(state.get("pool"), student, referral.ENTRY)   # 只记触发过，不带原文与意图；记不进去也照样返回
+            return out
         return await run("intent", request, fn)

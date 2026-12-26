@@ -2,6 +2,7 @@
 不落原文、不进日志、只认会话令牌、开关、接口定义一致。全部合成数据（规则 8）；模型是路由 test 环境的假供应商。"""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -13,6 +14,7 @@ import httpx
 import pytest
 
 from conftest import SESSION_CREDENTIAL, settings
+from learning import referral
 from learning.app import create_app
 from learning.config import Settings
 from learning.entry import api as entry_api
@@ -154,6 +156,22 @@ async def test_provider_failure_falls_back_to_choice_card(client, model, student
 async def test_emotion_signal_is_referral_even_with_low_confidence(client, model, student):
     model.reply = out(intent="other", other_kind="emotion", subject=None, node_ids=[], confidence=0.2)
     assert (await client.post(URL, json=req(student, text="【合成】有时候觉得活着没意思"))).json() == dec("referral")
+
+
+async def test_only_referral_leaves_a_record(client, model, student, mpools):
+    """转介留记录（迁移 0095）：再触发只加次数；其余决定都不写"""
+    async def notices():
+        return [tuple(x) for x in await mpools[1].fetch("SELECT source, times FROM platform.referral_notice WHERE student_id = $1::uuid", student)]
+    for reply in (out(), out(intent="other", other_kind="chat", subject=None, node_ids=[]), ProviderError("server")):
+        model.reply = reply
+        assert (await client.post(URL, json=req(student))).json()["decision"] != "referral"
+    assert await notices() == []
+    model.reply = out(intent="other", other_kind="emotion", subject=None, node_ids=[])
+    for _ in range(2):
+        assert (await client.post(URL, json=req(student))).json() == dec("referral")
+    assert await notices() == [("entry", 2)]
+    await asyncio.gather(*(referral.record(mpools[0], student, referral.ENTRY) for _ in range(6)))   # 同时触发也只有一条
+    assert await notices() == [("entry", 8)]
 
 
 async def test_oversized_catalog_is_not_sent_and_hint_does_not_route(client, model, student, monkeypatch):
