@@ -3,7 +3,7 @@
 # 主机名写死成中国内地的公开接入域名：国际站的域名不同，写错会出境。
 version: 1
 defaults:
-  timeout_seconds: { T1: 20, default: 30 }
+  timeout_seconds: { T1: 20, T2: 120, default: 30 }
   max_retries: 2
   breaker: { failure_threshold: 5, cooldown_seconds: 30 }
 environments:
@@ -24,6 +24,13 @@ environments:
         # 参数与 model_routes.yaml 的 staging T1 主选一致（有测试核对）。version 是评测日期：带日期的快照名还没核实到，
         # 核实后把 api_name 换成快照名、version 换成快照日期，再跑一遍才能作为启用依据
         primary: { vendor: bailian, model: qwen3.8-flash, version: "2026-12-26", params: { enable_thinking: false } }
+      T2:
+        data_classes: [L2]
+        # 判分：与 staging T2 主选一致（有测试核对）；思考开关 staging 没写，由供应商缺省决定，比较时用 --thinking 指定。
+        # 不重试：超时也可能已经计费，评测里宁可少一条回答。时限放宽到 120 秒是为了量出真实耗时，线上道法适配器只等 9 秒
+        primary: { vendor: bailian, model: qwen3.8-max, version: "2026-12-26", params: { temperature: 0 } }
+        max_retries: 0
     # 官方价格页，2026-12-26 经搜索核对；以控制台为准，只用来估算
     pricing:
       bailian/qwen3.8-flash: { input_per_million: 0.8, output_per_million: 2.7 }
+      bailian/qwen3.8-max: { input_per_million: 12, output_per_million: 36 }
