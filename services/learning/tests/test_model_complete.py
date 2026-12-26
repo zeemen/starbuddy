@@ -87,10 +87,11 @@ def test_refuses_unmarked_batch_small_cap_and_repo_output(tmp_path):
 
 @pytest.mark.parametrize("thinking", [None, True, False])
 def test_grading_task_uses_max_without_retries(tmp_path, capsys, thinking):
+    """缺省关闭思考（和路由表一致）；--thinking on 只在比较时打开"""
     seen: list = []
     assert mc.run(batch(tmp_path), tmp_path / "o.jsonl", 3, ENV, stub(seen), task=mc.Task.T2, thinking=thinking) == 0
     for _, body in seen:
-        assert (body["model"], body["temperature"], body.get("enable_thinking")) == ("qwen3.8-max", 0, thinking)
+        assert (body["model"], body["temperature"], body.get("enable_thinking")) == ("qwen3.8-max", 0, thinking is True)
     assert "0.0468 元" in capsys.readouterr().out  # 3 ×（1000 × 12 + 100 × 36）/ 百万
     failed: list = []
     assert mc.run(batch(tmp_path), tmp_path / "f.jsonl", 9, ENV, stub(failed, 500), task=mc.Task.T2) == 1

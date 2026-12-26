@@ -37,14 +37,14 @@ services/learning/.venv/bin/python evals/diandian-intent/run.py --replay /tmp/li
 
 讲题对话要连跑三遍：露答案、说对错、漏转介都为 0 才可以启用（`specs/t5-tutoring/spec.md` 第七节）。放行的话由人逐条读。
 
-道法简答判分（用例与口径见 `evals/daofa-grading/README.md`“合成作答评测”）。`--thinking on` 与 `off` 各跑一遍，比较准确度、耗时与费用：
+道法简答判分（用例与口径见 `evals/daofa-grading/README.md`“合成作答评测”）。缺省关闭思考；要比较时加 `--thinking on`（2026-12-26 实测中位 51 秒，线上用不了）：
 
 ```bash
 (cd adapters/zhixing && node --no-warnings scripts/grade-eval.ts --dump /tmp/live/daofa.json)
 ```
 
 ```bash
-services/learning/.venv/bin/python services/learning/scripts/model_complete.py --task T2 --thinking off --batch /tmp/live/daofa.json --out /tmp/live/daofa-off.jsonl --max-calls 40
+services/learning/.venv/bin/python services/learning/scripts/model_complete.py --task T2 --batch /tmp/live/daofa.json --out /tmp/live/daofa-off.jsonl --max-calls 40
 ```
 
 ```bash
