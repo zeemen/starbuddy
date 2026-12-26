@@ -5,6 +5,7 @@
 | 位置 | 内容 | 谁写 |
 |---|---|---|
 | `cases.json` | 15 篇**合成**作文（记叙文 9、倡议书 6），每维一段可接受的档位；12 对成对比较；1 对求情比较 | 工程（**不是教研金标，不是阅卷样卷，也不是留出集**） |
+| `cases-2.json` | 9 篇**合成**作文（记叙文 5、倡议书 4），7 对成对比较。Prompt 0.3.0 定稿之后写的，写好提交之后才第一次调模型；照它的结果再改 Prompt 之后，就**不算没见过**了 | 工程（同上） |
 | `adapters/wenli/scripts/essay-eval.ts` | 组装批次、回放并计分 | 工程 |
 | `adapters/wenli/tests/essay-eval.test.ts` | 用例格式与计分口径的核对，随 `make adapter-wenli-test` 跑 | 工程 |
 
@@ -35,3 +36,5 @@ services/learning/.venv/bin/python services/learning/scripts/model_complete.py -
 ```bash
 (cd adapters/wenli && node --no-warnings scripts/essay-eval.ts --replay /tmp/live/essay-1.jsonl --detail /tmp/live/essay-1-detail.jsonl)
 ```
+
+第二组在 `essay-eval.ts` 的两条命令里都加 `--cases ../../evals/wenli-essay/cases-2.json`。结果见 `specs/t5-tutoring/lessons.md`。
