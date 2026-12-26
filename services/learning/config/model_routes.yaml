@@ -109,9 +109,9 @@ environments:
         primary: { vendor: bailian, model: qwen3.8-max, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>", params: { temperature: 0, enable_thinking: false } }
         backup: { vendor: ark, model: deepseek-v4.1-flash, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>", params: { temperature: 0 } }
       T4:
-        # 作文批改：主 Qwen3.8-Max，备 豆包 2.1 Pro
+        # 作文批改：主 Qwen3.8-Max（关闭思考：文砺适配器只等 9 秒，理由同 T2），备 豆包 2.1 Pro
         data_classes: [L0, L1, L2]
-        primary: { vendor: bailian, model: qwen3.8-max, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>" }
+        primary: { vendor: bailian, model: qwen3.8-max, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>", params: { temperature: 0, enable_thinking: false } }
         backup: { vendor: ark, model: doubao-2.1-pro, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>" }
       T8:
         # 后台批量（只处理内容 L0）：主 DeepSeek V4.1-Flash（方舟），备 Qwen3.8-Flash

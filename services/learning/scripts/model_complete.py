@@ -2,10 +2,10 @@
 """把一批合成评测消息经模型路由发给真实模型，取回原始回答（evals/model-live；人执行，不进 make check）。
 
     MODEL_BAILIAN_URL=… MODEL_BAILIAN_API_KEY=… .venv/bin/python scripts/model_complete.py \
-        --batch 批次.json --out 回答.jsonl --max-calls 80 [--task T2] [--thinking on|off]
+        --batch 批次.json --out 回答.jsonl --max-calls 80 [--task T2|T4] [--thinking on|off]
 
 - 批次由各评测脚本的 --dump 生成，必须标 synthetic；路由固定用 evals/model-live/routes.yaml（只有境内主机名）；
-- --task 选路由表里的任务：T1 讲题对话与意图（默认）、T2 判分；--thinking 只在比较时用，盖过路由表里的思考开关；
+- --task 选路由表里的任务：T1 讲题对话与意图（默认）、T2 道法判分、T4 作文定档；--thinking 只在比较时用，盖过路由表里的思考开关；
 - --max-calls 是硬上限，按真实外呼计（含重试），由路由层的成本护栏执行；用例数超过它就直接拒绝；
 - 回答写到仓库外的新文件（每行 {"id","output"}，给评测脚本 --replay 用）；终端只打印编号、耗时、token 与估算费用，不打印回答与密钥；
 - 会话容器的出网要经代理时读 HTTPS_PROXY 与 SSL_CERT_FILE。线上服务不读代理变量，只有本脚本读。
@@ -121,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--batch", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--max-calls", type=int, required=True)
-    ap.add_argument("--task", choices=["T1", "T2"], default="T1")
+    ap.add_argument("--task", choices=["T1", "T2", "T4"], default="T1")
     ap.add_argument("--thinking", choices=["on", "off"])
     a = ap.parse_args(argv)
     return run(a.batch, a.out, a.max_calls, task=Task(a.task), thinking=None if a.thinking is None else a.thinking == "on")

@@ -4,7 +4,7 @@
 // 桩按约定校验请求（令牌、任务 T4、学科 wenli、Prompt 版本、幂等键形状），默认用“档位桩判定器”返回结构化 JSON：
 //   审题立意 L3（L2–L3）、内容材料 L2（L2–L3）、结构层次 L3（L3–L3）、语言表达 L2（L1–L2）；证据位置 [0, min(10, 字数))。
 //   按合成量表：8 + 7 + 8 + 7 = 30 分；不确定度区间 25–33。
-// 作文里的合成标记可以触发各种输出（见 MARKERS），用来覆盖“一类卷”“JSON 不合格”“证据越界”等情况。
+// 作文里的合成标记可以触发各种输出（见 MARKERS），用来覆盖“一类卷”“JSON 不合格”“证据抄错”等情况。
 // 全部数据是合成的（CLAUDE.md 规则 8）。
 import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
@@ -122,7 +122,7 @@ export async function startRouteStub(handler: StubHandler, token = randomBytes(2
 
 // ---------- 从适配器发来的 messages 里取回题目与作文（桩判定器用） ----------
 export function extractEssay(req: StubRequest): { essayId: string; text: string; dimensionIds: string[] } {
-  // Prompt 0.1.0：题目与量表在 system，作文单独在最后一条 user 消息
+  // 题目与量表在 system，作文单独在最后一条 user 消息
   const system = req.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
   const user = req.messages.filter((m) => m.role === "user").at(-1)!.content;
   const essayId = /题目编号：(\S+)/.exec(system)![1]!;
@@ -135,8 +135,7 @@ export function extractEssay(req: StubRequest): { essayId: string; text: string;
 export interface StubDimension {
   dimension_id: string;
   level: string;
-  evidence_start: number;
-  evidence_end: number;
+  evidence_quote: string;
   uncertainty_levels: { low: string; high: string };
 }
 
@@ -153,7 +152,7 @@ export const MARKERS = {
   topBand: "〔桩:一类〕",
   lowBand: "〔桩:低档〕",
   notJson: "〔桩:非JSON〕",
-  outOfRange: "〔桩:越界〕",
+  notFound: "〔桩:抄错〕",
   missingDim: "〔桩:缺维〕",
   badInterval: "〔桩:区间矛盾〕",
   fenced: "〔桩:代码块〕",
@@ -168,8 +167,7 @@ export function levelJudge(): StubHandler {
     const { text, dimensionIds } = extractEssay(req);
     if (text.includes(MARKERS.unavailable)) return { status: 503, body: { code: "ROUTE_UNAVAILABLE" } };
     if (text.includes(MARKERS.notJson)) return ok(req, "审题立意定为 L3。");
-    const len = Array.from(text).length;
-    const span = { evidence_start: 0, evidence_end: Math.min(10, len) };
+    const span = { evidence_quote: Array.from(text).slice(0, 10).join("") };
     let dims: (StubDimension & { comment?: string })[] = dimensionIds.map((id) => {
       const [level, low, high] = text.includes(MARKERS.topBand)
         ? ["L4", "L4", "L4"]
@@ -178,7 +176,7 @@ export function levelJudge(): StubHandler {
           : (DEFAULT_LEVELS[id] ?? ["L2", "L2", "L2"]);
       return { dimension_id: id, level, ...span, uncertainty_levels: { low, high } };
     });
-    if (text.includes(MARKERS.outOfRange)) dims = dims.map((d, i) => (i === 0 ? { ...d, evidence_start: 0, evidence_end: len + 5 } : d));
+    if (text.includes(MARKERS.notFound)) dims = dims.map((d, i) => (i === 0 ? { ...d, evidence_quote: `${text}（作文里没有这几个字）` } : d));
     if (text.includes(MARKERS.missingDim)) dims = dims.slice(0, -1);
     if (text.includes(MARKERS.badInterval)) dims = dims.map((d, i) => (i === 0 ? { ...d, level: "L3", uncertainty_levels: { low: "L4", high: "L4" } } : d));
     if (text.includes(MARKERS.extraField)) dims = dims.map((d) => ({ ...d, comment: "自由文本" }));

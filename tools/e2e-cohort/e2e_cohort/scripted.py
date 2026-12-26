@@ -52,7 +52,7 @@ class ScriptedModel:
         level = "L3" if pattern in ("all_correct", "hint_dependent") else "L2"
         dims = []
         for d, frag in ESSAY_ANCHORS.items():
-            s = text.index(frag)
-            dims.append({"dimension_id": d, "level": level, "evidence_start": s, "evidence_end": s + len(frag),
+            assert frag in text
+            dims.append({"dimension_id": d, "level": level, "evidence_quote": frag,
                          "uncertainty_levels": {"low": "L2" if level == "L3" else "L1", "high": level}})
         return json.dumps({"dimensions": dims}, ensure_ascii=False)

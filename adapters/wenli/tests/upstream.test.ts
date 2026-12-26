@@ -183,7 +183,7 @@ const routeReq = {
   data_class: "L2" as const,
   subject: "wenli" as const,
   prompt_template: "wenli-essay-grade",
-  prompt_version: "0.1.0",
+  prompt_version: "0.2.0",
   messages: [{ role: "user" as const, content: "合成" }],
   usage_id: "00000000-0000-4000-9000-000000000001",
   idempotency_key: "00000000-0000-4000-8000-000000000001",
@@ -262,7 +262,7 @@ test("响应过大（注入的 fetch）：读到超限就取消读取，后面�
 test("响应在上限以内：照常解析；经适配器时过大响应 → 502 UPSTREAM_UNAVAILABLE（结果未知，可重试）", async () => {
   const pad = "x".repeat(MAX_RESPONSE_BYTES - 1024);
   const small = await rawServer((res) => {
-    const b = JSON.stringify({ output: "{}", model_version: STUB_MODEL_VERSION, source_version: "prompt:wenli-essay-grade@0.1.0", model_mismatch: false, pad });
+    const b = JSON.stringify({ output: "{}", model_version: STUB_MODEL_VERSION, source_version: "prompt:wenli-essay-grade@0.2.0", model_mismatch: false, pad });
     res.writeHead(200, { "content-type": "application/json" });
     res.end(b);
   });
