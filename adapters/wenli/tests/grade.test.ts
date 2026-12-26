@@ -50,7 +50,7 @@ test("正常：四个模型维按量表把档位换算成分值，带不确定�
   assert.deepEqual(body.review_reasons, ["subjective_dimension", "dimension_unavailable", "content_not_admitted"]);
   assert.equal(body.semantics, "practice");
   assert.equal(body.model_version, STUB_MODEL_VERSION);
-  assert.equal(body.source_version, "rubric:wenli-essay-5d@0.1.0;rubric:wenli-convention-rules@0.1.0;prompt:wenli-essay-grade@0.2.0;items:wenli-synthetic@0.1.0");
+  assert.equal(body.source_version, "rubric:wenli-essay-5d@0.1.0;rubric:wenli-convention-rules@0.1.0;prompt:wenli-essay-grade@0.3.0;items:wenli-synthetic@0.1.0");
   // 证据：作答原文一条 + 每个可判维一条片段（只记位置）
   assert.equal(body.evidence.length, 5);
   assert.equal(body.evidence[0].kind, "response_text");
@@ -167,12 +167,12 @@ test("model_mismatch：复核原因加 low_confidence", async () => {
   }
 });
 
-test("发给路由的请求：T4、L2、wenli、wenli-essay-grade@0.2.0；作文单独一条 user 消息，system 里没有作文；卷面维不送模型", async () => {
+test("发给路由的请求：T4、L2、wenli、wenli-essay-grade@0.3.0；作文单独一条 user 消息，system 里没有作文；卷面维不送模型", async () => {
   const text = ESSAYS.long + "SYNTHETIC-ESSAY-MARK";
   const { calls } = await grade(text);
   assert.equal(calls.length, 1);
   const c = calls[0]!;
-  assert.deepEqual([c.task, c.data_class, c.subject, c.prompt_template, c.prompt_version], ["T4", "L2", "wenli", "wenli-essay-grade", "0.2.0"]);
+  assert.deepEqual([c.task, c.data_class, c.subject, c.prompt_template, c.prompt_version], ["T4", "L2", "wenli", "wenli-essay-grade", "0.3.0"]);
   assert.equal(c.messages.length, 2);
   assert.equal(c.messages[0]!.role, "system");
   assert.ok(!c.messages[0]!.content.includes("SYNTHETIC-ESSAY-MARK"));
