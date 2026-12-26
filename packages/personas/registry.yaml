@@ -82,7 +82,7 @@ personas:
       - prompt_id: aya-chat
         path: adapters/aya/src/core/chat-prompt.ts
         symbols: [ROLE_RULES, HARD_LIMITS, OUTPUT_FORMAT, itemText, mentionsKey, buildChatMessages]
-        prompt_version: 0.3.0
+        prompt_version: 0.4.0
         version_symbol: PROMPT_VERSION
         template_symbol: PROMPT_TEMPLATE
         state: draft

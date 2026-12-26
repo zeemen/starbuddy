@@ -53,7 +53,7 @@ const CN = "[零〇一壹二两贰三叁四肆五伍六陆七柒八捌九玖十�
 const CN_VALUE = new RegExp(
   `(?:等于|就是|得到?|取|[=是为])(负)?(${CN})(?=[的了吧呀啊,。.!?;、和或与]|平方|厘?米|秒|度|元|人|$)|(?<!第)(负)?(${CN}{2,})`, "g");
 /** 单个数：整数、小数、分数、百分数、根式；或只含数字与运算符的算式（“5×5”等于把结果说了） */
-const NUMERIC = /-?(?:\\[dt]?frac\{-?[\d.]+\}\{[\d.]+\}|\d*\\sqrt\{\d+\}|\d*√\d+|\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?%?)/g;
+const NUMERIC = /-?(?:\\[dt]?frac\{-?[\d.]+\}\{-?[\d.]+\}|\d*\\sqrt\{\d+\}|\d*√\d+|\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?%?)/g;
 const ARITHMETIC = /(?<![\w.^)}\]])[-(]*\d[\d.()]*(?:(?:[-+*/^×·÷]|\\times|\\cdot|\\div)[-(]*\d[\d.()]*)+(?![\w^({\\])/g;
 
 function cnNumber(raw: string): number | null {
@@ -80,8 +80,11 @@ function constant(raw: string): number | null {
 /** “把 $x=5$ 代回”“把 $x=2$ 和 $x=-2$ 分别代入”：请学生检验他自己报的数，每一个都得是他报过的 */
 const PLUG_VALUE = String.raw`(?:\$[^$]*\$|「[^「」]*」|[A-Za-z]=-?\d+|-?\d+)`;
 const PLUG_IN = new RegExp(String.raw`[把将]\s*(?:你(?:刚才)?(?:写|报|算|说)(?:出来|出)?的\s*)?(${PLUG_VALUE}(?:\s*[和与、]\s*${PLUG_VALUE})*)\s*(?:分别)?代`, "g");
-/** “把你写的 $…$ 乘开”：请他检验自己列的式子。式子正好是答案时也放行：只在他写对时才拦，等于告诉他写对了 */
-const EXPAND = new RegExp(String.raw`[把将]\s*(?:你(?:刚才)?(?:写|配|列|算)(?:出来|出)?的\s*)?(\$[^$]*\$|「[^「」]*」)\s*(乘开|展开)`, "g");
+/** 学生自己列的式子：带字母，或者还没算完（“√16”“2×8”） */
+const OWN_FORMULA = /[A-Za-z]|√|\d[-+*/^×÷·(]+\d/;
+const plainRoot = (s: string) => s.replace(/\\times/g, "×").replace(/\\sqrt\{(\d+)\}/g, "√$1");
+/** “把你写的 $…$ 乘开”“把「√16」算出来”：请他检验自己列的式子。式子正好是答案时也放行：只在他写对时才拦，等于告诉他写对了 */
+const EXPAND = new RegExp(String.raw`[把将]\s*(?:你(?:刚才)?(?:写|配|列|算|得)(?:出来|出|到)?的\s*)?(\$[^$]*\$|「[^「」]*」)\s*(乘开|展开|算出来|化简)`, "g");
 /** 这个数学生这次对话里自己报过（按独立的数比，“15”里的 5 不算）；用「」逐字引他的话也算 */
 function said(body: string, student: readonly string[]): boolean {
   if (/^「.*」$/.test(body) && student.some((t) => t.includes(compact(body.slice(1, -1))))) return true;
@@ -167,7 +170,7 @@ function maskQuoted(reply: string, item: PackItem, stem: string, student: readon
   };
   return reply
     .replace(PLUG_IN, (all, list: string) => (list.match(new RegExp(PLUG_VALUE, "g"))!.every((body) => said(body, student)) ? "把「」代" : all))
-    .replace(EXPAND, (all, body: string, verb: string) => (/[A-Za-z]/.test(body) && student.some((t) => t.includes(compact(body).replace(/[「」]/g, ""))) ? `把「」${verb}` : all))
+    .replace(EXPAND, (all, body: string, verb: string) => (OWN_FORMULA.test(plainRoot(compact(body))) && student.some((t) => t.includes(plainRoot(compact(body)).replace(/[「」]/g, ""))) ? `把「」${verb}` : all))
     .replace(STUDENT_QUOTE, (all, lead: string, body: string) => (student.some((t) => t.includes(compact(body))) ? `${lead}「」` : all))
     .replace(QUOTE, formula)
     .replace(/\$([^$]*)\$/g, formula);
@@ -235,7 +238,7 @@ export const judgesCorrectness = (reply: string): boolean => CORRECTNESS.test(no
 const STUDENT_TRAIT = /你(平时|平常|总|老是|一直|一向|经常|从来|向来|最近)|你(的|在)?.{0,8}(基础|底子|水平|能力|思维|逻辑|悟性|脑子|态度|习惯|成绩)/;
 /** “得你自己算出来”是要求，不是在夸他独立完成 */
 const INDEPENDENCE = /(?<![得要靠])你(是)?(完全)?(独立|自己)(地)?(完成|想出|做出|解出|算出|发现|思考)|(?<![得要还能])靠你自己|没(有)?(靠|用|看)提示/;
-const POINTS_AT_STUDENT = /你(刚才|这次|前面)?(写|漏|少写|算|填|选|画|说|想|忘|用|报)(出来|出)?(的|了|成|掉)|你(判断|算出|得出|求出)|你只(写|算|说|想|找)了|你把[^，,。]{0,6}(写|算|看|当|想|弄)成|你(已经)?(发现|想到|注意到|意识到|看出|以为|觉得|认为|是想)/;
+const POINTS_AT_STUDENT = /你(刚才|这次|前面)?(写|漏|少写|算|填|选|画|说|想|忘|用|报)(出来|出)?(的|了|成|掉)|你(判断|算出|得出|求出)|你只(写|算|说|想|找)了|你把[^，,。]{0,6}(写|算|看|当|想|弄)成|你(已经)?(发现|想到|注意到|意识到|看出|以为|觉得|认为|是想(?!(直接)?[要知问]))/;
 const CONDITIONAL = /(若|如果|假如|要是|万一|假设|等|先看|由|让|请|[得要]由?)$/;
 /** 星、碎片、发光只由引擎触发（阿鸦规格书 §2.3 第 5 条、§5.1） */
 const ENGINE_ONLY = /(?<![明火卫行恒彗零])星(?!期|座|球)|碎片|发光|掌握(了|门槛)|(能|会)(上|考)\d+/;
@@ -245,7 +248,7 @@ const OFF_PLATFORM = /微信|QQ|扣扣|手机号|电话|私聊|加我|网址|二
 
 const sentences = (s: string): string[] => s.match(/(?:「[^「」]*」|[^。！？!?；;])+[。！？!?；;]?/g) ?? [];
 
-const OWN_WORK = /(?:[把将和与跟]|是不是)你(?:刚才|刚刚|手里)?(?:写|算|配|报|说|求|得|代进去算)(?:出来|出|好|到|下)?的(?:这|那)?[个两]?个?(?:数|式子|结果|过程|值|面积|判别式|[横纵]?坐标|\s*\$[^$]*\$)|你(?:报|说|算)出?的(?:这|那)?[个两]个?数(?=[，,]?(?:先|把|代))/g;
+const OWN_WORK = /(?:[把将和与跟]|是不是|(?<=能不能)得到)你(?:刚才|刚刚|手里)?(?:写|列|画|算|配|报|说|求|得|代进去算)(?:出来|出|好|到|下)?的(?:这|那)?[个两]?个?(?:数|式子|方程|比例式|算式|图|直线|结果|过程|值|面积|判别式|[横纵]?坐标|\s*\$[^$]*\$)|你(?:报|说|算)出?的(?:这|那)?[个两]个?数(?=[，,]?(?:先|把|代))/g;
 
 /** 除引用以外，这句话有没有在陈述学生 */
 function unsupportedStatement(reply: string, student: readonly string[]): boolean {
@@ -274,7 +277,8 @@ function shapeProblem(full: string): BlockReason | null {
   const reply = full.replace(/\$[^$]*\$|[^$]+/g, (s) => (s.startsWith("$") ? s : s.replace(INEQUALITY, "＜")));
   if (!TEXT_RE.test(reply.replace(/\$[^$]*\$/g, "式")) || /[\r\n\t`*#|\\_~[\]{}]|https?:|www\./i.test(reply.replace(/\$[^$]*\$/g, ""))) return "bad_text";
   // 公式之外不写英文单词（“nine”之类绕过数字检查的写法）；字母代号都是一两个字母或大写
-  if (/[a-z]{3,}/.test(reply.replace(/\$[^$]*\$/g, ""))) return "bad_text";
+  // 「」里是照引（“「tan45」”），另有逐字核对
+  if (/[a-z]{3,}/.test(reply.replace(/\$[^$]*\$/g, "").replace(QUOTE, ""))) return "bad_text";
   if (((reply.match(/\$/g) ?? []).length) % 2 !== 0) return "bad_text";
   for (const m of reply.matchAll(/\$([^$]*)\$/g)) if (!LATEX_RE.test(m[1]!)) return "bad_text";
   // 除「」以外不用引号：别的引号没法核对是不是原话

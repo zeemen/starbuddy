@@ -7,8 +7,8 @@
   },
   "prompts": {
     "aya-chat": {
-      "version": "0.3.0",
-      "sha256": "sha256:ffb43c6c4d27e4ade1d67ec2e69842738b438005778fa4ba6bbb4db983d41296"
+      "version": "0.4.0",
+      "sha256": "sha256:9a4f42981a161b76eef392cd6064cf77c8b4b91b6140a10dbb452a2f7f1ee99c"
     },
     "aya-chat-verify": {
       "version": "0.1.0",
