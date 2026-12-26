@@ -20,6 +20,8 @@ services:
     restart: on-failure # 入口进程意外退出时自己拉起；其余服务由开机单元按依赖顺序启动
     mem_limit: 512m # 被大量连接占满时只重启入口，不拖垮数据库
     entrypoint: ["node", "/srv/trial/gateway.mjs"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:net').connect(3443,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
     volumes:
       - ./trial-cloud/gateway.mjs:/srv/trial/gateway.mjs:ro
       - ./trial-accounts.tsv:/srv/trial/accounts.tsv:ro

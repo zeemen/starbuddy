@@ -75,5 +75,9 @@ services:
           for (const s of [a, b]) s.on("error", () => { a.destroy(); b.destroy(); });
         }).listen(3080, "0.0.0.0");
     command: []
-    healthcheck: {disable: true}
+    healthcheck: # 不能关掉：up --wait 时较旧的 compose（Ubuntu 24.04 自带的 2.40.3）遇到没有健康检查的容器会报错退出
+      test: ["CMD", "node", "-e", "require('node:net').connect(3080,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
     depends_on: {web: {condition: service_healthy}}
