@@ -228,7 +228,7 @@ tasks:
       - prompt_id: zhixing-m3-grade
         path: adapters/zhixing/src/core/m3-prompt.ts
         symbols: [GRADING_RULES, FAILURE_MODES, JUDGMENT_TIERS, OUTPUT_FORMAT, renderPoint, buildM3GradeMessages]
-        prompt_version: 0.2.0
+        prompt_version: 0.3.0
         version_symbol: PROMPT_VERSION
         template_symbol: PROMPT_TEMPLATE
   - task_id: wenli-grade

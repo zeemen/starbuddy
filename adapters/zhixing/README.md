@@ -46,19 +46,19 @@ plan、report 的规格见 `specs/adapter-zhixing-wenli-methods-sprint4/spec.md`
 - 信封：confidence 取错因记录置信度的最小值（没有时 1）；计入的证据有未准入的 → `practice`；不判分，`human_review_required: false`。
 
 ## grade：两段式
-1. **模型逐点判定**（`judged_by: rubric_model`）：Prompt `prompt:zhixing-m3-grade@0.2.0` 移植自 legacy `buildM3GradePrompt`，
-   去掉人设语气与总评等自由文本；模型只输出 JSON（每点 `point_id`、判定档、`score_awarded`、证据在作答中的字符位置、归因编码）。
+1. **模型逐点判定**（`judged_by: rubric_model`）：Prompt `prompt:zhixing-m3-grade@0.3.0` 移植自 legacy `buildM3GradePrompt`，
+   去掉人设语气与总评等自由文本；模型只输出 JSON（每点 `point_id`、判定档、`score_awarded`、从作答里逐字抄的证据原句 `evidence_quote`、归因编码）。
    判分规则、题目与 Rubric（含每点可给分值）放 system；**学生作答单独一条 user 消息**，只含 JSON 字符串转义后的作答。
    作答里出现指令特征（`INJECTION_PATTERNS`：“满分”“判…full/满分/正确”“忽略以上/前面”、`score_awarded`、`judgment`、`point_id`、花括号等，
    NFKC 归一后比对）时，复核原因加 `low_confidence`。
 2. **确定性后处理**（`src/core/m3-postprocess.ts`）：模型输出不合 schema → 整题待复核；逐点 clamp 到 [0, 分值]、取 0.5 倍数；
-   得分**不在该点 `partial_credit_rule.allowed_scores` 里** → 该点转复核（不采用模型分数）；得分点的证据位置必须落在作答原文内且非空；
+   得分**不在该点 `partial_credit_rule.allowed_scores` 里** → 该点转复核（不采用模型分数）；得分点必须有证据原句，并且逐字出现在作答里（由后处理换算成字符位置，不做模糊匹配）；
    判定档与得分、归因按一致性表 `JUDGMENT_CONSISTENCY` 执行（full ⇒ 满分且归因 none；material_unconverted ⇒ 0 < 分 < 满分且归因 zhuanhua_cuo；
    partial ⇒ 0 < 分 < 满分且有失分归因；miss ⇒ 0 分且有失分归因）；得分 > 0 的点，**证据片段必须包含该点 keyword_family 任一档的任一词**
    （兜住 Prompt 注入）。不满足的点 `achieved = null`；全部判定后重算总分；满分 → `full_score_second_review`。
 
 输出：每维 `judged_by: rubric_model`、`subjective: true`、置信度 0.4（≤ 0.5）；`human_review_required = true`，`review_reasons` 含
-`subjective_dimension`；`model_version` 用路由回传的快照名；`source_version = rubric:<rubric_version>;prompt:zhixing-m3-grade@0.2.0;items:<内容包>@<版本>`。
+`subjective_dimension`；`model_version` 用路由回传的快照名；`source_version = rubric:<rubric_version>;prompt:zhixing-m3-grade@0.3.0;items:<内容包>@<版本>`。
 证据：作答原文一条 `response_text`，每个得分点一条 `scoring_point_span`（只记位置，不复制原文）。结果里没有任何自由文本。
 
 请求的 `rubric_version` 是契约 `VersionedName`（例如 `zhixing-synthetic@0.1.0`，不带 `rubric:` 前缀），必须等于内容包里该题的版本，否则 400。
@@ -70,9 +70,9 @@ plan、report 的规格见 `specs/adapter-zhixing-wenli-methods-sprint4/spec.md`
 ```
 POST {ZHIXING_ROUTE_URL}/internal/v1/model/route
 Authorization: Bearer {ZHIXING_ROUTE_TOKEN}
-{ "task": "T2", "data_class": "L2", "subject": "zhixing", "prompt_template": "zhixing-m3-grade", "prompt_version": "0.2.0",
+{ "task": "T2", "data_class": "L2", "subject": "zhixing", "prompt_template": "zhixing-m3-grade", "prompt_version": "0.3.0",
   "messages": [...], "usage_id": <请求的 usage_id>, "idempotency_key": <由请求 key 与请求体派生的小写 UUIDv4>, "deadline_ms": 9000 }
-→ 200 { "output", "model_version": "model:<供应商>/<模型>@<版本>", "source_version": "prompt:zhixing-m3-grade@0.2.0", "model_mismatch" }
+→ 200 { "output", "model_version": "model:<供应商>/<模型>@<版本>", "source_version": "prompt:zhixing-m3-grade@0.3.0", "model_mismatch" }
 ```
 学习服务把请求交给平台模型路由（`ModelRouter.route`），由路由按数据级别选境内模型、记调用账。这个接口由学习服务一侧实现，
 它的 OpenAPI 进 `packages/contracts/openapi/learning-internal.v1.yaml` 属于契约变更（spec 待人确认 #1，必停项），不在本目录。

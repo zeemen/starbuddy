@@ -96,8 +96,8 @@ export interface Detail {
   final: number | null;
   reason: UndecidedReason | null;
   attribution: string | null;
-  /** 模型指的那一段原文 */
-  span: string | null;
+  /** 模型抄的那一段原文 */
+  quote: string | null;
 }
 
 export function evaluate(doc: CaseDoc, replay: ReadonlyMap<string, string>): { summary: Summary; detail: Detail[] } {
@@ -108,7 +108,6 @@ export function evaluate(doc: CaseDoc, replay: ReadonlyMap<string, string>): { s
   const detail: Detail[] = [];
   for (const c of doc.cases) {
     const model = parseModelOutput(replay.get(c.id)!);
-    const chars = Array.from(c.answer);
     for (const p of postProcess(doc.items.get(c.item)!, model, c.answer).points) {
       const want = c.points[p.point_id]!;
       const raw = model?.find((m) => m.point_id === p.point_id);
@@ -126,11 +125,10 @@ export function evaluate(doc: CaseDoc, replay: ReadonlyMap<string, string>): { s
           if (want.attribution.includes(p.attribution)) s.attribution.agree++;
         }
       } else (s.undecided[p.reason] ??= []).push(at);
-      const [from, to] = [raw?.evidence_start ?? null, raw?.evidence_end ?? null];
       detail.push({
         id: c.id, point_id: p.point_id, expected: want.score, model: raw?.score_awarded ?? null, final: p.decided ? p.score : null,
         reason: p.decided ? null : p.reason, attribution: raw?.attribution ?? null,
-        span: from === null || to === null ? null : chars.slice(from, to).join(""),
+        quote: raw?.evidence_quote ?? null,
       });
     }
   }

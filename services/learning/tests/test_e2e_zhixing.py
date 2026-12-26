@@ -49,19 +49,12 @@ def _port() -> int:
         return s.getsockname()[1]
 
 
-def _span(text: str) -> tuple[int, int]:
-    i = ANSWER.find(text)
-    assert i >= 0
-    return i, i + len(text)
-
-
 def scripted_points() -> str:
-    """假供应商的“模型输出”：只在作答原文里指证据位置，不含自由文本"""
-    p1, p2 = _span("参与民主决策"), _span("居民自治")
+    """假供应商的“模型输出”：证据只抄作答原文，不含评语"""
     return json.dumps({"points": [
-        {"point_id": "p1", "judgment": "full", "score_awarded": 2, "evidence_start": p1[0], "evidence_end": p1[1], "attribution": "none"},
-        {"point_id": "p2", "judgment": "partial", "score_awarded": 1, "evidence_start": p2[0], "evidence_end": p2[1], "attribution": "zhuanhua_cuo"},
-        {"point_id": "p3", "judgment": "miss", "score_awarded": 0, "evidence_start": None, "evidence_end": None, "attribution": "shenti_cuo"},
+        {"point_id": "p1", "judgment": "full", "score_awarded": 2, "evidence_quote": "参与民主决策", "attribution": "none"},
+        {"point_id": "p2", "judgment": "partial", "score_awarded": 1, "evidence_quote": "居民自治", "attribution": "zhuanhua_cuo"},
+        {"point_id": "p3", "judgment": "miss", "score_awarded": 0, "evidence_quote": None, "attribution": "shenti_cuo"},
     ]}, ensure_ascii=False)
 
 

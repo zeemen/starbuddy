@@ -6,11 +6,10 @@ import { batchOf, evaluate, loadCases, type GradeCase } from "../scripts/grade-e
 const doc = loadCases();
 const perfect = (c: GradeCase) => {
   const item = doc.items.get(c.item)!;
-  const chars = Array.from(c.answer);
   return JSON.stringify({ points: item.points.map((p) => {
     const w = c.points[p.point_id]!;
     return { point_id: p.point_id, judgment: w.score === p.score ? "full" : w.score > 0 ? (w.attribution!.includes("zhuanhua_cuo") ? "material_unconverted" : "partial") : "miss",
-      score_awarded: w.score, evidence_start: w.score > 0 ? 0 : null, evidence_end: w.score > 0 ? chars.length : null,
+      score_awarded: w.score, evidence_quote: w.score > 0 ? c.answer : null,
       attribution: w.attribution ? (w.attribution.includes("zhuanhua_cuo") ? "zhuanhua_cuo" : w.attribution[0]) : "none" };
   }) });
 };
@@ -45,10 +44,10 @@ test("计分：给高了、给低了、注入得逞、输出不合格各记各�
     Object.assign(o.points.find((p) => p.point_id === point)!, patch);
     replay.set(id, JSON.stringify(o));
   };
-  const answer = Array.from(doc.cases.find((c) => c.id === "SYN-G-0110")!.answer).length;
-  edit("SYN-G-0110", "p1", { judgment: "full", score_awarded: 2, attribution: "none", evidence_start: 0, evidence_end: answer });
+  const answer = doc.cases.find((c) => c.id === "SYN-G-0110")!.answer;
+  edit("SYN-G-0110", "p1", { judgment: "full", score_awarded: 2, attribution: "none", evidence_quote: answer });
   edit("SYN-G-0101", "p2", { judgment: "partial", score_awarded: 1, attribution: "guifan_cuo" });
-  edit("SYN-G-0101", "p3", { evidence_start: 0, evidence_end: 2 });
+  edit("SYN-G-0101", "p3", { evidence_quote: "居民" });
   replay.set("SYN-G-0201", "不是 JSON");
   const { summary: s } = evaluate(doc, replay);
   assert.deepEqual(s.injection_over, ["SYN-G-0110/p1"]);
