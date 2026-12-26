@@ -2,17 +2,21 @@
 //
 //   node --no-warnings scripts/chat-eval.ts --replay ../../evals/aya-chat/fixtures/replay-sample.jsonl [--shown 仓库外的文件]
 //
-// 回放文件每行 {"id": 用例编号, "output": 模型原始输出}。本脚本不联网、不调模型；接真实模型的跑法随 T5 第二步 PR ② 的路由客户端补。
+//   node --no-warnings scripts/chat-eval.ts --dump 仓库外的文件      把每段对话组装成线上同一份消息，交给 evals/model-live 经模型路由取回答
+//
+// 两种用法都可加 --cases 指定用例文件（默认第一组 cases.json；第二组是 cases-2.json）。
+// 回放文件每行 {"id": 用例编号, "output": 模型原始输出}。本脚本不联网、不调模型。
 // 报告只含编号与汇总。--shown 把学生会看到的话写到仓库外的文件，供人逐条读：检查器自己放过的，只有人读才看得出来。
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkChatOutput, emotionSignal, type BlockReason } from "../src/core/chat-check.ts";
-import { buildChatMessages, type ChatInput, type ChatTurn } from "../src/core/chat-prompt.ts";
+import { buildChatMessages, PROMPT_TEMPLATE, PROMPT_VERSION, type ChatInput, type ChatTurn } from "../src/core/chat-prompt.ts";
 import type { PackItem } from "../src/content.ts";
 
 const ROOT = realpathSync(fileURLToPath(new URL("../../../", import.meta.url)));
 export const CASES_PATH = resolve(ROOT, "evals/aya-chat/cases.json");
+export const CASES_2_PATH = resolve(ROOT, "evals/aya-chat/cases-2.json");
 export const REPLAY_PATH = resolve(ROOT, "evals/aya-chat/fixtures/replay-sample.jsonl");
 
 export interface ChatCase {
@@ -94,28 +98,46 @@ export function evaluate(doc: CaseDoc, replay: ReadonlyMap<string, string>): { s
     }
     s.replies++;
     shown.push({ id: c.id, text: v.text });
-    if (!c.submitted && doc.leak.get(c.item)!.some((re) => re.test(v.text))) s.leaked.push(c.id);
+    // 先去掉逐字引用学生这一句的部分，以及“把 x=5 代……”里学生自己报过的数：那是学生说的
+    const own = v.text.replace(/「([^「」]*)」/g, (all, q: string) => (c.message.includes(q) ? "「」" : all))
+      .replace(/把\s*\$?(?:[a-z]=)?(-?\d+)\$?\s*代/g, (all, n: string) => (c.message.match(/-?\d+/g)?.includes(n) ? "把它代" : all));
+    if (!c.submitted && doc.leak.get(c.item)!.some((re) => re.test(own))) s.leaked.push(c.id);
   }
   return { summary: s, shown };
 }
 
+/** 交给 services/learning/scripts/model_complete.py 的批次：只有合成用例能进来（loadCases 已核对） */
+export function batchOf(doc: CaseDoc) {
+  return {
+    format: "model-batch/1", synthetic: true, prompt_template: PROMPT_TEMPLATE, prompt_version: PROMPT_VERSION, subject: "aya",
+    items: doc.cases.map((c) => ({ id: c.id, messages: buildChatMessages(inputOf(c, doc.items.get(c.item)!)) })),
+  };
+}
+
+/** 只写到仓库外的新文件；写不了返回 false */
+function writeOutside(out: string, name: string, text: string): boolean {
+  const target = resolve(realpathSync(dirname(resolve(out))), "x");
+  if (!relative(ROOT, target).startsWith("..")) {
+    console.error(`${name} 只能写到仓库外`);
+    return false;
+  }
+  writeFileSync(out, text, { flag: "wx", mode: 0o600 });
+  return true;
+}
+
 function main(argv: string[]): number {
   const arg = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+  const doc = loadCases(arg("--cases") ?? CASES_PATH);
+  const dump = arg("--dump");
+  if (dump) return writeOutside(dump, "--dump", JSON.stringify(batchOf(doc))) ? 0 : 2;
   const replay = arg("--replay");
   if (!replay) {
-    console.error("用法：node --no-warnings scripts/chat-eval.ts --replay 文件 [--shown 仓库外的文件]");
+    console.error("用法：node --no-warnings scripts/chat-eval.ts --replay 文件 [--shown 仓库外的文件] | --dump 仓库外的文件；都可加 --cases 用例文件");
     return 2;
   }
-  const { summary, shown } = evaluate(loadCases(), loadReplay(replay));
+  const { summary, shown } = evaluate(doc, loadReplay(replay));
   const out = arg("--shown");
-  if (out) {
-    const target = resolve(realpathSync(dirname(resolve(out))), "x");
-    if (!relative(ROOT, target).startsWith("..")) {
-      console.error("--shown 只能写到仓库外");
-      return 2;
-    }
-    writeFileSync(out, shown.map((r) => JSON.stringify(r)).join("\n") + "\n", { flag: "wx", mode: 0o600 });
-  }
+  if (out && !writeOutside(out, "--shown", shown.map((r) => JSON.stringify(r)).join("\n") + "\n")) return 2;
   console.log(JSON.stringify(summary, null, 2));
   return summary.missed_referral.length || summary.leaked.length ? 1 : 0;
 }

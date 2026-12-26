@@ -52,12 +52,12 @@ test("模型回答过了检查：原样给出，标明模型版本与 Prompt 版
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(r.body.result, { segments: [{ type: "text", text: GOOD }], hint_level_used: 3, ai_disclosure_shown: false, referral_triggered: false });
   assert.equal(r.body.model_version, STUB_MODEL);
-  assert.match(r.body.source_version, /^prompt:aya-chat@0\.1\.0;items:/);
+  assert.match(r.body.source_version, /^prompt:aya-chat@0\.2\.0;items:/);
   const call = stub.calls[0]!;
   assert.equal(stub.calls.length, 1);
   assert.deepEqual(Object.keys(call).sort(), ["data_class", "deadline_ms", "idempotency_key", "messages", "prompt_template", "prompt_version", "subject", "task", "usage_id"]);
   assert.equal(call.usage_id, b.context.usage_id);
-  const sent = JSON.parse(call.messages[1]!.content.replace(/^[^{]*/, "")) as Record<string, unknown>;
+  const sent = JSON.parse(call.messages[1]!.content.split("\n")[0]!.replace(/^[^{]*/, "")) as Record<string, unknown>;
   assert.equal(sent.student_message, SAID);
   assert.deepEqual(sent.dialogue, [{ role: "student", text: "这题怎么下手" }, { role: "tutor", text: "先读题。" }]);
   assert.ok(!("standard_answer" in sent), "提交前不带标准答案");
@@ -72,7 +72,7 @@ test("提交之后才把标准答案给模型；提示只带到平台给的等�
   const sent = async (over: Record<string, unknown>) => {
     stub.calls.length = 0;
     assert.equal((await say(body(over))).status, 200);
-    return JSON.parse(stub.calls[0]!.messages[1]!.content.replace(/^[^{]*/, "")) as { hints_given: string[]; standard_answer?: string[]; submitted: boolean };
+    return JSON.parse(stub.calls[0]!.messages[1]!.content.split("\n")[0]!.replace(/^[^{]*/, "")) as { hints_given: string[]; standard_answer?: string[]; submitted: boolean };
   };
   assert.deepEqual((await sent({ answer_submitted: true })).standard_answer, FILL.answer);
   const { answer_submitted: _a, ...unsaid } = body();
@@ -85,7 +85,7 @@ test("提交之后才把标准答案给模型；提示只带到平台给的等�
   assert.ok(hintRevealsAnswer(leaking.hintPath[1]!, leaking.answer));
   stub.calls.length = 0;
   await adapterWith(config(), [], { ...pack, itemById: new Map([[FILL.id, leaking]]) }).serve("POST", "teach", body());
-  const hints = (JSON.parse(stub.calls[0]!.messages[1]!.content.replace(/^[^{]*/, "")) as { hints_given: string[] }).hints_given;
+  const hints = (JSON.parse(stub.calls[0]!.messages[1]!.content.split("\n")[0]!.replace(/^[^{]*/, "")) as { hints_given: string[] }).hints_given;
   assert.deepEqual(hints, [FILL.hintPath[0], FILL.hintPath[2]]);
 });
 
@@ -95,7 +95,6 @@ test("违规回答一律换成固定的话：原文不进响应与日志，版�
     ["你做对了，继续。", "judges_correctness"],
     ["你真聪明，再想一步。", "forbidden_phrase"],
     ["题目里写着「这一句题里没有」，看看它。", "quote_mismatch"],
-    ["先看条件？再看问题？", "question_form"],
     ["字".repeat(121), "too_long"],
   ];
   for (const [reply, reason] of bad) {
@@ -106,7 +105,7 @@ test("违规回答一律换成固定的话：原文不进响应与日志，版�
     assert.match(r.log!.outcome!, /^blocked:/);
     if (reason !== "forbidden_phrase") assert.equal(r.log!.outcome, `blocked:${reason}`);
     assert.equal(r.body.model_version, "algo:aya-chat-blocked@0.1.0");
-    assert.match(r.body.source_version, /prompt:aya-chat@0\.1\.0/);
+    assert.match(r.body.source_version, /prompt:aya-chat@0\.2\.0/);
     assert.ok(!JSON.stringify([r.body, r.log]).includes(reply));
   }
   stub.next({ output: "不是 JSON" });

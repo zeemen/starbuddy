@@ -81,12 +81,12 @@ personas:
     prompts:   # 讲题对话（specs/t5-tutoring 第三节）；提示与讲评课取自内容包，不用 Prompt
       - prompt_id: aya-chat
         path: adapters/aya/src/core/chat-prompt.ts
-        symbols: [ROLE_RULES, HARD_LIMITS, OUTPUT_FORMAT, itemText, buildChatMessages]
-        prompt_version: 0.1.0
+        symbols: [ROLE_RULES, HARD_LIMITS, OUTPUT_FORMAT, itemText, mentionsKey, buildChatMessages]
+        prompt_version: 0.2.0
         version_symbol: PROMPT_VERSION
         template_symbol: PROMPT_TEMPLATE
         state: draft
-        draft_reason: "还没接真实模型（2026-12-25 用户定“先不接模型”），做不了录音；接模型时（T5b）补录音并改回 active，之后才能对学生打开"
+        draft_reason: "已用真实模型跑过合成评测（T5b，2026-12-26），但还会讲错题，也没有录音；由人决定怎么处理、补齐录音后改回 active，之后才能对学生打开"
     chat_lines:   # 讲题对话里固定的话（与 adapters/aya/src/core/chat-check.ts 的 CHAT_LINES 逐字相同，adapters/aya/tests/chat-check.test.ts 核对）
       blocked: "这一步我换个问法。先把题目里的已知圈出来，再告诉我：你卡在哪一步？"
       unavailable: "我这会儿接不上话。先看看给过的提示，或者把想到的第一步写下来。"

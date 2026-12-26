@@ -83,6 +83,18 @@ class ReplayTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 run.results_from_replay(run.load_cases(CASES), run.load_replay(p))
 
+    def test_dump_writes_one_batch_item_per_case(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "batch.json"
+            self.assertEqual(run.main(["--dump", str(p)]), 0)
+            b = json.loads(p.read_text(encoding="utf-8"))
+            cases = run.load_cases(CASES)["cases"]
+            self.assertEqual((b["format"], b["synthetic"], b["prompt_template"]), ("model-batch/1", True, "diandian-intent"))
+            self.assertEqual([i["id"] for i in b["items"]], [c["id"] for c in cases])
+            self.assertEqual([json.loads(i["messages"][-1]["content"].split("：", 1)[1])["student_text"] for i in b["items"]], [c["text"] for c in cases])
+            with self.assertRaises(FileExistsError):
+                run.main(["--dump", str(p)])
+
     def test_cases_must_be_marked_synthetic(self):
         with tempfile.TemporaryDirectory() as d:
             doc = json.loads(CASES.read_text(encoding="utf-8"))

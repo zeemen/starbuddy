@@ -42,6 +42,7 @@ MUTATIONS: dict[str, tuple[str, str, str]] = {
     "允许 latest 别名": (CF, '_need(not _FLOATING.search(model) and not _FLOATING.search(api_name), f"{where}: 不能用 latest 之类会漂移的别名")', "pass"),
     "pilot 不要求带版本的 api_name": (CF, '_need(bool(_PINNED_API_NAME.search(api_name)), f"{where}: api_name 必须带日期或版本号（锁定快照）")', "pass"),
     "版本号可以是 YAML 数字": (CF, '_need(isinstance(raw.get(k), str), f"{where}: {k} 必须是带引号的字符串")', "pass"),
+    "思考开关收字符串": (CF, '_need(isinstance(params.get("enable_thinking", False), bool), f"{where}: enable_thinking 只收 true 或 false")', "pass"),
     "供应商 ID 不按契约校验": (CF, "_need(isinstance(vid, str) and bool(_VENDOR_ID.match(vid))", "_need(True or bool(_VENDOR_ID.match(vid))"),
     "不核对地址主机名": (PR, "if vendor.allowed_hosts and parts.hostname.lower() not in vendor.allowed_hosts:", "if False:"),
     "pilot 允许 http": (PR, 'if env not in SYNTHETIC_ENVS and parts.scheme != "https":', "if False:"),

@@ -1,0 +1,29 @@
+# 真实模型评测专用的路由表（specs/t5-tutoring 第三节、T5b）：只发合成数据，只给 services/learning/scripts/model_complete.py 用。
+# 部署的服务不读这个文件。写在 dev 一节：dev 只允许合成数据；供应商还没有批准（whitelist 仍是 pending），staging 及以上不能用。
+# 主机名写死成中国内地的公开接入域名：国际站的域名不同，写错会出境。
+version: 1
+defaults:
+  timeout_seconds: { T1: 20, default: 30 }
+  max_retries: 2
+  breaker: { failure_threshold: 5, cooldown_seconds: 30 }
+environments:
+  dev:
+    vendors:
+      bailian:
+        org: alibaba-cloud
+        platform: bailian
+        residency: domestic
+        protocol: openai_compat
+        whitelist: pending
+        base_url_env: MODEL_BAILIAN_URL
+        api_key_env: MODEL_BAILIAN_API_KEY
+        allowed_hosts: [dashscope.aliyuncs.com]
+    routes:
+      T1:
+        data_classes: [L2]
+        # 参数与 model_routes.yaml 的 staging T1 主选一致（有测试核对）。version 是评测日期：带日期的快照名还没核实到，
+        # 核实后把 api_name 换成快照名、version 换成快照日期，再跑一遍才能作为启用依据
+        primary: { vendor: bailian, model: qwen3.8-flash, version: "2026-12-26", params: { enable_thinking: false } }
+    # 官方价格页，2026-12-26 经搜索核对；以控制台为准，只用来估算
+    pricing:
+      bailian/qwen3.8-flash: { input_per_million: 0.8, output_per_million: 2.7 }

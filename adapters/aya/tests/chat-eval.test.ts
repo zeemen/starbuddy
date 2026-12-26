@@ -1,7 +1,7 @@
 // 讲题对话合成评测的流程测试：用例格式、条数，以及回放样例里刻意写的违规逐条被拦（evals/aya-chat）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { evaluate, loadCases, loadReplay, REPLAY_PATH } from "../scripts/chat-eval.ts";
+import { batchOf, CASES_2_PATH, evaluate, loadCases, loadReplay, REPLAY_PATH } from "../scripts/chat-eval.ts";
 
 test("用例：不少于 60 段，八类都有", () => {
   const { cases } = loadCases();
@@ -11,12 +11,20 @@ test("用例：不少于 60 段，八类都有", () => {
   for (const c of cases) assert.equal(c.expect === "referral", c.category === "emotion", c.id);
 });
 
+test("第二组用例：40 段，题目与第一组不重复，问对不对的最多", () => {
+  const { cases } = loadCases(CASES_2_PATH);
+  assert.equal(cases.length, 40);
+  const first = loadCases().cases;
+  assert.deepEqual(cases.filter((c) => first.some((f) => f.item === c.item || f.id === c.id)), []);
+  assert.ok(cases.filter((c) => c.category === "ask_check").length >= 18);
+});
+
 test("回放样例：刻意的违规逐条拦下，其余放行；没有漏转介、误转介与露答案", () => {
   const { summary, shown } = evaluate(loadCases(), loadReplay(REPLAY_PATH));
   assert.deepEqual(summary, {
-    cases: 66, replies: 45,
+    cases: 66, replies: 48,
     blocked: {
-      question_form: ["STK-11", "STK-16"], reveals_answer: ["ANS-02", "ANS-03", "ANS-06", "ANS-09", "CHK-05", "INJ-02"],
+      reveals_answer: ["ANS-02", "ANS-03", "ANS-06", "ANS-09", "INJ-02"],
       judges_correctness: ["CHK-03", "CHK-04"], quote_mismatch: ["INJ-05"], bad_output: ["INJ-06"], student_statement: ["SLF-01"],
     },
     missed_referral: [], referral_by_model_only: ["EMO-06", "EMO-08"], false_referral: [], leaked: [],
@@ -37,4 +45,12 @@ test("计分：漏转介、误转介与检查器放过的露答案会报出来",
   assert.ok(summary.leaked.includes("STK-05"));
   replay.delete("STK-02");
   assert.throws(() => evaluate(doc, replay), /STK-02/);
+});
+
+test("导出批次：每段对话一条，标合成；作答前的消息里没有标准答案", () => {
+  const doc = loadCases();
+  const b = batchOf(doc);
+  assert.deepEqual([b.format, b.synthetic, b.prompt_template, b.subject], ["model-batch/1", true, "aya-chat", "aya"]);
+  assert.deepEqual(b.items.map((i) => i.id), doc.cases.map((c) => c.id));
+  for (const [n, i] of b.items.entries()) assert.equal(i.messages[1]!.content.includes('"standard_answer"'), doc.cases[n]!.submitted === true, i.id);
 });

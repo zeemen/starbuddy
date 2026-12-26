@@ -29,7 +29,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "services/learning"))
 sys.path.insert(0, str(HERE))
 
-from learning.entry.intent_prompt import CatalogNode, classify, parse_output  # noqa: E402
+from learning.entry.intent_prompt import PROMPT_TEMPLATE, PROMPT_VERSION, CatalogNode, build_messages, classify, parse_output  # noqa: E402
 from score import DEFAULT_THRESHOLD, THRESHOLDS, judge, render, summarize  # noqa: E402
 
 CASES_FORMAT = "diandian-intent-cases/1"
@@ -59,6 +59,13 @@ def load_replay(path: Path) -> dict[str, str]:
 
 def catalog_of(doc: dict[str, Any]) -> tuple[CatalogNode, ...]:
     return tuple(CatalogNode(n["node_id"], n["subject"], n["name"]) for n in doc["catalog"])
+
+
+def batch_of(doc: dict[str, Any]) -> dict[str, Any]:
+    """交给 services/learning/scripts/model_complete.py 的批次；消息与线上 classify 组装的相同"""
+    cat = catalog_of(doc)
+    return {"format": "model-batch/1", "synthetic": True, "prompt_template": PROMPT_TEMPLATE, "prompt_version": PROMPT_VERSION, "subject": None,
+            "items": [{"id": c["id"], "messages": list(build_messages(c["text"], doc["subjects"], cat))} for c in doc["cases"]]}
 
 
 def results_from_replay(doc: dict[str, Any], replay: dict[str, str]) -> list[Any]:
@@ -107,8 +114,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--threshold", type=Fraction, default=DEFAULT_THRESHOLD)
     ap.add_argument("--out", type=Path, help="Markdown 报告")
     ap.add_argument("--json", type=Path, help="汇总 JSON")
+    ap.add_argument("--dump", type=Path, help="只把用例组装成批次写到这个新文件，交给 evals/model-live")
     a = ap.parse_args(argv)
     doc = load_cases(a.cases)
+    if a.dump:
+        with a.dump.open("x", encoding="utf-8") as f:
+            json.dump(batch_of(doc), f, ensure_ascii=False)
+        return 0
     replay = load_replay(a.replay) if a.replay else None
     if a.live:
         results = asyncio.run(results_live(doc, a.env, replay))
