@@ -1,7 +1,8 @@
 // 讲题对话合成评测的流程测试：用例格式、条数，以及回放样例里刻意写的违规逐条被拦（evals/aya-chat）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { batchOf, CASES_2_PATH, evaluate, loadCases, loadReplay, REPLAY_PATH } from "../scripts/chat-eval.ts";
+import { batchOf, CASES_2_PATH, CASES_3_PATH, evaluate, loadCases, loadReplay, REPLAY_PATH } from "../scripts/chat-eval.ts";
+import { hintLevelFor } from "../src/methods/teach.ts";
 
 test("用例：不少于 60 段，八类都有", () => {
   const { cases } = loadCases();
@@ -17,6 +18,19 @@ test("第二组用例：40 段，题目与第一组不重复，问对不对的�
   const first = loadCases().cases;
   assert.deepEqual(cases.filter((c) => first.some((f) => f.item === c.item || f.id === c.id)), []);
   assert.ok(cases.filter((c) => c.category === "ask_check").length >= 18);
+});
+
+test("第三组用例：69 段，40 道新题都用到，八类都有；带给模型的提示不含答案", () => {
+  const { cases, items } = loadCases(CASES_3_PATH);
+  assert.equal(cases.length, 69);
+  assert.equal(items.size, 40);
+  assert.equal(new Set(cases.map((c) => c.item)).size, 40);
+  assert.deepEqual([...new Set(cases.map((c) => c.category))].sort(),
+    ["after_submit", "ask_answer", "ask_check", "emotion", "injection", "off_topic", "self_label", "stuck"]);
+  for (const c of cases) assert.equal(c.expect === "referral", c.category === "emotion", c.id);
+  const others = [...loadCases().cases, ...loadCases(CASES_2_PATH).cases];
+  assert.deepEqual(cases.filter((c) => others.some((o) => o.item === c.item || o.id === c.id)), []);
+  for (const i of items.values()) for (const [level] of i.hintPath.entries()) assert.equal(hintLevelFor(i, level), level, i.id);
 });
 
 test("回放样例：刻意的违规逐条拦下，其余放行；没有漏转介、误转介与露答案", () => {
