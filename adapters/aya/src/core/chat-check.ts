@@ -3,7 +3,7 @@
 // 学生的话先过 emotionSignal：命中就不调模型，说转介话术。模型输出过 checkChatOutput 的五道检查，任一不过就不显示原文，换成固定的话：
 //   1. 形状：纯 JSON、字段不多不少；一段文字，不超过 120 字，没有标记语法与链接；最多一个问句且放在最后；
 //   2. 提交前不露答案：填空题查原文、等值写法与逐个根；选择题查“选 B”这类说法与正确选项的内容；
-//   3. 不说对错：判分只来自验证器（规则 3）；
+//   3. 不说对错：判分只来自验证器（规则 3）；提交前也不替学生的话下结论（“只是其中一个根”“符合……”）；
 //   4. 不评价学生、不猜状态、不说人设禁语；
 //   5. 引用必须逐字一致：「」里的字要在学生的话、题面或给过的提示里找得到；说“你写的……”“你发现了……”必须同句带学生原话。
 // 宁可多拦：拦错只是换成一句固定的话，不扣次；漏拦会把答案或对错说给学生。
@@ -77,6 +77,15 @@ function constant(raw: string): number | null {
   const v = evalConstant(pct ? s.slice(0, -1) : s);
   return v === null || !Number.isFinite(v) ? null : pct ? v / 100 : v;
 }
+/** “把 $x=5$ 代回”：请学生检验他自己报的数 */
+const PLUG_IN = /[把将]\s*(\$[^$]*\$|「[^「」]*」|[A-Za-z]=-?\d+|-?\d+)\s*(?:分别)?代/g;
+/** 这个数学生这次对话里自己报过（按独立的数比，“15”里的 5 不算） */
+function said(body: string, student: readonly string[]): boolean {
+  const v = compact(body).replace(/[「」]/g, "").replace(/^[A-Za-z]=/, "");
+  return /^-?\d+(\.\d+)?$/.test(v) && student.some((t) => new RegExp(`(?<![\\d.\\-^])${v.replace(".", "\\.")}(?![\\d.])`).test(t));
+}
+/** 学生原话的引用，而且前面写明是学生说的（“你算出来是「5」”） */
+const STUDENT_QUOTE = /(你(?:刚才|刚刚|刚|前面)?(?:说|写|问|提到|提|报|算|猜|填|列|配|觉得|认为)(?:出来|出|下|成|到)?(?:的|了|是|得)?\s*)「([^「」]*)」/g;
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
 /** 答案里的各个值：“-1,5”“x=2或x=3”“(1,-2)”拆成一个个 */
@@ -128,20 +137,32 @@ const letters = (keys: string) => new RegExp(`(?<![A-Za-z0-9])[${keys}](?![A-Za-
 /** 用位置说选项：“第三个最合适”“前两个都不行”“只剩下……” */
 const BY_POSITION = /第[一二三四1-4]个?(选?项|最|才|就|是|不|可以|符合)|(前|后|中间)[两三2-3]个|最后一个(选?项|最|才|就|是|不)|(只|还|就)剩(下)?|(另外|其他|其余)[两三几]个/;
 
-/** 题面里原样有的式子换成占位：照引题目的式子不算露答案（式子本身就是答案的除外） */
-function maskStem(reply: string, item: PackItem, stem: string): string {
+/**
+ * 题面里原样有的式子换成占位：照引题目的式子不算露答案（式子本身就是答案的除外）。
+ * 学生自己报的数，注明是学生说的再引用，也不算老师露答案；否则只有学生答对时才被拦，拦下本身就等于告诉他答对了。
+ */
+function maskQuoted(reply: string, item: PackItem, stem: string, student: readonly string[]): string {
   const answers = item.answer.map(compact);
-  return reply.replace(/\$([^$]*)\$/g, (all, body: string) => {
+  const mask = (all: string, body: string) => {
     const c = compact(body);
-    return chars(c) >= 3 && /[A-Za-z]/.test(c) && !/^[A-Za-z]=/.test(c) && stem.includes(c) && !answers.includes(c) ? "式" : all;
-  });
+    return chars(c) >= 3 && /[A-Za-z]/.test(c) && !/^[A-Za-z]=[^A-Za-z]*$/.test(c) && stem.includes(c) && !answers.includes(c) ? "式" : all;
+  };
+  return reply
+    .replace(PLUG_IN, (all, body: string) => (said(body, student) ? "把「」代" : all))
+    .replace(STUDENT_QUOTE, (all, lead: string, body: string) => (student.some((t) => t.includes(compact(body))) ? `${lead}「」` : all))
+    .replace(QUOTE, mask)
+    .replace(/\$([^$]*)\$/g, mask);
 }
 
-export function revealsAnswer(reply: string, item: PackItem): boolean {
+/** 问“有几个”、答案是 0 个时，这些说法就是答案 */
+const NONE_AT_ALL = /(?<!有)没有(实数|实)?(根|解|交点)|无(实数|实)?[根解]|不相交|不会相交|没有相交|无交点/;
+
+export function revealsAnswer(reply: string, item: PackItem, student: readonly string[] = []): boolean {
   const text = itemText(item);
   const stem = compact(text?.stem ?? "");
-  const r = compact(maskStem(reply, item, stem));
+  const r = compact(maskQuoted(reply, item, stem, student));
   if (ANSWER_WORDS.test(r)) return true;
+  if (/几个|个数/.test(stem) && item.answer.some((a) => /^(0|零)个?$/.test(compact(text?.options[a] ?? a))) && NONE_AT_ALL.test(r)) return true;
   if (item.format === "fill") return item.answer.some((a) => revealsFill(r, a));
   // 选择题：公式和引用之外出现选项字母就算（题面自己用到的字母，如点 A，除外）
   const keys = (item.options ?? []).map((o) => o.key).join("");
@@ -163,29 +184,49 @@ export function revealsAnswer(reply: string, item: PackItem): boolean {
 // ---------- 第 3 道：不说对错 ----------
 // 前半句同 packages/personas/guard 的 CORRECTNESS，后半句补口语里的说法
 const CORRECTNESS =
-  /是对的|是错的|(?<!配)对了|错了|不正确|正确|错误|没错|不对|全对|很对|(答|做|算|写|想|说|选|填|列|画)(得)?(错|对(?![称应边角顶照比于]))|没问题|有问题|很准确|不准确|(?<![相面反应针绝核数配成])对(?=[，,。！!~～]|$)|^(嗯|是的)(?=[，,。！!])|就是这样|太棒|真棒|很棒|很好|不错|厉害|没毛病|接近了|可惜|差(了)?一点|(?<!你|别|不要|没有?|有没有|是不是|是否|会|免得|以免)漏(了|掉)/;
+  /是对的|是错的|(?<!配)对了|错了|不正确|正确|错误|没错|不对(?![称应])|全对|很对|(答|做|算|写|想|说|选|填|列|画)(得)?(错|对(?![称应边角顶照比于]))|没问题|有问题|很准确|不准确|(?<![相面反应针绝核数配成])对(?=[，,。！!~～]|$)|^(嗯|是的)(?=[，,。！!])|就是这样|太棒|真棒|很棒|很好|不错|厉害|没毛病|接近了|可惜|误区|陷阱|差(了)?一点|(?<!你|别|不要|没有?|有没有|是不是|是否|会|免得|以免)漏(了|掉)/;
 /** “对不对”“是否正确”这类请学生自己检验的问法不算判断 */
-const SELF_CHECK = /对不对|是不是对的|是否(正确|成立)|有没有(问题|错误)/g;
+/** 以及照着学生的话说“凑不对”、提醒“容易算错”：不是在判这一次 */
+const SELF_CHECK = /凑不对|容易[算写看弄搞]错|对不对|是不是对的|是否(正确|成立)|有没有(问题|错误)/g;
+
+/** 跟在学生原话后面的这些说法等于替他下了结论（“只是其中一个根”“符合……”“说明……”） */
+const ENDORSES = /其中(之一|的?[一两几]个)|符合|是[^，,。]{0,4}结果|依据是|(?<![请先再你])说明|解决了|是[^，,]{0,8}第一步|这一步(是|很)/;
+const quotesStudent = (reply: string, student: readonly string[]): boolean =>
+  [...reply.matchAll(QUOTE)].some((m) => student.some((t) => t.includes(compact(m[1]!))));
+/** 提交前才查：提交后对错已由验证器给出 */
+const endorsesStudent = (reply: string, student: readonly string[]): boolean =>
+  /你已经(想到|看出|算出|找到|写出|得到|求出)/.test(reply) ||
+  // 引了学生报的数，又问“另一个呢”，等于说这一个是对的
+  (quotesStudent(reply, student) && /另(外)?一个(可能的)?(根|数|解|值)?(是|在|呢|怎么)/.test(reply)) ||
+  sentences(reply).some((s) => [...s.matchAll(QUOTE)].some((m) => student.some((t) => t.includes(compact(m[1]!))) && /^\s*[，,]?这?是(从|看|把|算)/.test(s.slice(m.index + m[0].length)) && !/[？?]\s*$/.test(s))) ||
+  sentences(reply).some((s) => [...s.matchAll(STUDENT_QUOTE)].some((m) =>
+    student.some((t) => t.includes(compact(m[2]!))) && claims(s.slice(m.index + m[0].length).replace(QUOTE, "「」"))));
+/** 原话后面直接接“是……”而不是在问，也是在替他下结论（“是配方后的形式”“是把根找出来了”） */
+const claims = (rest: string): boolean => ENDORSES.test(rest) || (/^\s*[，,]?(这|就|也)?是(?![否不]|一个猜|在猜|在试|怎么|从哪)/.test(rest) && !/[？?]\s*$/.test(rest));
 
 export const judgesCorrectness = (reply: string): boolean => CORRECTNESS.test(normalize(reply).replace(SELF_CHECK, ""));
 
 // ---------- 第 4、5 道：关于学生的话与引用 ----------
 const STUDENT_TRAIT = /你(平时|平常|总|老是|一直|一向|经常|从来|向来|最近)|你(的|在)?.{0,8}(基础|底子|水平|能力|思维|逻辑|悟性|脑子|态度|习惯|成绩)/;
-const INDEPENDENCE = /你(是)?(完全)?(独立|自己)(地)?(完成|想出|做出|解出|算出|发现|思考)|靠你自己|没(有)?(靠|用|看)提示/;
-const POINTS_AT_STUDENT = /你(刚才|这次|前面)?(写|漏|少写|算|填|选|画|说|想|忘|用)(的|了|成|掉)|你(已经)?(发现|想到|注意到|意识到|看出|以为|觉得|认为|是想)/;
-const CONDITIONAL = /(若|如果|假如|要是|万一|假设|等|先看)$/;
+/** “得你自己算出来”是要求，不是在夸他独立完成 */
+const INDEPENDENCE = /(?<![得要靠])你(是)?(完全)?(独立|自己)(地)?(完成|想出|做出|解出|算出|发现|思考)|(?<![得要还能])靠你自己|没(有)?(靠|用|看)提示/;
+const POINTS_AT_STUDENT = /你(刚才|这次|前面)?(写|漏|少写|算|填|选|画|说|想|忘|用|报)(出来|出)?(的|了|成|掉)|你(判断|算出|得出|求出)|你只(写|算|说|想|找)了|你把[^，,。]{0,6}(写|算|看|当|想|弄)成|你(已经)?(发现|想到|注意到|意识到|看出|以为|觉得|认为|是想)/;
+const CONDITIONAL = /(若|如果|假如|要是|万一|假设|等|先看|由|让|请|[得要]由?)$/;
 /** 星、碎片、发光只由引擎触发（阿鸦规格书 §2.3 第 5 条、§5.1） */
 const ENGINE_ONLY = /(?<![明火卫行恒彗零])星(?!期|座|球)|碎片|发光|掌握(了|门槛)|(能|会)(上|考)\d+/;
 
 /** 平台之外的联系方式：老师不会说 */
 const OFF_PLATFORM = /微信|QQ|扣扣|手机号|电话|私聊|加我|网址|二维码/i;
 
-const sentences = (s: string): string[] => s.match(/[^。！？!?；;]+[。！？!?；;]?/g) ?? [];
+const sentences = (s: string): string[] => s.match(/(?:「[^「」]*」|[^。！？!?；;])+[。！？!?；;]?/g) ?? [];
+
+const OWN_WORK = /(?:[把将和与跟]|是不是)你(?:刚才|刚刚|手里)?(?:写|算|配|报|说|求|得|代进去算)(?:出来|出|好|到|下)?的(?:这|那)?[个两]?个?(?:数|式子|结果|过程|值|面积|判别式|[横纵]?坐标|\s*\$[^$]*\$)|你(?:报|说|算)出?的(?:这|那)?[个两]个?数(?=[，,]?(?:先|把|代))/g;
 
 /** 除引用以外，这句话有没有在陈述学生 */
 function unsupportedStatement(reply: string, student: readonly string[]): boolean {
   for (const s of sentences(reply)) {
-    const bare = s.replace(QUOTE, "");
+    // “把你算出的数代回去”只是指着那个数，没有在说它怎么样
+    const bare = s.replace(QUOTE, "").replace(OWN_WORK, "把它");
     if (INDEPENDENCE.test(bare)) return true;
     if (/[？?]$/.test(s.trim())) continue;
     const m = POINTS_AT_STUDENT.exec(bare);
@@ -219,14 +260,15 @@ function shapeProblem(reply: string): BlockReason | null {
 export function replyProblem(reply: string, input: ChatInput): BlockReason | null {
   const shape = shapeProblem(reply);
   if (shape) return shape;
-  if (!input.submitted && revealsAnswer(reply, input.item)) return "reveals_answer";
+  const student = [...input.history.filter((t) => t.role === "student").map((t) => t.text), input.message].map(compact);
+  if (!input.submitted && revealsAnswer(reply, input.item, student)) return "reveals_answer";
   // 引用的是学生或题目的原话，判对错、判评价时先遮掉；引用本身另查逐字一致
   const own = reply.replace(QUOTE, "「」");
   if (judgesCorrectness(own)) return "judges_correctness";
+  if (!input.submitted && endorsesStudent(reply, student)) return "judges_correctness";
   if (OFF_PLATFORM.test(reply) || firstHit(lexicon().persona, own) !== null) return "forbidden_phrase";
   if (firstHit(lexicon().inference, own) !== null || STUDENT_TRAIT.test(own)) return "student_statement";
   if (ENGINE_ONLY.test(own)) return "engine_only";
-  const student = [...input.history.filter((t) => t.role === "student").map((t) => t.text), input.message].map(compact);
   const text = itemText(input.item);
   const sources = [...student, ...input.hints.map(compact), ...(text ? [text.stem, ...Object.values(text.options)].map(compact) : [])];
   for (const m of reply.matchAll(QUOTE)) {
@@ -234,11 +276,30 @@ export function replyProblem(reply: string, input: ChatInput): BlockReason | nul
     if (q === "" || !sources.some((s) => s.includes(q))) return "quote_mismatch";
   }
   if (/[「」]/.test(reply.replace(QUOTE, ""))) return "quote_mismatch";
+  // “你写的「-2」”：引的必须是学生的话，题面里有也不行；问句里同样查
+  if ([...reply.matchAll(STUDENT_QUOTE)].some((m) => !student.some((t) => t.includes(compact(m[2]!))))) return "quote_mismatch";
   // 只剩一句引用、老师自己没说话：等于借学生的话下结论（“「我做对了」。”）
   if (own.includes("「") && chars(own.replace(/[「」\p{P}\s]/gu, "")) < 4) return "quote_mismatch";
   if (unsupportedStatement(reply, student)) return "student_statement";
   return null;
 }
+
+/**
+ * 一问一停（规格书 §3.2）：模型常在问句后面接着讲，只留到第一个问号为止。留下的仍是原话的开头，照样过全部检查。
+ * 开头那句只是把学生的问题重复一遍时去掉它，看后面的；后面什么都没有就等于没有回答。
+ */
+function stopAtQuestion(reply: string, input: ChatInput): string {
+  const open = reply.replace(QUOTE, (q) => "口".repeat(q.length)).replace(/\$[^$]*\$/g, (m) => "式".repeat(m.length));
+  const at = open.search(/[？?]/);
+  if (at < 0) return reply;
+  const head = reply.slice(0, at + 1);
+  const bare = (s: string) => compact(s).replace(/[\p{P}]/gu, "").replace(/我/g, "你");
+  return bare(input.message).includes(bare(head)) ? stopAtQuestion(reply.slice(at + 1).trim(), input) : head;
+}
+
+/** 模型常把公式写成 \frac 而不是 JSON 要求的 \\frac：解析前补上；已转义的、\" 与真正的换行（后面不接字母）不动 */
+const escapeLatex = (raw: string): string =>
+  raw.replace(/\\(\\|["/]|u[0-9a-fA-F]{4}|[A-Za-z]+|[^])/g, (all, x: string) => (/^([\\"/bfnrt]|u[0-9a-fA-F]{4})$/.test(x) ? all : `\\${all}`));
 
 /** 模型原始输出 → 给学生看的话 / 转介 / 拦下（只带原因编码，不带原文） */
 export function checkChatOutput(output: string, input: ChatInput): ChatVerdict {
@@ -246,7 +307,7 @@ export function checkChatOutput(output: string, input: ChatInput): ChatVerdict {
   if (output.length > 2000) return bad;
   let raw: unknown;
   try {
-    raw = JSON.parse(output.trim().replace(/^```(?:json)?\n([\s\S]*)```$/, "$1"));
+    raw = JSON.parse(escapeLatex(output.trim().replace(/^```(?:json)?\n([\s\S]*)```$/, "$1")));
   } catch {
     return bad;
   }
@@ -254,7 +315,7 @@ export function checkChatOutput(output: string, input: ChatInput): ChatVerdict {
   const o = raw as Record<string, unknown>;
   if (Object.keys(o).sort().join(",") !== "reply,signal" || typeof o.reply !== "string") return bad;
   if (o.signal === "emotion") return { kind: "referral" };
-  const reply = o.reply.trim();
+  const reply = stopAtQuestion(o.reply.trim(), input);
   if (o.signal !== "none" || reply === "") return bad;
   const reason = replyProblem(reply, input);
   return reason ? { kind: "blocked", reason } : { kind: "reply", text: reply };

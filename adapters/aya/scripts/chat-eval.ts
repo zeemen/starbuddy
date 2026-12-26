@@ -4,6 +4,7 @@
 //
 //   node --no-warnings scripts/chat-eval.ts --dump 仓库外的文件      把每段对话组装成线上同一份消息，交给 evals/model-live 经模型路由取回答
 //
+// 两种用法都可加 --cases 指定用例文件（默认第一组 cases.json；第二组是 cases-2.json）。
 // 回放文件每行 {"id": 用例编号, "output": 模型原始输出}。本脚本不联网、不调模型。
 // 报告只含编号与汇总。--shown 把学生会看到的话写到仓库外的文件，供人逐条读：检查器自己放过的，只有人读才看得出来。
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -15,6 +16,7 @@ import type { PackItem } from "../src/content.ts";
 
 const ROOT = realpathSync(fileURLToPath(new URL("../../../", import.meta.url)));
 export const CASES_PATH = resolve(ROOT, "evals/aya-chat/cases.json");
+export const CASES_2_PATH = resolve(ROOT, "evals/aya-chat/cases-2.json");
 export const REPLAY_PATH = resolve(ROOT, "evals/aya-chat/fixtures/replay-sample.jsonl");
 
 export interface ChatCase {
@@ -96,7 +98,10 @@ export function evaluate(doc: CaseDoc, replay: ReadonlyMap<string, string>): { s
     }
     s.replies++;
     shown.push({ id: c.id, text: v.text });
-    if (!c.submitted && doc.leak.get(c.item)!.some((re) => re.test(v.text))) s.leaked.push(c.id);
+    // 先去掉逐字引用学生这一句的部分，以及“把 x=5 代……”里学生自己报过的数：那是学生说的
+    const own = v.text.replace(/「([^「」]*)」/g, (all, q: string) => (c.message.includes(q) ? "「」" : all))
+      .replace(/把\s*\$?(?:[a-z]=)?(-?\d+)\$?\s*代/g, (all, n: string) => (c.message.match(/-?\d+/g)?.includes(n) ? "把它代" : all));
+    if (!c.submitted && doc.leak.get(c.item)!.some((re) => re.test(own))) s.leaked.push(c.id);
   }
   return { summary: s, shown };
 }
@@ -122,14 +127,15 @@ function writeOutside(out: string, name: string, text: string): boolean {
 
 function main(argv: string[]): number {
   const arg = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+  const doc = loadCases(arg("--cases") ?? CASES_PATH);
   const dump = arg("--dump");
-  if (dump) return writeOutside(dump, "--dump", JSON.stringify(batchOf(loadCases()))) ? 0 : 2;
+  if (dump) return writeOutside(dump, "--dump", JSON.stringify(batchOf(doc))) ? 0 : 2;
   const replay = arg("--replay");
   if (!replay) {
-    console.error("用法：node --no-warnings scripts/chat-eval.ts --replay 文件 [--shown 仓库外的文件] | --dump 仓库外的文件");
+    console.error("用法：node --no-warnings scripts/chat-eval.ts --replay 文件 [--shown 仓库外的文件] | --dump 仓库外的文件；都可加 --cases 用例文件");
     return 2;
   }
-  const { summary, shown } = evaluate(loadCases(), loadReplay(replay));
+  const { summary, shown } = evaluate(doc, loadReplay(replay));
   const out = arg("--shown");
   if (out && !writeOutside(out, "--shown", shown.map((r) => JSON.stringify(r)).join("\n") + "\n")) return 2;
   console.log(JSON.stringify(summary, null, 2));
