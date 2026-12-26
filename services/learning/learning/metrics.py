@@ -59,6 +59,9 @@ ITEM_VIEW_MISSING = obs.counter("starbuddy_learning_item_view_missing_total",
 PROCESS_DIAGNOSE = obs.counter("starbuddy_learning_process_diagnose_total",
                                "判分后接着跑的过程诊断（ok 写入、dedup 回放；error、timeout 没写，作答不受影响）",
                                ("subject", "outcome"))
+# 转介留记录（specs/t6-referral-record，learning/referral.py，迁移 0095）：outcome = ok / error / timeout；失败时学生照样看到转介话术，接告警
+REFERRAL_RECORD = obs.counter("starbuddy_learning_referral_record_total",
+                              "给出转介话术后写转介记录（ok 写入；error、timeout 没写，跟进人看不到这一次）", ("outcome",))
 # 调用记录落库（specs/plt-model-call-log 范围第 4 条，迁移 0060）：无标签，只数行
 CALL_LOG_WRITTEN = obs.counter("starbuddy_model_call_log_written_total", "调用记录已写入 platform.model_call_log 的行数")
 CALL_LOG_DROPPED = obs.counter("starbuddy_model_call_log_dropped_total",

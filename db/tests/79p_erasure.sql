@@ -95,7 +95,9 @@ SELECT t.ok(NOT EXISTS (
                                                -- #1、#4（待人确认字典要不要另记“可导出”）。列与 kind 由 79zzf 逐项核对
                                                'platform.attempt', 'platform.evidence_event',
                                                -- 0094：再练提示记录，与作答里的提示等级同一口径（列由 79zzj 逐项核对）
-                                               'platform.practice_hint')
+                                               'platform.practice_hint',
+                                               -- 0095：转介记录只给学生本人导出，不给家长（受众与列由 79zzk 核对）
+                                               'platform.referral_notice')
      AND NOT EXISTS (SELECT 1 FROM t.export_col_ok o WHERE o.col = c)
      -- 0049（考情 PR3）：字典 outer.g1.grade 的落库改为届别 exam_cohort（来源列 exam_cohort_source）；建档年级 grade 照旧导出，只对这一列放行
      AND NOT (g.nspname = 'platform' AND g.relname = 'student_profile' AND c = 'grade')
@@ -432,7 +434,8 @@ SELECT t.ok((SELECT status = 'ready' AND download_ref_digest = sha256(convert_to
                FROM platform.export_job j WHERE j.id = (:'ex'::jsonb ->> 'export_job_id')::uuid),
             '导出任务只存下载凭据的摘要，凭据原文不入库');
 SELECT t.ok((SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(:'ex'::jsonb -> 'topics') k)
-            = (SELECT array_agg(export_topic ORDER BY export_topic) FROM platform.personal_table_registry WHERE export_topic IS NOT NULL)
+            = (SELECT array_agg(export_topic ORDER BY export_topic) FROM platform.personal_table_registry WHERE export_topic IS NOT NULL
+                 AND export_audience <> 'student')  -- 0095 起有只给学生本人的主题
             AND NOT EXISTS (SELECT 1 FROM jsonb_object_keys(:'ex'::jsonb -> 'topics') k WHERE k LIKE '%.%'),
             '导出包按稳定主题键组织（不暴露 schema.table），只含清单里有列白名单的表');
 SELECT t.ok(NOT EXISTS (

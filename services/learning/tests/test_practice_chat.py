@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import uuid
 from datetime import timedelta
@@ -171,6 +173,35 @@ async def test_fixed_lines_do_not_count_as_hint(api, ppools, student, version, r
     assert r == {"status": status, "text": SAYS}
     _validator("ChatResult").validate(r)
     assert [x[1] for x in await rows(admin, student)] == [0, 1]
+    want = [("practice_chat", 1, None)] if status == "referral" else []   # 只有转介留记录（迁移 0095）
+    assert [tuple(x) for x in await admin.fetch("SELECT source, times, taken_by FROM platform.referral_notice WHERE student_id = $1", student)] == want
+
+
+async def test_referral_line_is_shown_even_when_record_fails(api, student, monkeypatch, caplog):
+    """库慢或迁移没执行：学生得到的一字不变，日志只有入口与错误类别"""
+    from learning import referral
+    tok, akey, t = await exhausted(api, student)
+    t.version, t.referral = "algo:aya-chat-referral@0.1.0", True
+
+    @contextlib.asynccontextmanager
+    async def slow(pool):
+        await asyncio.sleep(5)
+        yield
+
+    @contextlib.asynccontextmanager
+    async def broken(pool):
+        raise RuntimeError(f"function does not exist for {student}")
+        yield
+
+    monkeypatch.setattr(referral, "TIMEOUT", 0.05)
+    for fake, kind in ((slow, "timeout"), (broken, "RuntimeError")):
+        caplog.clear()
+        monkeypatch.setattr(referral, "learning_tx", fake)
+        r = await api.chat(student, tok, answer_key=akey)
+        assert (r.status_code, r.json()) == (200, {"status": "referral", "text": SAYS})
+        got = [json.loads(x.getMessage()) for x in caplog.records if x.name == "starbuddy.learning.referral"]
+        assert got == [{"event": "referral_record_failed", "method": "practice_chat", "error_class": kind}]
+        assert str(student) not in caplog.text and SAID not in caplog.text
 
 
 @pytest.mark.parametrize("over,status,want", [

@@ -389,6 +389,16 @@ col|platform.profile_page.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.profile_page.subject|starbuddy_authz|SELECT|SUPERUSER
 col|platform.profile_page.subject|starbuddy_bff|SELECT|SUPERUSER
 col|platform.profile_page_check.student_id|starbuddy_eraser|SELECT|SUPERUSER
+col|platform.referral_notice.last_at|starbuddy_authz|UPDATE|SUPERUSER
+col|platform.referral_notice.outcome|starbuddy_authz|UPDATE|SUPERUSER
+col|platform.referral_notice.resolved_at|starbuddy_authz|UPDATE|SUPERUSER
+col|platform.referral_notice.seen_by|starbuddy_authz|UPDATE|SUPERUSER
+col|platform.referral_notice.source|starbuddy_authz|INSERT|SUPERUSER
+col|platform.referral_notice.student_id|starbuddy_authz|INSERT|SUPERUSER
+col|platform.referral_notice.student_id|starbuddy_eraser|SELECT|SUPERUSER
+col|platform.referral_notice.taken_at|starbuddy_authz|UPDATE|SUPERUSER
+col|platform.referral_notice.taken_by|starbuddy_authz|UPDATE|SUPERUSER
+col|platform.referral_notice.times|starbuddy_authz|UPDATE|SUPERUSER
 col|platform.replay_seal.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.retest_task.closed_at|starbuddy_authz|SELECT|SUPERUSER
 col|platform.retest_task.closing_attempt_id|starbuddy_learning|UPDATE|SUPERUSER
@@ -968,8 +978,15 @@ func|platform.policy_signoff_record()|starbuddy_kge|EXECUTE|starbuddy_authz
 func|platform.policy_signoff_record()|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.publish_content_version(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.publish_content_version(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
+func|platform.record_referral(uuid,text)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.record_referral(uuid,text)|starbuddy_learning|EXECUTE|starbuddy_authz
 func|platform.redeem_guardian_invite(text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.redeem_guardian_invite(text)|starbuddy_bff|EXECUTE|starbuddy_authz
+func|platform.referral_current_follower()|starbuddy_authz|EXECUTE|SUPERUSER
+func|platform.referral_open_list()|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.referral_open_list()|starbuddy_review|EXECUTE|starbuddy_authz
+func|platform.referral_overview()|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.referral_overview()|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.release_record_export(platform.subject)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.release_record_export(platform.subject)|starbuddy_kge|EXECUTE|starbuddy_authz
 func|platform.release_review_task(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -978,6 +995,8 @@ func|platform.request_erasure(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.request_erasure(uuid)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|platform.request_own_erasure()|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.request_own_erasure()|starbuddy_bff|EXECUTE|starbuddy_authz
+func|platform.resolve_referral(uuid,text)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.resolve_referral(uuid,text)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.resolve_review_task(uuid,text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.resolve_review_task(uuid,text)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.resolve_review_task_regrade(uuid,text,numeric,text)|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1046,6 +1065,8 @@ func|platform.student_self_rights_eligible(uuid)|starbuddy_authz|EXECUTE|starbud
 func|platform.student_self_rights_eligible(uuid)|starbuddy_bff|EXECUTE|starbuddy_authz
 func|platform.submit_content_version(uuid,text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.submit_content_version(uuid,text)|starbuddy_review|EXECUTE|starbuddy_authz
+func|platform.take_referral(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.take_referral(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.take_review_task(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.take_review_task(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.today_plan_item_guard()|starbuddy_authz|EXECUTE|starbuddy_authz
@@ -1233,11 +1254,15 @@ owner|platform.pause_subject(uuid,platform.subject)|starbuddy_authz
 owner|platform.policy_signoff_record()|starbuddy_authz
 owner|platform.profile_page_statement_v|starbuddy_authz
 owner|platform.publish_content_version(uuid)|starbuddy_authz
+owner|platform.record_referral(uuid,text)|starbuddy_authz
 owner|platform.redeem_guardian_invite(text)|starbuddy_authz
+owner|platform.referral_open_list()|starbuddy_authz
+owner|platform.referral_overview()|starbuddy_authz
 owner|platform.release_record_export(platform.subject)|starbuddy_authz
 owner|platform.release_review_task(uuid)|starbuddy_authz
 owner|platform.request_erasure(uuid)|starbuddy_authz
 owner|platform.request_own_erasure()|starbuddy_authz
+owner|platform.resolve_referral(uuid,text)|starbuddy_authz
 owner|platform.resolve_review_task(uuid,text)|starbuddy_authz
 owner|platform.resolve_review_task_regrade(uuid,text,numeric,text)|starbuddy_authz
 owner|platform.retention_purge_auth_otp(timestamp with time zone,integer)|starbuddy_authz
@@ -1267,6 +1292,7 @@ owner|platform.staff_session_resolve(text)|starbuddy_authz
 owner|platform.student_processing_allowed(uuid)|starbuddy_authz
 owner|platform.student_self_rights_eligible(uuid)|starbuddy_authz
 owner|platform.submit_content_version(uuid,text)|starbuddy_authz
+owner|platform.take_referral(uuid)|starbuddy_authz
 owner|platform.take_review_task(uuid)|starbuddy_authz
 owner|platform.today_plan_item_guard()|starbuddy_authz
 owner|policy.add_source_domain(text,text)|starbuddy_authz
@@ -1597,6 +1623,8 @@ rel|platform.profile_page_statement_v|starbuddy_bff|SELECT|starbuddy_authz
 rel|platform.profile_page|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.profile_page|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.profile_page|starbuddy_learning|SELECT|SUPERUSER
+rel|platform.referral_notice|starbuddy_authz|SELECT|SUPERUSER
+rel|platform.referral_notice|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.release_record|starbuddy_authz|INSERT|SUPERUSER
 rel|platform.release_record|starbuddy_authz|SELECT|SUPERUSER
 rel|platform.replay_seal|starbuddy_eraser|DELETE|SUPERUSER
@@ -1898,11 +1926,15 @@ secdef|platform.own_student_id()
 secdef|platform.pause_subject(uuid,platform.subject)
 secdef|platform.policy_signoff_record()
 secdef|platform.publish_content_version(uuid)
+secdef|platform.record_referral(uuid,text)
 secdef|platform.redeem_guardian_invite(text)
+secdef|platform.referral_open_list()
+secdef|platform.referral_overview()
 secdef|platform.release_record_export(platform.subject)
 secdef|platform.release_review_task(uuid)
 secdef|platform.request_erasure(uuid)
 secdef|platform.request_own_erasure()
+secdef|platform.resolve_referral(uuid,text)
 secdef|platform.resolve_review_task(uuid,text)
 secdef|platform.resolve_review_task_regrade(uuid,text,numeric,text)
 secdef|platform.retention_purge_auth_otp(timestamp with time zone,integer)
@@ -1932,6 +1964,7 @@ secdef|platform.staff_session_resolve(text)
 secdef|platform.student_processing_allowed(uuid)
 secdef|platform.student_self_rights_eligible(uuid)
 secdef|platform.submit_content_version(uuid,text)
+secdef|platform.take_referral(uuid)
 secdef|platform.take_review_task(uuid)
 secdef|platform.today_plan_item_guard()
 secdef|policy.add_source_domain(text,text)

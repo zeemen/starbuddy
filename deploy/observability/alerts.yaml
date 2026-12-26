@@ -113,6 +113,14 @@ groups:
           summary: 估算模型成本一小时内超过阈值
           description: 按路由表单价估算的成本（不参与计量）近 1 小时超过 50 元；没有单价时不计（pricing 为空）。
           threshold: 占位缺省（50 元 / 小时），待人签字
+      - alert: StarbuddyReferralRecordFailed
+        expr: sum(increase(starbuddy_learning_referral_record_total{outcome=~"error|timeout"}[15m])) > 0
+        for: 0m
+        labels: {severity: critical}
+        annotations:
+          summary: 转介记录没写进去（platform.referral_notice）
+          description: 学生已看到转介话术，但这一次没有记录，跟进人看不到。先看学习服务 referral_record_failed 日志的 error_class：UndefinedFunctionError 是迁移 0095 没执行；其余查库连接与锁。
+          threshold: 占位缺省（> 0 / 15 分钟），待人签字
       - alert: StarbuddyModelCallLogWriteFailed
         expr: sum(increase(starbuddy_model_call_log_failed_total[15m])) > 0
         for: 0m

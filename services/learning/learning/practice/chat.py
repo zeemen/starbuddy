@@ -21,6 +21,7 @@ from ..adapter_client import call_adapter
 from ..checks import ContractViolation, verify_output
 from ..contract import plugin_contract
 from ..errors import IngestError
+from .. import referral
 from ..lesson.service import DEFINITE, SUBJECTS as PERSONA
 from . import answer as A
 from . import hint as H
@@ -152,6 +153,8 @@ async def chat(svc: PracticeService, *, student: str, subject: str, ticket: obje
     status, text = out
     if status == REPLY:
         await _record_level(svc, student, subject, unit, t.item_id)   # 先记等级再给老师的话
+    elif status == REFERRAL:
+        await referral.record(svc.pool, student, referral.PRACTICE_CHAT)   # 记不进去也照样给这句话
     svc.stats[f"chat_{status}"] += 1
     log.info(json.dumps({"event": "practice_chat", "subject": subject, "status": status}, ensure_ascii=False))
     return {"status": status, "text": text}
