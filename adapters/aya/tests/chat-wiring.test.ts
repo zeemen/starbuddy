@@ -52,7 +52,7 @@ test("模型回答过了检查：原样给出，标明模型版本与 Prompt 版
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(r.body.result, { segments: [{ type: "text", text: GOOD }], hint_level_used: 3, ai_disclosure_shown: false, referral_triggered: false });
   assert.equal(r.body.model_version, STUB_MODEL);
-  assert.match(r.body.source_version, /^prompt:aya-chat@0\.2\.0;prompt:aya-chat-verify@0\.1\.0;items:/);
+  assert.match(r.body.source_version, /^prompt:aya-chat@0\.4\.0;prompt:aya-chat-verify@0\.1\.0;items:/);
   const call = stub.calls[0]!;
   assert.equal(stub.calls.length, 1);
   assert.deepEqual(Object.keys(call).sort(), ["data_class", "deadline_ms", "idempotency_key", "messages", "prompt_template", "prompt_version", "subject", "task", "usage_id"]);
@@ -193,7 +193,7 @@ test("违规回答一律换成固定的话：原文不进响应与日志，版�
     assert.match(r.log!.outcome!, /^blocked:/);
     if (reason !== "forbidden_phrase") assert.equal(r.log!.outcome, `blocked:${reason}`);
     assert.equal(r.body.model_version, "algo:aya-chat-blocked@0.1.0");
-    assert.match(r.body.source_version, /prompt:aya-chat@0\.2\.0/);
+    assert.match(r.body.source_version, /prompt:aya-chat@0\.4\.0/);
     assert.ok(!JSON.stringify([r.body, r.log]).includes(reply));
   }
   stub.next({ output: "不是 JSON" });

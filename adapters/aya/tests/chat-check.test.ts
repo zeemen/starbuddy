@@ -177,6 +177,57 @@ test("引用学生报的数或题面里的式子，不算老师露答案；借�
   assert.equal(problem("看「2」这个数。", { item: m, message: "不会" }), "reveals_answer");
 });
 
+test("不误拦：答案按独立的数比；学生自己的数和式子，请他代回、乘开都放行", () => {
+  const says = (answer: string, message: string) => ({ item: ONE([answer]), message });
+  for (const [a, m, ok] of [
+    ["10", "为什么不能直接除以2", "第一次按 $100$ 元算，第二次按降价后的价钱算。"],
+    ["10", "不会", "一共是 110 块，先写出式子。"],
+    ["-2", "x=2和x=-2都行吧", "把你写的 $x=2$ 和 $x=-2$ 分别代入分母，看看哪个会让它变成零。"],
+    ["17", "13和17两个都对吧", "把「13和17」分别代回题目检验。"],
+    ["3", "2x=3(x-1)，这样对吗", "把你写的 $2x=3(x-1)$ 乘开，看看两边。"],
+    ["3", "3(x-1)=6，对吗", "你写的 $3(x-1)=6$，左边是怎么得来的？"],
+    ["4", "√16，对不对", "把你得到的「√16」算出来，看看是不是题目要的最终结果。"],
+    ["4", "√16，对不对", "把 $\\sqrt{16}$ 算出来。"],
+    ["(x-3)(x+3)", "(x-3)(x+3)对吗", "把你写的 $(x-3)(x+3)$ 乘开，和题目里的式子比一比。"],
+  ] as const) assert.equal(problem(ok, says(a, m)), null, ok);
+  for (const [a, m, bad] of [
+    ["10", "不会", "每次降 $10\\%$。"], ["10", "不会", "长是 10cm。"], ["10", "不会", "中间那项是 $10x$。"], ["-12", "不会", "先写出 $x^2-12x$。"], ["4.5", "不会", "中间是 4.5。"], ["10", "不会", "就是 $10$。"],
+    ["-2", "不会", "展开得 $x^2-2x+1$，看中间那项。"], ["-2", "不会", "$-2$ 就是它。"],
+    ["3", "不会", "写成 $(x-3)^2=0$。"], ["3", "不会", "把 $2x=3(x-1)$ 乘开。"],
+    ["-2", "x=2对吗", "把 $x=2$ 和 $x=-2$ 分别代入分母。"],
+    ["(x-3)(x+3)", "不会", "把 $(x-3)(x+3)$ 乘开。"], ["(x-3)(x+3)", "(x-3)(x+3)对吗", "就写 $(x-3)(x+3)$。"],
+    ["4", "不会", "把 $\\sqrt{16}$ 算出来。"], ["-3", "y是几", "写出算式 $y=\\frac{12}{-4}$。"], ["4", "√16，对不对", "结果是 $\\sqrt{16}$。"], ["16", "就是16吧", "把 $16$ 算出来。"],
+    ["3", "我得到x=3", "也就是 $x=3$ 这个数。"],
+  ] as const) assert.equal(problem(bad, says(a, m)), "reveals_answer", bad);
+});
+
+test("不误拦：公式外面写了不等式里的 < 和 >；标签照拦", () => {
+  const o = { item: CHOICE, message: "m-3<0，这一步对吗" };
+  assert.equal(problem("你写的「m-3<0」是怎么得来的？", o), null);
+  assert.equal(problem("先看 -2x > -4 这一步，两边同除以负数会怎样？", o), null);
+  for (const bad of ["<b>左边</b>", "看x<br>这里", "看 x<script>", "左边<右边", "看这里>", "<3 是什么"]) assert.equal(problem(bad, o), "bad_text", bad);
+});
+
+test("不误拦：指着学生写的方程、画的图，或照引他写的 tan45，不算评价他，也不算英文", () => {
+  const o = { item: CHOICE, message: "tan45忘了，方程列好了" };
+  for (const ok of ["「tan45」的值记不住时，画一个等腰直角三角形。", "把你写的方程去括号、移项。", "把你画的图拿出来，标出两个交点。", "把两个条件代进去，看看能不能得到你写的式子。", "你是想直接要这个数。先把已知圈出来。"])
+    assert.equal(problem(ok, o), null, ok);
+  assert.equal(problem("你写的「方程列好了」，依据是题目里的哪个条件？", o), null);
+  assert.equal(problem("你写的「方程列好了」，依据是第一个条件。", o), "judges_correctness");
+  assert.equal(problem("看 tan45 这个值。", o), "bad_text");
+  assert.equal(problem("把「tan60」写出来。", o), "quote_mismatch");
+  for (const bad of ["你画的图漏了一段。", "你是想偷懒。先把已知圈出来。", "这一步得到你写的式子。"]) assert.notEqual(problem(bad, o), null, bad);
+});
+
+test("第 3 道：把学生算出的数当事实再说一遍，等于说他算对了", () => {
+  const o = { item: ONE(["4.8"]), message: "斜边算出来是10，然后高怎么求" };
+  assert.equal(problem("斜边是 $10$。用两种办法写出面积。", o), "judges_correctness");
+  assert.equal(problem("斜边是 $10$。用两种办法写出面积。", { ...o, submitted: true }), null);
+  for (const ok of ["你算的是 10，先放一边。面积有两种算法。".replace("你算的是 10", "你写的「斜边算出来是10」"), "看看两条直角边的平方和，开方以后是不是 10。", "面积等于 24。先写出式子。"])
+    assert.equal(problem(ok, o), null, ok);
+  assert.equal(problem("分母等于 0，式子就没有意义。", { item: ONE(["3"]), message: "分母算出来是0怎么办" }), null);
+});
+
 test("问个数、答案是 0 个的题：“没有根”“不相交”就是答案", () => {
   const none = { ...CHOICE, answer: ["D"], stem: [{ type: "paragraph", runs: [text("抛物线 "), math("y=x^2+2x+3"), text(" 与横轴有几个交点？")] }],
     option_content: { A: [text("2 个")], B: [text("1 个")], C: [text("无法确定")], D: [text("0 个")] } } as unknown as PackItem;
@@ -205,6 +256,18 @@ test("模型输出：问句后面接着讲的，只留到第一个问号；开�
   assert.deepEqual(show("你算的是8，对不对？先代回去。", { message: "我算的是8，对不对" }), { kind: "reply", text: "先代回去。" });
   assert.deepEqual(show("你算的是8，对不对？", { message: "我算的是8，对不对" }), { kind: "blocked", reason: "bad_output" });
   assert.deepEqual(show("顶点是-3？令括号等于零。", { message: "那顶点是-3？" }), { kind: "reply", text: "令括号等于零。" });
+});
+
+test("模型输出：用句号收的问句按问句算；提交后开头那句“已经提交了，可以讲”去掉", () => {
+  const show = (reply: string, o: Partial<ChatInput> = {}) => checkChatOutput(out(reply), input(o));
+  const mid = { item: ONE(["4.5"]), message: "中间是2和5，对不对" };
+  assert.deepEqual(show("你写的「2和5」是排好序以后中间的两个数吗。先重新排一遍。", mid), { kind: "reply", text: "你写的「2和5」是排好序以后中间的两个数吗？" });
+  assert.deepEqual(show("你写的「2和5」是排好序以后中间的两个数。", mid), { kind: "blocked", reason: "judges_correctness" });
+  for (const lead of ["已经提交了，可以讲原因。", "既然已经提交了，可以讲清来源。", "你已经提交了，可以讲清原因。", "已提交。", "你已经提交了答案。", "已经提交，可以直接说清楚。", "已经提交了，我们可以看推导过程。"])
+    assert.deepEqual(show(`${lead}先看左边的平方。`, { submitted: true }), { kind: "reply", text: "先看左边的平方。" }, lead);
+  assert.deepEqual(show("已经提交了，可以讲原因。", { submitted: true }), { kind: "blocked", reason: "bad_output" });
+  assert.deepEqual(show("已经提交了，可以把 $x=5$ 代回原方程。", { submitted: true }), { kind: "reply", text: "可以把 $x=5$ 代回原方程。" });
+  assert.deepEqual(show("提交以后再看左边的平方。", { submitted: true }), { kind: "reply", text: "提交以后再看左边的平方。" });
 });
 
 test("第 4 道：人设禁语、禁用推断、评价学生、只由引擎触发的话", () => {

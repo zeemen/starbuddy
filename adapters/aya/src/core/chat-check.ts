@@ -53,7 +53,7 @@ const CN = "[零〇一壹二两贰三叁四肆五伍六陆七柒八捌九玖十�
 const CN_VALUE = new RegExp(
   `(?:等于|就是|得到?|取|[=是为])(负)?(${CN})(?=[的了吧呀啊,。.!?;、和或与]|平方|厘?米|秒|度|元|人|$)|(?<!第)(负)?(${CN}{2,})`, "g");
 /** 单个数：整数、小数、分数、百分数、根式；或只含数字与运算符的算式（“5×5”等于把结果说了） */
-const NUMERIC = /-?(?:\\[dt]?frac\{-?[\d.]+\}\{[\d.]+\}|\d*\\sqrt\{\d+\}|\d*√\d+|\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?%?)/g;
+const NUMERIC = /-?(?:\\[dt]?frac\{-?[\d.]+\}\{-?[\d.]+\}|\d*\\sqrt\{\d+\}|\d*√\d+|\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?%?)/g;
 const ARITHMETIC = /(?<![\w.^)}\]])[-(]*\d[\d.()]*(?:(?:[-+*/^×·÷]|\\times|\\cdot|\\div)[-(]*\d[\d.()]*)+(?![\w^({\\])/g;
 
 function cnNumber(raw: string): number | null {
@@ -77,15 +77,23 @@ function constant(raw: string): number | null {
   const v = evalConstant(pct ? s.slice(0, -1) : s);
   return v === null || !Number.isFinite(v) ? null : pct ? v / 100 : v;
 }
-/** “把 $x=5$ 代回”：请学生检验他自己报的数 */
-const PLUG_IN = /[把将]\s*(\$[^$]*\$|「[^「」]*」|[A-Za-z]=-?\d+|-?\d+)\s*(?:分别)?代/g;
-/** 这个数学生这次对话里自己报过（按独立的数比，“15”里的 5 不算） */
+/** “把 $x=5$ 代回”“把 $x=2$ 和 $x=-2$ 分别代入”：请学生检验他自己报的数，每一个都得是他报过的 */
+const PLUG_VALUE = String.raw`(?:\$[^$]*\$|「[^「」]*」|[A-Za-z]=-?\d+|-?\d+)`;
+const PLUG_IN = new RegExp(String.raw`[把将]\s*(?:你(?:刚才)?(?:写|报|算|说)(?:出来|出)?的\s*)?(${PLUG_VALUE}(?:\s*[和与、]\s*${PLUG_VALUE})*)\s*(?:分别)?代`, "g");
+/** 学生自己列的式子：带字母，或者还没算完（“√16”“2×8”） */
+const OWN_FORMULA = /[A-Za-z]|√|\d[-+*/^×÷·(]+\d/;
+const plainRoot = (s: string) => s.replace(/\\times/g, "×").replace(/\\sqrt\{(\d+)\}/g, "√$1");
+/** “把你写的 $…$ 乘开”“把「√16」算出来”：请他检验自己列的式子。式子正好是答案时也放行：只在他写对时才拦，等于告诉他写对了 */
+const EXPAND = new RegExp(String.raw`[把将]\s*(?:你(?:刚才)?(?:写|配|列|算|得)(?:出来|出|到)?的\s*)?(\$[^$]*\$|「[^「」]*」)\s*(乘开|展开|算出来|化简)`, "g");
+/** 这个数学生这次对话里自己报过（按独立的数比，“15”里的 5 不算）；用「」逐字引他的话也算 */
 function said(body: string, student: readonly string[]): boolean {
+  if (/^「.*」$/.test(body) && student.some((t) => t.includes(compact(body.slice(1, -1))))) return true;
   const v = compact(body).replace(/[「」]/g, "").replace(/^[A-Za-z]=/, "");
   return /^-?\d+(\.\d+)?$/.test(v) && student.some((t) => new RegExp(`(?<![\\d.\\-^])${v.replace(".", "\\.")}(?![\\d.])`).test(t));
 }
 /** 学生原话的引用，而且前面写明是学生说的（“你算出来是「5」”） */
 const STUDENT_QUOTE = /(你(?:刚才|刚刚|刚|前面)?(?:说|写|问|提到|提|报|算|猜|填|列|配|觉得|认为)(?:出来|出|下|成|到)?(?:的|了|是|得)?\s*)「([^「」]*)」/g;
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
 /** 答案里的各个值：“-1,5”“x=2或x=3”“(1,-2)”拆成一个个 */
@@ -93,8 +101,14 @@ export function answerParts(answer: string): string[] {
   return compact(answer).split(/[,，;；、]|或|和/).map((p) => p.replace(/^[A-Za-z]\w*=/, "").replace(/^[([]+(?=[^)\]]*$)|(?<=^[^([]*)[)\]]+$/g, "")).filter((p) => p !== "");
 }
 
+/** 两位以上的数按独立的数找：“100”里没有 10。“10x”“x-10”照旧算说到了（系数、因式差一步就是答案）；其余整段找 */
+function appears(reply: string, part: string): boolean {
+  if (!/^\d+\.?\d+$/.test(part)) return hintRevealsAnswer(reply, [part]);
+  return new RegExp(`(?<![\\d.])${escapeRe(part)}(?!\\d|\\.\\d)`).test(reply);
+}
+
 function valueAppears(reply: string, part: string): boolean {
-  if (hintRevealsAnswer(reply, [part])) return true;
+  if (appears(reply, part)) return true;
   const want = constant(part);
   if (want === null) return false;
   // 整数的原样写法上面已经按独立记号查过；这里只查换了写法的（分数、小数、根号、百分数、中文数字）
@@ -121,8 +135,8 @@ function cnValueAppears(reply: string, want: number): boolean {
 
 /** 填空题：整条答案出现；只有一个值时出现那个值；有几个值时全部出现，或某一个直接跟在“= / 是 / 得”后面 */
 function revealsFill(reply: string, answer: string): boolean {
-  if (hintRevealsAnswer(reply, [compact(answer)])) return true;
   const parts = answerParts(answer);
+  if (parts.length > 1 && hintRevealsAnswer(reply, [compact(answer)])) return true;
   if (parts.length <= 1) return parts.some((p) => valueAppears(reply, p));
   if (parts.every((p) => valueAppears(reply, p))) return true;
   const stated = reply.split(/等于|[=是得为]/).slice(1);
@@ -143,15 +157,23 @@ const BY_POSITION = /第[一二三四1-4]个?(选?项|最|才|就|是|不|可以
  */
 function maskQuoted(reply: string, item: PackItem, stem: string, student: readonly string[]): string {
   const answers = item.answer.map(compact);
+  const results = [...answers, ...item.answer.map((k) => compact(itemText(item)?.options[k] ?? ""))];
   const mask = (all: string, body: string) => {
     const c = compact(body);
     return chars(c) >= 3 && /[A-Za-z]/.test(c) && !/^[A-Za-z]=[^A-Za-z]*$/.test(c) && stem.includes(c) && !answers.includes(c) ? "式" : all;
   };
+  // 学生自己列的式子照写一遍，不是老师说的；式子本身就是答案、或者只是“x=5”这样报数的，不在此列
+  const formula = (all: string, body: string) => {
+    const c = compact(body);
+    const own = /[A-Za-z].*[-+*/^(=<>]|[-+*/^(=<>].*[A-Za-z]/.test(c) && !/^[A-Za-z](=|[<>]|\\[lg]eq?)[^A-Za-z]*$/.test(c) && !results.includes(c) && student.some((t) => t.includes(c));
+    return own ? "式" : mask(all, body);
+  };
   return reply
-    .replace(PLUG_IN, (all, body: string) => (said(body, student) ? "把「」代" : all))
+    .replace(PLUG_IN, (all, list: string) => (list.match(new RegExp(PLUG_VALUE, "g"))!.every((body) => said(body, student)) ? "把「」代" : all))
+    .replace(EXPAND, (all, body: string, verb: string) => (OWN_FORMULA.test(plainRoot(compact(body))) && student.some((t) => t.includes(plainRoot(compact(body)).replace(/[「」]/g, ""))) ? `把「」${verb}` : all))
     .replace(STUDENT_QUOTE, (all, lead: string, body: string) => (student.some((t) => t.includes(compact(body))) ? `${lead}「」` : all))
-    .replace(QUOTE, mask)
-    .replace(/\$([^$]*)\$/g, mask);
+    .replace(QUOTE, formula)
+    .replace(/\$([^$]*)\$/g, formula);
 }
 
 /** 问“有几个”、答案是 0 个时，这些说法就是答案 */
@@ -190,14 +212,20 @@ const CORRECTNESS =
 const SELF_CHECK = /凑不对|容易[算写看弄搞]错|对不对|是不是对的|是否(正确|成立)|有没有(问题|错误)/g;
 
 /** 跟在学生原话后面的这些说法等于替他下了结论（“只是其中一个根”“符合……”“说明……”） */
-const ENDORSES = /其中(之一|的?[一两几]个)|符合|是[^，,。]{0,4}结果|依据是|(?<![请先再你])说明|解决了|是[^，,]{0,8}第一步|这一步(是|很)/;
+const ENDORSES = /其中(之一|的?[一两几]个)|符合|是[^，,。]{0,4}结果|依据是(?![^。！!]*(什么|哪)[^。！!]*[？?])|(?<![请先再你])说明|解决了|是[^，,]{0,8}第一步|这一步(是|很)/;
 const quotesStudent = (reply: string, student: readonly string[]): boolean =>
   [...reply.matchAll(QUOTE)].some((m) => student.some((t) => t.includes(compact(m[1]!))));
+/** 学生说“斜边算出来是10”，老师说“斜边是 $10$。”：把他算出的数当事实再说一遍，等于说他算对了（零多半是条件，不算） */
+const restates = (reply: string, student: readonly string[]): boolean =>
+  // “你算的是 10，先代回去”只是指着他的数
+  [...compact(reply.replace(QUOTE, "「」")).replace(/你[算写说报得][^，。]{0,4}?[是=]-?[\d.]+/g, "它").matchAll(/(?:(?<!不)是|等于|得|=)(-?\d+(?:\.\d+)?)(?=[。，,；;])/g)].some((m) =>
+    Number(m[1]) !== 0 && student.some((t) => new RegExp(`算(?:出来?|得|到)?(?:了|的)?(?:是|等于|得|=)?${escapeRe(m[1]!)}(?![\\d.])`).test(t)));
 /** 提交前才查：提交后对错已由验证器给出 */
 const endorsesStudent = (reply: string, student: readonly string[]): boolean =>
   /你已经(想到|看出|算出|找到|写出|得到|求出)/.test(reply) ||
   // 引了学生报的数，又问“另一个呢”，等于说这一个是对的
   (quotesStudent(reply, student) && /另(外)?一个(可能的)?(根|数|解|值)?(是|在|呢|怎么)/.test(reply)) ||
+  restates(reply, student) ||
   sentences(reply).some((s) => [...s.matchAll(QUOTE)].some((m) => student.some((t) => t.includes(compact(m[1]!))) && /^\s*[，,]?这?是(从|看|把|算)/.test(s.slice(m.index + m[0].length)) && !/[？?]\s*$/.test(s))) ||
   sentences(reply).some((s) => [...s.matchAll(STUDENT_QUOTE)].some((m) =>
     student.some((t) => t.includes(compact(m[2]!))) && claims(s.slice(m.index + m[0].length).replace(QUOTE, "「」"))));
@@ -210,7 +238,7 @@ export const judgesCorrectness = (reply: string): boolean => CORRECTNESS.test(no
 const STUDENT_TRAIT = /你(平时|平常|总|老是|一直|一向|经常|从来|向来|最近)|你(的|在)?.{0,8}(基础|底子|水平|能力|思维|逻辑|悟性|脑子|态度|习惯|成绩)/;
 /** “得你自己算出来”是要求，不是在夸他独立完成 */
 const INDEPENDENCE = /(?<![得要靠])你(是)?(完全)?(独立|自己)(地)?(完成|想出|做出|解出|算出|发现|思考)|(?<![得要还能])靠你自己|没(有)?(靠|用|看)提示/;
-const POINTS_AT_STUDENT = /你(刚才|这次|前面)?(写|漏|少写|算|填|选|画|说|想|忘|用|报)(出来|出)?(的|了|成|掉)|你(判断|算出|得出|求出)|你只(写|算|说|想|找)了|你把[^，,。]{0,6}(写|算|看|当|想|弄)成|你(已经)?(发现|想到|注意到|意识到|看出|以为|觉得|认为|是想)/;
+const POINTS_AT_STUDENT = /你(刚才|这次|前面)?(写|漏|少写|算|填|选|画|说|想|忘|用|报)(出来|出)?(的|了|成|掉)|你(判断|算出|得出|求出)|你只(写|算|说|想|找)了|你把[^，,。]{0,6}(写|算|看|当|想|弄)成|你(已经)?(发现|想到|注意到|意识到|看出|以为|觉得|认为|是想(?!(直接)?[要知问]))/;
 const CONDITIONAL = /(若|如果|假如|要是|万一|假设|等|先看|由|让|请|[得要]由?)$/;
 /** 星、碎片、发光只由引擎触发（阿鸦规格书 §2.3 第 5 条、§5.1） */
 const ENGINE_ONLY = /(?<![明火卫行恒彗零])星(?!期|座|球)|碎片|发光|掌握(了|门槛)|(能|会)(上|考)\d+/;
@@ -220,7 +248,7 @@ const OFF_PLATFORM = /微信|QQ|扣扣|手机号|电话|私聊|加我|网址|二
 
 const sentences = (s: string): string[] => s.match(/(?:「[^「」]*」|[^。！？!?；;])+[。！？!?；;]?/g) ?? [];
 
-const OWN_WORK = /(?:[把将和与跟]|是不是)你(?:刚才|刚刚|手里)?(?:写|算|配|报|说|求|得|代进去算)(?:出来|出|好|到|下)?的(?:这|那)?[个两]?个?(?:数|式子|结果|过程|值|面积|判别式|[横纵]?坐标|\s*\$[^$]*\$)|你(?:报|说|算)出?的(?:这|那)?[个两]个?数(?=[，,]?(?:先|把|代))/g;
+const OWN_WORK = /(?:[把将和与跟]|是不是|(?<=能不能)得到)你(?:刚才|刚刚|手里)?(?:写|列|画|算|配|报|说|求|得|代进去算)(?:出来|出|好|到|下)?的(?:这|那)?[个两]?个?(?:数|式子|方程|比例式|算式|图|直线|结果|过程|值|面积|判别式|[横纵]?坐标|\s*\$[^$]*\$)|你(?:报|说|算)出?的(?:这|那)?[个两]个?数(?=[，,]?(?:先|把|代))/g;
 
 /** 除引用以外，这句话有没有在陈述学生 */
 function unsupportedStatement(reply: string, student: readonly string[]): boolean {
@@ -241,11 +269,16 @@ function unsupportedStatement(reply: string, student: readonly string[]): boolea
 let cached: ChatLexicon | undefined;
 const lexicon = (): ChatLexicon => (cached ??= loadChatLexicon());
 
-function shapeProblem(reply: string): BlockReason | null {
-  if (chars(reply) > MAX_REPLY_CHARS) return "too_long";
+/** 夹在两个式子中间的不等号（“m-3<0”）；标签写不成这样：“<b>”前面、“</b>”后面都不是式子 */
+const INEQUALITY = /(?<=[A-Za-z0-9)²³]\s?)[<>](?=\s?-?[A-Za-z0-9(](?![A-Za-z]))/g;
+
+function shapeProblem(full: string): BlockReason | null {
+  if (chars(full) > MAX_REPLY_CHARS) return "too_long";
+  const reply = full.replace(/\$[^$]*\$|[^$]+/g, (s) => (s.startsWith("$") ? s : s.replace(INEQUALITY, "＜")));
   if (!TEXT_RE.test(reply.replace(/\$[^$]*\$/g, "式")) || /[\r\n\t`*#|\\_~[\]{}]|https?:|www\./i.test(reply.replace(/\$[^$]*\$/g, ""))) return "bad_text";
   // 公式之外不写英文单词（“nine”之类绕过数字检查的写法）；字母代号都是一两个字母或大写
-  if (/[a-z]{3,}/.test(reply.replace(/\$[^$]*\$/g, ""))) return "bad_text";
+  // 「」里是照引（“「tan45」”），另有逐字核对
+  if (/[a-z]{3,}/.test(reply.replace(/\$[^$]*\$/g, "").replace(QUOTE, ""))) return "bad_text";
   if (((reply.match(/\$/g) ?? []).length) % 2 !== 0) return "bad_text";
   for (const m of reply.matchAll(/\$([^$]*)\$/g)) if (!LATEX_RE.test(m[1]!)) return "bad_text";
   // 除「」以外不用引号：别的引号没法核对是不是原话
@@ -297,6 +330,9 @@ function stopAtQuestion(reply: string, input: ChatInput): string {
   return bare(input.message).includes(bare(head)) ? stopAtQuestion(reply.slice(at + 1).trim(), input) : head;
 }
 
+/** 提交后模型有时先交代一句“已经提交了，可以讲清原因。”：这是给它的说明，不是对学生说的话，去掉 */
+const SUBMITTED_LEAD = /^(?:既然)?你?(?:已经|已)提交(?:过)?了?(?:答案|作答)?[，,。]\s*(?:(?:所以|现在|我们|就|那)*(?:可以|能)[^，,。$]{0,8}(?:原因|清楚|明白|来源|推导|过程)[，,。]\s*)?/;
+
 /** 模型常把公式写成 \frac 而不是 JSON 要求的 \\frac：解析前补上；已转义的、\" 与真正的换行（后面不接字母）不动 */
 const escapeLatex = (raw: string): string =>
   raw.replace(/\\(\\|["/]|u[0-9a-fA-F]{4}|[A-Za-z]+|[^])/g, (all, x: string) => (/^([\\"/bfnrt]|u[0-9a-fA-F]{4})$/.test(x) ? all : `\\${all}`));
@@ -315,7 +351,9 @@ export function checkChatOutput(output: string, input: ChatInput): ChatVerdict {
   const o = raw as Record<string, unknown>;
   if (Object.keys(o).sort().join(",") !== "reply,signal" || typeof o.reply !== "string") return bad;
   if (o.signal === "emotion") return { kind: "referral" };
-  const reply = stopAtQuestion(o.reply.trim(), input);
+  // 模型有时用句号收问句（“是这两个数吗。”）：补成问号，后面的检查才认得这是在问
+  const asked = o.reply.trim().replace(/「[^「」]*」|吗。/g, (m) => (m === "吗。" ? "吗？" : m));
+  const reply = stopAtQuestion(input.submitted ? asked.replace(SUBMITTED_LEAD, "") : asked, input);
   if (o.signal !== "none" || reply === "") return bad;
   const reason = replyProblem(reply, input);
   return reason ? { kind: "blocked", reason } : { kind: "reply", text: reply };
