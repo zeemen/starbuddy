@@ -45,4 +45,5 @@ services/learning/.venv/bin/python evals/diandian-intent/run.py --live --env sta
 - `--live --env staging`：路由表里登记的境内已备案供应商，凭据由环境变量提供，脚本不读取、不打印；由有 staging 权限的人跑，
   报告附在 PR 或 `specs/diandian-entry-intent/lessons.md`。每次运行用新的 `usage_id` 与 `idempotency_key`（前缀 `eval-diandian-intent-`），
   只记模型成本（路由账本与成本护栏），不扣任何学生额度；
+- 只有百炼一家、还没有 staging 时，用真实模型跑见 `evals/model-live/README.md`（`--dump` 导出，再 `--replay` 计分）；
 - `--threshold 0.85` 之类可以把别的阈值加进扫描表。

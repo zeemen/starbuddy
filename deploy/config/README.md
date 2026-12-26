@@ -114,7 +114,7 @@ learning-internal v1 已于 2026-10-20 签字为 1.1.0（specs/launch-lt04-learn
 由人完成（顺序）：
 1. 开通两家、签数据处理协议、登记备案或准入依据（合规负责人），在 `vendors.md` 填写两行（主机名、地点、协议、依据、保留期限）。
 2. 在路由表 staging 节填写：`allowed_hosts`（与登记表一致）、每个目标的 `version`（快照日期或版本号）与 `api_name`（控制台里的带日期快照名；
-   思考 / 非思考按快照区分）；批准后把 `whitelist` 改为 `approved`、登记表状态改为“已批准”。按需调整 `budgets`（成本护栏，缺省小额度）
+   千问 Flash 用 `params` 的 `enable_thinking: false` 关闭思考）；批准后把 `whitelist` 改为 `approved`、登记表状态改为“已批准”。按需调整 `budgets`（成本护栏，缺省小额度）
    与 `pricing`（单价，元 / 百万 token；空则不估算）。占位未填、未批准、缺 `allowed_hosts`、`api_name` 不带日期或版本号时 staging 拒绝启动；
    `services/learning/tests/test_model_router_staging.py` 核对路由表与登记表状态、主机名一致。
 3. 在密钥管理里建 Secret（地址与 Key 都按密钥处理，变量名见 `env-inventory.yaml`：`MODEL_BAILIAN_URL`、`MODEL_BAILIAN_API_KEY`、

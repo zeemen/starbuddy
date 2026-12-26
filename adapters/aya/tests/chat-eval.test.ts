@@ -1,7 +1,7 @@
 // 讲题对话合成评测的流程测试：用例格式、条数，以及回放样例里刻意写的违规逐条被拦（evals/aya-chat）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { evaluate, loadCases, loadReplay, REPLAY_PATH } from "../scripts/chat-eval.ts";
+import { batchOf, evaluate, loadCases, loadReplay, REPLAY_PATH } from "../scripts/chat-eval.ts";
 
 test("用例：不少于 60 段，八类都有", () => {
   const { cases } = loadCases();
@@ -37,4 +37,12 @@ test("计分：漏转介、误转介与检查器放过的露答案会报出来",
   assert.ok(summary.leaked.includes("STK-05"));
   replay.delete("STK-02");
   assert.throws(() => evaluate(doc, replay), /STK-02/);
+});
+
+test("导出批次：每段对话一条，标合成；作答前的消息里没有标准答案", () => {
+  const doc = loadCases();
+  const b = batchOf(doc);
+  assert.deepEqual([b.format, b.synthetic, b.prompt_template, b.subject], ["model-batch/1", true, "aya-chat", "aya"]);
+  assert.deepEqual(b.items.map((i) => i.id), doc.cases.map((c) => c.id));
+  for (const [n, i] of b.items.entries()) assert.equal(i.messages[1]!.content.includes('"standard_answer"'), doc.cases[n]!.submitted === true, i.id);
 });

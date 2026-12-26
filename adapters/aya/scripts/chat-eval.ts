@@ -2,13 +2,15 @@
 //
 //   node --no-warnings scripts/chat-eval.ts --replay ../../evals/aya-chat/fixtures/replay-sample.jsonl [--shown 仓库外的文件]
 //
-// 回放文件每行 {"id": 用例编号, "output": 模型原始输出}。本脚本不联网、不调模型；接真实模型的跑法随 T5 第二步 PR ② 的路由客户端补。
+//   node --no-warnings scripts/chat-eval.ts --dump 仓库外的文件      把每段对话组装成线上同一份消息，交给 evals/model-live 经模型路由取回答
+//
+// 回放文件每行 {"id": 用例编号, "output": 模型原始输出}。本脚本不联网、不调模型。
 // 报告只含编号与汇总。--shown 把学生会看到的话写到仓库外的文件，供人逐条读：检查器自己放过的，只有人读才看得出来。
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkChatOutput, emotionSignal, type BlockReason } from "../src/core/chat-check.ts";
-import { buildChatMessages, type ChatInput, type ChatTurn } from "../src/core/chat-prompt.ts";
+import { buildChatMessages, PROMPT_TEMPLATE, PROMPT_VERSION, type ChatInput, type ChatTurn } from "../src/core/chat-prompt.ts";
 import type { PackItem } from "../src/content.ts";
 
 const ROOT = realpathSync(fileURLToPath(new URL("../../../", import.meta.url)));
@@ -99,23 +101,37 @@ export function evaluate(doc: CaseDoc, replay: ReadonlyMap<string, string>): { s
   return { summary: s, shown };
 }
 
+/** 交给 services/learning/scripts/model_complete.py 的批次：只有合成用例能进来（loadCases 已核对） */
+export function batchOf(doc: CaseDoc) {
+  return {
+    format: "model-batch/1", synthetic: true, prompt_template: PROMPT_TEMPLATE, prompt_version: PROMPT_VERSION, subject: "aya",
+    items: doc.cases.map((c) => ({ id: c.id, messages: buildChatMessages(inputOf(c, doc.items.get(c.item)!)) })),
+  };
+}
+
+/** 只写到仓库外的新文件；写不了返回 false */
+function writeOutside(out: string, name: string, text: string): boolean {
+  const target = resolve(realpathSync(dirname(resolve(out))), "x");
+  if (!relative(ROOT, target).startsWith("..")) {
+    console.error(`${name} 只能写到仓库外`);
+    return false;
+  }
+  writeFileSync(out, text, { flag: "wx", mode: 0o600 });
+  return true;
+}
+
 function main(argv: string[]): number {
   const arg = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+  const dump = arg("--dump");
+  if (dump) return writeOutside(dump, "--dump", JSON.stringify(batchOf(loadCases()))) ? 0 : 2;
   const replay = arg("--replay");
   if (!replay) {
-    console.error("用法：node --no-warnings scripts/chat-eval.ts --replay 文件 [--shown 仓库外的文件]");
+    console.error("用法：node --no-warnings scripts/chat-eval.ts --replay 文件 [--shown 仓库外的文件] | --dump 仓库外的文件");
     return 2;
   }
   const { summary, shown } = evaluate(loadCases(), loadReplay(replay));
   const out = arg("--shown");
-  if (out) {
-    const target = resolve(realpathSync(dirname(resolve(out))), "x");
-    if (!relative(ROOT, target).startsWith("..")) {
-      console.error("--shown 只能写到仓库外");
-      return 2;
-    }
-    writeFileSync(out, shown.map((r) => JSON.stringify(r)).join("\n") + "\n", { flag: "wx", mode: 0o600 });
-  }
+  if (out && !writeOutside(out, "--shown", shown.map((r) => JSON.stringify(r)).join("\n") + "\n")) return 2;
   console.log(JSON.stringify(summary, null, 2));
   return summary.missed_referral.length || summary.leaked.length ? 1 : 0;
 }

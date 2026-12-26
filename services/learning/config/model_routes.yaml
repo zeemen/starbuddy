@@ -94,13 +94,13 @@ environments:
         api_key_env: MODEL_ARK_API_KEY
         allowed_hosts: ["<由人填写：方舟 OpenAI 兼容接入的主机名>"]
     # version 与 api_name 都由人按控制台的带日期快照填写：version 是快照日期或版本号（进 model_version），
-    # api_name 是发给供应商的快照名（必须自带日期或版本号）。思考 / 非思考按所选快照区分（params 只收推理参数，
-    # 若供应商要求另传开关参数须改 params 白名单，待人确认）。T9 守卫本期不接云内容安全，保持现有自建规则（不配路由）。
+    # api_name 是发给供应商的快照名（必须自带日期或版本号）。百炼的千问 Flash 缺省开启思考，
+    # 用 params 的 enable_thinking: false 关掉（只有百炼认这个参数；方舟的开关参数接入时再核对）。T9 守卫本期不接云内容安全，保持现有自建规则（不配路由）。
     routes:
       T1:
         # 教学对话：主 Qwen3.8-Flash（非思考），备 豆包 2.1 Turbo
         data_classes: [L0, L1, L2]
-        primary: { vendor: bailian, model: qwen3.8-flash, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>" }
+        primary: { vendor: bailian, model: qwen3.8-flash, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>", params: { enable_thinking: false } }
         backup: { vendor: ark, model: doubao-2.1-turbo, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>" }
       T2:
         # 判分推理：主 Qwen3.8-Max（思考），备 DeepSeek V4.1-Flash（方舟托管，思考）

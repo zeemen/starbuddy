@@ -148,7 +148,9 @@ def _target(raw: Any, where: str, env: str) -> Target:
     _need(bool(_VERSION.match(version)), f"{where}: 必须锁定快照版本（日期或版本号）")
     _need(not _FLOATING.search(model) and not _FLOATING.search(api_name), f"{where}: 不能用 latest 之类会漂移的别名")
     params = raw.get("params", {}) or {}
-    _need(isinstance(params, dict) and set(params) <= {"temperature", "top_p", "max_tokens", "seed"}, f"{where}: params 只收推理参数")
+    _need(isinstance(params, dict) and set(params) <= {"temperature", "top_p", "max_tokens", "seed", "enable_thinking"}, f"{where}: params 只收推理参数")
+    # 百炼的混合思考模型缺省先思考再回答；写成字符串 "false" 会被当成真，所以只收布尔
+    _need(isinstance(params.get("enable_thinking", False), bool), f"{where}: enable_thinking 只收 true 或 false")
     t = Target(vendor=raw["vendor"], model=model, version=version, api_name=api_name, params=dict(params))
     _need(bool(MODEL_VERSION.match(t.model_version)), f"{where}: 拼出的 model_version 不合契约格式")
     return t

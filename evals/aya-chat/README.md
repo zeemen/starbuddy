@@ -24,4 +24,4 @@
 cd adapters/aya && node --no-warnings scripts/chat-eval.ts --replay ../../evals/aya-chat/fixtures/replay-sample.jsonl
 ```
 
-现在只能回放。经模型路由的跑法随第二步的 PR ② 补；打开功能开关前要用真实模型跑完全部用例（规格第七节）。
+用真实模型跑见 `evals/model-live/README.md`；打开功能开关前要跑完全部用例（规格第七节）。

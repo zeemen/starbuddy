@@ -645,3 +645,15 @@ async def test_cost_estimate_uses_pricing_and_is_empty_without_it(caplog):
         logged, _ = _router(priced, _ok(1000, 500), sink=LogSink())
         await logged.route(_req())
     assert '"estimated_cost_cny": 0.006' in caplog.text and "合成题干" not in caplog.text
+
+
+@pytest.mark.parametrize("value", ["false", 0, None])
+def test_thinking_switch_takes_booleans_only(value):
+    """百炼的思考开关：字符串 "false" 会被供应商当成真，启动时就要拒绝"""
+    doc = filled()
+    t = staging_section(doc)["routes"]["T1"]["primary"]
+    assert t["params"] == {"enable_thinking": False}
+    assert parse(doc, "staging").routes[Task.T1].primary.params == {"enable_thinking": False}
+    t["params"]["enable_thinking"] = value
+    with pytest.raises(ConfigError, match="enable_thinking"):
+        parse(doc, "staging")
