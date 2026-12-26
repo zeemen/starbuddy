@@ -10,7 +10,7 @@
 1. **staging 路由表**：`services/learning/config/model_routes.yaml` 新增 staging 节，登记两家供应商（百炼、方舟），地址与 Key 只写变量名，`whitelist: pending`（人批准后改 approved，staging 校验要求 approved 才可启动用于 L2）。路由：
    - T1 教学对话：主 Qwen3.8-Flash（非思考），备 豆包 2.1 Turbo；
    - T2 判分推理：主 Qwen3.8-Max（思考；2026-12-26 实测后改为关闭思考，见 `specs/t5-tutoring/lessons.md`），备 DeepSeek V4.1-Flash（方舟托管，思考）；
-   - T4 作文批改：主 Qwen3.8-Max，备 豆包 2.1 Pro；
+   - T4 作文批改：主 Qwen3.8-Max（2026-12-26 起温度 0、关闭思考，见 `specs/t5-tutoring/lessons.md`），备 豆包 2.1 Pro；
    - T8 后台批量：主 DeepSeek V4.1-Flash（方舟），备 Qwen3.8-Flash；
    - T9 守卫：本期不接云内容安全（另起任务），保持现有自建规则。
    - `api_name` 写快照名占位（形如 `<由人填写的带日期快照名>`），启动时若仍为占位则拒绝——快照名由人在开通后按控制台实际名称填写。
