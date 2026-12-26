@@ -668,6 +668,8 @@ export const RESULT_LABEL: Record<string, string> = {
   // 官方来源清单（迁移 0048）
   source_added: '已加入官方来源清单（或重新启用）', source_retired: '已下线',
   SOURCE_ADMIN_REQUIRED: '没有维护官方来源清单的权限（需要由数据库管理员授予）',
+  // 转介跟进（迁移 0095）
+  REFERRAL_UNAVAILABLE: '转介跟进还没有开通',
   // 等锁超时（迁移 0052：来源清单的新增与下线最多等 5 秒，例如有来源文件正在登记）
   BUSY: '正被占用，请稍后重试',
   // 后端每个错误码都要有提示（tests/review-errors.test.ts 与 review-api.errors.json 核对，specs/review-console-error-codes）
@@ -1015,6 +1017,7 @@ export interface ReviewRequests {
   'POST /review/v0/spot-checks/sign': PageSignReq;
   'POST /review/v0/queue/{task_id}/resolve': { resolution_code: string };
   'POST /review/v0/queue/{task_id}/regrade': { verdict: RegradeVerdict; score_total: number; reason_code: string };
+  'POST /review/v0/referrals/{referral_id}/resolve': { outcome: ReferralOutcome };
   'POST /review/v0/tag-candidates/{candidate_id}/decide': { decision: TagDecision; target_id?: string };
   'POST /review/v0/feedback/{feedback_id}/status': { status: FeedbackStatus };
 }
@@ -1088,6 +1091,10 @@ export interface ReviewResponses {
   'POST /review/v0/queue/{task_id}/release': StatusOut;
   'POST /review/v0/queue/{task_id}/resolve': StatusOut;
   'POST /review/v0/queue/{task_id}/regrade': StatusOut;
+  'GET /review/v0/referrals/overview': ReferralOverview;
+  'GET /review/v0/referrals': { items: ReferralRow[] };
+  'POST /review/v0/referrals/{referral_id}/take': ReferralTaken;
+  'POST /review/v0/referrals/{referral_id}/resolve': StatusOut;
   'GET /review/v0/feedback': { items: FeedbackRow[]; next: QueueCursor | null };
   'POST /review/v0/feedback/{feedback_id}/status': { status: FeedbackStatus };
   'GET /review/v0/internal-test/exits': { items: InternalTestExitRow[] };
@@ -1169,6 +1176,48 @@ export const REGRADE_RESULT_LABEL: Record<string, string> = {
   resolved: '已改判结案；改判后的判分由学习服务写出',
   RULE_VIOLATION: '不能改判',
   INVALID_PARAMETER: '结论、总分或原因码不合格：总分不能超过满分，正确须满分、错误须 0 分、部分正确在两者之间',
+};
+
+// ---------- 转介跟进（specs/t6-referral-record，迁移 0095）----------
+// 记录只说明“系统给过学生一句转介话术”，没有学生说的话，也不是对学生状态的判断。列表只有不透明指针；学生 ID 只在领取的返回里（ReferralTaken）。
+export type ReferralSource = 'practice_chat' | 'entry';
+export const REFERRAL_SOURCE_LABEL: Record<ReferralSource, string> = { practice_chat: '讲题对话', entry: '点点入口' };
+export const REFERRAL_OUTCOMES = ['guardian_contacted', 'other_channel', 'false_alarm'] as const;
+export type ReferralOutcome = (typeof REFERRAL_OUTCOMES)[number];
+export const isReferralOutcome = (s: unknown): s is ReferralOutcome => typeof s === 'string' && (REFERRAL_OUTCOMES as readonly string[]).includes(s);
+export const REFERRAL_OUTCOME_LABEL: Record<ReferralOutcome, string> = {
+  guardian_contacted: '已联系家长', other_channel: '已转其他渠道', false_alarm: '误报',
+};
+export interface ReferralOverview { open: number; untaken: number; oldest_at: string | null; followers: number }
+export interface ReferralRow {
+  id: string;
+  student_ref: string;
+  source: ReferralSource;
+  first_at: string;
+  last_at: string;
+  times: number;
+  taken: boolean;
+  mine: boolean;
+}
+export interface ReferralTaken { id: string; student_id: string; source: ReferralSource; first_at: string; last_at: string; times: number }
+/** 库函数一次最多列这么多条（最早的在前）；列满时页面提示后面可能还有 */
+export const REFERRAL_LIMIT = 200;
+export const referralOverview = (staff: string) => fetchRoute(staff, 'GET /review/v0/referrals/overview', '/review/v0/referrals/overview');
+export const listReferrals = (staff: string) => fetchRoute(staff, 'GET /review/v0/referrals', '/review/v0/referrals');
+export const takeReferral = (staff: string, id: string) =>
+  fetchRoute(staff, 'POST /review/v0/referrals/{referral_id}/take', `/review/v0/referrals/${id}/take`);
+export const resolveReferral = (staff: string, id: string, outcome: ReferralOutcome) =>
+  send(staff, 'POST /review/v0/referrals/{referral_id}/resolve', `/review/v0/referrals/${id}/resolve`, { outcome });
+/** 汇总写成一句话；warn：有人要跟进却没有指定跟进人，或有还没人领取的 */
+export function referralSummary(o: ReferralOverview): { warn: boolean; text: string } {
+  const none = o.followers === 0 ? '还没有指定跟进人，请数据库管理员授予转介跟进权限。' : '';
+  if (o.open === 0) return { warn: none !== '', text: `没有待跟进的转介记录。${none}` };
+  return { warn: none !== '' || o.untaken > 0, text: `有 ${o.open} 条转介记录没跟进完，其中 ${o.untaken} 条没人领取，最早一条是 ${formatTime(o.oldest_at)}。${none}` };
+}
+export const REFERRAL_RESULT_LABEL: Record<string, string> = {
+  ...RESULT_LABEL,
+  taken: '已领取，本次查看已记录', resolved: '已标记跟进结果',
+  RULE_VIOLATION: '不能标记', FORBIDDEN: '没有转介跟进权限（由数据库管理员授予）', NOT_FOUND: '记录不存在，或已经跟进完了', INVALID_PARAMETER: '请选择跟进结果',
 };
 
 // ---------- 内部成员测试运营（LT-06，specs/launch-lt06-internal-test-ops；开关 STARBUDDY_INTERNAL_TEST，后端 REVIEW_CONSOLE_INTERNAL_TEST）----------

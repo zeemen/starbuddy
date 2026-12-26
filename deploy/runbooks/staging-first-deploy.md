@@ -787,17 +787,18 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
      kubectl -n starbuddy-staging rollout restart deployment/learning
      ```
 7k. **迁移 0095：转介记录**（specs/t6-referral-record；须人批准、复核人在场；第 7j 步之后，0094 未执行时不执行）：
-   - 前提：0094 已执行（`SELECT max(version) FROM deploy_meta.schema_migrations` 为 0094）。镜像不用换，也不用重启：学习服务每次都直接调库函数，执行后马上生效。
+   - 前提：0094 已执行（`SELECT max(version) FROM deploy_meta.schema_migrations` 为 0094）。学习服务与审核台都不用重启：每次都直接调库函数，执行后马上生效。审核台要先换成带“转介跟进”页面的镜像，跟进人才有地方处理；没换时记录照样写。
      ```
      python3 deploy/migrate/migrate.py plan --dsn-env PRIMARY_DSN --target-label staging
      python3 deploy/migrate/migrate.py up --dsn-env PRIMARY_DSN --target-label staging --confirm staging:up:<个数>:0095
      psql "$PRIMARY_DSN" -X -c "SELECT max(version), count(*) FROM deploy_meta.schema_migrations; SELECT has_table_privilege('starbuddy_learning', 'platform.referral_notice', 'SELECT'), has_function_privilege('starbuddy_learning', 'platform.record_referral(uuid, text)', 'EXECUTE'), has_function_privilege('starbuddy_review', 'platform.take_referral(uuid)', 'EXECUTE'), has_function_privilege('starbuddy_bff', 'platform.referral_overview()', 'EXECUTE')"
      ```
      `plan` 只列 0095 一个；最后版本 0095、条数 95；四个值依次为 f、t、t、f。
-   - 指定跟进人（由 DBA 执行，应用改不了；没有指定时记录照样写，但没有人能看到是谁）：
+   - 指定跟进人（由 DBA 执行，应用改不了；没有指定时记录照样写，但没有人能看到是谁，审核台首页会提示“还没有指定跟进人”）：
      ```
      psql "$PRIMARY_DSN" -X -c "INSERT INTO platform.staff_permission (staff_id, permission, granted_by) VALUES ('<跟进人的 staff 账号 ID>', 'referral_followup', '<授予人>')"
      ```
+     授权后请跟进人登录审核台，打开“转介跟进”，应能看到列表（没有记录时显示“没有待跟进的记录”）；没有权限的教研只看到一句汇总。
    - 回滚（只在执行后发现问题时，须人批准）：`down --to 0094`。**没跟进完的转介记录随表删除**，跟进人的权限也一起收回，所以先由跟进人处理完再回滚；不用重启服务，学生照样看到转介话术，只是不再留记录（日志里会有 `referral_record_failed`，告警会响）。
      ```
      python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0094 --confirm staging:down:<个数>:0094

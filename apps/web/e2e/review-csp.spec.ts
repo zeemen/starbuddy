@@ -1,7 +1,7 @@
 // 审核台页面的安全头与 CSP 逐页核对（specs/review-csp-crawl）：合成教研登录后，按 e2e/crawl-pages.ts 的登记逐页打开，核对见 e2e/headers-check.ts。
 // 这一套（trust-off）的审核台功能开关全关：不带开关的页面带内容核对，带开关的页面在这里是 404 页；开关打开时由
 // review-kge06.spec.ts、review-feedback.spec.ts、review-exits.spec.ts 带内容核对。
-// 合成数据在用例开头经 psql 写进一次性测试库（合成教研 teacher.cs、道法内容版本草稿、考情方案草稿、一条复核任务），编号与地区都是本用例专用，
+// 合成数据在用例开头经 psql 写进一次性测试库（合成教研 teacher.cs、道法内容版本草稿、考情方案草稿、一条复核任务、一条转介记录），编号与地区都是本用例专用，
 // 不影响 review.spec.ts。复核任务的原因只写 ocr_low_confidence：review.spec.ts 按 subjective_dimension 筛选后按学生指针找链接，不能多出一条。
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
@@ -26,7 +26,9 @@ function seed(): void {
   const sql = `BEGIN;
     INSERT INTO platform.account (id, kind) VALUES ('${CS}', 'staff');
     SELECT platform.staff_enroll('${CS}', 'teacher.cs', '${PASSWORD}', '\\x${SECRET.toString('hex')}'::bytea);
-    INSERT INTO platform.staff_permission (staff_id, permission, granted_by) VALUES ('${CS}', 'policy_source_admin', 'synthetic-dba');
+    INSERT INTO platform.staff_permission (staff_id, permission, granted_by) VALUES ('${CS}', 'policy_source_admin', 'synthetic-dba'),
+      ('${CS}', 'referral_followup', 'synthetic-dba');
+    INSERT INTO platform.referral_notice (student_id, source) VALUES ('${STUDENT}', 'entry');
     INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version)
       VALUES ('${CV}', 'synth-csp', 2031, 8, 'syn-csp', 'zhixing', '0.1.0');
     INSERT INTO platform.skill_node (subject, local_id, curriculum_version_id, label_code) VALUES ('zhixing', 'SYN-CSP-01', '${CV}', 'syn-csp-01');

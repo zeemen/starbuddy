@@ -92,6 +92,7 @@ export const CRAWL: Record<string, CrawlPage | StaffPage | Excluded> = {
   'review/login/page.tsx': { who: 'anon', path: () => '/review/login' },
   'review/queue/page.tsx': { who: 'staff', path: () => '/review/queue?subject=zhixing', spec: STAFF_CSP_SPEC, content: '[data-testid="queue"] tbody tr' },
   'review/queue/[id]/page.tsx': { who: 'staff', path: (x) => `/review/queue/${x.task ?? NO_REVIEW_ID}`, spec: STAFF_CSP_SPEC, content: '[data-testid="take"]' },
+  'review/referrals/page.tsx': { who: 'staff', path: () => '/review/referrals', spec: STAFF_CSP_SPEC, content: '[data-testid="referral-list"] tbody tr' },
   'review/pages/page.tsx': { who: 'staff', path: () => '/review/pages', spec: STAFF_CSP_SPEC, content: '[data-testid="page-sign"] form', externalLinks: true },
   'review/records/page.tsx': { who: 'staff', path: () => '/review/records?subject=aya', spec: STAFF_CSP_SPEC, content: '[data-testid="records"] tbody tr' },
   'review/map-versions/[id]/page.tsx': { who: 'staff', path: (x) => `/review/map-versions/${x.map ?? NO_REVIEW_ID}`, spec: STAFF_CSP_SPEC, content: 'details.node-editor' },

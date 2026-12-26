@@ -13,6 +13,7 @@ import {
   retireSourceDomain, retireVersion, signAdmission, signChange, signContentVersion, signPage, signPolicyRecord, signScheme, signSpotCheck,
   signVersion, submitContentVersion, submitVersion, takeTask, type AdmissionSign, type Result, decideTag, isTagDecision, isFeedbackStatus, setFeedbackStatus, taskAnswer,
   type TaskAnswer, REGRADE_RESOLUTION_CODE, isRegradeVerdict, parseRegradeScore, regradeTask,
+  isReferralOutcome, resolveReferral, takeReferral,
 } from '../../lib/review.ts';
 import { reviewFeatureEnabled } from '../../lib/review-features.ts';
 import { internalTestEnabled } from '../../internal-test/features.ts';
@@ -358,6 +359,34 @@ export async function decideTagAction(_: ActionState | null, f: FormData): Promi
   const body = decision === 'relabel' ? { decision, target_id: target } : { decision };
   const r = await decideTag(who, candidate, body);
   return { ...doneAt(r, r.ok ? r.value.status : '', '/review/tag-candidates'), ...entryOf(f, candidate) };
+}
+
+/** 领取转介记录的结果：成功时带学生 ID（只回给页面，不进地址栏、不写日志，刷新后不保留）；失败时只有错误码与规则说明 */
+export interface ReferralTakeState extends ActionState {
+  student_id?: string;
+}
+
+/** 领取、接手或再看一次（specs/t6-referral-record）：有没有跟进权限、是否已跟进完由库函数核对，每次都记下看过的人 */
+export async function takeReferralAction(_: ReferralTakeState | null, f: FormData): Promise<ReferralTakeState> {
+  const who = await staff();
+  if (!who) return { code: 'UNAUTHENTICATED' };
+  const id = text(f, 'referral');
+  if (!isVersionId(id)) return INVALID;
+  const r = await takeReferral(who, id);
+  if (!r.ok) return { code: r.problem.code, detail: r.problem.detail };
+  revalidatePath('/review/referrals');
+  return { code: 'taken', student_id: r.value.student_id };
+}
+
+/** 标记跟进结果：只有当前领取人能标记，标记后不能改（库函数核对） */
+export async function resolveReferralAction(_: ActionState | null, f: FormData): Promise<ActionState> {
+  const who = await staff();
+  if (!who) return { code: 'UNAUTHENTICATED' };
+  const id = text(f, 'referral');
+  const outcome = text(f, 'outcome');
+  if (!isVersionId(id)) return INVALID;
+  if (!isReferralOutcome(outcome)) return { ...INVALID, ...entryOf(f, id) };
+  return { ...doneAt(await resolveReferral(who, id, outcome), 'resolved', '/review/referrals'), ...entryOf(f, id) };
 }
 
 /** LT-06 反馈改状态（new / triaged / closed）。开关关着时不调后端（后端同样不注册接口）；改的人由库记下 */

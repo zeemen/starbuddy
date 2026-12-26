@@ -11,6 +11,7 @@ tests/test_review_revision.py 能发现。
 查看作答原文一组（specs/review-answer-view PR 2，库上）：断言 tests/test_review_answer.py 能发现。
 改判一组（specs/review-regrade PR 3，库上）：断言 tests/test_review_regrade.py 能发现。
 两人审核一组（specs/b12-review-two-person，库上）：断言 tests/test_review_console.py 与 tests/test_review_revision.py 能发现。
+转介跟进一组（specs/t6-referral-record PR 2，库上）：断言 tests/test_review_referral.py 能发现。
 规则说明一组（specs/review-console-rule-messages，库上）：断言 tests/test_review_rule_messages.py 能发现。
 """
 from __future__ import annotations
@@ -268,6 +269,23 @@ def group(label: str, mutations: dict[str, list[tuple[str, str, str]]], tests: l
     return 0
 
 
+# 转介跟进（specs/t6-referral-record PR 2，迁移 0095）：结果不收自由文本、经教研身份调库、没执行迁移回 503、领取的返回不缓存、
+# 列表不给学生 ID；tests/test_review_referral.py 必须发现
+RF_DB_TESTS = ["tests/test_review_referral.py"]
+RF_DB: dict[str, list[tuple[str, str, str]]] = {
+    "跟进结果请求体不严格": [(APP, "class ReferralResolveBody(_Strict):", "class ReferralResolveBody(BaseModel):")],
+    "跟进结果收任意编码": [(APP, 'outcome: Literal["guardian_contacted", "other_channel", "false_alarm"]', "outcome: str")],
+    "跟进结果写死为误报": [(APP, "referral_id, body.outcome)", 'referral_id, "false_alarm")')],
+    "领取的返回可缓存": [(APP, '看过的人；不缓存。"""\n        response.headers["Cache-Control"] = "no-store"\n', '看过的人；不缓存。"""\n')],
+    "转介不经教研身份调库": [(ST, '                raise ReviewError(503, "REFERRAL_UNAVAILABLE", REFERRAL_UNAVAILABLE_DETAIL) from None\n        return await self._as_staff(staff, run)',
+                       '                raise ReviewError(503, "REFERRAL_UNAVAILABLE", REFERRAL_UNAVAILABLE_DETAIL) from None\n'
+                       '        async with self.pool.acquire() as c:\n            return await run(c)')],
+    "转介函数缺失不回 503": [(ST, 'except asyncpg.UndefinedFunctionError:\n                raise ReviewError(503, "REFERRAL_UNAVAILABLE"',
+                       'except asyncpg.InvalidCatalogNameError:\n                raise ReviewError(503, "REFERRAL_UNAVAILABLE"')],
+    "列表用了领取的函数": [(ST, 'SELECT platform.referral_open_list()', "SELECT jsonb_build_array(platform.referral_overview())")],
+}
+
+
 def main() -> int:
     if not (HERE / ".venv/bin/python").exists():
         print("review-console-mutation: 跳过（没有安装学习服务依赖）")
@@ -284,6 +302,7 @@ def main() -> int:
     return (group("库上", DB, DB_TESTS, 4) or group("内测库上", LT6_DB, LT6_DB_TESTS, 4)
             or group("响应模型库上", RS_DB, RS_DB_TESTS, 2) or group("查看原文库上", AV_DB, AV_DB_TESTS, 3)
             or group("改判库上", RG_DB, RG_DB_TESTS, 4) or group("两人审核库上", B12_DB, B12_DB_TESTS, 4)
+            or group("转介跟进库上", RF_DB, RF_DB_TESTS, 4)
             or group("规则说明库上", RM_DB, RM_DB_TESTS, 4))
 
 
