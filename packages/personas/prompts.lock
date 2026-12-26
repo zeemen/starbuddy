@@ -31,8 +31,8 @@
       "sha256": "sha256:1d7b60a9f04123a12f9f278ecd8320e9fa70794e748b9944d5257c78f3d73c6f"
     },
     "zhixing-m3-grade": {
-      "version": "0.2.0",
-      "sha256": "sha256:cc82440c785700de193d5dbc4dabb9aa48c1606d6893d2b5bac8adc29803ac50"
+      "version": "0.3.0",
+      "sha256": "sha256:a0a4ed415dc30220f84fec71f008c0c9458c934138bb7f7236ada0b7581ec9c2"
     }
   }
 }

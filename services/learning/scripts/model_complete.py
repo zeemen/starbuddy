@@ -2,9 +2,10 @@
 """把一批合成评测消息经模型路由发给真实模型，取回原始回答（evals/model-live；人执行，不进 make check）。
 
     MODEL_BAILIAN_URL=… MODEL_BAILIAN_API_KEY=… .venv/bin/python scripts/model_complete.py \
-        --batch 批次.json --out 回答.jsonl --max-calls 80
+        --batch 批次.json --out 回答.jsonl --max-calls 80 [--task T2] [--thinking on|off]
 
 - 批次由各评测脚本的 --dump 生成，必须标 synthetic；路由固定用 evals/model-live/routes.yaml（只有境内主机名）；
+- --task 选路由表里的任务：T1 讲题对话与意图（默认）、T2 判分；--thinking 只在比较时用，盖过路由表里的思考开关；
 - --max-calls 是硬上限，按真实外呼计（含重试），由路由层的成本护栏执行；用例数超过它就直接拒绝；
 - 回答写到仓库外的新文件（每行 {"id","output"}，给评测脚本 --replay 用）；终端只打印编号、耗时、token 与估算费用，不打印回答与密钥；
 - 会话容器的出网要经代理时读 HTTPS_PROXY 与 SSL_CERT_FILE。线上服务不读代理变量，只有本脚本读。
@@ -56,9 +57,13 @@ def default_transport(environ: Mapping[str, str]) -> httpx.AsyncBaseTransport:
     return httpx.AsyncHTTPTransport(proxy=environ.get("HTTPS_PROXY") or None, verify=ctx)
 
 
-async def complete(doc: dict[str, Any], max_calls: int, environ: Mapping[str, str],
-                   transport: Callable[[], httpx.AsyncBaseTransport]) -> tuple[dict[str, str], dict[str, str], MemorySink]:
-    cfg = dataclasses.replace(load(ROUTES, ENV), budgets={Task.T1: Budget(max_calls, max_calls * MAX_TOKENS_PER_CALL)})
+async def complete(doc: dict[str, Any], max_calls: int, environ: Mapping[str, str], transport: Callable[[], httpx.AsyncBaseTransport],
+                   task: Task, thinking: bool | None) -> tuple[dict[str, str], dict[str, str], MemorySink]:
+    cfg = load(ROUTES, ENV)
+    route = cfg.routes[task]
+    if thinking is not None:
+        route = dataclasses.replace(route, primary=dataclasses.replace(route.primary, params={**route.primary.params, "enable_thinking": thinking}))
+    cfg = dataclasses.replace(cfg, routes={task: route}, budgets={task: Budget(max_calls, max_calls * MAX_TOKENS_PER_CALL)})
     if any(not environ.get(v.base_url_env, "").startswith("https://") for v in cfg.vendors.values()):
         raise ConfigError("接入地址必须是 https")
     sink = MemorySink()
@@ -71,9 +76,9 @@ async def complete(doc: dict[str, Any], max_calls: int, environ: Mapping[str, st
         key = f"eval-live-{run}-{n}"
         async with gate:
             try:
-                r = await router.route(RouteRequest(task=Task.T1, data_class=DataClass.L2, subject=doc["subject"], prompt_template=doc["prompt_template"],
+                r = await router.route(RouteRequest(task=task, data_class=DataClass.L2, subject=doc["subject"], prompt_template=doc["prompt_template"],
                                                     prompt_version=doc["prompt_version"], messages=tuple(item["messages"]), usage_id=key,
-                                                    idempotency_key=f"{key}-k", deadline_ms=60_000))
+                                                    idempotency_key=f"{key}-k", deadline_ms=max(60_000, int(route.timeout_seconds * 1000))))
                 out[item["id"]] = r.output
             except RouterError as e:
                 failed[item["id"]] = ",".join(a.status for a in getattr(e, "attempts", ())) or type(e).__name__
@@ -86,7 +91,7 @@ async def complete(doc: dict[str, Any], max_calls: int, environ: Mapping[str, st
 
 
 def run(batch: Path, out: Path, max_calls: int, environ: Mapping[str, str] | None = None,
-        transport: Callable[[], httpx.AsyncBaseTransport] | None = None) -> int:
+        transport: Callable[[], httpx.AsyncBaseTransport] | None = None, *, task: Task = Task.T1, thinking: bool | None = None) -> int:
     env = os.environ if environ is None else environ
     doc = load_batch(batch)
     if not len(doc["items"]) <= max_calls <= MAX_CALLS:
@@ -94,7 +99,7 @@ def run(batch: Path, out: Path, max_calls: int, environ: Mapping[str, str] | Non
     if out.resolve().is_relative_to(REPO) or out.exists():
         raise SystemExit("--out 只能是仓库外的新文件")
     try:
-        got, failed, sink = asyncio.run(complete(doc, max_calls, env, transport or (lambda: default_transport(env))))
+        got, failed, sink = asyncio.run(complete(doc, max_calls, env, transport or (lambda: default_transport(env)), task, thinking))
     except ConfigError as e:
         raise SystemExit(f"未就绪：{e}") from None
     with os.fdopen(os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
@@ -116,8 +121,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--batch", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--max-calls", type=int, required=True)
+    ap.add_argument("--task", choices=["T1", "T2"], default="T1")
+    ap.add_argument("--thinking", choices=["on", "off"])
     a = ap.parse_args(argv)
-    return run(a.batch, a.out, a.max_calls)
+    return run(a.batch, a.out, a.max_calls, task=Task(a.task), thinking=None if a.thinking is None else a.thinking == "on")
 
 
 if __name__ == "__main__":

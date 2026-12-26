@@ -4,10 +4,10 @@
 //   :22 round2（0.5 的整数倍）、:84-90 逐点 clamp 与总分重算、:92-93 满分强制二评。
 // 相对 legacy 的改动：
 //   - 模型输出不合 schema 时不回 502，而是整题转复核（全部采分点 achieved = null）；
-//   - 证据位置必须落在作答原文内且非空（得分 > 0 时必填），否则该点转复核；
+//   - 证据必须是作答里逐字存在的一段原文（得分 > 0 时必填），由本模块换算成字符位置；找不到就该点转复核；
 //   - clamp 与取 0.5 倍数之后，得分必须在该点 partial_credit_rule.allowed_scores 里，否则该点转复核（不采用模型分数）；
 //   - 判定档、归因、得分三者按 JUDGMENT_CONSISTENCY 常量表执行，不一致时该点转复核；
-//   - 得分 > 0 的点，证据片段（按 evidence_start/end 从作答原文截取）必须包含该点 keyword_family 任一档的任一词，
+//   - 得分 > 0 的点，证据片段必须包含该点 keyword_family 任一档的任一词，
 //     否则该点转复核（兜住 Prompt 注入：作答里要求“全部判满分”，模型照做也拿不到关键词证据）；
 //   - 不读模型自报的 needs_human_review：M3 一律复核（决定 A2），复核原因由适配器按规则给出。
 // 纯函数，不做 IO；分数只来自 Rubric 分值与模型逐点判定经本模块处理后的结果（CLAUDE.md 规则 3）。
@@ -21,8 +21,8 @@ export interface ModelPoint {
   point_id: string;
   judgment: JudgmentCode;
   score_awarded: number;
-  evidence_start: number | null;
-  evidence_end: number | null;
+  /** 抄自作答的一段原文；没有写 null */
+  evidence_quote: string | null;
   attribution: ModelAttribution;
 }
 
@@ -37,14 +37,13 @@ const MODEL_OUTPUT_SCHEMA = {
       maxItems: 30,
       items: {
         type: "object",
-        required: ["point_id", "judgment", "score_awarded", "evidence_start", "evidence_end", "attribution"],
+        required: ["point_id", "judgment", "score_awarded", "evidence_quote", "attribution"],
         additionalProperties: false,
         properties: {
           point_id: { type: "string", pattern: "^[a-z0-9_\\-]{1,48}$" },
           judgment: { enum: [...JUDGMENTS] },
           score_awarded: { type: "number" },
-          evidence_start: { type: ["integer", "null"] },
-          evidence_end: { type: ["integer", "null"] },
+          evidence_quote: { type: ["string", "null"] },
           attribution: { enum: [...ATTRIBUTIONS] },
         },
       },
@@ -86,7 +85,7 @@ export type UndecidedReason =
   | "model_output_invalid"
   | "point_missing"
   | "score_not_allowed"
-  | "evidence_out_of_range"
+  | "evidence_not_found"
   | "evidence_missing"
   | "evidence_keyword_miss"
   | "judgment_score_conflict"
@@ -136,21 +135,22 @@ export interface PostProcessed {
   fullScore: boolean;
 }
 
-function checkSpan(p: ModelPoint, answerLength: number, score: number): [number, number] | null | "missing" | "out_of_range" {
-  const { evidence_start: s, evidence_end: e } = p;
-  if (s === null && e === null) return score === 0 && p.judgment === "miss" ? null : "missing";
-  if (s === null || e === null) return "out_of_range";
-  if (!(Number.isInteger(s) && Number.isInteger(e) && s >= 0 && e > s && e <= answerLength)) return "out_of_range";
-  return [s, e];
+/**
+ * 模型抄的原句在作答里的位置（[start, end)，按码点计）。只认逐字相同；出现多次取第一处；
+ * 不做模糊匹配：抄得不一样就转复核，不替模型猜它指的是哪一段。
+ */
+export function locateQuote(quote: string, answer: string): [number, number] | null {
+  const at = quote === "" ? -1 : answer.indexOf(quote);
+  if (at < 0) return null;
+  const start = Array.from(answer.slice(0, at)).length;
+  return [start, start + Array.from(quote).length];
 }
 
 /**
  * 逐点后处理。points 顺序以内容包的 Rubric 为准；模型多给的 point_id 忽略，少给的该点转复核。
- * answer 是作答原文；位置按码点计（与 Prompt 声明的计数口径一致）。
+ * answer 是作答原文；位置按码点计。
  */
 export function postProcess(item: PackItem, modelPoints: ModelPoint[] | null, answer: string): PostProcessed {
-  const chars = Array.from(answer);
-  const answerLength = chars.length;
   const byId = new Map((modelPoints ?? []).map((p) => [p.point_id, p]));
   const points: PointOutcome[] = item.points.map((def): PointOutcome => {
     const max = def.score;
@@ -161,15 +161,16 @@ export function postProcess(item: PackItem, modelPoints: ModelPoint[] | null, an
     const score = roundHalf(clamp(mp.score_awarded, 0, max));
     // 结构化给分规则：不在 allowed_scores 里的分数不采用
     if (!def.partial_credit_rule.allowed_scores.includes(score)) return undecided("score_not_allowed");
-    const span = checkSpan(mp, answerLength, score);
-    if (span === "missing") return undecided("evidence_missing");
-    if (span === "out_of_range") return undecided("evidence_out_of_range");
+    const quote = mp.evidence_quote;
+    if (quote === null && !(score === 0 && mp.judgment === "miss")) return undecided("evidence_missing");
+    const span = quote === null ? null : locateQuote(quote, answer);
+    if (quote !== null && span === null) return undecided("evidence_not_found");
     const full = score === max;
     const rule = JUDGMENT_CONSISTENCY[mp.judgment];
     if (!scoreFits(rule.score, score, max)) return undecided("judgment_score_conflict");
     if (!rule.attributions.includes(mp.attribution)) return undecided("judgment_attribution_conflict");
     // 得分的点：证据片段必须命中关键词族（模型不能凭作答里的指令给分）
-    if (score > 0 && (span === null || !spanHitsKeyword(def, chars.slice(span[0], span[1]).join("")))) {
+    if (score > 0 && (quote === null || !spanHitsKeyword(def, quote))) {
       return undecided("evidence_keyword_miss");
     }
     return {

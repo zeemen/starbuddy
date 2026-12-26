@@ -38,16 +38,14 @@ class ScriptedModel:
             core = next((w for w in fam.get("core", []) if w in answer), None)
             accepted = next((w for w in fam.get("accepted", []) if w in answer), None)
             if core:
-                s = answer.index(core)
                 out.append({"point_id": p["point_id"], "judgment": "full", "score_awarded": max_score,
-                            "evidence_start": s, "evidence_end": s + len(core), "attribution": "none"})
+                            "evidence_quote": core, "attribution": "none"})
             elif accepted and max_score > 1:
-                s = answer.index(accepted)
                 out.append({"point_id": p["point_id"], "judgment": "partial", "score_awarded": 1,
-                            "evidence_start": s, "evidence_end": s + len(accepted), "attribution": loss})
+                            "evidence_quote": accepted, "attribution": loss})
             else:
                 out.append({"point_id": p["point_id"], "judgment": "miss", "score_awarded": 0,
-                            "evidence_start": None, "evidence_end": None, "attribution": loss})
+                            "evidence_quote": None, "attribution": loss})
         return json.dumps({"points": out}, ensure_ascii=False)
 
     def _essay(self, text: str, pattern: str) -> str:

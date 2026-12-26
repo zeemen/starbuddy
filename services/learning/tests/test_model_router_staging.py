@@ -83,7 +83,7 @@ def test_repo_staging_routes_follow_spec():
         for t in (r["primary"], r["backup"]):
             assert t["api_name"].startswith("<") and t["version"].startswith("<"), "快照名与版本由人按控制台填写"
     assert routes["T8"]["data_classes"] == ["L0"]
-    assert routes["T2"]["primary"]["params"] == {"temperature": 0}
+    assert routes["T2"]["primary"]["params"] == {"temperature": 0, "enable_thinking": False}
 
 
 def test_repo_staging_has_small_budget_for_every_route_and_empty_pricing():

@@ -103,9 +103,10 @@ environments:
         primary: { vendor: bailian, model: qwen3.8-flash, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>", params: { enable_thinking: false } }
         backup: { vendor: ark, model: doubao-2.1-turbo, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>" }
       T2:
-        # 判分推理：主 Qwen3.8-Max（思考），备 DeepSeek V4.1-Flash（方舟托管，思考）
+        # 判分推理：主 Qwen3.8-Max（关闭思考），备 DeepSeek V4.1-Flash（方舟托管，思考；还没有实测）
+        # 2026-12-26 实测（合成作答，specs/t5-tutoring/lessons.md）：打开思考中位 51 秒，道法适配器只等 9 秒；关闭后中位 2.6 秒
         data_classes: [L0, L1, L2]
-        primary: { vendor: bailian, model: qwen3.8-max, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>", params: { temperature: 0 } }
+        primary: { vendor: bailian, model: qwen3.8-max, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>", params: { temperature: 0, enable_thinking: false } }
         backup: { vendor: ark, model: deepseek-v4.1-flash, version: "<由人填写：快照日期或版本号>", api_name: "<由人填写的带日期快照名>", params: { temperature: 0 } }
       T4:
         # 作文批改：主 Qwen3.8-Max，备 豆包 2.1 Pro

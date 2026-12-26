@@ -1,6 +1,6 @@
 # evals/model-live · 用真实模型跑合成评测
 
-T5b 第一步：只接阿里云百炼一家，用千问 Flash（关闭思考）。只发合成数据，走和线上同一条模型路由（T1 × L2）。
+T5b：只接阿里云百炼一家。讲题对话与意图用千问 Flash（关闭思考，T1 × L2），道法判分用千问 Max（T2 × L2，取回答时加 `--task T2`）。只发合成数据，走和线上同一条模型路由。
 
 | 文件 | 内容 |
 |---|---|
@@ -36,3 +36,17 @@ services/learning/.venv/bin/python evals/diandian-intent/run.py --replay /tmp/li
 ```
 
 讲题对话要连跑三遍：露答案、说对错、漏转介都为 0 才可以启用（`specs/t5-tutoring/spec.md` 第七节）。放行的话由人逐条读。
+
+道法简答判分（用例与口径见 `evals/daofa-grading/README.md`“合成作答评测”）。缺省关闭思考；要比较时加 `--thinking on`（2026-12-26 实测中位 51 秒，线上用不了）：
+
+```bash
+(cd adapters/zhixing && node --no-warnings scripts/grade-eval.ts --dump /tmp/live/daofa.json)
+```
+
+```bash
+services/learning/.venv/bin/python services/learning/scripts/model_complete.py --task T2 --batch /tmp/live/daofa.json --out /tmp/live/daofa-off.jsonl --max-calls 40
+```
+
+```bash
+(cd adapters/zhixing && node --no-warnings scripts/grade-eval.ts --replay /tmp/live/daofa-off.jsonl --detail /tmp/live/daofa-off-detail.jsonl)
+```
