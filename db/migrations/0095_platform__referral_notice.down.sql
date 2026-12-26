@@ -14,3 +14,6 @@ DELETE FROM platform.staff_permission WHERE permission = 'referral_followup';
 ALTER TABLE platform.staff_permission DROP CONSTRAINT staff_permission_permission_check;
 ALTER TABLE platform.staff_permission ADD CONSTRAINT staff_permission_permission_check
   CHECK (permission IN ('policy_source_admin', 'cohort_correction'));
+COMMENT ON TABLE platform.staff_permission IS
+  'staff 的附加权限（0048）：只由迁移或 DBA 授予与收回；审核台签字身份只读自己的权限。policy_source_admin（维护官方来源清单，0048）、'
+  'cohort_correction（客服更正学生届别，0049）';

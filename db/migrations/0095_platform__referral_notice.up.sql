@@ -54,6 +54,9 @@ GRANT DELETE, SELECT (student_id) ON platform.referral_notice TO starbuddy_erase
 ALTER TABLE platform.staff_permission DROP CONSTRAINT staff_permission_permission_check;
 ALTER TABLE platform.staff_permission ADD CONSTRAINT staff_permission_permission_check
   CHECK (permission IN ('policy_source_admin', 'cohort_correction', 'referral_followup'));
+COMMENT ON TABLE platform.staff_permission IS
+  'staff 的附加权限（0048）：只由迁移或 DBA 授予与收回；审核台签字身份只读自己的权限。policy_source_admin（维护官方来源清单，0048）、'
+  'cohort_correction（客服更正学生届别，0049）、referral_followup（跟进转介记录，0095）';
 
 -- 当前账号是带 referral_followup 权限的在职教研，否则一律同一个 42501
 CREATE FUNCTION platform.referral_current_follower() RETURNS uuid
