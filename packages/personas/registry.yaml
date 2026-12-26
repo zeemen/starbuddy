@@ -86,7 +86,7 @@ personas:
         version_symbol: PROMPT_VERSION
         template_symbol: PROMPT_TEMPLATE
         state: draft
-        draft_reason: "已用真实模型跑过合成评测（T5b，2026-12-26），但还会讲错题，也没有录音；由人决定怎么处理、补齐录音后改回 active，之后才能对学生打开"
+        draft_reason: "已用真实模型跑过合成评测（T5b，2026-12-26），讲错题已加算理核对（aya-chat-verify）；还没有录音，也没有用没见过的新题跑过；补齐后改回 active，之后才能对学生打开"
     chat_lines:   # 讲题对话里固定的话（与 adapters/aya/src/core/chat-check.ts 的 CHAT_LINES 逐字相同，adapters/aya/tests/chat-check.test.ts 核对）
       blocked: "这一步我换个问法。先把题目里的已知圈出来，再告诉我：你卡在哪一步？"
       unavailable: "我这会儿接不上话。先看看给过的提示，或者把想到的第一步写下来。"
@@ -211,6 +211,16 @@ personas:
 # 非人设的模型 Prompt：只做版本与指纹锁（改了不升版本就失败），不跑人设回归；判分 Prompt 的回归仍由各科 make eval-grade 负责（spec 待人确认 #13）。
 # Prompt 是代码里的常量：登记“文件 + 符号名”，指纹按这些符号的源码（规范化后）计算；version_symbol / template_symbol 必须与登记值一致。
 tasks:
+  - task_id: aya-chat-verify   # 讲题对话的算理核对（specs/t5-tutoring 第三节）：输出只决定老师那句话给不给看，核对写下的字学生看不到
+    type: task
+    owner: adapters/aya
+    prompts:
+      - prompt_id: aya-chat-verify
+        path: adapters/aya/src/core/chat-verify.ts
+        symbols: [VERIFY_RULES, VERIFY_FORMAT, buildVerifyMessages]
+        prompt_version: 0.1.0
+        version_symbol: VERIFY_VERSION
+        template_symbol: VERIFY_TEMPLATE
   - task_id: zhixing-grade
     type: task
     owner: adapters/zhixing

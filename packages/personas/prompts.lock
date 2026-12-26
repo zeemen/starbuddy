@@ -10,6 +10,10 @@
       "version": "0.2.0",
       "sha256": "sha256:4f88625948285e180de77259586db429d557f547e7604b42d973f3007dd82089"
     },
+    "aya-chat-verify": {
+      "version": "0.1.0",
+      "sha256": "sha256:bb89c544bcdc491bf411128625a427654702549e7f959a081f18a109f86c157a"
+    },
     "diandian-intent": {
       "version": "0.1.0",
       "sha256": "sha256:f3f871c008cd2097ff78705667301c1f303b2f7fd2bc2fc6942cf8f7f6d30735"
