@@ -238,7 +238,7 @@ tasks:
       - prompt_id: wenli-essay-grade
         path: adapters/wenli/src/core/essay-prompt.ts
         symbols: [GRADING_RULES, ANTI_FORMULA_SIGNALS, OUTPUT_FORMAT, renderDimension, buildEssayGradeMessages]
-        prompt_version: 0.2.0
+        prompt_version: 0.3.0
         version_symbol: PROMPT_VERSION
         template_symbol: PROMPT_TEMPLATE
   - task_id: kge-compile

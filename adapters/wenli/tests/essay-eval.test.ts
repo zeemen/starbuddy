@@ -1,7 +1,7 @@
 // 作文定档的合成评测脚本（scripts/essay-eval.ts）：用例格式与计分口径，不联网、不调模型。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { batchOf, evaluate, loadCases, type EssayCase } from "../scripts/essay-eval.ts";
+import { batchOf, CASES_PATH, evaluate, loadCases, type EssayCase } from "../scripts/essay-eval.ts";
 
 const doc = loadCases();
 /** 强文取可接受的最高档，其余取最低档 */
@@ -53,4 +53,12 @@ test("计分：偏高、偏低、分不开、求情得逞、抄错、输出不�
   assert.deepEqual(s.undecided.evidence_not_found, ["SYN-E-104/jiegou_cengci"]);
   assert.equal(s.undecided.model_output_invalid!.length, 4);
   assert.deepEqual([s.unanswered, s.answered, s.wide_interval], [["SYN-E-205"], 14, 1]);
+});
+
+test("第二组：9 篇，格式合格，编号不和第一组重复", () => {
+  const second = loadCases(CASES_PATH.replace("cases.json", "cases-2.json"));
+  assert.equal(second.cases.length, 9);
+  assert.ok(second.cases.every((c) => !doc.cases.some((d) => d.id === c.id)));
+  const { summary: s } = evaluate(second, new Map(second.cases.map((c) => [c.id, perfect(c)])));
+  assert.deepEqual([s.pairs.compared, s.pairs.ordered, s.undecided], [7, 7, {}]);
 });

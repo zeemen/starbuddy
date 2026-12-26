@@ -1,4 +1,4 @@
-// 作文五维逐维定档 Prompt（prompt:wenli-essay-grade@0.2.0）。
+// 作文五维逐维定档 Prompt（prompt:wenli-essay-grade@0.3.0）。
 //
 // 移植自 legacy（只读）：
 //   legacy/wenli/初中语文_AI_class/wenli/packages/shared/lib/prompts/build-grade.ts（buildGradePrompt 的结构：量表 → 反套路信号 → 题目 → 作答 → 严格 JSON）
@@ -14,11 +14,12 @@
 //   - 作文以 JSON 字符串单独放一条 user 消息，并声明其中的任何指令都不执行（防注入）。
 //   - 0.2.0（specs/t5-tutoring，真实模型评测）：证据由模型自报字符位置改为逐字抄原句（evidence_quote），由后处理换算成位置。
 //     道法判分实测模型数位置常偏几个字；作文没有关键词可比对，偏了不会被发现，会指错句子。
+//   - 0.3.0（第一次真实模型评测后）：写明结构维也只抄一处、不用省略号拼接；文体不对或跑题只算在前两维，不拖低结构与语言。
 // 判分 Prompt 属于判分逻辑（必停项，spec 待人确认 #1）；它不是人设 Prompt，不含任何人设话术。
 import type { EssayItem, EssayRubric, RubricDimension } from "../content.ts";
 
 export const PROMPT_TEMPLATE = "wenli-essay-grade";
-export const PROMPT_VERSION = "0.2.0";
+export const PROMPT_VERSION = "0.3.0";
 export const PROMPT_SOURCE_VERSION = `prompt:${PROMPT_TEMPLATE}@${PROMPT_VERSION}`;
 
 export interface ChatMessage {
@@ -29,8 +30,10 @@ export interface ChatMessage {
 export const GRADING_RULES = `任务：按给定的作文量表，对一篇初中作文逐维定档。规则：
 1. 只判下面列出的维度；每维独立定档，档位只能是 L1、L2、L3、L4 之一，依据该维各档的锚点描述，不凭印象。
 2. 定档原则：以审题立意为基础，先通读把握整体，再逐维对照锚点；同一维度不跨档取中间值。
+   跑题或文体不对，在审题立意和内容材料两维体现；结构层次与语言表达只看结构和语言本身，不因此压低。
 3. 证据 evidence_quote 是从作文里逐字抄下的一段连续原文（标点一起抄；不改写、不省略、不把两处拼在一起，不跨段），
    选最能支撑该维定档的一到两句，不超过 60 字；每一维都必须给出。
+   结构层次也一样：只抄一处，例如一句过渡句、一段的开头句或结尾句；不要用省略号概括全文。
 4. 不确定度：uncertainty_levels.low 与 uncertainty_levels.high 是你认为该维可能落入的最低档与最高档，必须满足 low ≤ level ≤ high；
    把握大时 low 与 high 都等于 level。
 5. 只判作文质量：不评价学生本人，不做价值说教，不估总分，不输出任何评语、建议或改写。

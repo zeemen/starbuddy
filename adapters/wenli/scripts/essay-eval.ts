@@ -2,6 +2,7 @@
 //
 //   node --no-warnings scripts/essay-eval.ts --dump 仓库外的文件       组装成线上同一份消息，交给 evals/model-live 经模型路由取回答
 //   node --no-warnings scripts/essay-eval.ts --replay 回放文件 [--detail 仓库外的文件]
+//   两种用法都可以加 --cases 用例文件，缺省是 evals/wenli-essay/cases.json
 //
 // 回放文件每行 {"id": 用例编号, "output": 模型原始输出}。本脚本不联网、不调模型；报告只含编号与汇总。
 // 可接受档位是工程按合成量表自拟的，**不是教研金标，也不是阅卷样卷**：数字只说明有没有明显判错，不能当作“与教师一致率”。
@@ -167,7 +168,7 @@ function writeOutside(out: string, name: string, text: string): boolean {
 
 function main(argv: string[]): number {
   const arg = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
-  const doc = loadCases();
+  const doc = loadCases(arg("--cases"));
   const dump = arg("--dump");
   if (dump) return writeOutside(dump, "--dump", JSON.stringify(batchOf(doc))) ? 0 : 2;
   const replay = arg("--replay");

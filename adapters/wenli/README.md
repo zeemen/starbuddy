@@ -19,7 +19,7 @@ ADP-语文-01。实现学科插件 API v1.0（`plugin-api.v1.0.yaml`，2026-10-0
 generate_variation、report 的规格见 `specs/adapter-zhixing-wenli-methods-sprint4/spec.md`（待人确认 #1–#4 按默认）。
 
 ## grade：作文五维（两段式）
-1. **模型逐维定档**（`judged_by: rubric_model`）：Prompt `prompt:wenli-essay-grade@0.2.0` 移植自 legacy `buildGradePrompt` 与 `essay-rubric.ts`，
+1. **模型逐维定档**（`judged_by: rubric_model`）：Prompt `prompt:wenli-essay-grade@0.3.0` 移植自 legacy `buildGradePrompt` 与 `essay-rubric.ts`，
    去掉身份设定与人设语气、“主判 / 参考”、一类～五类档、45 分制估分、评语与升格建议、`needs_human_review`、`uncertainty_note`。
    模型只对四个维度（审题立意、内容材料、结构层次、语言表达）输出严格 JSON：每维 `level`（L1–L4）、`evidence_quote`
    （从作文里逐字抄的一段原句）、`uncertainty_levels {low, high}`（最低档、最高档）。判分规则、题目与量表锚点放 system，**作文单独一条 user 消息**
@@ -36,7 +36,7 @@ generate_variation、report 的规格见 `specs/adapter-zhixing-wenli-methods-sp
 输出：四个模型维 `subjective: true`、confidence 0.4（≤ 0.5）、带 `uncertainty`；`human_review_required` 恒为真，`review_reasons` 至少含
 `subjective_dimension`、`dimension_unavailable`（内容未准入时加 `content_not_admitted`，申诉加 `student_appeal`）；verdict 全部可判时为 `partial`
 （作文没有对错，同契约示例）；`score.max_total = 50`、`calibrated: false`；整体 `uncertainty` 是四维区间之和加字数分（有维不可判时不给）。
-`model_version` 用路由回传的快照名；`source_version = rubric:wenli-essay-5d@0.1.0;rubric:wenli-convention-rules@0.1.0;prompt:wenli-essay-grade@0.2.0;items:wenli-synthetic@0.1.0`。
+`model_version` 用路由回传的快照名；`source_version = rubric:wenli-essay-5d@0.1.0;rubric:wenli-convention-rules@0.1.0;prompt:wenli-essay-grade@0.3.0;items:wenli-synthetic@0.1.0`。
 证据：作文原文一条 `response_text`，每个可判维一条 `scoring_point_span`（只记位置，不复制原文）。结果里没有任何自由文本。
 `uncertainty` 只在响应里，不落库（`grade_dimension` 没有这一列，加列是迁移，待人确认 #2）。
 
@@ -95,9 +95,9 @@ v1.0 请求带 `scoring_points` 时，`point_id` 与满分必须与量表六维�
 ```
 POST {WENLI_ROUTE_URL}/internal/v1/model/route
 Authorization: Bearer {WENLI_ROUTE_TOKEN}
-{ "task": "T4", "data_class": "L2", "subject": "wenli", "prompt_template": "wenli-essay-grade", "prompt_version": "0.2.0",
+{ "task": "T4", "data_class": "L2", "subject": "wenli", "prompt_template": "wenli-essay-grade", "prompt_version": "0.3.0",
   "messages": [...], "usage_id": <请求的 usage_id>, "idempotency_key": <由请求 key 与请求体派生的小写 UUIDv4>, "deadline_ms": 9000 }
-→ 200 { "output", "model_version": "model:<供应商>/<模型>@<版本>", "source_version": "prompt:wenli-essay-grade@0.2.0", "model_mismatch" }
+→ 200 { "output", "model_version": "model:<供应商>/<模型>@<版本>", "source_version": "prompt:wenli-essay-grade@0.3.0", "model_mismatch" }
 ```
 学习服务侧需要为文砺配路由客户端令牌（`LEARNING_ROUTE_CLIENT_WENLI_TOKEN`，令牌绑定学科）与 T4 的路由表，这不在本目录。
 
