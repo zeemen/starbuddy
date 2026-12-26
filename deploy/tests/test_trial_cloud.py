@@ -36,9 +36,24 @@ def test_overlay_only_changes_entry_and_storage():
     db, gw = doc["services"]["db"], doc["services"]["gateway"]
     assert db["ports"] == ["443:3443"], "只发布入口；数据库、前端仍只监听回环"
     assert set(db) == {"ports", "tmpfs", "volumes"} and db["volumes"] == ["trial-db:/var/lib/postgresql/data"]
-    assert set(gw) == {"restart", "mem_limit", "entrypoint", "volumes", "environment"}, "不改加固项"
+    assert set(gw) == {"restart", "mem_limit", "entrypoint", "volumes", "environment", "healthcheck"}, "不改加固项"
     assert all(v.endswith(":ro") for v in gw["volumes"])
     assert gw["environment"]["TRIAL_PASSWORD"].startswith("${TRIAL_PASSWORD:?"), "口令只经注入"
+
+
+def test_gateway_has_real_healthcheck():
+    """up --wait 时，Ubuntu 24.04 自带的 compose 2.40.3 遇到关掉健康检查的容器直接报错退出（更新的版本放行），所以每个服务都要有真检查"""
+    port = {"trial.yaml": "3080", "trial-cloud.yaml": "3443"}  # 与各自入口进程监听的端口一致
+    assert '?? 3443)' in (DEPLOY / "compose/trial-cloud/gateway.mjs").read_text(encoding="utf-8")
+    for f in ("local-test.yaml", "trial.yaml", "trial-cloud.yaml"):
+        text = (DEPLOY / "compose" / f).read_text(encoding="utf-8")
+        doc = yaml.load(text, Loader=_Loader)  # noqa: S506（SafeLoader 子类）
+        for name, s in doc["services"].items():
+            hc = s.get("healthcheck") or {}
+            if name != "scheduler":  # 试用不起调度器
+                assert not hc.get("disable") and hc.get("test") != ["NONE"], f"{f} {name}：不能关掉健康检查"
+        if f in port:
+            assert f"connect({port[f]}," in doc["services"]["gateway"]["healthcheck"]["test"][-1], f
 
 
 def test_bundle_lists_real_files_and_all_images():
