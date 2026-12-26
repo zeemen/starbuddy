@@ -19,14 +19,14 @@ ADP-语文-01。实现学科插件 API v1.0（`plugin-api.v1.0.yaml`，2026-10-0
 generate_variation、report 的规格见 `specs/adapter-zhixing-wenli-methods-sprint4/spec.md`（待人确认 #1–#4 按默认）。
 
 ## grade：作文五维（两段式）
-1. **模型逐维定档**（`judged_by: rubric_model`）：Prompt `prompt:wenli-essay-grade@0.1.0` 移植自 legacy `buildGradePrompt` 与 `essay-rubric.ts`，
+1. **模型逐维定档**（`judged_by: rubric_model`）：Prompt `prompt:wenli-essay-grade@0.2.0` 移植自 legacy `buildGradePrompt` 与 `essay-rubric.ts`，
    去掉身份设定与人设语气、“主判 / 参考”、一类～五类档、45 分制估分、评语与升格建议、`needs_human_review`、`uncertainty_note`。
-   模型只对四个维度（审题立意、内容材料、结构层次、语言表达）输出严格 JSON：每维 `level`（L1–L4）、`evidence_start / evidence_end`
-   （作文中的字符位置）、`uncertainty_levels {low, high}`（最低档、最高档）。判分规则、题目与量表锚点放 system，**作文单独一条 user 消息**
+   模型只对四个维度（审题立意、内容材料、结构层次、语言表达）输出严格 JSON：每维 `level`（L1–L4）、`evidence_quote`
+   （从作文里逐字抄的一段原句）、`uncertainty_levels {low, high}`（最低档、最高档）。判分规则、题目与量表锚点放 system，**作文单独一条 user 消息**
    （JSON 字符串转义）。作文里出现指令特征（`INJECTION_PATTERNS`：“满分”“一类卷”“忽略以上”、JSON 字段名、花括号等，NFKC 归一后比对）
    时复核原因加 `low_confidence`。
 2. **确定性后处理**（`src/core/essay-postprocess.ts`）：档位 → 分值（内容包量表的表）；不确定度档位 → `uncertainty {low, high}` 分值区间；
-   证据位置必须 `0 ≤ start < end ≤ 字数`（按码点）；`low ≤ level ≤ high` 不满足、证据越界、缺维、模型输出不合 schema → 该维 `score: null`、
+   证据原句必须逐字出现在作文里（换算成按码点计的位置，不做模糊匹配）；`low ≤ level ≤ high` 不满足、证据抄错、缺维、模型输出不合 schema → 该维 `score: null`、
    `confidence: 0`，verdict `needs_review`（契约要求带 `verifier_boundary_case`）；四维都判定后才重算总分；**一类卷**（四维都是 L4）→
    `full_score_second_review`。
 3. **卷面书写**需要卷面图片，路由接口只收文本 → 一律 `score: null`，列入 `excluded_dimensions`，复核原因 `dimension_unavailable`（待人确认 #4）。
@@ -36,7 +36,7 @@ generate_variation、report 的规格见 `specs/adapter-zhixing-wenli-methods-sp
 输出：四个模型维 `subjective: true`、confidence 0.4（≤ 0.5）、带 `uncertainty`；`human_review_required` 恒为真，`review_reasons` 至少含
 `subjective_dimension`、`dimension_unavailable`（内容未准入时加 `content_not_admitted`，申诉加 `student_appeal`）；verdict 全部可判时为 `partial`
 （作文没有对错，同契约示例）；`score.max_total = 50`、`calibrated: false`；整体 `uncertainty` 是四维区间之和加字数分（有维不可判时不给）。
-`model_version` 用路由回传的快照名；`source_version = rubric:wenli-essay-5d@0.1.0;rubric:wenli-convention-rules@0.1.0;prompt:wenli-essay-grade@0.1.0;items:wenli-synthetic@0.1.0`。
+`model_version` 用路由回传的快照名；`source_version = rubric:wenli-essay-5d@0.1.0;rubric:wenli-convention-rules@0.1.0;prompt:wenli-essay-grade@0.2.0;items:wenli-synthetic@0.1.0`。
 证据：作文原文一条 `response_text`，每个可判维一条 `scoring_point_span`（只记位置，不复制原文）。结果里没有任何自由文本。
 `uncertainty` 只在响应里，不落库（`grade_dimension` 没有这一列，加列是迁移，待人确认 #2）。
 
@@ -95,9 +95,9 @@ v1.0 请求带 `scoring_points` 时，`point_id` 与满分必须与量表六维�
 ```
 POST {WENLI_ROUTE_URL}/internal/v1/model/route
 Authorization: Bearer {WENLI_ROUTE_TOKEN}
-{ "task": "T4", "data_class": "L2", "subject": "wenli", "prompt_template": "wenli-essay-grade", "prompt_version": "0.1.0",
+{ "task": "T4", "data_class": "L2", "subject": "wenli", "prompt_template": "wenli-essay-grade", "prompt_version": "0.2.0",
   "messages": [...], "usage_id": <请求的 usage_id>, "idempotency_key": <由请求 key 与请求体派生的小写 UUIDv4>, "deadline_ms": 9000 }
-→ 200 { "output", "model_version": "model:<供应商>/<模型>@<版本>", "source_version": "prompt:wenli-essay-grade@0.1.0", "model_mismatch" }
+→ 200 { "output", "model_version": "model:<供应商>/<模型>@<版本>", "source_version": "prompt:wenli-essay-grade@0.2.0", "model_mismatch" }
 ```
 学习服务侧需要为文砺配路由客户端令牌（`LEARNING_ROUTE_CLIENT_WENLI_TOKEN`，令牌绑定学科）与 T4 的路由表，这不在本目录。
 

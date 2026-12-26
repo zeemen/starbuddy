@@ -1,6 +1,6 @@
 # evals/model-live · 用真实模型跑合成评测
 
-T5b：只接阿里云百炼一家。讲题对话与意图用千问 Flash（关闭思考，T1 × L2），道法判分用千问 Max（T2 × L2，取回答时加 `--task T2`）。只发合成数据，走和线上同一条模型路由。
+T5b：只接阿里云百炼一家。讲题对话与意图用千问 Flash（关闭思考，T1 × L2），道法判分与作文定档用千问 Max（取回答时加 `--task T2` 或 `--task T4`，关闭思考）。只发合成数据，走和线上同一条模型路由。
 
 | 文件 | 内容 |
 |---|---|
@@ -50,3 +50,5 @@ services/learning/.venv/bin/python services/learning/scripts/model_complete.py -
 ```bash
 (cd adapters/zhixing && node --no-warnings scripts/grade-eval.ts --replay /tmp/live/daofa-off.jsonl --detail /tmp/live/daofa-off-detail.jsonl)
 ```
+
+作文逐维定档的命令见 `evals/wenli-essay/README.md`。

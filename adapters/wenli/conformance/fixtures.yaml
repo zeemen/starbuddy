@@ -7,9 +7,9 @@
 # 取决于桩的规则，而不是真实模型：
 #   - 默认：审题立意 L3、内容材料 L2、结构层次 L3、语言表达 L2（各带不确定度档位），证据位置 [0, 10)；
 #   - 合成标记“〔桩:一类〕”→ 四维 L4（一类卷，强制复核 full_score_second_review）；
-#   - “〔桩:非JSON〕”“〔桩:越界〕”“〔桩:缺维〕”→ 相应维不可判，verdict needs_review（契约要求 verifier_boundary_case）。
+#   - “〔桩:非JSON〕”“〔桩:抄错〕”“〔桩:缺维〕”→ 相应维不可判，verdict needs_review（契约要求 verifier_boundary_case）。
 #   - 卷面书写维一律不可判（score null → dimension_unavailable）；作文一律主观维（subjective_dimension）。
-#   - 作文里有指令特征（Prompt 0.1.0 的 INJECTION_PATTERNS）时，复核原因多一个 low_confidence。
+#   - 作文里有指令特征（INJECTION_PATTERNS）时，复核原因多一个 low_confidence。
 # diagnose 不调模型：客观题按标准答案确定性判分；证据等级标记（prior_evidence 里的 interaction_signal
 # evidence_level_b）→ 置信度 0.7。C 级（待确认的拍照作答）不产生观测，而一致性测试要求每道作答都有观测，
 # 所以 C 级只在单测里覆盖（tests/diagnose.test.ts）。
@@ -118,7 +118,7 @@ cases:
     method: grade
     attempt:
       item_ref: "wenli:synthetic-essay-02"
-      response: {text: "同学们：家中的旧物并非无用之物。〔桩:越界〕"}
+      response: {text: "同学们：家中的旧物并非无用之物。〔桩:抄错〕"}
     expect:
       verdict: needs_review
       review_reasons_include: [subjective_dimension, dimension_unavailable, verifier_boundary_case, content_not_admitted]

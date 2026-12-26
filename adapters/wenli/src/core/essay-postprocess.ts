@@ -6,7 +6,7 @@
 //   essay-rubric.ts DEDUCTION_RULES 的“字数不足每少 50 字扣 1 分（最多 2 分）”→ conventionScore。
 // 相对 legacy 的改动：
 //   - 分数不由模型估（legacy est_score / score_range 由模型给），而是按量表把档位换算成分值；不确定度档位同样换算成分值区间；
-//   - 证据位置必须落在作文原文内且非空，否则该维不可判（score = null）并转复核；不确定度档位必须满足 low ≤ level ≤ high，否则同样不可判；
+//   - 证据必须是作文里逐字存在的一段原文，由本模块换算成字符位置；找不到则该维不可判（score = null）并转复核；不确定度档位必须满足 low ≤ level ≤ high，否则同样不可判；
 //   - 模型输出不合 schema 时不回 502，而是四维全部不可判（整篇转复核）；
 //   - 各维都判定后才重算总分；一类卷（各维最高档）强制复核；
 //   - 字数规范是确定性规则（rubric_rule），不调模型。
@@ -19,8 +19,8 @@ export const MAX_MODEL_OUTPUT_CHARS = 32_000;
 export interface ModelDimension {
   dimension_id: string;
   level: Level;
-  evidence_start: number;
-  evidence_end: number;
+  /** 抄自作文的一段原文 */
+  evidence_quote: string;
   uncertainty_levels: { low: Level; high: Level };
 }
 
@@ -35,13 +35,12 @@ const MODEL_OUTPUT_SCHEMA = {
       maxItems: 8,
       items: {
         type: "object",
-        required: ["dimension_id", "level", "evidence_start", "evidence_end", "uncertainty_levels"],
+        required: ["dimension_id", "level", "evidence_quote", "uncertainty_levels"],
         additionalProperties: false,
         properties: {
           dimension_id: { type: "string", pattern: "^[a-z0-9_\\-]{1,48}$" },
           level: { enum: [...LEVELS] },
-          evidence_start: { type: "integer" },
-          evidence_end: { type: "integer" },
+          evidence_quote: { type: "string" },
           uncertainty_levels: {
             type: "object",
             required: ["low", "high"],
@@ -80,7 +79,7 @@ export function parseModelOutput(output: string): ModelDimension[] | null {
 
 /** 一维为什么不可判（只作适配器内部与测试用，不进响应） */
 export type UndecidedReason =
-  | "model_output_invalid" | "dimension_missing" | "evidence_out_of_range" | "uncertainty_inconsistent" | "injection_suspected";
+  | "model_output_invalid" | "dimension_missing" | "evidence_not_found" | "uncertainty_inconsistent" | "injection_suspected";
 
 export type DimensionOutcome =
   | {
@@ -119,24 +118,33 @@ export function rejectAllModelDimensions(p: EssayPostProcessed, reason: Undecide
   };
 }
 
+/**
+ * 模型抄的原句在作文里的位置（[start, end)，按码点计）。只认逐字相同；出现多次取第一处；不做模糊匹配。
+ */
+export function locateQuote(quote: string, text: string): [number, number] | null {
+  const at = quote === "" ? -1 : text.indexOf(quote);
+  if (at < 0) return null;
+  const start = Array.from(text.slice(0, at)).length;
+  return [start, start + Array.from(quote).length];
+}
+
 const levelIndex = (l: Level) => LEVELS.indexOf(l);
 /** 档位 → 分值（量表里的表） */
 export const levelScore = (d: RubricDimension, l: Level): number => d.levels.find((x) => x.level === l)!.score;
 
 /**
  * 逐维后处理。维度顺序以量表为准；模型多给的维度（包括不需要它判的卷面维）忽略，少给的该维不可判。
- * text 是作文原文；位置按码点计（与 Prompt 声明的计数口径一致）。
+ * text 是作文原文；位置按码点计。
  */
 export function postProcessEssay(dimensions: readonly RubricDimension[], model: ModelDimension[] | null, text: string): EssayPostProcessed {
-  const length = Array.from(text).length;
   const byId = new Map((model ?? []).map((d) => [d.dimension_id, d]));
   const out: DimensionOutcome[] = dimensions.map((def): DimensionOutcome => {
     const undecided = (reason: UndecidedReason): DimensionOutcome => ({ dimension_id: def.dimension_id, decided: false, max: def.max_score, reason });
     if (model === null) return undecided("model_output_invalid");
     const m = byId.get(def.dimension_id);
     if (!m) return undecided("dimension_missing");
-    const { evidence_start: s, evidence_end: e } = m;
-    if (!(Number.isInteger(s) && Number.isInteger(e) && s >= 0 && e > s && e <= length)) return undecided("evidence_out_of_range");
+    const span = locateQuote(m.evidence_quote, text);
+    if (!span) return undecided("evidence_not_found");
     const lo = m.uncertainty_levels.low;
     const hi = m.uncertainty_levels.high;
     if (!(levelIndex(lo) <= levelIndex(m.level) && levelIndex(m.level) <= levelIndex(hi))) return undecided("uncertainty_inconsistent");
@@ -147,7 +155,7 @@ export function postProcessEssay(dimensions: readonly RubricDimension[], model: 
       score: levelScore(def, m.level),
       max: def.max_score,
       uncertainty: { low: levelScore(def, lo), high: levelScore(def, hi) },
-      span: [s, e],
+      span,
     };
   });
   const decided = out.filter((d): d is Extract<DimensionOutcome, { decided: true }> => d.decided);

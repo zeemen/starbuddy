@@ -3,7 +3,7 @@
 # 主机名写死成中国内地的公开接入域名：国际站的域名不同，写错会出境。
 version: 1
 defaults:
-  timeout_seconds: { T1: 20, T2: 120, default: 30 }
+  timeout_seconds: { T1: 20, T2: 120, T4: 120, default: 30 }
   max_retries: 2
   breaker: { failure_threshold: 5, cooldown_seconds: 30 }
 environments:
@@ -28,6 +28,11 @@ environments:
         data_classes: [L2]
         # 判分：与 staging T2 主选一致（有测试核对）。要再比较打开思考时用 --thinking on。
         # 不重试：超时也可能已经计费，评测里宁可少一条回答。时限放宽到 120 秒是为了量出真实耗时，线上道法适配器只等 9 秒
+        primary: { vendor: bailian, model: qwen3.8-max, version: "2026-12-26", params: { temperature: 0, enable_thinking: false } }
+        max_retries: 0
+      T4:
+        data_classes: [L2]
+        # 作文定档：与 staging T4 主选一致（有测试核对）；不重试与放宽时限的理由同 T2，线上文砺适配器也只等 9 秒
         primary: { vendor: bailian, model: qwen3.8-max, version: "2026-12-26", params: { temperature: 0, enable_thinking: false } }
         max_retries: 0
     # 官方价格页，2026-12-26 经搜索核对；以控制台为准，只用来估算

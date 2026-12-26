@@ -27,8 +27,8 @@
       "sha256": "sha256:d04e195f729ea3f82120c6077beeddaf77c7c99b551251bb1de7bee2ddbe0316"
     },
     "wenli-essay-grade": {
-      "version": "0.1.0",
-      "sha256": "sha256:1d7b60a9f04123a12f9f278ecd8320e9fa70794e748b9944d5257c78f3d73c6f"
+      "version": "0.2.0",
+      "sha256": "sha256:735d9f72872cbef236f61a763a2d35c2a63d6ce67fb96425581420597e17c16f"
     },
     "zhixing-m3-grade": {
       "version": "0.3.0",

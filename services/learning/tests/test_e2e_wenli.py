@@ -51,22 +51,16 @@ def _port() -> int:
         return s.getsockname()[1]
 
 
-def _span(text: str) -> tuple[int, int]:
-    i = ESSAY.find(text)
-    assert i >= 0
-    return i, i + len(text)
-
-
 def scripted_levels() -> str:
-    """假供应商的“模型输出”：每维只给档位、证据在作文原文里的位置与不确定区间，不含自由文本"""
+    """假供应商的“模型输出”：每维只给档位、抄自作文的证据原句与不确定区间，不含自由文本"""
     spans = {"shenti_liyi": "读懂了坚持", "neirong_cailiao": "一圈一圈地跑", "jiegou_cengci": "起初我想放弃", "yuyan_biaoda": "慢慢来，比较快"}
     levels = {"shenti_liyi": ("L3", "L2", "L3"), "neirong_cailiao": ("L2", "L2", "L3"), "jiegou_cengci": ("L3", "L3", "L3"),
               "yuyan_biaoda": ("L2", "L1", "L2")}
     dims = []
     for d, frag in spans.items():
-        st, en = _span(frag)
+        assert frag in ESSAY
         lv, lo, hi = levels[d]
-        dims.append({"dimension_id": d, "level": lv, "evidence_start": st, "evidence_end": en, "uncertainty_levels": {"low": lo, "high": hi}})
+        dims.append({"dimension_id": d, "level": lv, "evidence_quote": frag, "uncertainty_levels": {"low": lo, "high": hi}})
     return json.dumps({"dimensions": dims}, ensure_ascii=False)
 
 
