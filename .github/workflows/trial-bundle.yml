@@ -1,4 +1,4 @@
-# 手动打云上试用包（specs/t4-cloud-trial）：构建 test 标记的镜像（只含合成数据），连同要用的仓库文件放进一个预发布附件。
+# 手动打云上试用包（specs/t4-cloud-trial）：构建 test 标记的镜像（账号与作答都是合成的；诊断题是真题，带答案），连同要用的仓库文件放进一个预发布附件。
 # 只手动触发；不部署、不连云、不需要云凭据。用附件而不用 artifact：包约 0.5 GB，artifact 有存储额度。
 name: trial-bundle
 on:
@@ -22,4 +22,4 @@ jobs:
           sum="$(sha256sum "$RUNNER_TEMP/starbuddy-trial.tar" | cut -d' ' -f1)"
           gh release create "trial-$(date -u +%Y%m%d)-${GITHUB_SHA::7}-$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/starbuddy-trial.tar" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "云上试用包 ${GITHUB_SHA::7}" \
-            --notes "只含合成数据。部署步骤见 deploy/runbooks/cloud-trial.md。sha256：$sum"
+            --notes "账号与作答都是合成的，不含真实学生数据；诊断题是真题并带答案，请勿外传。部署步骤见 deploy/runbooks/cloud-trial.md。sha256：$sum"

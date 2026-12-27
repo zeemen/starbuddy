@@ -175,15 +175,35 @@ def test_trial_overlay(compose_local):
     ports = {svc: spec["ports"] for svc, spec in doc["services"].items() if "ports" in spec}
     assert ports == {"db": ["127.0.0.1:3000:3080"]}
     new = set(doc["services"]) - set(compose_local["services"])
-    assert new == {"gateway"}
-    gw = doc["services"]["gateway"]
-    assert gw["read_only"] is True and gw["user"].startswith("10001") and gw["cap_drop"] == ["ALL"]
-    assert "no-new-privileges:true" in gw["security_opt"] and gw["network_mode"] == "service:db"
+    assert new == {"gateway", "review-replace"}
+    for name in new:
+        gw = doc["services"][name]
+        assert gw["read_only"] is True and gw["user"].startswith("10001") and gw["cap_drop"] == ["ALL"], name
+        assert "no-new-privileges:true" in gw["security_opt"] and gw["network_mode"] == "service:db", name
+    # 判分写回与学习服务同一个库、同一份掌握配置（specs/trial-real-items）；启动脚本要把它拉起来
+    job, base = doc["services"]["review-replace"]["environment"], compose_local["services"]["learning"]["environment"]
+    assert job == {"LEARNING_ENV": base["LEARNING_ENV"], "LEARNING_DATABASE_URL": base["LEARNING_DATABASE_URL"],
+                   "LEARNING_MASTERY_CONFIG_AYA": doc["services"]["learning"]["environment"]["LEARNING_MASTERY_CONFIG_AYA"]}
+    assert " review-replace " in (ROOT / "deploy/scripts/trial.sh").read_text(encoding="utf-8")
     for svc, spec in doc["services"].items():
         assert all(str(v).endswith(":ro") for v in spec.get("volumes", [])), f"{svc}：只读挂载"
-        assert not any(k.endswith("_ENV") for k in spec.get("environment", {})), f"{svc}：不改运行模式"
+        if svc in compose_local["services"]:
+            assert not any(k.endswith("_ENV") for k in spec.get("environment", {})), f"{svc}：不改运行模式"
     for s in _all_strings(doc):
         assert not DOMAIN.search(s), s[:60]
+
+
+def test_trial_shows_real_items_only_in_diagnosis(compose_local):
+    """试用的诊断出真题、再练出自编题（specs/trial-real-items）：题面都经适配器取；放行只写在叠加文件里，不影响冒烟环境"""
+    doc = yaml.safe_load((ROOT / "deploy/compose/trial.yaml").read_text(encoding="utf-8"))["services"]
+    env = doc["learning"]["environment"]
+    assert env["LEARNING_PRESENT_ITEM_SOURCE"] == env["LEARNING_DIAGNOSIS_PRESENTER"] == env["LEARNING_PRACTICE_PRESENTER"] == "adapter"
+    assert env["LEARNING_SHOW_UNVERIFIED_SUBJECTS"] == "aya"
+    assert "LEARNING_SHOW_UNVERIFIED_SUBJECTS" not in compose_local["services"]["learning"]["environment"]
+    sources = [v.split(":")[0] for v in doc["learning"]["volumes"]]
+    assert sources[-1] == "./trial-content/diagnosis.trial.json", "真题的诊断题单要盖在合成夹具上面，顺序不能反"
+    assert all((ROOT / "deploy/compose" / v).exists() for v in sources)
+    assert doc["adapter-aya"]["environment"]["AYA_CONTENT_PACK"].endswith("/aya-pack.trial.json")
 
 
 def test_trial_entry_never_reaches_a_model(compose_local):

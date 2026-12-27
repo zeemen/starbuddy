@@ -1,7 +1,8 @@
 # 试用环境：叠加在 local-test.yaml 上（docker compose -f local-test.yaml -f trial.yaml），由 deploy/scripts/trial.sh 起停。
-# 与冒烟环境的差别只有三点：① 前端发布到本机回环 127.0.0.1:3000，用浏览器打开；② 内测功能全部打开；
-# ③ 掌握用合成配置，题库与讲评课用 trial-content/ 里的合成内容。
-# 仍是 test 模式、全部合成数据、一次性数据库（停掉即清空），不接模型、短信与任何外部服务；不得放真实学生数据，也不得发布到回环以外。
+# 与冒烟环境的差别只有四点：① 前端发布到本机回环 127.0.0.1:3000，用浏览器打开；② 内测功能全部打开；
+# ③ 掌握用合成配置，题库与讲评课用 trial-content/ 里的内容：诊断出真题，再练、复测、讲评课用自编题（specs/trial-real-items）；
+# ④ 复核结案后的判分写回由 review-replace 定时跑。
+# 仍是 test 模式、账号与作答全部是合成数据、一次性数据库（停掉即清空），不接模型、短信与任何外部服务；不得放真实学生数据，也不得发布到回环以外。
 networks:
   sblocal:
     internal: false # 发布端口需要；服务都只监听命名空间内的回环，对外只有下面的 gateway
@@ -11,13 +12,14 @@ services:
     ports: ["127.0.0.1:3000:3080"]
 
   learning:
-    volumes: # 合成的诊断与再练夹具不进镜像（正式镜像不带合成内容），从仓库只读挂进来
+    volumes: # 诊断夹具不进镜像（正式镜像不带合成内容），从仓库只读挂进来；数学诊断换成出真题的那一份
       - ../../services/learning/learning/diagnosis/fixtures:/srv/starbuddy/services/learning/learning/diagnosis/fixtures:ro
-      - ./trial-content/practice-items.synthetic.json:/srv/starbuddy/services/learning/learning/practice/fixtures/synthetic-items.json:ro
+      - ./trial-content/diagnosis.trial.json:/srv/starbuddy/services/learning/learning/diagnosis/fixtures/quad-synthetic.json:ro
     environment:
-      LEARNING_PRESENT_ITEM_SOURCE: adapter # 题面取自下面阿鸦的合成题库，题干与标准答案对得上
-      LEARNING_DIAGNOSIS_PRESENTER: synthetic
-      LEARNING_PRACTICE_PRESENTER: synthetic
+      LEARNING_PRESENT_ITEM_SOURCE: adapter # 题面取自下面阿鸦的试用题库，题干与标准答案对得上
+      LEARNING_DIAGNOSIS_PRESENTER: adapter
+      LEARNING_PRACTICE_PRESENTER: adapter
+      LEARNING_SHOW_UNVERIFIED_SUBJECTS: aya # 真题的来源仍标“未核实”，按 specs/aya-item-release 放行（用户 2026-12-27 决定）
       LEARNING_MASTERY_CONFIG_AYA: config/mastery/synthetic-test.json
       LEARNING_LESSON_TICKET_SECRET: ${LEARNING_LESSON_TICKET_SECRET:?}
       LEARNING_ENTRY_INTENT: "1" # 点点入口（specs/trial-review-console）：没接模型，认不出意图时一律出选择卡
@@ -26,12 +28,33 @@ services:
       MODEL_FAKE_B_URL: http://127.0.0.1:9
       MODEL_FAKE_X_URL: http://127.0.0.1:9
 
-  adapter-aya: # 合成题库与讲评课（specs/t2-trial-data）：替代内容包只在候选版开关打开时才读
+  adapter-aya: # 试用题库与讲评课（specs/t2-trial-data、specs/trial-real-items）：替代内容包只在候选版开关打开时才读
     volumes: ["./trial-content:/srv/trial-content:ro"]
     environment:
       STARBUDDY_ALLOW_CANDIDATE_CONTRACT: "1"
-      AYA_CONTENT_PACK: /srv/trial-content/aya-pack.synthetic.json
+      AYA_CONTENT_PACK: /srv/trial-content/aya-pack.trial.json
       AYA_LESSON_PACK: /srv/trial-content/aya-lessons.synthetic.json
+
+  review-replace: # 老师在审核台结案后把判分写回（specs/trial-real-items）：正式环境由调度器定时跑，试用不起调度器，这里每 30 秒跑一次
+    image: ${STARBUDDY_REGISTRY:?镜像仓库}/starbuddy-learning:${STARBUDDY_IMAGE_TAG:?镜像版本}
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=1m,mode=1777"]
+    network_mode: "service:db"
+    init: true
+    environment:
+      LEARNING_ENV: test
+      LEARNING_DATABASE_URL: postgresql://local_learning@127.0.0.1:5432/starbuddy_test_local
+      LEARNING_MASTERY_CONFIG_AYA: config/mastery/synthetic-test.json
+    entrypoint: ["sh", "-c", "while :; do python -m learning.jobs review-replace && touch /tmp/ok; sleep 30; done"]
+    healthcheck:
+      test: ["CMD-SHELL", 'test -n "$$(find /tmp/ok -mmin -5)"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on: {db: {condition: service_healthy}}
 
   review-console:
     environment:

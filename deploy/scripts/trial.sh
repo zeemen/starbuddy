@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 试用环境：一条命令在本机起全栈，用浏览器试用（合成数据，不接任何外部服务）。只需要 Docker 与 bash。
+# 试用环境：一条命令在本机起全栈，用浏览器试用（合成账号，数学诊断出真题；不接任何外部服务）。只需要 Docker 与 bash。
 #   bash deploy/scripts/trial.sh up            构建（首次几分钟）、启动、灌合成账号，然后打开 http://127.0.0.1:3000
 #   bash deploy/scripts/trial.sh code [号码]   取最近一次验证码（页面上点“获取验证码”之后）
 #   bash deploy/scripts/trial.sh accounts      列出合成账号
@@ -38,7 +38,7 @@ case "${1:-}" in
       c.star_map.mastery_templates = [m]; c.star_map.transfer_templates = [t];
       console.log(JSON.stringify(c));' > "$ROOT/deploy/compose/.trial/shell.json"
     "${C[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
-    "${C[@]}" up -d --wait --wait-timeout 300 db knowledge learning adapter-aya adapter-zhixing adapter-wenli insight review-console bff web gateway \
+    "${C[@]}" up -d --wait --wait-timeout 300 db knowledge learning adapter-aya adapter-zhixing adapter-wenli insight review-console review-replace bff web gateway \
       || { "${C[@]}" ps; "${C[@]}" logs --tail 20; echo "trial: 没有全部启动"; exit 1; }
     SB_COMPOSE_PROJECT=starbuddy-trial SB_COMPOSE_FILES="$FILES" bash "$ROOT/deploy/compose/local-init/seed-synthetic.sh" all
     "${C[@]}" exec -T -e PGOPTIONS='-c starbuddy.allow_synthetic_seed=on' db psql -X -q -v ON_ERROR_STOP=1 -U postgres -d starbuddy_test_local \
