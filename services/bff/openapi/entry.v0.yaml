@@ -13,7 +13,7 @@ info:
     请求体只有学生原文（1–500 字，全是空白或超长 422 INVALID）；科目由平台按这个学生在读的数学、语文、道德与法治给，前端不传。
     没有在读任何一科：409 ENTRY_NO_SUBJECTS，不调学习服务。宵禁中 402 QUOTA_UNAVAILABLE（reason = curfew），不调学习服务。
     决定：route 直接交给老师（hint 进该知识点的同类题练习，learn 进讲评课或诊断，由前端按科目与知识点跳转）；
-    choose 出选择卡（要提示 / 好好学 / 先不弄），带上模型给的科目与知识点（有才带；没有时学生选了提示或好好学就引到科目选择）；
+    choose 出选择卡（要提示 / 好好学 / 先不弄 / 不是题目，想找人说说），带上模型给的科目与知识点（有才带；没有时学生选了提示或好好学就引到科目选择）；
     close 关掉；referral 说登记表里的转介话术；back_to_study 一句固定话术引回学习。
     返回里没有任何给学生看的文字（话术是点点规格书 4.15 的人写人审占位，由前端按决定取用），也没有通往答案的路径；不含关于学生的陈述（规则 11）。
     学生原文不落库、不进日志；意图与选择不汇总成偏好、不进画像。不计量：不扣学生额度、不预留，只记模型成本（学习服务的路由账本与成本护栏）。
@@ -65,6 +65,33 @@ paths:
         '429': { $ref: '#/components/responses/Problem' }
         '503': { description: ENTRY_UNAVAILABLE（没配学习服务或学习服务没开）、UPSTREAM_UNAVAILABLE（结果未知或回了不合格的决定；前端出选择卡）,
                  content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /bff/v0/students/{student_id}/entry/referral:
+    parameters:
+      - $ref: '#/components/parameters/StudentId'
+      - $ref: '#/components/parameters/Session'
+    post:
+      x-sb-auth: student
+      x-sb-rate-buckets: [entry_referral.session.minute]
+      x-sb-not-self: 404
+      operationId: entryReferral
+      description: >
+        学生在选择卡上点“不是题目，想找人说说”：留一条转介记录，固定回 referral。没有请求体；不收文字、不调模型、不扣次。
+        不查宵禁与在读学科；限流单独一个桶（每分钟 10 次），问得太快被挡住时也留得下。前端不等返回就显示转介话术，失败时学生看到的不变。
+      responses:
+        '200':
+          description: 决定（固定 referral）
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryDecision' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: TEST_EXITED（LT-06）, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { description: ENTRY_UNAVAILABLE、UPSTREAM_UNAVAILABLE, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
 components:
   parameters:
     StudentId:

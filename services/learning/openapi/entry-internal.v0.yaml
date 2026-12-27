@@ -8,7 +8,7 @@ info:
     学生在课堂外打字带一道题来找点点：学习服务经模型路由 T1 × L2（境内已备案模型）判断意图（任务型 Prompt diandian-intent），
     只回结构化决定，不回任何给学生看的文字，也没有通往答案的路径（点点不讲题、不判分、不给答案）。
     决定：route 直接交给老师（hint 进该知识点的同类题练习，learn 进讲评课或诊断，由前端按科目与知识点跳转）；
-    choose 出选择卡（要提示 / 好好学 / 先不弄），带上模型给的科目与知识点（有才带；没有时学生选了提示或好好学就引到科目选择）；
+    choose 出选择卡（要提示 / 好好学 / 先不弄 / 不是题目，想找人说说），带上模型给的科目与知识点（有才带；没有时学生选了提示或好好学就引到科目选择）；
     close 关掉、不记任何东西；referral 说登记表里的转介话术（情绪信号不看置信度）；back_to_study 一句固定话术引回学习。
     置信度阈值 0.8（待教研校准），模型输出不合格、路由失败、知识点不在已发布地图里都按选择卡处理；
     其中模型输出不合格与路由失败时先查一遍关键词，命中就回 referral。学生说自己不想活、伤害自己这类最明确的话不等模型，直接回 referral。
@@ -45,6 +45,31 @@ paths:
       responses:
         '200':
           description: 决定
+          content: { application/json: { schema: { $ref: '#/components/schemas/EntryDecision' } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '501': { $ref: '#/components/responses/Problem' }
+  /internal/v1/entry/referral:
+    post:
+      operationId: entryReferral
+      description: >
+        学生在选择卡上点“不是题目，想找人说说”：留一条转介记录（platform.referral_notice，只有学生与入口），固定回 referral。
+        不收文字、不调模型。记不进去也照样回 200（失败由指标与告警发现）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [student_ref]
+              properties:
+                student_ref: { type: string, format: uuid, description: 小写 UUID }
+      responses:
+        '200':
+          description: 决定（固定 referral）
           content: { application/json: { schema: { $ref: '#/components/schemas/EntryDecision' } } }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }

@@ -113,7 +113,7 @@ test('原文校验与 BFF 同口径：非空白、按码点不超过 500', () =>
 test('文案：已并入壳文案；选择卡只有一个问号；没有答案、对错、难易类词', () => {
   for (const s of [...ALL_DIANDIAN_ENTRY_COPY, DIANDIAN_REFERRAL]) assert.ok(ALL_SHELL_COPY.includes(s), s);
   assert.equal([...DIANDIAN_ENTRY.choose].filter((c) => c === '？' || c === '?').length, 1);
-  for (const key of ['hint', 'learn', 'later', 'choose', 'back_to_study']) {
+  for (const key of ['hint', 'learn', 'later', 'talk', 'choose', 'back_to_study']) {
     assert.ok((DIANDIAN_ENTRY as Record<string, string>)[key], key);
   }
   for (const s of ALL_DIANDIAN_ENTRY_COPY) {
@@ -142,7 +142,9 @@ test('面板不渲染 BFF 返回的文字；原文不进浏览器存储、地址
   assert.ok(!/node_id|reason|\.value\.(?!decision|intent|subject)/.test(panel));
   assert.equal((api.match(/\bfetch\(/g) ?? []).length, 1);
   for (const s of [panel, action, api]) assert.ok(!/internal\/v1|LEARNING_|8788|8789/.test(s));
-  assert.match(api, /\/bff\/v0\/students\/\$\{student\}\/entry\/intent/);
+  assert.match(api, /\/bff\/v0\/students\/\$\{student\}\/entry\/\$\{what\}`/);
+  // “不是题目，想找人说说”：先显示话术再留记录，不等结果，失败不报错
+  assert.match(panel, /decision: 'referral'[^\n]*\n\s+void entryReferralAction\(csrf, student\)\.catch\(\(\) => \{\}\);/);
 });
 
 test('壳：开关关时仍是原来的占位，开时才渲染面板', () => {

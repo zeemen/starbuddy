@@ -17,7 +17,7 @@ import { P } from '../http/problems.ts';
 import { withAccount } from '../metering/db.ts';
 import { inCurfew } from '../metering/curfew.ts';
 import { isUuid } from '../star-map/query.ts';
-import type { EntryLearning, IntentBody } from './learning-client.ts';
+import type { EntryLearning, EntryOutcome, IntentBody } from './learning-client.ts';
 
 export interface EntryOptions {
   /** 功能开关 entry_intent（缺省关闭：路由不注册） */
@@ -101,6 +101,21 @@ export function pickDecision(b: IntentBody | unknown, subjects: readonly string[
 }
 
 // ---------- 意图判断 ----------
+const failed = (r: Exclude<EntryOutcome<IntentBody>, { kind: 'ok' }>): Reply => {
+  if (r.kind === 'unknown') return r.reason.startsWith('501') ? ENTRY_UNAVAILABLE : UNAVAILABLE;
+  return r.status === 404 ? NOT_FOUND : UNAVAILABLE;
+};
+
+/** 学生在选择卡上点“不是题目，想找人说说”（specs/diandian-entry-talk）：只留一条转介记录，不收文字、不调模型。
+ *  不查宵禁与在读学科：不占时长也不是学习请求，晚上更可能要用。前端不等这个返回就显示转介话术 */
+export async function entryReferral(deps: EntryDeps, account: string, student: string): Promise<Reply> {
+  if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;
+  const r = await deps.learning.referral({ student_ref: student });
+  if (r.kind !== 'ok') return failed(r);
+  const view = pickDecision(r.body, []);
+  return view?.decision === 'referral' ? { status: 200, body: view } : UNAVAILABLE;
+}
+
 export async function entryIntent(deps: EntryDeps, account: string, student: string, input: { text: string }): Promise<Reply> {
   if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;
   const subjects = await openSubjects(deps.pool, account, student);
@@ -109,8 +124,7 @@ export async function entryIntent(deps: EntryDeps, account: string, student: str
   if (curfew === 'forbidden') return NOT_FOUND;
   if (curfew) return CURFEW;
   const r = await deps.learning.intent({ student_ref: student, subjects, text: input.text });
-  if (r.kind === 'unknown') return r.reason.startsWith('501') ? ENTRY_UNAVAILABLE : UNAVAILABLE;
-  if (r.kind === 'failure') return r.status === 404 ? NOT_FOUND : UNAVAILABLE;
+  if (r.kind !== 'ok') return failed(r);
   const view = pickDecision(r.body, subjects);
   return view ? { status: 200, body: view } : UNAVAILABLE;
 }

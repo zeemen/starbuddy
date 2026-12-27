@@ -3,16 +3,18 @@
 // 合成学生 P1 只开数学（db/seeds/dev/practice-synthetic.sql），所以科目都是数学。
 // 覆盖（规格第七节验收的端到端部分：四条路径，没有任何路径给出答案）：
 //   - 要提示：交接句 + 去数学再练页；好好学：交接句 + 去数学科目页；
-//   - 先不弄：选择卡三个选项，点“先不弄”面板关上、原文清空；
+//   - 想找人说说（specs/diandian-entry-talk）：点一下就是转介话术，记录请求到学习服务；断网也照样显示；
+//   - 先不弄：选择卡四个选项，点“先不弄”面板关上、原文清空；
 //   - 不是题目：引回学习一句；情绪信号：登记表里的转介话术；
 //   - 兜底：学习服务不可用、学习服务多带答案字段（BFF 白名单不认）→ 不带科目的选择卡，两个选项去科目选择页，答案到不了页面；
 //   - 页面上没有知识点编码与 BFF 之外的字段；原文不进地址栏与浏览器存储；浏览器只请求本前端；axe 无违规。
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { DIANDIAN_ENTRY as C, DIANDIAN_REFERRAL, SUBJECT_LABEL } from '../src/shell/copy.ts';
-import { loginStudent, PRACTICE_BASE } from './session.ts';
+import { fakeLearningRequests, loginStudent, PRACTICE_BASE } from './session.ts';
 
 const P1 = '59000000-0000-4000-8000-0000000000c1';
+const P2 = '59000000-0000-4000-8000-0000000000c2';  // 一直在休息时间（db/seeds/dev/practice-synthetic.sql）
 const LEARN = `/s/${P1}/learn`;
 const INTERNAL = ['syn.entry.node', 'node_id', '合成答案 4217', 'aya', 'student_ref'];
 
@@ -69,7 +71,7 @@ test('好好学：交接到数学，去数学科目页', async ({ page }) => {
   await expect(page.getByTestId('subject-page')).toBeVisible();
 });
 
-test('先不弄：选择卡一句一问、三个选项；点“先不弄”面板关上，再打开是空的输入框', async ({ page }) => {
+test('先不弄：选择卡一句一问、四个选项；点“先不弄”面板关上，再打开是空的输入框', async ({ page }) => {
   const text = 'E2E-CHOOSE 合成题';
   await ask(page, text);
   const card = page.getByTestId('diandian-entry-choose');
@@ -93,6 +95,35 @@ test('不是题目：闲聊引回学习；情绪信号说登记表里的转介�
   await ask(page, 'E2E-FEEL 合成的情绪信号');
   await expect(page.getByTestId('diandian-entry-referral')).toHaveText(DIANDIAN_REFERRAL);
   await expect(page.getByTestId('diandian-entry-go')).toHaveCount(0);
+});
+
+test('想找人说说：点一下就是登记表里的转介话术，留记录的请求到学习服务；断网也照样显示', async ({ page }) => {
+  await ask(page, 'E2E-CHOOSE 合成题');
+  const n = fakeLearningRequests();
+  await page.getByTestId('diandian-entry-talk').click();
+  await expect(page.getByTestId('diandian-entry-referral')).toHaveText(DIANDIAN_REFERRAL);
+  await expect.poll(() => fakeLearningRequests()).toBe(n + 1);
+  await axe(page);
+  await page.getByTestId('diandian-entry-again').click();
+  await expect(page.getByTestId('diandian-entry-text')).toHaveValue('');
+  // 学习服务不可用时的选择卡也有这一项；此时再断网，学生看到的不变
+  await ask(page, 'E2E-DOWN 合成题');
+  await page.context().setOffline(true);
+  await page.getByTestId('diandian-entry-talk').click();
+  await expect(page.getByTestId('diandian-entry-referral')).toHaveText(DIANDIAN_REFERRAL);
+  await page.context().setOffline(false);
+});
+
+test('休息时间：带题来问被挡住，提示旁边仍有“不是题目，想找人说说”，话术与留记录的请求都不受影响', async ({ page }) => {
+  await loginStudent(page, P2);
+  await page.goto(`/s/${P2}/today`);
+  await ask(page, 'E2E-CHOOSE 合成题');
+  await expect(page.getByTestId('diandian-entry-error')).toHaveAttribute('data-error', 'curfew');
+  await axe(page);
+  const n = fakeLearningRequests();
+  await page.getByTestId('diandian-entry-talk').click();
+  await expect(page.getByTestId('diandian-entry-referral')).toHaveText(DIANDIAN_REFERRAL);
+  await expect.poll(() => fakeLearningRequests()).toBeGreaterThan(n);
 });
 
 test('兜底：学习服务不可用、多带答案字段 → 不带科目的选择卡，两个选项去科目选择页，答案到不了页面', async ({ page }) => {

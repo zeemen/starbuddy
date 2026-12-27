@@ -610,6 +610,9 @@ createServer((req, res) => {
     else if (req.method === 'POST' && path === '/internal/v1/entry/intent') {
       const b = await readBody(req);
       out = b ? entryIntent(b) : problem(400, 'INVALID_REQUEST');
+    } else if (req.method === 'POST' && path === '/internal/v1/entry/referral') {
+      const b = await readBody(req);
+      out = b && exact(b, ['student_ref']) ? { status: 200, body: { decision: 'referral', intent: null, subject: null, node_id: null } } : problem(400, 'INVALID_REQUEST');
     } else if (req.method === 'POST' && path === '/internal/v1/today') {
       const b = await readBody(req);
       out = b ? today(b) : problem(400, 'INVALID_REQUEST');

@@ -838,6 +838,7 @@ export const DIANDIAN_ENTRY = {
   hint: '要提示',
   learn: '好好学',
   later: '先不弄',
+  talk: '不是题目，想找人说说',
   handoff: '这题交给这一科的老师',
   go: '去这一科',
   pickSubject: '先选一科',
