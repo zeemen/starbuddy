@@ -309,8 +309,10 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
   这几科的有效知识节点（超过 200 个就不给模型清单），经路由 T1 × L2 调任务型 Prompt `diandian-intent`，按 `decide` 回结构化决定：
   `route` / `choose` / `close` / `referral` / `back_to_study`，带意图、科目、知识点；没有任何给学生看的文字。
 - 阈值 0.8（`CONFIDENCE_THRESHOLD`，待教研校准）；情绪信号不看置信度一律转介；坏输出、注入、未知或跨科节点、路由失败都落到选择卡。
+- 关键词兜底（`learning/entry/signals.py`，specs/diandian-entry-fallback）：学生说自己不想活、伤害自己这类最明确的话不等模型，直接 `referral`；
+  范围更宽的一档只在模型出错或输出不合格时查。词与讲题对话（`adapters/aya/src/core/chat-check.ts`）同一份，再加几类，`tests/test_entry_signals.py` 核对。
 - 学生原文不落库、不进日志；日志只记接口名、状态码、错误码、耗时。不扣学生额度：usage_id / idempotency_key 每次新生成，只进路由账本（哈希）。
-- 测试：`tests/test_entry_intent_prompt.py`、`tests/test_entry_intent_api.py`；变异 `make entry-mutation`。评测：`evals/diandian-intent/`。
+- 测试：`tests/test_entry_intent_prompt.py`、`tests/test_entry_intent_api.py`、`tests/test_entry_signals.py`；变异 `make entry-mutation`。评测：`evals/diandian-intent/`。
 
 ## 数学自适应诊断（`learning/diagnosis/`，specs/sie-02a-math-diagnosis，冲刺 3-L）
 - 内部接口 `/internal/v1/diagnosis/sessions[...]`（开始 / 续做、当前题、探针、作答、暂停、放弃），文档 `openapi/diagnosis-internal.v0.yaml`；只供 BFF 调用，服务间令牌鉴权。

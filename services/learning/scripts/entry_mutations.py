@@ -17,8 +17,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import practice_mutations as PM  # noqa: E402
 
 HERE = PM.HERE
-TESTS = ["tests/test_entry_intent_prompt.py", "tests/test_entry_intent_api.py", "tests/test_token_matrix.py"]
+TESTS = ["tests/test_entry_intent_prompt.py", "tests/test_entry_intent_api.py", "tests/test_token_matrix.py",
+         "tests/test_entry_signals.py"]
 API, PR, CF, APP = "learning/entry/api.py", "learning/entry/intent_prompt.py", "learning/config.py", "learning/app.py"
+SG = "learning/entry/signals.py"
 
 MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     # 决定规则
@@ -32,6 +34,18 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "选择卡不带模型给的科目": [(API, "    return out(\"choose\", None, r.subject, r.node_ids[0] if r.node_ids and r.subject is not None else None)",
                         "    return out(\"choose\")")],
     "闲聊不引回学习": [(API, '        return out("back_to_study")', '        return out("choose")')],
+    # 关键词兜底（specs/diandian-entry-fallback）
+    "模型出错时不查关键词": [(API, "    if not r.valid and signals.fallback(text):", "    if False:")],
+    "模型正常也按宽的一档转介": [(API, "    if not r.valid and signals.fallback(text):", "    if signals.fallback(text):")],
+    "明确的话也等模型": [(API, "            if signals.urgent(text):", "            if False:")],
+    "明确的一档放宽成全部": [(API, "            if signals.urgent(text):", "            if signals.fallback(text):")],
+    "明确的话不留记录": [(API, "                await referral.record(state.get(\"pool\"), student, referral.ENTRY)\n                return REFERRAL_DECISION",
+                   "                return REFERRAL_DECISION")],
+    "不去空格与隔字符": [(SG, '_SPACERS.sub("", unicodedata.normalize("NFKC", text))', 'unicodedata.normalize("NFKC", text)')],
+    "引号里的话也算": [(SG, '_URGENT.search(_QUOTED.sub("，", _clean(text)))', "_URGENT.search(_clean(text))")],
+    "说道理的话也算": [(SG, "(?!不要|不能|不应|不会|别|劝|他|她|人)", "")],
+    "压力大小也算": [(SG, 'r"压力大小|不想活动|', 'r"不想活动|')],
+    "少了讲题对话的词": [(SG, "|霸凌|", "|")],
     # 知识地图核对
     "候选含草稿地图": [(API, "WHERE v.status = 'published'", "WHERE v.status IN ('published', 'draft')")],
     "候选含主题": [(API, "AND n.level = 'node'", "AND n.level IN ('node', 'topic')")],
