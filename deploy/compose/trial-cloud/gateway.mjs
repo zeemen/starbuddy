@@ -4,12 +4,13 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import { staff } from './trial-staff.mjs';
 
 const need = (k) => { const v = process.env[k]; if (!v) throw new Error(`缺 ${k}`); return v; };
 const HOST = need('TRIAL_HOST'); // 浏览器地址栏里的主机（公网 IP，可带端口）
 const PASSWORD = need('TRIAL_PASSWORD');
 if (PASSWORD.length < 16) throw new Error('TRIAL_PASSWORD 至少 16 位（由 trial-cloud.sh 随机生成）');
-const [CERT, KEY, ACCOUNTS, CODES] = ['TRIAL_CERT_FILE', 'TRIAL_KEY_FILE', 'TRIAL_ACCOUNTS_FILE', 'TRIAL_CODES_FILE'].map(need);
+const [CERT, KEY, ACCOUNTS, STAFF, CODES] = ['TRIAL_CERT_FILE', 'TRIAL_KEY_FILE', 'TRIAL_ACCOUNTS_FILE', 'TRIAL_STAFF_FILE', 'TRIAL_CODES_FILE'].map(need);
 const PORT = Number(process.env.TRIAL_PORT ?? 3443);
 const UP = { host: '127.0.0.1', port: Number(process.env.TRIAL_UPSTREAM_PORT ?? 3000) };
 const UP_ORIGIN = 'http://127.0.0.1:3000'; // BFF 在 test 模式认的壳来源
@@ -34,7 +35,7 @@ function page(res, status, title, body, extra = {}) {
     'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'", ...extra,
   }).end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>body{font:16px/1.7 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1c2333}td,th{padding:.45rem .6rem;border-bottom:1px solid #ccd;text-align:left}
-input,button{font:inherit;padding:.5rem .8rem}code{font-size:1.15em}</style><h1>${title}</h1>${body}</html>`);
+input,button{font:inherit;padding:.5rem .8rem}code{font-size:1.15em;white-space:nowrap}</style><h1>${title}</h1>${body}</html>`);
 }
 const loginPage = (res, status, note = '') => page(res, status, '魁星点斗 · 试用环境', `<p>内部试用，全部是虚构数据。请勿填写真实姓名、手机号或学校。</p>${note && `<p role="alert"><strong>${note}</strong></p>`}
 <form method="post" action="/__trial/login"><label>访问口令 <input name="password" type="password" autocomplete="current-password" required autofocus></label> <button>进入</button></form>`);
@@ -50,8 +51,15 @@ function codesPage(res) {
     const [phone, what, path] = l.split('\t');
     return `<tr><td><code>${esc(phone)}</code></td><td>${esc(what)}${path ? `<br><a href="${esc(path)}">打开</a>` : ''}</td><td><code>${esc(latest.get(phone) ?? '—')}</code></td></tr>`;
   });
-  page(res, 200, '试用账号与验证码', `<p>1. 选一个账号，到<a href="/login" target="_blank" rel="noopener">登录页</a>填号码，点“获取验证码”。2. 回到本页，验证码会在 5 秒内出现（5 分钟内有效）。</p>
+  const teachers = staff(STAFF).map((s) => `<tr><td><code>${esc(s.login)}</code></td><td><code>${esc(s.password)}</code></td><td>${esc(s.what)}</td><td><code>${esc(s.code)}</code></td></tr>`);
+  page(res, 200, '试用账号与验证码', `<h2>家长与学生</h2><p>1. 选一个账号，到<a href="/login" target="_blank" rel="noopener">登录页</a>填号码，点“获取验证码”。2. 回到本页，验证码会在 5 秒内出现（5 分钟内有效）。</p>
 <table><tr><th>号码</th><th>看什么</th><th>最近的验证码</th></tr>${rows.join('')}</table>
+<h2>审核台（工作人员用）</h2>
+<p>到<a href="/review/login" target="_blank" rel="noopener">审核台登录页</a>填登录名、口令和下面的 6 位码。6 位码每 30 秒换一次，每个只能用一次；提示不对就等下一个。</p>
+<table><tr><th>登录名</th><th>口令</th><th>看什么</th><th>现在的 6 位码</th></tr>${teachers.join('')}</table>
+<h3>走一遍转介跟进</h3>
+<p>1. 用 +99900000109 登录，点“打开学生模式”，再打开“点点”，随便打一道题发出去。2. 点“不是题目，想找人说说”。
+3. 用审核台账号登录，打开“转介跟进”，领取那一条，再选处理结果。试用环境没有接模型，点点认不出题目，所以打题目进去都会出选择卡。</p>
 <p>账号是大家共用的，别人的操作你也会看到。同一号码每分钟 1 次、每天 10 次验证码。请勿填写任何真实信息。</p>`, { refresh: '5' });
 }
 
