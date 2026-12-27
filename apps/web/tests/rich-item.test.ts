@@ -145,3 +145,10 @@ test('阿鸦真实内容包（specs/aya-item-stems）：721 道题的题面与�
     assert.ok(pickRich(rich, keys), it.id);
   }
 });
+
+test('选项文字整块包在一个元素里（label 是 flex：不包的话文字与公式各成一列，手机上断得读不通）', () => {
+  for (const f of ['diagnosis/Diagnosis.tsx', 'practice/PracticeItem.tsx', 'retest/RetestItem.tsx']) {
+    const src = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+    assert.match(src, /<span data-item-text="option">\{rich && rich\.key === o\.key \? <RichRuns runs=\{rich\.content\} \/> : o\.text\}<\/span>/, f);
+  }
+});
