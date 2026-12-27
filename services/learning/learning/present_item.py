@@ -12,7 +12,9 @@ adapter 不再要求候选契约开关；本模块构造时仍核对共享库放
 题面不是关于学生的陈述（规则 11），不判分（规则 3），不计量（非消耗类，不带 usage_id）。请求用契约的 PresentItemContext：
 不带学生 ID、不带幂等键，数据级别 L1（审查阻断 2）。题面与学生无关，按（学科, 题号, 内容版本）在进程内缓存，不同学生共用；
 缓存条目 10 分钟过期（时钟可注入），过期后重新取。
-只放行版权状态为 original、licensed、public 的题面；unverified 与 restricted 都按没有题面（审查建议 5）。
+缺省只放行版权状态为 original、licensed、public 的题面；unverified 与 restricted 都按没有题面（审查建议 5）。
+LEARNING_SHOW_UNVERIFIED_SUBJECTS 列出的学科另放行 unverified（specs/aya-item-release，用户 2026-12-27 决定“题目不需要授权、全部放行”）；
+题目自己的版权状态不改，仍如实标着未核实；restricted 任何时候都不放行。
 简答（short_answer）转成题型 text（带字数上限 max_length），给道法诊断（specs/zhixing-diagnosis-session）与打开了简答进再练的
 学科（specs/zhixing-practice-subjective）：present_view / present_cached 按调用方给的题型集合过滤，缺省只认 CLASSIC（单选、多选、填空）。
 题库里没有可展示的题干（content_state = withheld）、版权未核或受限、调用方不收的题型、或适配器没有这个方法
@@ -47,7 +49,7 @@ TIMEOUT = 5.0
 CACHE_SIZE = 4096
 CACHE_TTL_SEC = 600.0  # 10 分钟
 FORMAT_OF = {"single_choice": "single", "multi_choice": "multi", "fill_blank": "fill", "short_answer": "text"}
-# 能对学生展示的版权状态（审查建议 5）：unverified 与 restricted 都不展示
+# 缺省能对学生展示的版权状态（审查建议 5）；unverified 只在按学科打开时展示（missing_reason 的 show_unverified），restricted 从不展示
 SHOWABLE_LICENSES = frozenset({"original", "licensed", "public"})
 VIEW_KEYS = frozenset({"format", "stem", "options", "rich", "max_length"})
 RICH_KEYS = frozenset({"stem", "options"})
@@ -87,11 +89,12 @@ def require_candidate() -> None:
         raise RuntimeError("LEARNING_PRESENT_ITEM_SOURCE=adapter 需要插件契约 1.1.0，共享库没有放行这一版") from None
 
 
-def missing_reason(projected: dict) -> str | None:
+def missing_reason(projected: dict, show_unverified: bool = False) -> str | None:
     """契约题面（已过共享库白名单）为什么不能展示；能展示返回 None。顺序：版权、题干缺失、题型（同一道题只计一个原因）。
     版权在前：契约规定受限的题不带题干（content_state 必为 withheld），先看题干就永远计不出 restricted。"""
-    if projected["license_state"] not in SHOWABLE_LICENSES:
-        return "restricted" if projected["license_state"] == "restricted" else "unverified"
+    state = projected["license_state"]
+    if state not in SHOWABLE_LICENSES and not (show_unverified and state == "unverified"):
+        return "restricted" if state == "restricted" else "unverified"
     if projected["content_state"] != "complete":
         return "withheld"
     fmt = FORMAT_OF.get(projected["item_type"])
@@ -112,9 +115,9 @@ def count_missing(subject: str, reason: str) -> None:
         pass
 
 
-def adapter_view(projected: dict) -> ItemView | None:
+def adapter_view(projected: dict, show_unverified: bool = False) -> ItemView | None:
     """契约题面（已过共享库白名单）→ 诊断与再练的题面视图。不能展示的返回 None（原因见 missing_reason）。"""
-    if missing_reason(projected) is not None:
+    if missing_reason(projected, show_unverified) is not None:
         return None
     fmt = FORMAT_OF[projected["item_type"]]
     stem = projected["stem"]
@@ -175,12 +178,14 @@ class AdapterItemSource:
     缓存键是（学科, 题号, 内容版本），条目 ttl 秒后过期（clock 可注入，测试用）。"""
 
     def __init__(self, client: httpx.AsyncClient, adapters: dict[str, AdapterTarget], content_version_of: ContentVersionOf,
-                 *, timeout: float = TIMEOUT, cache_size: int = CACHE_SIZE, ttl: float = CACHE_TTL_SEC,
+                 *, show_unverified: frozenset[str] = frozenset(), timeout: float = TIMEOUT, cache_size: int = CACHE_SIZE,
+                 ttl: float = CACHE_TTL_SEC,
                  clock: Callable[[], float] = time.monotonic) -> None:
         require_candidate()
         self.client = client
         self.adapters = dict(adapters)
         self.content_version_of = content_version_of
+        self.show_unverified = show_unverified
         self.timeout = timeout
         self.cache_size = cache_size
         self.ttl = ttl
@@ -259,12 +264,13 @@ class AdapterItemSource:
             raise IngestError(502, "ADAPTER_RESULT_REJECTED", "adapter item view is outside the whitelist") from None
         if projected["item_ref"] != item_ref:
             raise IngestError(502, "ADAPTER_RESULT_REJECTED", "adapter returned another item")
-        reason = missing_reason(projected)
+        show_unverified = subject in self.show_unverified
+        reason = missing_reason(projected, show_unverified)
         if reason is not None:
             count_missing(subject, reason)
             return None
         try:
-            return adapter_view(projected)
+            return adapter_view(projected, show_unverified)
         except ValueError:
             raise IngestError(502, "ADAPTER_RESULT_REJECTED", "adapter item view is outside the whitelist") from None
 

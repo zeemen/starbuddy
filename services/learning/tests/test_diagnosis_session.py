@@ -547,6 +547,7 @@ async def test_synthetic_presenter_needs_test_database(monkeypatch):
     for bad in ("learning_test", "starbuddy", "starbuddy_pilot", "prod_starbuddy_test", "starbuddy_testx"):
         with pytest.raises(RuntimeError):
             await _check_diagnosis_env(FakePool(bad))
+        await _check_diagnosis_env(FakePool(bad), False)   # 真题（presenter = adapter）不限库名（specs/aya-item-release）
 
 
 # ---------- 计量核对（LT-04 决定记录（续）第 2 条：按会话自己的 usage_id 与预留键、方法 diagnose，放行 reserved 与 settled） ----------
@@ -842,7 +843,7 @@ async def test_cohort_corrected_mid_session_legacy_session(pools, aya_v1):
 
 
 # ---------- PLT-12：题面来源开关（LEARNING_PRESENT_ITEM_SOURCE；specs/present-item-contract） ----------
-# 开关打开时题面经阿鸦适配器的 present_item（契约 1.1.0 候选版）取。真实内容包不收录题干（present_item 一律 withheld），
+# 开关打开时题面经阿鸦适配器的 present_item（契约 1.1.0）取。真实内容包的题一律标着来源未核实，缺省不给看，
 # 所以这里给阿鸦另起一个进程，用带合成题面的内容包副本（AYA_CONTENT_PACK）：题干取合成夹具的占位文字，另加一个行内公式。
 STEM_LATEX = "x^2-2x+1"
 FIXTURE_ITEMS = {i["item_id"]: i for i in load_fixture()["items"]}
@@ -910,7 +911,7 @@ async def dapi_with(pools):
     opened: list = []
 
     async def make(url: str, **over) -> httpx.AsyncClient:
-        app = create_app(make_settings(adapters={"aya": AdapterTarget(url, AYA_CREDENTIAL)}, diagnosis_presenter="synthetic", **over),
+        app = create_app(make_settings(adapters={"aya": AdapterTarget(url, AYA_CREDENTIAL)}, **{"diagnosis_presenter": "synthetic", **over}),
                          pool=app_pool)
         ctx = app.router.lifespan_context(app)
         await ctx.__aenter__()
@@ -1001,8 +1002,33 @@ async def test_current_view_in_a_fresh_process_fetches_outside_transactions(dapi
     assert all(size == idle and free for size, idle, free in seen), seen
 
 
-async def test_present_switch_on_real_pack_withheld_is_501(dapi_with, aya_v1, student):
-    """开关打开但适配器是真实内容包（不收录题干 → withheld）：没有题面，开始诊断回 501，平台不补写题面。"""
-    on = await dapi_with(aya_v1, present_item_source="adapter")
+@pytest.mark.parametrize("presenter", ["synthetic", "adapter"])
+async def test_real_pack_unverified_items_are_501_by_default(dapi_with, aya_v1, student, presenter):
+    """适配器是真实内容包（题目来源未核实）而没有放行：没有题面，开始诊断回 501，平台不补写题面。"""
+    on = await dapi_with(aya_v1, present_item_source="adapter", diagnosis_presenter=presenter)
     r = await start(on, student)
     assert r.status_code == 501 and r.json()["code"] == "PRESENTER_UNAVAILABLE", r.text
+
+
+async def test_real_pack_full_session_when_released(dapi_with, aya_v1, pools, student):
+    """放行阿鸦来源未核实的题（specs/aya-item-release）：整次诊断出的都是内容包里的真题，题干、选项与内容包一致，作答照常由验证器判分。"""
+    _, admin = pools
+    pack = {i["id"]: i for i in json.loads((ROOT / "adapters/aya/content/pack.json").read_text(encoding="utf-8"))["items"]}
+    on = await dapi_with(aya_v1, present_item_source="adapter", diagnosis_presenter="adapter", show_unverified_subjects=frozenset({"aya"}))
+    out = await play(on, admin, student, PRESET, probe=False)
+    assert out["view"]["status"] == "finished" and out["seen"]
+    for step in out["seen"]:
+        real, item = pack[step["item_id"]], step["item"]
+        assert item["format"] == real["format"] and item["rich"]["stem"] == real["stem"], step["item_id"]
+        if real["format"] != "fill":
+            assert [o["key"] for o in item["options"]] == [o["key"] for o in real["options"]]
+            assert {o["key"]: o["content"] for o in item["rich"]["options"]} == real["option_content"]
+        assert set(item) <= {"format", "stem", "options", "rich"}
+    answered = [r for r in await db_steps(admin, out["session_id"]) if r["status"] == "answered" and r["kind"] == "adaptive"]
+    assert answered and all(r["verdict"] in ("correct", "incorrect") for r in answered)
+
+
+async def test_adapter_presenter_never_falls_back_to_synthetic(dapi_with, aya_v1):
+    """真题没有合成题面可退：配置层被绕过、题面来源不是适配器时拒绝启动。"""
+    with pytest.raises(RuntimeError, match="适配器"):
+        await dapi_with(aya_v1, diagnosis_presenter="adapter")

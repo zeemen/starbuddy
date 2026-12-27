@@ -319,14 +319,17 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
 - 内部接口 `/internal/v1/diagnosis/sessions[...]`（开始 / 续做、当前题、探针、作答、暂停、放弃），文档 `openapi/diagnosis-internal.v0.yaml`；只供 BFF 调用，服务间令牌鉴权。
 - 显式状态机与选题规则 `aya-diag-trace@0.1.0` 在 `engine.py`（纯函数，按步骤历史复算）；判分只经既有 v1 grade 写入流程（信封 `{request, ingest}`，键盘通道）调阿鸦验证器；只写迁移 0027 两张表、证据与复核队列。
 - 用时按墙钟封顶（`resumed_at`），作答幂等键记在步骤上（同键或同内容重放回原结果，否则 409 `ANSWER_CONFLICT`）；过程原文证据 ID 记在 `work_evidence_id`。
-- 题面：契约 `present_item` 签字前只有测试环境的合成题面（`LEARNING_DIAGNOSIS_PRESENTER=synthetic`，只允许 `LEARNING_ENV=test`、库名 `starbuddy_dev*` / `starbuddy_test*`，
+- 题面：真题用 `LEARNING_DIAGNOSIS_PRESENTER=adapter`（再练是 `LEARNING_PRACTICE_PRESENTER=adapter`，都要同时设
+  `LEARNING_PRESENT_ITEM_SOURCE=adapter`；specs/aya-item-release，见下）；测试环境用合成题面（`LEARNING_DIAGNOSIS_PRESENTER=synthetic`，只允许 `LEARNING_ENV=test`、库名 `starbuddy_dev*` / `starbuddy_test*`，
   作答走 learning-internal v1 写入路径，插件契约 1.0.0 与 learning-internal v1 都已签字，不需开关；作答按会话的 diagnosis_full 预留核对计量）；不配时诊断接口 501。
   选题信息来自合成夹具（缺省）或知识服务（`LEARNING_DIAGNOSIS_SOURCE=knowledge`，见 `config.py`）。
   PLT-12（`specs/present-item-contract`）：`LEARNING_PRESENT_ITEM_SOURCE=adapter` 时诊断与再练的题面改经适配器 `present_item`（插件契约
-  1.1.0，`learning/present_item.py`；只在 `STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1` 时允许，否则拒绝启动），题面过两道白名单后多带
-  `rich`（受限富文本）；缺省 `synthetic`，与之前逐字节一致。判分版本与判分方式仍取合成登记（真实来源随契约另定）。
-  请求用契约的 `PresentItemContext`：不带学生 ID、幂等键与计量 ID，数据级别 L1。只展示版权状态 `original`、`licensed`、`public`
-  的题面；`unverified`、`restricted`、withheld，以及停在 1.0 的学科（`CONTRACT_VERSION_UNSUPPORTED`、404 `INVALID_REQUEST`、
+  1.1.0，`learning/present_item.py`），题面过两道白名单后多带
+  `rich`（受限富文本）；缺省 `synthetic`，与之前逐字节一致。再练的判分版本与判分方式：合成题面取夹具逐题登记，真题取
+  `learning/practice/presenter.py` 的 `SUBJECT_GRADING`（按学科，目前只有阿鸦：验证器）。
+  请求用契约的 `PresentItemContext`：不带学生 ID、幂等键与计量 ID，数据级别 L1。缺省只展示版权状态 `original`、`licensed`、`public`
+  的题面；`LEARNING_SHOW_UNVERIFIED_SUBJECTS`（逗号分隔的学科）列出的学科另展示 `unverified`（题目仍如实标着未核实，去掉学科名即收回）。
+  其余的 `unverified`、`restricted`（任何时候都不展示）、withheld，以及停在 1.0 的学科（`CONTRACT_VERSION_UNSUPPORTED`、404 `INVALID_REQUEST`、
   任何 501）都按没有题面（501 `PRESENTER_UNAVAILABLE`）；简答只给道法诊断（再练、复测、阿鸦诊断仍按没有题面）。题面按（学科, 题号, 内容版本）进程内缓存 10 分钟。取题面不在数据库事务与
   advisory 锁里：事务内只查缓存，没命中则回滚、在事务外取题面后重做（`ViewNotCached`，`learning/diagnosis/service.py` 的 `views_prefetched`）。
 - 年级（迁移 0045、0049，specs/policy-decisions-v0.9.1）：选题年级按会话建立时刻（服务时钟）与届别推算，建立时记在 `start_grade`；

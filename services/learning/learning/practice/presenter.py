@@ -4,7 +4,8 @@
 判分请求要带 rubric_version，题面提供者一并给出（真实题库接入后随 present_item 契约由适配器内容包给，待人确认）。
 判分方式（grading）也由题面提供者登记：选题只留验证器或确定性 Rubric 判分的客观题（审查 S7）。平台题目表与契约里还没有
 “判分方式”字段，合成题面在夹具里逐题标注；真实来源随 present_item 契约另定（待人确认）。
-本任务只有测试环境的合成实现（fixtures/synthetic-items.json）；非 test 环境没有真实题面提供者，next 与 answer 一律 501。
+测试环境用合成实现（fixtures/synthetic-items.json）。真题（specs/aya-item-release）：题面经适配器 present_item 取，判分版本与判分方式
+按学科登记在 SUBJECT_GRADING（SubjectGrading）；没有登记的学科没有题面，next 与 answer 回 501。
 """
 from __future__ import annotations
 
@@ -14,7 +15,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
-from ..diagnosis.presenter import ItemView, _clean
+from ..diagnosis.presenter import CLASSIC, ItemView, _clean
+from ..diagnosis.profiles import AYA
 from ..diagnosis.source import require_test_env
 
 FIXTURE = Path(__file__).with_name("fixtures") / "synthetic-items.json"
@@ -23,6 +25,11 @@ VERSIONED = re.compile(r"^[a-z0-9][a-z0-9\-]{0,47}@\d+\.\d+\.\d+$")
 # 判分方式（审查 S7）：validator = 验证器；deterministic_rubric = 确定性 Rubric；model_rubric = 模型按 Rubric 判
 # （主观题：只在配置 subjective_subjects 里的学科进再练与复测，specs/zhixing-practice-subjective）
 GRADING = frozenset({"validator", "deterministic_rubric", "model_rubric"})
+
+
+# 真题的判分登记（specs/aya-item-release）：学科 → （判分版本, 判分方式, 收的题型）。阿鸦的单选、多选、填空全部由符号验证器判分
+# （adapters/aya/src/methods/grade.ts），判分版本与诊断同一个来源；其他学科的真题接入时各自登记
+SUBJECT_GRADING: dict[str, tuple[str, str, frozenset[str]]] = {"aya": (AYA.rubric_version, "validator", CLASSIC)}
 
 
 class PracticePresenter(Protocol):
@@ -73,12 +80,30 @@ class SyntheticPracticePresenter:
         return None if it is None else it["grading"]
 
 
-class AdapterPracticePresenter:
-    """PLT-12：题面经适配器 present_item 取（learning/present_item.py，LEARNING_PRESENT_ITEM_SOURCE=adapter，只在候选契约开关打开时）；
-    判分版本与判分方式仍由合成登记给（真实来源随契约另定：practice lessons 待人确认 2、3，PLT-12 不做）。
-    present_item 只给题面，不给判分版本与判分方式，所以这里两者分开：题面来自适配器，判分登记来自合成夹具。"""
+class SubjectGrading:
+    """真题的判分登记：同一学科的题同一个判分版本与判分方式（SUBJECT_GRADING）。只认登记的学科。"""
 
-    def __init__(self, source, registry: SyntheticPracticePresenter) -> None:
+    def __init__(self, table: dict[str, tuple[str, str, frozenset[str]]] | None = None) -> None:
+        self._table = SUBJECT_GRADING if table is None else table
+
+    def rubric_version(self, subject: str, item_id: str) -> str | None:
+        row = self._table.get(subject)
+        return None if row is None else row[0]
+
+    def grading(self, subject: str, item_id: str) -> str | None:
+        row = self._table.get(subject)
+        return None if row is None else row[1]
+
+    def formats(self, subject: str) -> frozenset[str]:
+        row = self._table.get(subject)
+        return frozenset() if row is None else row[2]
+
+
+class AdapterPracticePresenter:
+    """题面经适配器 present_item 取（learning/present_item.py，LEARNING_PRESENT_ITEM_SOURCE=adapter）；present_item 只给题面，
+    判分版本与判分方式由判分登记给：测试环境是合成夹具（逐题），真题是 SubjectGrading（按学科，另核对题型在登记里）。"""
+
+    def __init__(self, source, registry: SyntheticPracticePresenter | SubjectGrading) -> None:
         self.source = source
         self.registry = registry
 
@@ -86,7 +111,10 @@ class AdapterPracticePresenter:
         # 只出判分登记里有的题（客观题、有判分版本）：登记里没有的题不调适配器
         if self.registry.rubric_version(subject, item_id) is None:
             return None
-        return await self.source.fetch(subject, item_id)
+        view = await self.source.fetch(subject, item_id)
+        if view is not None and isinstance(self.registry, SubjectGrading) and view["format"] not in self.registry.formats(subject):
+            return None  # 这一科的判分登记不管这种题型（例如阿鸦的验证器不判简答）
+        return view
 
     def present(self, subject: str, item_id: str) -> ItemView | None:
         raise RuntimeError("adapter item views are fetched asynchronously (present_view)")

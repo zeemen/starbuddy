@@ -74,6 +74,8 @@ class FakeAdapter:
         kinds = {"fill": "fill_blank", "single": "single_choice", "multi": "multi_choice", "short": "short_answer"}
         if m == "withheld":
             return httpx.Response(200, json=presented(body["item_ref"], item_type="single_choice", state="withheld", license_state="unverified"))
+        if m == "unverified":
+            return httpx.Response(200, json=presented(body["item_ref"], item_type="fill_blank", license_state="unverified"))
         if m == "restricted":
             return httpx.Response(200, json=presented(body["item_ref"], item_type="single_choice", state="withheld", license_state="restricted"))
         return httpx.Response(200, json=presented(body["item_ref"], item_type=kinds[str(m)]))
@@ -299,6 +301,54 @@ async def test_request_outside_the_contract_is_counted_as_invalid_request():
         assert await src.fetch("aya", "Q-SYN-P") is None
     assert fake.requests == []
     assert _missing("invalid_request") == before + 1
+
+
+# ---------- 按学科放行来源未核实的题（specs/aya-item-release） ----------
+def test_show_unverified_config():
+    assert Settings.from_env(env()).show_unverified_subjects == frozenset()
+    on = {"LEARNING_PRESENT_ITEM_SOURCE": "adapter"}
+    assert Settings.from_env(env(**on, LEARNING_SHOW_UNVERIFIED_SUBJECTS=" ")).show_unverified_subjects == frozenset()
+    assert Settings.from_env(env(**on, LEARNING_SHOW_UNVERIFIED_SUBJECTS="aya")).show_unverified_subjects == {"aya"}
+    assert Settings.from_env(env(**on, LEARNING_SHOW_UNVERIFIED_SUBJECTS="aya, zhixing")).show_unverified_subjects == {"aya", "zhixing"}
+    for bad in ("math", "aya,", "aya,aya", "1", "*"):
+        with pytest.raises(RuntimeError, match="LEARNING_SHOW_UNVERIFIED_SUBJECTS"):
+            Settings.from_env(env(**on, LEARNING_SHOW_UNVERIFIED_SUBJECTS=bad))
+    with pytest.raises(RuntimeError, match="LEARNING_PRESENT_ITEM_SOURCE=adapter"):   # 题面不经适配器时设了也没用：拒绝，不静默
+        Settings.from_env(env(LEARNING_SHOW_UNVERIFIED_SUBJECTS="aya"))
+
+
+@pytest.mark.parametrize("var", ["LEARNING_DIAGNOSIS_PRESENTER", "LEARNING_PRACTICE_PRESENTER"])
+def test_adapter_presenter_needs_adapter_source(var):
+    with pytest.raises(RuntimeError, match="LEARNING_PRESENT_ITEM_SOURCE=adapter"):
+        Settings.from_env(env(**{var: "adapter"}))
+    s = Settings.from_env(env(**{var: "adapter"}, LEARNING_PRESENT_ITEM_SOURCE="adapter"))
+    assert "adapter" in (s.diagnosis_presenter, s.practice_presenter)
+
+
+async def test_unverified_items_shown_only_for_listed_subjects():
+    fake = FakeAdapter()
+    fake.mode = {"U": "unverified", "R": "restricted", "W": "withheld"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fake.handler)) as client:
+        off = P.AdapterItemSource(client, {"aya": ADAPTER}, cv_of)
+        other = P.AdapterItemSource(client, {"aya": ADAPTER}, cv_of, show_unverified=frozenset({"zhixing"}))
+        on = P.AdapterItemSource(client, {"aya": ADAPTER}, cv_of, show_unverified=frozenset({"aya"}))
+        before = _missing("unverified")
+        assert await off.fetch("aya", "U") is None and await other.fetch("aya", "U") is None
+        assert _missing("unverified") == before + 2
+        view = await on.fetch("aya", "U")
+        assert view is not None and view["format"] == "fill" and view["stem"]
+        assert set(view) == {"format", "stem", "rich"}          # 只有题面，不带版权状态
+        assert await on.fetch("aya", "R") is None                # 受限的题任何时候都不给看
+        before = _missing("withheld")
+        assert await on.fetch("aya", "W") is None                # 没有题干照旧没有题面，原因改记 withheld
+        assert _missing("withheld") == before + 1
+
+
+def test_missing_reason_show_unverified_does_not_release_restricted():
+    base = {"item_type": "fill_blank", "content_state": "complete", "license_state": "unverified"}
+    assert P.missing_reason(base) == "unverified" and P.missing_reason(base, True) is None
+    assert P.missing_reason({**base, "license_state": "restricted"}, True) == "restricted"
+    assert P.missing_reason({**base, "license_state": "something_new"}, True) == "unverified"
 
 
 def test_missing_reason_for_projected_items():

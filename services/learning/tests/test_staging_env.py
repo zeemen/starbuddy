@@ -105,6 +105,17 @@ def test_staging_positive():
     assert s.adapters["aya"].base_url == "http://127.0.0.1:8781"
 
 
+def test_staging_accepts_real_items():
+    """specs/aya-item-release：staging 可以给学生出内容包里的真题（合成题面照旧拒绝）；诊断另要目标节点与地图版本"""
+    real = dict(LEARNING_PRESENT_ITEM_SOURCE="adapter", LEARNING_PRACTICE_PRESENTER="adapter", LEARNING_SHOW_UNVERIFIED_SUBJECTS="aya",
+                LEARNING_KNOWLEDGE_URL="http://172.28.0.12:8790", LEARNING_KNOWLEDGE_TOKEN=KNOW_CRED)
+    s = Settings.from_env(base("staging", **real))
+    assert s.practice_presenter == "adapter" and s.show_unverified_subjects == {"aya"} and s.diagnosis_presenter is None
+    s = Settings.from_env(base("staging", **real, LEARNING_DIAGNOSIS_PRESENTER="adapter",
+                               LEARNING_DIAGNOSIS_TARGETS='{"9": ["MATH.SYN.QUAD.APPLY"]}', LEARNING_DIAGNOSIS_MAP_VERSION="0.1.0"))
+    assert s.diagnosis_presenter == "adapter" and s.diagnosis_source == "knowledge"
+
+
 @pytest.mark.parametrize("extra,msg", [
     ({"LEARNING_PRACTICE_CONFIG": "synthetic", "LEARNING_PRACTICE_TICKET_SECRET": TICKET}, "LEARNING_PRACTICE_CONFIG"),
     ({"LEARNING_PRACTICE_CONFIG": "/x.json", "LEARNING_PRACTICE_TICKET_SECRET": TICKET, "LEARNING_RETEST_CONFIG": "synthetic"},
@@ -115,6 +126,10 @@ def test_staging_positive():
     ({"LEARNING_DIAGNOSIS_SOURCE": "fixture"}, "fixture"),
     ({"LEARNING_DIAGNOSIS_PRESENTER": "synthetic", "LEARNING_DIAGNOSIS_SOURCE": "knowledge"}, "合成题面"),
     ({"LEARNING_PRACTICE_PRESENTER": "synthetic"}, "合成题面"),
+    ({"LEARNING_PRACTICE_PRESENTER": "adapter"}, "LEARNING_PRESENT_ITEM_SOURCE=adapter"),
+    ({"LEARNING_DIAGNOSIS_PRESENTER": "adapter", "LEARNING_PRESENT_ITEM_SOURCE": "adapter", "LEARNING_DIAGNOSIS_SOURCE": "fixture"}, "fixture"),
+    ({"LEARNING_DIAGNOSIS_PRESENTER": "adapter", "LEARNING_PRESENT_ITEM_SOURCE": "adapter"}, "LEARNING_KNOWLEDGE_TOKEN"),
+    ({"LEARNING_SHOW_UNVERIFIED_SUBJECTS": "aya"}, "LEARNING_PRESENT_ITEM_SOURCE=adapter"),
     ({"STARBUDDY_IMAGE_ENV": "test"}, "STARBUDDY_IMAGE_ENV"),
     ({"LEARNING_HOST": "0.0.0.0"}, "LEARNING_HOST"),
     ({"LEARNING_HOST": "8.8.8.8"}, "LEARNING_HOST"),

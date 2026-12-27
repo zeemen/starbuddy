@@ -101,7 +101,8 @@ def _problem(e: IngestError, request_id: str | None) -> JSONResponse:
 
 def _diagnosis(settings: Settings, pool, client: httpx.AsyncClient, ingest: IngestService, params: DiagnosisParams | None,
                clock=None):
-    """自适应诊断（SIE-02a）：合成题面只在 test 环境（配置层与构造函数各拦一道）；选题信息来自合成夹具或知识服务。"""
+    """自适应诊断（SIE-02a）：合成题面只在 test 环境（配置层与构造函数各拦一道）；真题（presenter = adapter）的题面只来自适配器。
+    选题信息来自合成夹具或知识服务。"""
     from .diagnosis.presenter import SyntheticPresenter
     from .diagnosis.profiles import PROFILES
     from .diagnosis.service import DiagnosisService
@@ -110,7 +111,7 @@ def _diagnosis(settings: Settings, pool, client: httpx.AsyncClient, ingest: Inge
     # 道法（specs/zhixing-diagnosis-session）：合成题面带上道法夹具（只在 test）；选题 fixture 模式用道法合成夹具，
     # knowledge 模式只在配了道法目标节点与地图版本时放行，没配的学科开始诊断回 400
     daofa = load_fixture(str(DAOFA_FIXTURE))
-    presenter = SyntheticPresenter(settings.env, extra=(daofa,))
+    presenter = SyntheticPresenter(settings.env, extra=(daofa,)) if settings.diagnosis_presenter == "synthetic" else None
     if settings.present_item_source == "adapter":
         # PLT-12：题面改经适配器 present_item（插件契约 1.1.0）。内容版本与诊断判分请求用的同一组六段（按学科取 profile）
         from .present_item import AdapterItemSource
@@ -119,7 +120,10 @@ def _diagnosis(settings: Settings, pool, client: httpx.AsyncClient, ingest: Inge
             p = PROFILES.get(subject)
             return dict(p.content_version) if p is not None else None
 
-        presenter = AdapterItemSource(client, settings.adapters, diagnosis_content_version)
+        presenter = AdapterItemSource(client, settings.adapters, diagnosis_content_version,
+                                      show_unverified=settings.show_unverified_subjects)
+    if presenter is None:
+        raise RuntimeError("诊断的真题题面必须经适配器取（LEARNING_PRESENT_ITEM_SOURCE=adapter）")
 
     def fixed(src):
         async def factory(grade):
@@ -153,12 +157,13 @@ def _diagnosis(settings: Settings, pool, client: httpx.AsyncClient, ingest: Inge
 SYNTHETIC_DB = re.compile(r"^starbuddy_(dev|test)(_[a-z0-9_]+)?$")  # 与合成种子（db/seeds/dev/*.sql）的库名核对一致
 
 
-async def _check_diagnosis_env(pool) -> None:
+async def _check_diagnosis_env(pool, synthetic_presenter: bool = True) -> None:
     """合成题面除 LEARNING_ENV=test 外再核对库名（安全审查 S6）：只能连一次性开发 / 测试库；
     诊断作答走 v1 写入路径（插件契约 1.0.0 与 learning-internal v1 都已签字）。"""
-    db = await pool.fetchval("SELECT current_database()")
-    if not SYNTHETIC_DB.fullmatch(db or ""):
-        raise RuntimeError("合成诊断题面只能连开发库或测试库（库名 starbuddy_dev* 或 starbuddy_test*）")
+    if synthetic_presenter:
+        db = await pool.fetchval("SELECT current_database()")
+        if not SYNTHETIC_DB.fullmatch(db or ""):
+            raise RuntimeError("合成诊断题面只能连开发库或测试库（库名 starbuddy_dev* 或 starbuddy_test*）")
     try:
         plugin_contract("1.0.0")
     except UnsupportedContractVersion:
@@ -192,13 +197,21 @@ PRACTICE_LOCK_POOL_SIZE = 8  # 再练作答串行锁的连接数上限：同时�
 
 def _practice(settings: Settings, cfg, pool, client: httpx.AsyncClient, ingest: IngestService, clock, lock_pool):
     from .practice import store as practice_store
-    from .practice.presenter import AdapterPracticePresenter, SyntheticPracticePresenter
+    from .practice.presenter import AdapterPracticePresenter, PracticePresenter, SubjectGrading, SyntheticPracticePresenter
     from .practice.service import PracticeService, utcnow
     from .practice.sources import KnowledgeCandidates
 
     assert settings.practice_ticket_secret is not None
-    presenter = SyntheticPracticePresenter(settings.env) if settings.practice_presenter == "synthetic" else None
-    if presenter is not None and settings.present_item_source == "adapter":
+    # 判分登记：合成夹具（逐题，只在 test）或真题的按学科登记（specs/aya-item-release）
+    presenter: PracticePresenter | None = None
+    registry: SyntheticPracticePresenter | SubjectGrading | None = None
+    if settings.practice_presenter == "synthetic":
+        presenter = registry = SyntheticPracticePresenter(settings.env)
+    elif settings.practice_presenter == "adapter":
+        registry = SubjectGrading()
+        if settings.present_item_source != "adapter":  # 真题没有合成题面可退（配置层已拦一道）
+            raise RuntimeError("再练的真题题面必须经适配器取（LEARNING_PRESENT_ITEM_SOURCE=adapter）")
+    if registry is not None and settings.present_item_source == "adapter":
         # PLT-12：题面改经适配器 present_item（插件契约 1.1.0）；内容版本取题目登记的六段（与再练判分请求同一来源）
         from .present_item import AdapterItemSource
 
@@ -206,7 +219,8 @@ def _practice(settings: Settings, cfg, pool, client: httpx.AsyncClient, ingest: 
             async with practice_store.tx(pool) as conn:
                 return await practice_store.content_version(conn, subject, item_id)
 
-        presenter = AdapterPracticePresenter(AdapterItemSource(client, settings.adapters, practice_content_version), presenter)
+        presenter = AdapterPracticePresenter(AdapterItemSource(client, settings.adapters, practice_content_version,
+                                                               show_unverified=settings.show_unverified_subjects), registry)
     knowledge = (KnowledgeCandidates(client, settings.knowledge.base_url, settings.knowledge.credential)
                  if settings.knowledge is not None else None)
     return PracticeService(pool=pool, ingest=ingest, client=client, cfg=cfg, adapters=dict(settings.adapters),
@@ -238,7 +252,7 @@ def create_app(
         # 注入了业务池但开了调用记录落库、没注入调用记录池时，下面会按 LEARNING_DATABASE_URL 自建调用记录池，同样先核对（审查建议）
         check_db_tls(settings.database_url, settings.env, "LEARNING_DATABASE_URL")
     if settings.present_item_source == "adapter":
-        # PLT-12：题面经适配器 present_item 只在候选契约 1.1.0 打开时可用（配置层已拦一道；这里在建任何连接之前再拦一道）
+        # PLT-12：题面经适配器 present_item 要共享库放行插件契约 1.1.0（在建任何连接之前核对）
         from .present_item import require_candidate
 
         require_candidate()
@@ -333,9 +347,9 @@ def create_app(
         state["service"] = IngestService(settings, p, client, mastery=engine, processing=state["processing"],
                                          inference_level=inference_level)
         state["plan"] = (p, client)
-        if settings.diagnosis_presenter == "synthetic":
+        if settings.diagnosis_presenter is not None:
             try:
-                await _check_diagnosis_env(p)
+                await _check_diagnosis_env(p, settings.diagnosis_presenter == "synthetic")
             except RuntimeError:
                 await client.aclose()
                 if own_pool:
