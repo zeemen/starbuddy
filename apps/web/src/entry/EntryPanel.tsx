@@ -3,12 +3,12 @@
 //   - route：一句交接句 + 去这一科（要提示去再练页，好好学去科目页；按科目跳，知识点暂不用）；
 //   - choose：一句一问的选择卡，四个选项：要提示、好好学（都是链接）、先不弄（关掉，不记任何东西）、
 //     想找人说说（specs/diandian-entry-talk：马上显示转介话术，同时留一条转介记录；记不进去学生也看不出差别）；
-//   - referral：登记表里的转介话术；back_to_study：一句引回学习；close：直接关掉。
+//   - referral：登记表里的转介话术，下面一行小字说明会留记录（specs/referral-student-notice）；back_to_study：一句引回学习；close：直接关掉。
 // 点点不答题：面板只显示固定文案，不显示学习服务、模型返回的任何文字（BFF 也只回编码）。
 // 学生打的原文只在组件内存里：不进地址栏、不写浏览器存储；关掉面板即清空。选择不记偏好、不改下次默认。
 // 文案全部在 src/shell/copy.ts（DIANDIAN_ENTRY、DIANDIAN_ENTRY_ERROR；转介话术用登记表原文）。
 import { useRef, useState, type FormEvent } from 'react';
-import { DIANDIAN_ENTRY as C, DIANDIAN_ENTRY_ERROR as E, DIANDIAN_REFERRAL, SUBJECT_LABEL } from '../shell/copy.ts';
+import { DIANDIAN_ENTRY as C, DIANDIAN_ENTRY_ERROR as E, DIANDIAN_REFERRAL, REFERRAL_NOTICE, SUBJECT_LABEL } from '../shell/copy.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';
 import { entryIntentAction, entryReferralAction, type EntryOutcome } from './actions.ts';
 import { MAX_TEXT_CHARS, targets, textOk } from './view.ts';
@@ -74,7 +74,9 @@ export function EntryPanel({ csrf, student }: { csrf: string; student: string })
 }
 
 function Reply({ state, student, close, talk }: { state: EntryOutcome; student: string; close: () => void; talk: () => void }) {
-  const talkButton = <button type="button" data-testid="diandian-entry-talk" onClick={talk}>{C.talk}</button>;
+  // 点之前就要看得到会留记录：小字紧跟在按钮下面，读屏时随按钮一起读出
+  const talkButton = <button type="button" data-testid="diandian-entry-talk" aria-describedby="diandian-entry-talk-notice" onClick={talk}>{C.talk}</button>;
+  const talkNotice = <p id="diandian-entry-talk-notice" className="referral-notice" data-testid="diandian-entry-talk-notice">{REFERRAL_NOTICE.before}</p>;
   if (state.kind === 'error') {
     return (
       <>
@@ -83,7 +85,7 @@ function Reply({ state, student, close, talk }: { state: EntryOutcome; student: 
           {state.error === 'no_subjects' ? <> <a href={`/s/${student}/learn`} data-testid="diandian-entry-pick">{C.pickSubject}</a></> : null}
         </p>
         {/* 休息时间、没开科目、问得太快时出不了选择卡：这一项单独给 */}
-        {state.error === 'not_found' ? null : <p>{talkButton}</p>}
+        {state.error === 'not_found' ? null : <><p>{talkButton}</p>{talkNotice}</>}
       </>
     );
   }
@@ -107,10 +109,16 @@ function Reply({ state, student, close, talk }: { state: EntryOutcome; student: 
             <li><button type="button" data-testid="diandian-entry-later" onClick={close}>{C.later}</button></li>
             <li>{talkButton}</li>
           </ul>
+          {talkNotice}
         </div>
       );
     case 'referral':
-      return <p data-testid="diandian-entry-referral">{DIANDIAN_REFERRAL}</p>;
+      return (
+        <>
+          <p data-testid="diandian-entry-referral">{DIANDIAN_REFERRAL}</p>
+          <p className="referral-notice" data-testid="diandian-entry-referral-notice">{REFERRAL_NOTICE.after}</p>
+        </>
+      );
     case 'back_to_study':
       return <p data-testid="diandian-entry-back">{C.back_to_study}</p>;
     default:

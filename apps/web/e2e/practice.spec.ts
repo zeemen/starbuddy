@@ -11,7 +11,7 @@
 // 视觉回归（@visual，只由 make web-visual 运行）：列表与作答页各一张，基线在 __screenshots__/practice.spec.ts/（首次提交要有视觉负责人签字）。
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ALL_SHELL_COPY, PRACTICE, PRACTICE_CHAT, PRACTICE_CHAT_ERROR, PRACTICE_ERROR, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_SOURCE, PRACTICE_VERDICT, PROCESS_STATUS } from '../src/shell/copy.ts';
+import { ALL_SHELL_COPY, PRACTICE, PRACTICE_CHAT, PRACTICE_CHAT_ERROR, PRACTICE_ERROR, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_SOURCE, PRACTICE_VERDICT, PROCESS_STATUS, REFERRAL_NOTICE } from '../src/shell/copy.ts';
 import { expectNoDomLeak } from './dom-leak.ts';
 import { checkHeaders, checkHtml } from './headers-check.ts';
 import { targets } from './crawl-pages.ts';
@@ -288,6 +288,13 @@ test('讲题对话（specs/t5-tutoring 第三节）：看完提示才有；一�
   await send.click();
   await expect(said).toHaveCount(4);
   await expect(chat.locator('[data-value="chat-remaining"]')).toHaveText('6');
+  // 转介：话术下面说明会留记录；别的回话没有这行
+  await expect(page.getByTestId('practice-chat-referral-notice')).toHaveCount(0);
+  await input.fill('（合成）SYN-FEEL');
+  await send.click();
+  await expect(said.nth(4)).toContainText('【合成转介】去找你信任的大人。');
+  await expect(said.nth(4).getByTestId('practice-chat-referral-notice')).toHaveText(REFERRAL_NOTICE.after);
+  await expect(page.getByTestId('practice-chat-referral-notice')).toHaveCount(1);
   await onlyCopy(page);
   await axe(page);
 });

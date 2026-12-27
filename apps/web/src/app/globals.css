@@ -220,6 +220,7 @@ a { color: inherit; }
 .diandian-entry form { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
 .diandian-entry textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .diandian-entry button, .diandian-entry a { min-height: 44px; display: inline-flex; align-items: center; }
+.referral-notice { color: var(--muted); font-size: 0.875rem; margin: 4px 0 8px; }
 .diandian-entry-options { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .diandian-qa { padding-bottom: 8px; }
 .diandian-qa-buttons { display: flex; flex-wrap: wrap; gap: 8px; }

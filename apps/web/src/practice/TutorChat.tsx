@@ -3,15 +3,16 @@
 //   - 老师的话经阿鸦适配器检查过才到这里，这里只把 $…$ 之间按公式排版；双方的话都放在 data-item-text 里；
 //   - 票据与历史（BFF 封装的不透明串）只在组件内存；不写浏览器存储，刷新就没了；
 //   - 没收到回话时锁住这句话，原样再发：BFF 找回同一笔预留，不重复扣时长；
-//   - 标题下面一直写着这是 AI（规格第 7 条）。
+//   - 标题下面一直写着这是 AI（规格第 7 条）；
+//   - 回的是转介话术时，下面加一行小字说明会留记录（specs/referral-student-notice），不算老师说的话。
 import { useId, useState, type FormEvent } from 'react';
-import { PRACTICE_CHAT as C, PRACTICE_CHAT_ERROR } from '../shell/copy.ts';
+import { PRACTICE_CHAT as C, PRACTICE_CHAT_ERROR, REFERRAL_NOTICE } from '../shell/copy.ts';
 import { RichRuns } from '../shell/RichItem.tsx';
 import type { RichInline } from '../lib/rich-item.ts';
 import { chatPracticeAction } from './actions.ts';
 import { MAX_CHAT_MESSAGE, stopsItem, type ChatError, type UiError } from './view.ts';
 
-interface Round { said: string; reply: RichInline[] }
+interface Round { said: string; reply: RichInline[]; referral: boolean }
 
 export function TutorChat({ csrf, student, subject, ticket, submitted, disabled, onStop }: {
   csrf: string; student: string; subject: string; ticket: string; submitted: boolean; disabled: boolean;
@@ -37,7 +38,7 @@ export function TutorChat({ csrf, student, subject, ticket, submitted, disabled,
     try {
       const r = await chatPracticeAction(csrf, student, subject, ticket, said, history);
       if (r.kind === 'chat') {
-        setRounds((x) => [...x, { said, reply: r.chat.runs }]);
+        setRounds((x) => [...x, { said, reply: r.chat.runs, referral: r.chat.status === 'referral' }]);
         setHistory(r.chat.history);
         setRemaining(r.chat.remaining);
         setText('');
@@ -66,6 +67,7 @@ export function TutorChat({ csrf, student, subject, ticket, submitted, disabled,
           <li key={i}>
             <p><strong>{C.me}</strong>{' '}<span data-item-text="chat">{r.said}</span></p>
             <p><strong>{C.tutor}</strong>{' '}<span data-item-text="chat"><RichRuns runs={r.reply} /></span></p>
+            {r.referral ? <p className="referral-notice" data-testid="practice-chat-referral-notice">{REFERRAL_NOTICE.after}</p> : null}
           </li>
         ))}
       </ol>

@@ -10,7 +10,7 @@
 //   - 页面上没有知识点编码与 BFF 之外的字段；原文不进地址栏与浏览器存储；浏览器只请求本前端；axe 无违规。
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { DIANDIAN_ENTRY as C, DIANDIAN_REFERRAL, SUBJECT_LABEL } from '../src/shell/copy.ts';
+import { DIANDIAN_ENTRY as C, DIANDIAN_REFERRAL, REFERRAL_NOTICE, SUBJECT_LABEL } from '../src/shell/copy.ts';
 import { fakeLearningRequests, loginStudent, PRACTICE_BASE } from './session.ts';
 
 const P1 = '59000000-0000-4000-8000-0000000000c1';
@@ -79,6 +79,8 @@ test('先不弄：选择卡一句一问、四个选项；点“先不弄”面�
   await expect(page.getByTestId('diandian-entry-subject')).toHaveText(SUBJECT_LABEL['math']!);
   await expect(page.getByTestId('diandian-entry-hint')).toHaveAttribute('href', `${LEARN}/math/practice`);
   await expect(page.getByTestId('diandian-entry-learn')).toHaveAttribute('href', `${LEARN}/math`);
+  await expect(page.getByTestId('diandian-entry-talk'), '点之前就说明会留记录').toHaveAccessibleDescription(REFERRAL_NOTICE.before);
+  await expect(page.getByTestId('diandian-entry-talk-notice')).toBeVisible();
   await noLeak(page, text);
   await axe(page);
   await page.getByTestId('diandian-entry-later').click();
@@ -94,6 +96,7 @@ test('不是题目：闲聊引回学习；情绪信号说登记表里的转介�
   await page.getByTestId('diandian-entry-again').click();
   await ask(page, 'E2E-FEEL 合成的情绪信号');
   await expect(page.getByTestId('diandian-entry-referral')).toHaveText(DIANDIAN_REFERRAL);
+  await expect(page.getByTestId('diandian-entry-referral-notice')).toHaveText(REFERRAL_NOTICE.after);
   await expect(page.getByTestId('diandian-entry-go')).toHaveCount(0);
 });
 
@@ -102,6 +105,7 @@ test('想找人说说：点一下就是登记表里的转介话术，留记录�
   const n = fakeLearningRequests();
   await page.getByTestId('diandian-entry-talk').click();
   await expect(page.getByTestId('diandian-entry-referral')).toHaveText(DIANDIAN_REFERRAL);
+  await expect(page.getByTestId('diandian-entry-referral-notice')).toHaveText(REFERRAL_NOTICE.after);
   await expect.poll(() => fakeLearningRequests()).toBe(n + 1);
   await axe(page);
   await page.getByTestId('diandian-entry-again').click();
@@ -111,6 +115,7 @@ test('想找人说说：点一下就是登记表里的转介话术，留记录�
   await page.context().setOffline(true);
   await page.getByTestId('diandian-entry-talk').click();
   await expect(page.getByTestId('diandian-entry-referral')).toHaveText(DIANDIAN_REFERRAL);
+  await expect(page.getByTestId('diandian-entry-referral-notice')).toHaveText(REFERRAL_NOTICE.after);
   await page.context().setOffline(false);
 });
 
@@ -119,10 +124,12 @@ test('休息时间：带题来问被挡住，提示旁边仍有“不是题目�
   await page.goto(`/s/${P2}/today`);
   await ask(page, 'E2E-CHOOSE 合成题');
   await expect(page.getByTestId('diandian-entry-error')).toHaveAttribute('data-error', 'curfew');
+  await expect(page.getByTestId('diandian-entry-talk-notice')).toHaveText(REFERRAL_NOTICE.before);
   await axe(page);
   const n = fakeLearningRequests();
   await page.getByTestId('diandian-entry-talk').click();
   await expect(page.getByTestId('diandian-entry-referral')).toHaveText(DIANDIAN_REFERRAL);
+  await expect(page.getByTestId('diandian-entry-referral-notice')).toHaveText(REFERRAL_NOTICE.after);
   await expect.poll(() => fakeLearningRequests()).toBeGreaterThan(n);
 });
 

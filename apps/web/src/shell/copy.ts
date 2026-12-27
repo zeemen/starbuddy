@@ -854,7 +854,16 @@ export const DIANDIAN_ENTRY_ERROR = {
 } as const;
 /** 点点的转介话术：登记表原文（备考搭子 V1.0 §4.9，点点 V1.2 第一章原样继承），只在决定为 referral 时出现 */
 export const DIANDIAN_REFERRAL = '这个我可能帮不了你，但这事儿值得找信得过的人聊聊——学校心理老师、班主任，或者家里人。要不我们先回到刚才那道题？';
-export const ALL_DIANDIAN_ENTRY_COPY: string[] = [...Object.values(DIANDIAN_ENTRY), ...Object.values(DIANDIAN_ENTRY_ERROR)];
+/**
+ * 告诉学生转介会留记录（specs/referral-student-notice；面向学生，改动必停）。点点入口与讲题对话共用。这是平台说明，不是点点或老师说的话。
+ * before：点“不是题目，想找人说说”之前就看得到；after：转介话术下面，系统自己判断出来的也显示。
+ * 说的都要属实：记录里没有学生写的话（迁移 0095）；领取的人能查看监护人手机号（迁移 0096）。实现变了，这两句要跟着改。
+ */
+export const REFERRAL_NOTICE = {
+  before: '点了会留一条记录：负责的老师能看到你点过，看不到你写了什么；需要时可能会联系你家里。',
+  after: '这会留一条记录：负责的老师能看到有这件事，看不到你写了什么；需要时可能会联系你家里。',
+} as const;
+export const ALL_DIANDIAN_ENTRY_COPY: string[] = [...Object.values(DIANDIAN_ENTRY), ...Object.values(DIANDIAN_ENTRY_ERROR), ...Object.values(REFERRAL_NOTICE)];
 
 /**
  * 点点按钮式问答（specs/t5-tutoring 第四节，前端开关 STARBUDDY_DIANDIAN_QA，默认关；点点规格书 4.15 第 7 条）。面向学生的话属人设话术，改动必停、跑人设回归。
