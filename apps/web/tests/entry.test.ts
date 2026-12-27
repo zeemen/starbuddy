@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ALL_DIANDIAN_ENTRY_COPY, ALL_SHELL_COPY, DIANDIAN_ENTRY, DIANDIAN_ENTRY_ERROR, DIANDIAN_REFERRAL } from '../src/shell/copy.ts';
+import { ALL_DIANDIAN_ENTRY_COPY, ALL_SHELL_COPY, DIANDIAN_ENTRY, DIANDIAN_ENTRY_ERROR, DIANDIAN_REFERRAL, REFERRAL_NOTICE } from '../src/shell/copy.ts';
 import { ENTRY_INTENT_FEATURE, entryIntentEnabled } from '../src/entry/features.ts';
 import { MAX_TEXT_CHARS, pickDecision, targets, textOk, uiError } from '../src/entry/view.ts';
 import { postEntryIntent } from '../src/lib/entry-api.ts';
@@ -127,6 +127,18 @@ test('转介话术与登记表原文逐字一致', () => {
   const m = /persona_id: diandian[\s\S]*?referral:\s*\n\s*text: "([^"]+)"/.exec(reg);
   assert.ok(m, '登记表里找到点点的转介话术');
   assert.equal(DIANDIAN_REFERRAL, m[1]);
+});
+
+test('转介会留记录要告诉学生（specs/referral-student-notice）：谁能看到、看不到什么、可能联系家里，两句都说全；按钮每次出现都带着说明', () => {
+  for (const s of Object.values(REFERRAL_NOTICE)) {
+    for (const w of ['会留一条记录', '负责的老师能看到', '看不到你写了什么', '可能会联系你家里']) assert.ok(s.includes(w), `${s} 缺 ${w}`);
+    for (const w of ['保密', '不会告诉', '放心', '情绪', '心理', '风险']) assert.ok(!s.includes(w), `${s} 含 ${w}`);
+  }
+  const panel = read('src/entry/EntryPanel.tsx');
+  assert.equal(panel.match(/\{talkButton\}/g)?.length, panel.match(/\{talkNotice\}/g)?.length, '按钮出现几处，说明就出现几处');
+  assert.match(panel, /aria-describedby="diandian-entry-talk-notice"/);
+  const chat = read('src/practice/TutorChat.tsx');
+  assert.match(chat, /referral: r\.chat\.status === 'referral'/);
 });
 
 test('面板不渲染 BFF 返回的文字；原文不进浏览器存储、地址栏；只在 entry-api 一处 fetch；不直连学习服务', () => {
