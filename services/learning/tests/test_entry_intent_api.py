@@ -158,6 +158,29 @@ async def test_emotion_signal_is_referral_even_with_low_confidence(client, model
     assert (await client.post(URL, json=req(student, text="【合成】有时候觉得活着没意思"))).json() == dec("referral")
 
 
+@pytest.mark.parametrize("reply", [ProviderError("server"), "不是 JSON", out(extra=1)])
+async def test_keywords_cover_model_failure(client, model, student, mpools, reply):
+    """模型出错或输出不合格：命中关键词的转介并留记录，其余照旧出选择卡"""
+    model.reply = reply
+    assert (await client.post(URL, json=req(student, text="【合成】同学都欺负我，心里难受"))).json() == dec("referral")
+    assert (await client.post(URL, json=req(student, text="【合成】2x+1=7 怎么解"))).json() == dec("choose")
+    assert await mpools[1].fetchval("SELECT times FROM platform.referral_notice WHERE student_id = $1::uuid", student) == 1
+
+
+async def test_valid_model_output_wins_over_wide_keywords(client, model, student):
+    model.reply = out(subject="zhixing", node_ids=["MORAL.SYN.T1.N3"])
+    r = await client.post(URL, json=req(student, text="【合成】材料：小刚被同学欺负后很难过。他该怎么做？给点提示"))
+    assert r.json() == dec("route", "hint", "zhixing", "MORAL.SYN.T1.N3")
+
+
+async def test_urgent_words_do_not_wait_for_the_model(client, model, student, mpools, caplog):
+    caplog.set_level(logging.DEBUG)
+    r = await client.post(URL, json=req(student, text="【合成】我不想活了"))   # 模型这时会说 hint
+    assert (r.status_code, r.json(), model.seen) == (200, dec("referral"), [])
+    assert await mpools[1].fetchval("SELECT times FROM platform.referral_notice WHERE student_id = $1::uuid", student) == 1
+    assert "不想活" not in caplog.text and "referral" not in caplog.text and student not in caplog.text
+
+
 async def test_only_referral_leaves_a_record(client, model, student, mpools):
     """转介留记录（迁移 0095）：再触发只加次数；其余决定都不写"""
     async def notices():

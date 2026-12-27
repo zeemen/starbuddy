@@ -26,6 +26,7 @@ from ..diagnosis.api import _body, _keys
 from ..errors import IngestError
 from ..lesson.service import UUID_RE
 from ..store import learning_tx
+from . import signals
 from .intent_prompt import MAX_CATALOG, MAX_TEXT_CHARS, CatalogNode, IntentResult, classify
 
 log = logging.getLogger("starbuddy.learning.entry")
@@ -37,6 +38,7 @@ CONFIDENCE_THRESHOLD = 0.8
 # 等模型的时间上限：学生在等，超过就出选择卡（路由表 T1 的单次超时是 20 秒）
 DEADLINE_MS = 10_000
 NODE_NAME_MAX = 64
+REFERRAL_DECISION = {"decision": "referral", "intent": None, "subject": None, "node_id": None}
 DECISIONS = ("route", "choose", "close", "referral", "back_to_study")
 
 CATALOG_SQL = """
@@ -59,9 +61,10 @@ async def load_catalog(pool: Any, subjects: list[str]) -> tuple[CatalogNode, ...
     return tuple(CatalogNode(r["node_id"], r["subject"], (r["name"] or "")[:NODE_NAME_MAX]) for r in rows)
 
 
-def decide(r: IntentResult, threshold: float = CONFIDENCE_THRESHOLD) -> dict[str, Any]:
+def decide(r: IntentResult, text: str = "", threshold: float = CONFIDENCE_THRESHOLD) -> dict[str, Any]:
     """规格第二节第 2、3 条与第三节第 4 条：
     - 情绪信号（合格输出里 other / emotion）不看置信度，一律转介：选择卡上没有这一项，低置信度也不能把它丢掉；
+    - 模型不可用或输出不合格时查一遍关键词（entry/signals.py），命中也转介；模型给了合格结果就以模型为准；
     - 置信度够：later 关掉；other（闲聊、问平台）一句引回学习；hint / learn 有科目与知识点才直接路由；
     - 其余（拿不准、输出不合格、路由失败、没有知识点）出选择卡。选择卡带上模型给的科目与第一个知识点（有才带），
       学生选了“要提示 / 好好学”而没有科目或知识点时，前端引到科目选择（2026-12-07 用户确认）。"""
@@ -69,6 +72,8 @@ def decide(r: IntentResult, threshold: float = CONFIDENCE_THRESHOLD) -> dict[str
         return {"decision": decision, "intent": intent, "subject": subject, "node_id": node}
 
     if r.valid and r.intent == "other" and r.other_kind == "emotion":
+        return out("referral")
+    if not r.valid and signals.fallback(text):
         return out("referral")
     sure = r.valid and r.confidence >= threshold
     if sure and r.intent == "later":
@@ -129,6 +134,9 @@ def register(app: FastAPI, authorized: Callable[[Request], bool], state: dict, *
                 raise IngestError(501, "ENTRY_UNAVAILABLE", "entry intent is not enabled on this service")
             student, subjects, text = _check(b)
             await allowed(student)
+            if signals.urgent(text):   # 最明确的话不等模型：模型慢或出错时学生也马上看到转介话术
+                await referral.record(state.get("pool"), student, referral.ENTRY)
+                return REFERRAL_DECISION
             catalog = await load_catalog(state.get("pool"), subjects)
             router = state.get("router")
             if router is None:   # 开着却没有路由（只在测试注入时可能）：按拿不准出选择卡
@@ -136,7 +144,7 @@ def register(app: FastAPI, authorized: Callable[[Request], bool], state: dict, *
             else:
                 result = await classify(router, text, {s: SUBJECT_NAMES[s] for s in subjects}, catalog,
                                         usage_id=str(uuid.uuid4()), idempotency_key=str(uuid.uuid4()), deadline_ms=DEADLINE_MS)
-            out = decide(result)
+            out = decide(result, text)
             if out["decision"] == "referral":
                 await referral.record(state.get("pool"), student, referral.ENTRY)   # 只记触发过，不带原文与意图；记不进去也照样返回
             return out
