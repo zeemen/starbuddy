@@ -3,6 +3,7 @@
 # 删除进行中开始的学生与家长写入不复活、删除完成后家长侧入口与周报一律被拒（规格 lessons 缺口 1–3）；
 # S8 是 PR 2b（0068 代号）：拿着旧代号的并发提交被拒。
 # S9 是 PR 3a（0069 逐条删除）：删除进行中拿着旧代号的写入被拒，删掉的值不复活。
+# S10 是 0098（转介记录保留期，specs/referral-retention）：清理时学生正好又触发，这条不被删。
 # 全部合成数据（CLAUDE.md 规则 8）。删除竞态会真的删掉学生，所以不用共享夹具 S1，另建一户：家长 gR，学生 R1（被删除）、R2（异议）。
 # 不靠固定睡眠排先后（与 run.sh 场景 3b 同一写法）：会话 A 写入后不提交，在事务里等到会话 B 因锁进入等待
 # （pg_stat_activity 的 wait_event_type = 'Lock'）或 B 已经提交，才提交；B 在 A 进入等待循环之后才开始。
@@ -262,3 +263,29 @@ grep -q 'STALE_GENERATION' "$WORK/sr_db.err" || sr_fail "删除竞态：写入�
              FROM insight.self_report WHERE student_id = '$SR_S2' AND field_id = 'middle.g6.stated_interests'")" = "1:2:墓碑" ] \
   || sr_fail "删除竞态：最后的状态不对，应只剩一条代号 2 的墓碑"
 echo "ok - 并发：删除与拿着同一代号的写入同时到，写入等锁后读到墓碑代号被拒，删掉的值不复活" >> "$OUT"
+
+# ---------- 场景 S10（0098）：清理只触发 1 次的转介记录时，学生正好又触发，这条不能被删 ----------
+# 会话 A：R2 一条 100 天前、只触发 1 次的记录，A 再记一次（变成 2 次）后不提交，等到会话 B 因锁等待或已经提交；会话 B：定时任务清理。
+# 清理查出要删的行时加锁并跳过正被改的行，所以 B 不等锁、不删它；最后这条还在，次数为 2。
+# 去掉加锁时 B 按旧快照选中它，等 A 提交后照样删掉（变异“转介：单次清理不加锁”）
+psql_run >/dev/null <<SQL || sr_fail "转介清理竞态夹具"
+INSERT INTO platform.referral_notice (id, student_id, source, first_at, last_at)
+VALUES ('e5ace000-0000-4000-8000-000000000061', '$SR_S2', 'entry', now() - interval '100 days', now() - interval '100 days');
+CREATE TABLE public.sr_ref_b_done (done boolean);  -- 会话 B 提交的标记；先建好表，A 的等待循环在一个事务里看不到别人新建的表
+SQL
+printf '%s\n' "SET application_name = 'sr_ref_a'; BEGIN; SET ROLE starbuddy_learning;
+  SELECT platform.record_referral('$SR_S2', 'entry') \\g /dev/null
+  RESET ROLE;
+  $(sr_wait sr_ref_b "EXISTS (SELECT 1 FROM public.sr_ref_b_done)")
+  COMMIT;" | psql_run >/dev/null 2>"$WORK/sr_ra.err" &
+SR_PID=$!
+sr_until_looping sr_ref_a "$SR_PID" || { wait; sr_fail "转介清理竞态：会话 A 没有进入等待循环：$(cat "$WORK/sr_ra.err")"; }
+printf '%s\n' "SET application_name = 'sr_ref_b'; BEGIN; SET ROLE starbuddy_scheduler;
+  SELECT platform.retention_purge_referral_notice(now(), 10) \\g /dev/null
+  RESET ROLE; INSERT INTO public.sr_ref_b_done VALUES (true); COMMIT;" | psql_run >/dev/null 2>"$WORK/sr_rb.err" \
+  || { wait || true; sr_fail "转介清理竞态：清理失败：$(cat "$WORK/sr_rb.err")"; }
+wait "$SR_PID" || sr_fail "转介清理竞态：再次触发失败：$(cat "$WORK/sr_ra.err")"
+sr_q "DROP TABLE public.sr_ref_b_done" >/dev/null
+[ "$(sr_q "SELECT string_agg(times::text, ',') FROM platform.referral_notice WHERE student_id = '$SR_S2' AND source = 'entry' AND resolved_at IS NULL")" = "2" ] \
+  || sr_fail "转介清理竞态：清理删掉了正好又触发的转介记录，或次数不对"
+echo "ok - 并发：清理转介记录时学生正好又触发，这条不被删，次数加到 2" >> "$OUT"
