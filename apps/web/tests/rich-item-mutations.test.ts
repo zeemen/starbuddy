@@ -39,6 +39,7 @@ function checks(m: Mod): Record<string, boolean> {
     正好8000字可以: m.pickRich(full(8000), []) !== null,
     超过8000字拒绝: m.pickRich(full(8001), []) === null,
     公式排版: m.latexToText('\\frac{1}{2}') === '(1)/(2)' && m.latexToText('x^2') === 'x²',
+    提示里的角度排成度: ['$90^\\circ$', '$90^{\\circ}$'].every((t) => m.mathRuns(t).every((r) => r.type === 'math' && m.latexToText(r.latex) === '90°')),
     答案类字段名在表里: ['answer_key', 'is_correct', 'correct_options', 'scoring_points', 'rubric_version'].every((f) => m.ANSWER_FIELD_NAMES.includes(f)),
   };
 }
@@ -56,6 +57,7 @@ const MUTATIONS: [name: string, from: string, to: string][] = [
   ['选项键不核对', " || o['key'] !== optionKeys[i]) return null;", ') return null;'],
   ['不限总字数', 'return optionKeys.length === 0 && totalChars(stem, []) <= MAX_TOTAL_CHARS ? { stem } : null;', 'return optionKeys.length === 0 ? { stem } : null;'],
   ['总字数上限放宽', 'export const MAX_TOTAL_CHARS = 8000;', 'export const MAX_TOTAL_CHARS = 9000;'],
+  ['提示里的 ^\\circ 不换成 °', "'°').replace(/\\\\!/g, '')", "'^\\\\circ').replace(/\\\\!/g, '')"],
   ['答案类字段名表漏掉 is_correct', "'answer_key', 'correct_answer', 'correct_options', 'is_correct',", "'answer_key', 'correct_answer', 'correct_options',"],
 ];
 
