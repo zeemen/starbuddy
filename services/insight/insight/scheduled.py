@@ -17,7 +17,7 @@ PLT-23 数据维护（specs/plt23-data-maintenance，迁移 0062、0063）补了
   之后读 platform.partition_horizon，任何一张表已建到的最后一个月不足“当月 + 3 个月”就退出码 1（告警；正常情况下续建后是当月 + 6）；
 - 保留期清理（五个 retention_purge_* 函数，只授 starbuddy_scheduler）：写入幂等 30 天、验证码过期后 1 天、会话失效后 30 天、
   限流计数 2 天、行为事件 180 天（保留期写在库函数里，这里不另设）；每张表小批量循环、一批不满即停，同上。
-  之后加入同一循环的：0070 洞察服务幂等记录、0081 导出包暂存（都是过期即删）、0097 转介记录（跟进完 180 天后）。
+  之后加入同一循环的：0070 洞察服务幂等记录、0081 导出包暂存（都是过期即删）、0097 转介记录（跟进完 180 天后；0098 起，只触发 1 次没人领取的 90 天后）。
 命令行（services/scheduler 按时间表以子进程调用；也可手动，只连本机数据库）：
 
   SCHEDULER_ENV=dev SCHEDULER_DATABASE_URL=postgresql://...@localhost/... python -m insight.scheduled freeze
@@ -165,7 +165,7 @@ MIN_MONTHS_AHEAD = 3                             # 续建之后，任何一张�
 PARTITIONED = ("attempt", "evidence_event", "model_call_log", "usage_ledger")
 # 表 → 库函数（保留期写在库函数里：写入幂等 30 天、验证码过期后 1 天、会话失效后 30 天、限流计数 2 天、行为事件 180 天；
 # 0070 洞察服务幂等记录：过期（24 小时有效期）即删；0081 导出包暂存：过期（最长 1 小时）即删；
-# 0097 转介记录：跟进完 180 天后，没跟进完的不删）
+# 0097 转介记录：跟进完 180 天后；0098 起，只触发 1 次、没人领取的 90 天后；其余没跟进完的不删）
 RETENTION_FUNCS = {
     "ingest_request": "platform.retention_purge_ingest_request",
     "auth_otp_challenge": "platform.retention_purge_auth_otp",

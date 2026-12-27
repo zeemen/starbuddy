@@ -2195,10 +2195,15 @@ M+=(
   ["转介：给停用监护人的手机号"]="$(afr 'platform.referral_contact(uuid)' "' AND a.status = ''active'''" "''")"
   ["转介：BFF 可看手机号"]="GRANT EXECUTE ON FUNCTION platform.referral_contact(uuid) TO starbuddy_bff;"
   ["转介：审核台可直接读联系方式"]="GRANT SELECT ON platform.account_contact TO starbuddy_review;"
-  # 保留期清理（0097，specs/referral-retention）：由 79zzm 发现
+  # 保留期清理（0097、0098，specs/referral-retention）：由 79zzm 发现
   ["转介：保留期清理提前删"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "'180 days'" "'30 days'")"
   ["转介：保留期清理删没跟进完的"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "'WHERE x.resolved_at <'" "'WHERE coalesce(x.resolved_at, x.first_at) <'")"
   ["转介：保留期清理不分批"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "' LIMIT p_batch'" "''")"
+  ["转介：单次记录提前删"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "'90 days'" "'30 days'")"
+  ["转介：单次清理删够两次的"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "' AND x.times = 1'" "''")"
+  ["转介：单次清理删有人领取的"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "' AND x.taken_by IS NULL'" "''")"
+  ["转介：单次清理不看另一个入口"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "'o.id <> x.id'" "'false'")"
+  ["转介：单次清理不加锁"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "' FOR UPDATE OF x SKIP LOCKED'" "''")"  # 由 race_sie.sh 的场景 S10 发现
   ["转介：保留期清理不核时钟"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "'PERFORM platform.retention_args_ok(p_now, p_batch);'" "''")"
 )
 
