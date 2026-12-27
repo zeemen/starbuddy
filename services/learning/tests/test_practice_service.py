@@ -196,6 +196,7 @@ class Fakes:
         self.grade_mode = "ok"             # ok / bad（返回非 JSON：判分失败，幂等表记 failed）
         self.grade_delay = 0.0             # 判分延时（秒）：并发用例用
         self.present_mode = "complete"     # PLT-12 present_item：complete / withheld
+        self.present_license = "original"  # present_item 报的版权状态
         self.present_requests: list[dict] = []
         self.diagnose_requests: list[dict] = []
         self.hint_mode = "ladder"           # T5 再练提示（teach）：见 teach()
@@ -260,7 +261,7 @@ class Fakes:
         it = SYN_PRACTICE[item_id]
         kind = {"fill": "fill_blank", "single": "single_choice", "multi": "multi_choice"}[it["format"]]
         result: dict = {"item_ref": body["item_ref"], "item_version": "syn-practice@0.0.1", "item_type": kind,
-                        "license_state": "original"}
+                        "license_state": self.present_license}
         if self.present_mode == "withheld":
             result["content_state"] = "withheld"
         else:
@@ -1230,6 +1231,55 @@ async def test_switch_on_choice_item_and_withheld(api_with, student):
     e = await due_entry(off, student, N2)
     r = await off.next(student, e["entry_id"])
     assert r.status_code == 501 and r.json()["code"] == "PRESENTER_UNAVAILABLE"
+
+
+# ---------- 真题（specs/aya-item-release）：LEARNING_PRACTICE_PRESENTER=adapter ----------
+async def test_real_presenter_serves_unverified_items_only_when_released(api_with, student):
+    """真题：判分版本与判分方式按学科登记；来源未核实的题缺省没有题面（501），放行后出题、作答照常走判分与闭环。"""
+    real = {"present_item_source": "adapter", "practice_presenter": "adapter"}
+    off = await api_with(**real)
+    off.fakes.present_license = "unverified"
+    await off.grade(student, "SYNP-0001", "41")
+    e = await due_entry(off, student)
+    r = await off.next(student, e["entry_id"])
+    assert r.status_code == 501 and r.json()["code"] == "PRESENTER_UNAVAILABLE"
+    on = await api_with(**real, show_unverified_subjects=frozenset({"aya"}))
+    on.fakes.present_license = "unverified"
+    r = await on.next(student, e["entry_id"])
+    assert r.status_code == 200, r.text
+    n = r.json()
+    _validator("NextReady").validate(n)
+    no_forbidden(n)
+    assert n["item_ref"] == "aya:SYNP-0003" and n["item"]["rich"]
+    a = await on.answer(student, n["ticket"], "42")
+    assert a.status_code == 200, a.text
+    assert a.json()["verdict"] == "correct" and a.json()["entry"]["status"] == "closed"
+
+
+async def test_real_presenter_grading_registry(api_with):
+    """只有登记的学科有判分登记；题型不在登记里的题没有题面；题面来源不是适配器时拒绝启动（没有合成题面可退）。"""
+    from learning.diagnosis.profiles import AYA
+    from learning.practice.presenter import AdapterPracticePresenter, SubjectGrading
+    reg = SubjectGrading()
+    assert (reg.rubric_version("aya", "ANY"), reg.grading("aya", "ANY")) == (AYA.rubric_version, "validator")
+    for other in ("zhixing", "wenli", "echo"):
+        assert reg.rubric_version(other, "ANY") is None and reg.grading(other, "ANY") is None and not reg.formats(other)
+
+    class Source:
+        calls = 0
+
+        async def fetch(self, subject, item_id):
+            self.calls += 1
+            return {"format": item_id, "stem": "（合成）"}
+    src = Source()
+    p = AdapterPracticePresenter(src, reg)
+    for fmt in ("fill", "single", "multi"):
+        assert (await p.fetch("aya", fmt))["format"] == fmt
+    assert await p.fetch("aya", "text") is None
+    n = src.calls
+    assert await p.fetch("zhixing", "fill") is None and src.calls == n      # 没有登记的学科不调适配器
+    with pytest.raises(RuntimeError, match="适配器"):
+        await api_with(practice_presenter="adapter")
 
 
 # ---------- 讲评课目录（specs/lesson-catalog PR B）：条目带讲原题的那节课 ----------

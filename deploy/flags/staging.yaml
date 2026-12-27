@@ -84,7 +84,7 @@ features:
     state: "on"
     pending: [migration_0058, signed_content]
     notes: 学生端入口由前端开关 STARBUDDY_DIAGNOSIS_UI 决定（数学科目页的入口与 /s/{学生}/learn/math/diagnosis，specs/diagnosis-student-entry；入口文案待人写人审）；
-      待教研签字内容：BFF 配了学习服务地址即注册诊断路由；学习服务只有合成题面（只允许 test），staging 照旧回 501（插件契约 1.1.0 的 present_item 已于 2026-11-29 签字，但 staging 不设题面来源、真实题干也还没进内容包）；
+      待教研签字内容：BFF 配了学习服务地址即注册诊断路由；真题题面已可用（specs/aya-item-release，LEARNING_DIAGNOSIS_PRESENTER=adapter），但诊断要先有已发布的知识地图：地图版本与目标节点（LEARNING_DIAGNOSIS_TARGETS、LEARNING_DIAGNOSIS_MAP_VERSION）没定之前不设，staging 照旧回 501；定了之后三项一起设；
       learning-internal v1 已签字（LT-04），诊断作答按会话的 diagnosis_full 预留核对计量，待人执行 0058
     switches:
       - {service: bff, var: BFF_LEARNING_URL, value: "http://172.28.0.10:8788", source: services/bff/src/main.ts}
@@ -100,6 +100,11 @@ features:
       - {service: bff, var: STARBUDDY_PRACTICE, value: practice, source: services/bff/src/practice/features.ts}
       - {service: web, var: STARBUDDY_PRACTICE, value: practice, source: apps/web/src/practice/features.ts}
       - {service: learning, var: LEARNING_PRACTICE_CONFIG, value: "<签字配置路径>", source: services/learning/learning/config.py}
+      # specs/aya-item-release：题面取适配器内容包里的真题。阿鸦的题来源未核实，用户 2026-12-27 决定“题目不需要授权、全部放行”；
+      # 从 LEARNING_SHOW_UNVERIFIED_SUBJECTS 去掉 aya 即收回（受限的题任何时候都不出）
+      - {service: learning, var: LEARNING_PRACTICE_PRESENTER, value: adapter, source: services/learning/learning/config.py}
+      - {service: learning, var: LEARNING_PRESENT_ITEM_SOURCE, value: adapter, source: services/learning/learning/config.py}
+      - {service: learning, var: LEARNING_SHOW_UNVERIFIED_SUBJECTS, value: aya, source: services/learning/learning/config.py}
   - id: retest
     title: 复测（复测与验证题）
     state: "on"
@@ -246,8 +251,6 @@ dev_only:
   - {service: bff, var: BFF_CONCURRENCY_CONFIG, source: services/bff/src/main.ts}
   - {service: bff, var: BFF_SMS_CAPTURE_FILE, source: services/bff/src/http/sms.ts}
   - {service: learning, var: STARBUDDY_ALLOW_CANDIDATE_CONTRACT, source: services/learning/learning/config.py}
-  - {service: learning, var: LEARNING_DIAGNOSIS_PRESENTER, source: services/learning/learning/config.py}
-  - {service: learning, var: LEARNING_PRACTICE_PRESENTER, source: services/learning/learning/config.py}
   - {service: knowledge, var: KNOWLEDGE_CONTRACT_DIR, source: services/knowledge/knowledge/service/contract.py}
   - {service: insight, var: INSIGHT_CONTRACT_DIR, source: services/insight/insight/service/contract.py}
   - {service: adapters, var: STARBUDDY_ALLOW_CANDIDATE_CONTRACT, source: adapters/aya/src/main.ts}

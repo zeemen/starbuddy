@@ -171,6 +171,13 @@ def test_learning_settings_accept_matrix(flags):
     for dev in [s for s in flags["dev_only"] if s["service"] == "learning"]:
         r = _run_py("learning", code, {**env, dev["var"]: "synthetic" if "PRESENTER" in dev["var"] else "1"})
         assert r.returncode != 0, f"staging 设 {dev['var']} 没有拒绝"
+    # 题面提供者（specs/aya-item-release）：真题 adapter 按矩阵取值能用；合成题面 staging 照旧拒绝
+    real = ("import sys; sys.path.insert(0, '.'); from learning.config import Settings; s = Settings.from_env(); "
+            "print(s.practice_presenter, s.present_item_source, sorted(s.show_unverified_subjects), s.diagnosis_presenter)")
+    assert _run_py("learning", real, env).stdout.strip() == "adapter adapter ['aya'] None"
+    for var in ("LEARNING_DIAGNOSIS_PRESENTER", "LEARNING_PRACTICE_PRESENTER"):
+        r = _run_py("learning", code, {**env, var: "synthetic"})
+        assert r.returncode != 0 and "合成题面" in r.stderr, f"staging 设 {var}=synthetic 没有拒绝"
 
 
 def test_review_console_and_knowledge_insight_accept_matrix(flags):

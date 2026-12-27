@@ -82,6 +82,9 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     # PLT-12：题面来源开关（LEARNING_PRESENT_ITEM_SOURCE=adapter 时题面经阿鸦 present_item；关闭时与合成题面逐字节一致）
     "开关打开诊断仍用合成题面": [(APP, 'if settings.present_item_source == "adapter":\n        # PLT-12：题面改经适配器 present_item',
                           'if False:\n        # PLT-12：题面改经适配器 present_item')],
+    "诊断放行名单没有接上": [(APP, "                                      show_unverified=settings.show_unverified_subjects)\n    if presenter is None:",
+                      "                                      show_unverified=frozenset())\n    if presenter is None:")],
+    "诊断真题在题面来源不对时退回合成题面": [(APP, 'extra=(daofa,)) if settings.diagnosis_presenter == "synthetic" else None', "extra=(daofa,))")],
     "诊断题面不用判分请求的内容版本": [(APP, "return dict(p.content_version) if p is not None else None", "return None")],
     "出题前不检查有没有题面": [(SV, 'if plan.reason != "no_item" and await present_cached(self.presenter, s.subject, plan.item_id or "", profile.formats) is None:',
                          "if False:")],
