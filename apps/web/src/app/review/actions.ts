@@ -13,7 +13,7 @@ import {
   retireSourceDomain, retireVersion, signAdmission, signChange, signContentVersion, signPage, signPolicyRecord, signScheme, signSpotCheck,
   signVersion, submitContentVersion, submitVersion, takeTask, type AdmissionSign, type Result, decideTag, isTagDecision, isFeedbackStatus, setFeedbackStatus, taskAnswer,
   type TaskAnswer, REGRADE_RESOLUTION_CODE, isRegradeVerdict, parseRegradeScore, regradeTask,
-  isReferralOutcome, resolveReferral, takeReferral,
+  isReferralOutcome, referralContact, resolveReferral, takeReferral,
 } from '../../lib/review.ts';
 import { reviewFeatureEnabled } from '../../lib/review-features.ts';
 import { internalTestEnabled } from '../../internal-test/features.ts';
@@ -376,6 +376,22 @@ export async function takeReferralAction(_: ReferralTakeState | null, f: FormDat
   if (!r.ok) return { code: r.problem.code, detail: r.problem.detail };
   revalidatePath('/review/referrals');
   return { code: 'taken', student_id: r.value.student_id };
+}
+
+/** 查看监护人手机号的结果：手机号只回给页面，不进地址栏、不写日志，刷新后不保留；没有绑定的监护人时是空数组 */
+export interface ReferralContactState extends ActionState {
+  phones?: string[];
+}
+
+/** 查看监护人手机号（specs/referral-contact）：是不是当前领取人、是否已跟进完由库函数核对，每次都记下看的人与时间 */
+export async function referralContactAction(_: ReferralContactState | null, f: FormData): Promise<ReferralContactState> {
+  const who = await staff();
+  if (!who) return { code: 'UNAUTHENTICATED' };
+  const id = text(f, 'referral');
+  if (!isVersionId(id)) return INVALID;
+  const r = await referralContact(who, id);
+  if (!r.ok) return { code: r.problem.code, detail: r.problem.detail };
+  return { code: 'contact_shown', phones: r.value.phones };
 }
 
 /** 标记跟进结果：只有当前领取人能标记，标记后不能改（库函数核对） */

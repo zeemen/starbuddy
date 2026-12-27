@@ -28,7 +28,7 @@ SELECT t.ok((SELECT array_agg(source || ':' || times ORDER BY source) FROM platf
 SELECT t.throws(format('SELECT t.rec(%L, ''other'')', :S1), '23514', '转介记录：入口只收登记过的两种');
 SELECT t.throws_like(format('SELECT t.rec(%L, ''entry'')', gen_random_uuid()), '42501', 'not allowed', '转介记录：不存在的学生写不进');
 SELECT t.ok((SELECT array_agg(attname::text ORDER BY attname) FROM pg_attribute WHERE attrelid = 'platform.referral_notice'::regclass AND attnum > 0 AND NOT attisdropped)
-            = '{first_at,id,last_at,outcome,resolved_at,seen_by,source,student_id,taken_at,taken_by,times}',
+            = '{contact_views,first_at,id,last_at,outcome,resolved_at,seen_by,source,student_id,taken_at,taken_by,times}',
             '转介记录：没有存原话、置信度、理由的列（加列要先改规格）');
 
 -- ================= 权限 =================

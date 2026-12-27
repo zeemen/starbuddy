@@ -2186,6 +2186,15 @@ M+=(
   ["转介：跟进完还能改结果"]="$(afr 'platform.resolve_referral(uuid, text)' "' OR r.resolved_at IS NOT NULL'" "''")"
   ["转介：家长也导出"]="UPDATE platform.personal_table_registry SET export_audience = 'both' WHERE relname = 'referral_notice';"
   ["转介：去掉删除封口"]="DROP TRIGGER erasure_fence ON platform.referral_notice;"
+  # 查看监护人手机号（0096，specs/referral-contact）：由 79zzl 发现
+  ["转介：没领取也能看手机号"]="$(afr 'platform.referral_contact(uuid)' "' AND n.taken_by = v_me'" "''")"
+  ["转介：跟进完还能看手机号"]="$(afr 'platform.referral_contact(uuid)' "'AND n.resolved_at IS NULL AND n.taken_by = v_me'" "'AND n.taken_by = v_me'")"
+  ["转介：看手机号不核跟进权限"]="$(afr 'platform.referral_contact(uuid)' "'platform.referral_current_follower()'" "'platform.review_current_staff()'")"
+  ["转介：看手机号不留记录"]="$(afr 'platform.referral_contact(uuid)' "' || jsonb_build_object(''by'', v_me, ''at'', now())'" "''")"
+  ["转介：给已解除绑定的手机号"]="$(afr 'platform.referral_contact(uuid)' "' AND l.status = ''active'''" "''")"
+  ["转介：给停用监护人的手机号"]="$(afr 'platform.referral_contact(uuid)' "' AND a.status = ''active'''" "''")"
+  ["转介：BFF 可看手机号"]="GRANT EXECUTE ON FUNCTION platform.referral_contact(uuid) TO starbuddy_bff;"
+  ["转介：审核台可直接读联系方式"]="GRANT SELECT ON platform.account_contact TO starbuddy_review;"
 )
 
 # 并行执行（每个变异各起一个一次性 Postgres，互不影响）；DBMUT_JOBS 控制并发数，默认等于 CPU 核数

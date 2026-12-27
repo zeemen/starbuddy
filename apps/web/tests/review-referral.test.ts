@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { REFERRAL_OUTCOMES, REFERRAL_OUTCOME_LABEL, isReferralOutcome, referralSummary } from '../src/lib/review.ts';
+import { REFERRAL_CONTACT_LABEL, REFERRAL_OUTCOMES, REFERRAL_OUTCOME_LABEL, isReferralOutcome, referralSummary } from '../src/lib/review.ts';
 
 const o = (open: number, untaken: number, followers: number) => ({ open, untaken, followers, oldest_at: open ? '2031-03-01T08:00:00+00:00' : null });
 
@@ -20,7 +20,7 @@ test('汇总：没人领取或没有指定跟进人时提醒；都领取了不�
 test('跟进结果只有三种，文字里没有对学生状态的说法', () => {
   assert.deepEqual([...REFERRAL_OUTCOMES], ['guardian_contacted', 'other_channel', 'false_alarm']);
   assert.ok(!isReferralOutcome('depressed') && !isReferralOutcome(''));
-  const src = ['page.tsx', 'TakeForm.tsx', 'ReferralOverviewLine.tsx'].map((f) => readFileSync(new URL(`../src/app/review/referrals/${f}`, import.meta.url), 'utf8')).join('\n')
+  const src = ['page.tsx', 'TakeForm.tsx', 'ContactForm.tsx', 'ReferralOverviewLine.tsx'].map((f) => readFileSync(new URL(`../src/app/review/referrals/${f}`, import.meta.url), 'utf8')).join('\n')
     + Object.values(REFERRAL_OUTCOME_LABEL).join('\n');
   assert.doesNotMatch(src, /心理|情绪|抑郁|焦虑|自杀|自残|风险|危机|高危/);
 });
@@ -31,4 +31,12 @@ test('学生 ID 只在领取的结果里显示；首页有汇总，导航有入�
   assert.match(read('referrals/TakeForm.tsx'), /state\.student_id/);
   assert.match(read('page.tsx'), /<ReferralOverviewLine staff=\{staff\} link \/>/);
   assert.match(read('layout.tsx'), /<a href="\/review\/referrals">转介跟进<\/a>/);
+});
+
+test('监护人手机号（specs/referral-contact）：只在当前领取人那一行、只在点过之后的结果里；领取本身不带手机号', () => {
+  const read = (f: string) => readFileSync(new URL(`../src/app/review/${f}`, import.meta.url), 'utf8');
+  assert.match(read('referrals/page.tsx'), /\{x\.mine \? <ContactForm id=\{x\.id\} label=\{label\} \/> : null\}/);
+  assert.doesNotMatch(read('referrals/page.tsx') + read('referrals/TakeForm.tsx'), /phones/);
+  assert.doesNotMatch(read('referrals/ContactForm.tsx'), /localStorage|sessionStorage|href=/);
+  for (const c of ['contact_shown', 'RULE_VIOLATION', 'REFERRAL_UNAVAILABLE', 'FORBIDDEN', 'NOT_FOUND', 'INTERNAL']) assert.ok(REFERRAL_CONTACT_LABEL[c], c);
 });

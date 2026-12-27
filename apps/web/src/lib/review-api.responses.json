@@ -5252,6 +5252,30 @@
    "nullable": false,
    "type": "object"
   },
+  "POST /review/v0/referrals/{referral_id}/contact": {
+   "enum": null,
+   "fields": {
+    "id": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "phones": {
+     "enum": null,
+     "items": {
+      "enum": null,
+      "nullable": false,
+      "type": "string"
+     },
+     "nullable": false,
+     "required": true,
+     "type": "array"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
   "POST /review/v0/referrals/{referral_id}/resolve": {
    "enum": null,
    "fields": {

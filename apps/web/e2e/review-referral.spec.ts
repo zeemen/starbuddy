@@ -77,8 +77,21 @@ test('转介跟进：没权限只看汇总；领取后才有学生 ID；别人�
   await expect(row(N1)).toHaveAttribute('data-state', 'mine');
   expect(page.url()).not.toContain(R1);
   await axe(page);
+
+  // 监护人手机号（specs/referral-contact）：领取时不带；点了才显示，记一条查看；刷新后不保留
+  const phone = psql(`SELECT c.phone_e164 FROM platform.guardian_student_link l JOIN platform.account_contact c ON c.account_id = l.guardian_account_id
+                       WHERE l.student_id = '${R1}' AND l.status = 'active' ORDER BY l.created_at, l.id LIMIT 1`);
+  expect(phone).toMatch(/^\+999/);
+  expect(await page.content()).not.toContain(phone);
+  await expect(page.getByTestId(`referral-contact-${N2}`)).toHaveCount(0);
+  await page.getByTestId(`referral-contact-${N1}`).getByRole('button').click();
+  await expect(row(N1).getByTestId('referral-phone').first()).toHaveText(phone);
+  expect(page.url()).not.toContain(phone.slice(1));
+  expect(psql(`SELECT jsonb_array_length(contact_views) || '|' || (contact_views -> 0 ->> 'by') FROM platform.referral_notice WHERE id = '${N1}'`)).toBe(`1|${RF}`);
+  await axe(page);
   await page.reload();
   await hydrated(page);
+  expect(await page.content()).not.toContain(phone);
   await expect(row(N1)).toHaveAttribute('data-state', 'mine');
   expect(await page.content()).not.toContain(R1);
 

@@ -1094,6 +1094,7 @@ export interface ReviewResponses {
   'GET /review/v0/referrals/overview': ReferralOverview;
   'GET /review/v0/referrals': { items: ReferralRow[] };
   'POST /review/v0/referrals/{referral_id}/take': ReferralTaken;
+  'POST /review/v0/referrals/{referral_id}/contact': ReferralContact;
   'POST /review/v0/referrals/{referral_id}/resolve': StatusOut;
   'GET /review/v0/feedback': { items: FeedbackRow[]; next: QueueCursor | null };
   'POST /review/v0/feedback/{feedback_id}/status': { status: FeedbackStatus };
@@ -1200,12 +1201,16 @@ export interface ReferralRow {
   mine: boolean;
 }
 export interface ReferralTaken { id: string; student_id: string; source: ReferralSource; first_at: string; last_at: string; times: number }
+/** 监护人手机号（specs/referral-contact，迁移 0096）：全审核台只有这里给联系方式；没有绑定的监护人时为空 */
+export interface ReferralContact { id: string; phones: string[] }
 /** 库函数一次最多列这么多条（最早的在前）；列满时页面提示后面可能还有 */
 export const REFERRAL_LIMIT = 200;
 export const referralOverview = (staff: string) => fetchRoute(staff, 'GET /review/v0/referrals/overview', '/review/v0/referrals/overview');
 export const listReferrals = (staff: string) => fetchRoute(staff, 'GET /review/v0/referrals', '/review/v0/referrals');
 export const takeReferral = (staff: string, id: string) =>
   fetchRoute(staff, 'POST /review/v0/referrals/{referral_id}/take', `/review/v0/referrals/${id}/take`);
+export const referralContact = (staff: string, id: string) =>
+  fetchRoute(staff, 'POST /review/v0/referrals/{referral_id}/contact', `/review/v0/referrals/${id}/contact`);
 export const resolveReferral = (staff: string, id: string, outcome: ReferralOutcome) =>
   send(staff, 'POST /review/v0/referrals/{referral_id}/resolve', `/review/v0/referrals/${id}/resolve`, { outcome });
 /** 汇总写成一句话；warn：有人要跟进却没有指定跟进人，或有还没人领取的 */
@@ -1218,6 +1223,10 @@ export const REFERRAL_RESULT_LABEL: Record<string, string> = {
   ...RESULT_LABEL,
   taken: '已领取，本次查看已记录', resolved: '已标记跟进结果',
   RULE_VIOLATION: '不能标记', FORBIDDEN: '没有转介跟进权限（由数据库管理员授予）', NOT_FOUND: '记录不存在，或已经跟进完了', INVALID_PARAMETER: '请选择跟进结果',
+};
+export const REFERRAL_CONTACT_LABEL: Record<string, string> = {
+  ...REFERRAL_RESULT_LABEL,
+  contact_shown: '本次查看已记录', RULE_VIOLATION: '不能查看', REFERRAL_UNAVAILABLE: '现在看不了手机号',
 };
 
 // ---------- 内部成员测试运营（LT-06，specs/launch-lt06-internal-test-ops；开关 STARBUDDY_INTERNAL_TEST，后端 REVIEW_CONSOLE_INTERNAL_TEST）----------

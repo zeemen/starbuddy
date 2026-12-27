@@ -1,5 +1,6 @@
 // 审核台 · 转介跟进（specs/t6-referral-record PR 2）：没跟进完的转介记录，最早的在前；领取、接手、标记结果。
-// 可见范围：没有跟进权限的在职教研只看到汇总一句；有权限的看到列表，学生只有不透明指针；领取之后才给学生 ID（TakeForm）。
+// 可见范围：没有跟进权限的在职教研只看到汇总一句；有权限的看到列表，学生只有不透明指针；领取之后才给学生 ID（TakeForm），
+// 领取人再点一次才给监护人手机号（ContactForm）。
 // 这里没有学生说的话，也不写任何对学生状态的说法：记录只说明系统给过转介话术，误报很常见。
 import { redirect } from 'next/navigation';
 import { currentSession } from '../../../lib/review-session.ts';
@@ -9,6 +10,7 @@ import {
 import { Worklist, WorklistForm } from '../Worklist.tsx';
 import { resolveReferralAction } from '../actions.ts';
 import { ReferralOverviewLine } from './ReferralOverviewLine.tsx';
+import { ContactForm } from './ContactForm.tsx';
 import { TakeForm } from './TakeForm.tsx';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +38,7 @@ export default async function ReferralsPage() {
         <>
         <p className="muted">
           领取后显示学生 ID，领取的人和看过的人都会记录。结果标记后不能改。
+          领取人可以再点一次查看监护人手机号，每次查看都会记录；只用来跟进这一条。起因也可能在家里，联系之前先想好找谁、怎么说。
           {r.value.items.length >= REFERRAL_LIMIT ? `这里只列最早的 ${REFERRAL_LIMIT} 条，处理完后会列出后面的。` : ''}
         </p>
         <div className="table-scroll">
@@ -60,6 +63,7 @@ export default async function ReferralsPage() {
                     <td>
                       {x.mine ? '我已领取' : x.taken ? '他人已领取' : '未领取'}
                       <TakeForm id={x.id} taken={x.taken} mine={x.mine} label={label} />
+                      {x.mine ? <ContactForm id={x.id} label={label} /> : null}
                     </td>
                     <td>
                       {x.mine ? (

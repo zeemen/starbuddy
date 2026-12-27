@@ -698,6 +698,12 @@ def create_app(settings: ReviewSettings | None = None, authenticate: StaffAuthen
         response.headers["Cache-Control"] = "no-store"
         return await state["review"].take_referral(request.state.staff, referral_id)
 
+    @app.post("/review/v0/referrals/{referral_id}/contact", **_resp("POST /review/v0/referrals/{referral_id}/contact"))
+    async def referral_contact(referral_id: uuid.UUID, request: Request, response: Response):
+        """监护人手机号（迁移 0096）：只给当前领取人、只在没跟进完时；每看一次库里记一条；不缓存。没有有效绑定时是空列表。"""
+        response.headers["Cache-Control"] = "no-store"
+        return await state["review"].referral_contact(request.state.staff, referral_id)
+
     @app.post("/review/v0/referrals/{referral_id}/resolve", **_resp("POST /review/v0/referrals/{referral_id}/resolve"))
     async def referral_resolve(referral_id: uuid.UUID, body: ReferralResolveBody, request: Request):
         """标记跟进结果：只有当前领取人能标记，标记后不能改（库函数核对）。"""

@@ -21,7 +21,7 @@ def test_committed_export_matches_backend_response_models():
 
 def test_export_shape():
     routes = X.export()["routes"]
-    assert len(routes) == 51
+    assert len(routes) == 52
     # 两人审核（迁移 0085）：两个提交接口只回提交时间；差异视图带提交状态（不列别人的账号）
     assert set(routes["POST /review/v0/map-versions/{version_id}/submit"]["fields"]) == {"submitted_at"}
     for r in ("GET /review/v0/map-versions/{version_id}/diff", "GET /review/v0/content-versions/{cv}/diff"):

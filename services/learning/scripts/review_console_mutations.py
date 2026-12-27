@@ -277,11 +277,13 @@ RF_DB: dict[str, list[tuple[str, str, str]]] = {
     "跟进结果收任意编码": [(APP, 'outcome: Literal["guardian_contacted", "other_channel", "false_alarm"]', "outcome: str")],
     "跟进结果写死为误报": [(APP, "referral_id, body.outcome)", 'referral_id, "false_alarm")')],
     "领取的返回可缓存": [(APP, '看过的人；不缓存。"""\n        response.headers["Cache-Control"] = "no-store"\n', '看过的人；不缓存。"""\n')],
-    "转介不经教研身份调库": [(ST, '                raise ReviewError(503, "REFERRAL_UNAVAILABLE", REFERRAL_UNAVAILABLE_DETAIL) from None\n        return await self._as_staff(staff, run)',
-                       '                raise ReviewError(503, "REFERRAL_UNAVAILABLE", REFERRAL_UNAVAILABLE_DETAIL) from None\n'
+    "转介不经教研身份调库": [(ST, '                raise ReviewError(503, "REFERRAL_UNAVAILABLE", missing) from None\n        return await self._as_staff(staff, run)',
+                       '                raise ReviewError(503, "REFERRAL_UNAVAILABLE", missing) from None\n'
                        '        async with self.pool.acquire() as c:\n            return await run(c)')],
     "转介函数缺失不回 503": [(ST, 'except asyncpg.UndefinedFunctionError:\n                raise ReviewError(503, "REFERRAL_UNAVAILABLE"',
                        'except asyncpg.InvalidCatalogNameError:\n                raise ReviewError(503, "REFERRAL_UNAVAILABLE"')],
+    "手机号的返回可缓存": [(APP, '没有有效绑定时是空列表。"""\n        response.headers["Cache-Control"] = "no-store"\n', '没有有效绑定时是空列表。"""\n')],
+    "手机号没开通时说错原因": [(ST, "missing=REFERRAL_CONTACT_UNAVAILABLE_DETAIL", "missing=REFERRAL_UNAVAILABLE_DETAIL")],
     "列表用了领取的函数": [(ST, 'SELECT platform.referral_open_list()', "SELECT jsonb_build_array(platform.referral_overview())")],
 }
 
