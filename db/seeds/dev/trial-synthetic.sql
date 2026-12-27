@@ -1,7 +1,7 @@
 -- 试用环境的补充种子（specs/t2-trial-data）：只由 deploy/scripts/trial.sh 起的一次性库执行，不由迁移执行，不能用于 pilot 或生产（规则 8、9）。
 -- 端到端（apps/web/scripts/e2e.sh）不执行它：那里的用例按“（合成）知识点 001”这类名称断言。
 -- 前提：seed-synthetic.sh all 的其余种子都已执行；题库与讲评课见 deploy/compose/trial-content/（阿鸦适配器以替代内容包加载）。
--- 内容（全部合成）：① 合成数学地图换成可读名称，补“二次函数专题”（与诊断夹具同一组节点）；② 自编题登记、准入、打标；
+-- 内容（全部合成）：① 合成数学地图换成可读名称，补“二次函数专题”（与诊断夹具同一组节点）；② 自编题登记、准入、打标，诊断用的真题只挂知识点；
 --   ③ 错题再练的家庭（+99900000109）三个孩子各有错题，P1 另有一条到期复测；④ 首份报告的家庭（+99900000108）R1 有掌握判断；
 --   ⑤ 四个家庭的一个孩子开通试点会员，宵禁挪到凌晨一分钟（试用环境走真实时钟，夜里也要能试；P2 留着宵禁做演示）；
 --   ⑥ 审核台的合成教研 T1、T2 有转介跟进权限（specs/trial-review-console）。
@@ -66,34 +66,34 @@ UPDATE platform.curriculum_version SET map_version_id = '5e000000-0000-4000-8000
 
 CREATE TEMP TABLE trial_item (item_id text, node_id text, skill text) ON COMMIT DROP;
 INSERT INTO trial_item VALUES
-  ('Q-FUN-U01-T-002', 'MATH.SYN.EQ.QUAD_SOLVE', 'C-FUN-0909'),
-  ('Q-FUN-U07-P-004', 'MATH.SYN.EQ.QUAD_SOLVE', 'K-EQU-0913'),
-  ('Q-FUN-U03-L-003', 'MATH.SYN.QUAD.CONCEPT', 'P-FUN-0917'),
-  ('Q-FUN-U10-D-001', 'MATH.SYN.QUAD.CONCEPT', 'S-FUN-0952'),
-  ('Q-FUN-U11-D-001', 'MATH.SYN.QUAD.CONCEPT', 'S-FUN-0964'),
-  ('Q-FUN-U03-P-002', 'MATH.SYN.QUAD.GRAPH_BASIC', 'P-FUN-0915'),
-  ('Q-FUN-U11-R-001', 'MATH.SYN.QUAD.GRAPH_BASIC', 'S-FUN-0964'),
-  ('Q-FUN-U04-D-001', 'MATH.SYN.QUAD.VERTEX_FORM', 'K-FUN-0920'),
-  ('Q-FUN-U13-D-001', 'MATH.SYN.QUAD.VERTEX_FORM', 'MD-FUN-0980'),
-  ('Q-FUN-U13-L-002', 'MATH.SYN.QUAD.VERTEX_FORM', 'MD-FUN-0982'),
-  ('Q-FUN-U05-P-003', 'MATH.SYN.QUAD.AXIS', 'P-FUN-0927'),
-  ('Q-FUN-U13-R-001', 'MATH.SYN.QUAD.AXIS', 'MD-FUN-0980'),
-  ('Q-FUN-U06-D-001', 'MATH.SYN.QUAD.GENERAL_FORM', 'S-FUN-0934'),
-  ('Q-FUN-U13-T-003', 'MATH.SYN.QUAD.GENERAL_FORM', 'C-FUN-OPT'),
-  ('Q-FUN-U14-D-001', 'MATH.SYN.QUAD.GENERAL_FORM', 'C-FUN-GEO'),
-  ('Q-FUN-U06-R-001', 'MATH.SYN.QUAD.COEF_SIGN', 'S-FUN-0934'),
-  ('Q-SPR-DP-C1', 'MATH.SYN.QUAD.COEF_SIGN', 'MD-FUN-0983'),
-  ('Q-SPR-DP-S1', 'MATH.SYN.QUAD.COEF_SIGN', 'S-FUN-0964'),
-  ('Q-FUN-U06-T-002', 'MATH.SYN.QUAD.ROOTS', 'C-FUN-0936'),
-  ('Q-SPR-DP-S4', 'MATH.SYN.QUAD.ROOTS', 'P-FUN-0918'),
-  ('Q-FUN-U07-D-001', 'MATH.SYN.QUAD.EXTREMUM', 'S-FUN-0941'),
-  ('Q-SPR-DP-V1', 'MATH.SYN.QUAD.EXTREMUM', 'MD-FUN-0983'),
-  ('Q-SPR-QF-C1', 'MATH.SYN.QUAD.EXTREMUM', 'C-FUN-0936'),
-  ('Q-FUN-U07-R-001', 'MATH.SYN.QUAD.APPLY', 'S-FUN-0941'),
-  ('Q-SPR-QF-S1', 'MATH.SYN.QUAD.APPLY', 'P-FUN-0961'),
-  ('Q-SPR-QF-S3', 'MATH.SYN.QUAD.APPLY', 'P-FUN-0918'),
-  ('Q-FUN-U09-P-002', 'MATH.SYN.QUAD.ANALYTIC', 'S-FUN-0951'),
-  ('Q-SPR-QF-V1', 'MATH.SYN.QUAD.ANALYTIC', 'C-FUN-0936'),
+  ('SYNP-FUN-U01-T-002', 'MATH.SYN.EQ.QUAD_SOLVE', 'C-FUN-0909'),
+  ('SYNP-FUN-U07-P-004', 'MATH.SYN.EQ.QUAD_SOLVE', 'K-EQU-0913'),
+  ('SYNP-FUN-U03-L-003', 'MATH.SYN.QUAD.CONCEPT', 'P-FUN-0917'),
+  ('SYNP-FUN-U10-D-001', 'MATH.SYN.QUAD.CONCEPT', 'S-FUN-0952'),
+  ('SYNP-FUN-U11-D-001', 'MATH.SYN.QUAD.CONCEPT', 'S-FUN-0964'),
+  ('SYNP-FUN-U03-P-002', 'MATH.SYN.QUAD.GRAPH_BASIC', 'P-FUN-0915'),
+  ('SYNP-FUN-U11-R-001', 'MATH.SYN.QUAD.GRAPH_BASIC', 'S-FUN-0964'),
+  ('SYNP-FUN-U04-D-001', 'MATH.SYN.QUAD.VERTEX_FORM', 'K-FUN-0920'),
+  ('SYNP-FUN-U13-D-001', 'MATH.SYN.QUAD.VERTEX_FORM', 'MD-FUN-0980'),
+  ('SYNP-FUN-U13-L-002', 'MATH.SYN.QUAD.VERTEX_FORM', 'MD-FUN-0982'),
+  ('SYNP-FUN-U05-P-003', 'MATH.SYN.QUAD.AXIS', 'P-FUN-0927'),
+  ('SYNP-FUN-U13-R-001', 'MATH.SYN.QUAD.AXIS', 'MD-FUN-0980'),
+  ('SYNP-FUN-U06-D-001', 'MATH.SYN.QUAD.GENERAL_FORM', 'S-FUN-0934'),
+  ('SYNP-FUN-U13-T-003', 'MATH.SYN.QUAD.GENERAL_FORM', 'C-FUN-OPT'),
+  ('SYNP-FUN-U14-D-001', 'MATH.SYN.QUAD.GENERAL_FORM', 'C-FUN-GEO'),
+  ('SYNP-FUN-U06-R-001', 'MATH.SYN.QUAD.COEF_SIGN', 'S-FUN-0934'),
+  ('SYNP-SPR-DP-C1', 'MATH.SYN.QUAD.COEF_SIGN', 'MD-FUN-0983'),
+  ('SYNP-SPR-DP-S1', 'MATH.SYN.QUAD.COEF_SIGN', 'S-FUN-0964'),
+  ('SYNP-FUN-U06-T-002', 'MATH.SYN.QUAD.ROOTS', 'C-FUN-0936'),
+  ('SYNP-SPR-DP-S4', 'MATH.SYN.QUAD.ROOTS', 'P-FUN-0918'),
+  ('SYNP-FUN-U07-D-001', 'MATH.SYN.QUAD.EXTREMUM', 'S-FUN-0941'),
+  ('SYNP-SPR-DP-V1', 'MATH.SYN.QUAD.EXTREMUM', 'MD-FUN-0983'),
+  ('SYNP-SPR-QF-C1', 'MATH.SYN.QUAD.EXTREMUM', 'C-FUN-0936'),
+  ('SYNP-FUN-U07-R-001', 'MATH.SYN.QUAD.APPLY', 'S-FUN-0941'),
+  ('SYNP-SPR-QF-S1', 'MATH.SYN.QUAD.APPLY', 'P-FUN-0961'),
+  ('SYNP-SPR-QF-S3', 'MATH.SYN.QUAD.APPLY', 'P-FUN-0918'),
+  ('SYNP-FUN-U09-P-002', 'MATH.SYN.QUAD.ANALYTIC', 'S-FUN-0951'),
+  ('SYNP-SPR-QF-V1', 'MATH.SYN.QUAD.ANALYTIC', 'C-FUN-0936'),
   ('SYNP-0001', 'MATH.SYN.QUAD.AXIS', 'P-FUN-0927'),
   ('SYNP-0002', 'MATH.SYN.QUAD.AXIS', 'P-FUN-0927'),
   ('SYNP-0003', 'MATH.SYN.QUAD.AXIS', 'P-FUN-0927'),
@@ -112,14 +112,39 @@ INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_
 SELECT 'aya', t.item_id, cv.id, t.skill, 'admitted', now(), 'SYN-TRIAL-ITEMS', 'self_authored', 'cleared',
   -- 题型同内容包（0093；adapters/aya/tests/trial-content.test.ts 逐题核对）：掌握的“稳定”门槛要两种题型
   CASE WHEN t.item_id IN (
-    'Q-FUN-U01-T-002', 'Q-FUN-U03-L-003', 'Q-FUN-U03-P-002', 'Q-FUN-U04-D-001', 'Q-FUN-U05-P-003', 'Q-FUN-U06-D-001',
-    'Q-FUN-U06-R-001', 'Q-FUN-U06-T-002', 'Q-FUN-U07-D-001', 'Q-FUN-U07-R-001', 'Q-FUN-U09-P-002', 'SYNP-0011') THEN 'single_choice' ELSE 'fill_blank' END
-  FROM trial_item t, platform.curriculum_version cv WHERE cv.subject = 'aya' AND cv.textbook_version = 'suke-2024'
-ON CONFLICT (subject, item_id) DO UPDATE SET admission = 'admitted', admitted_at = now(), source_ref = 'SYN-TRIAL-ITEMS',
-  source_type = 'self_authored', license_status = 'cleared', item_type = EXCLUDED.item_type;
+    'SYNP-FUN-U01-T-002', 'SYNP-FUN-U03-L-003', 'SYNP-FUN-U03-P-002', 'SYNP-FUN-U04-D-001', 'SYNP-FUN-U05-P-003', 'SYNP-FUN-U06-D-001',
+    'SYNP-FUN-U06-R-001', 'SYNP-FUN-U06-T-002', 'SYNP-FUN-U07-D-001', 'SYNP-FUN-U07-R-001', 'SYNP-FUN-U09-P-002', 'SYNP-0011') THEN 'single_choice' ELSE 'fill_blank' END
+  FROM trial_item t, platform.curriculum_version cv WHERE cv.subject = 'aya' AND cv.textbook_version = 'suke-2024';
 -- 每题自成一族（再练与复测优先出不同族的题）
 INSERT INTO kge.item_tag (map_version_id, subject, item_id, main_node_id, cognitive_level, source_kind, license_state, tag_review_status)
 SELECT '5e000000-0000-4000-8000-0000000000e1', 'aya', item_id, node_id, 'apply', 'original', 'original', 'approved' FROM trial_item;
+-- 诊断用的真题（specs/trial-real-items，与 deploy/compose/trial-content/real-items.json 逐条一致）：题目已由内容登记写入，来源与准入照旧是
+-- “未核实”，这里不改。只在这张试用地图里挂上知识点，好让做错的题在复核后进错题再练；没准入的题不会被再练、复测选中。打标写“已审”是因为
+-- 知识服务只认已审的打标，不代表教研审过
+INSERT INTO kge.item_tag (map_version_id, subject, item_id, main_node_id, cognitive_level, source_kind, license_state, tag_review_status)
+SELECT '5e000000-0000-4000-8000-0000000000e1', 'aya', v.item_id, v.node_id, 'apply', 'third_party', 'unverified', 'approved' FROM (VALUES
+  ('Q-CRD-U02-D-002', 'MATH.SYN.BASIC.COORD'), ('Q-CRD-U03-D-001', 'MATH.SYN.BASIC.COORD'), ('Q-CRD-U04-D-001', 'MATH.SYN.BASIC.COORD'),
+  ('Q-EQU-U04-D-001', 'MATH.SYN.EXPR.COMPLETE_SQ'), ('Q-EQU-U04-L-002', 'MATH.SYN.EXPR.COMPLETE_SQ'), ('Q-FUN-U07-P-004', 'MATH.SYN.EXPR.COMPLETE_SQ'),
+  ('Q-EQU-U03-D-001', 'MATH.SYN.EQ.QUAD_SOLVE'), ('Q-EQU-U05-D-001', 'MATH.SYN.EQ.QUAD_SOLVE'), ('Q-EQU-U07-D-001', 'MATH.SYN.EQ.QUAD_SOLVE'), ('Q-EQU-U07-P-002', 'MATH.SYN.EQ.QUAD_SOLVE'),
+  ('Q-FUN-U01-D-001', 'MATH.SYN.QUAD.CONCEPT'), ('Q-FUN-U01-T-002', 'MATH.SYN.QUAD.CONCEPT'),
+  ('Q-FUN-U03-L-003', 'MATH.SYN.QUAD.GRAPH_BASIC'), ('Q-FUN-U03-P-002', 'MATH.SYN.QUAD.GRAPH_BASIC'),
+  ('Q-FUN-U04-D-001', 'MATH.SYN.QUAD.VERTEX_FORM'), ('Q-FUN-U06-D-001', 'MATH.SYN.QUAD.VERTEX_FORM'),
+  ('Q-FUN-U05-P-003', 'MATH.SYN.QUAD.AXIS'), ('Q-FUN-U06-R-001', 'MATH.SYN.QUAD.AXIS'),
+  ('Q-FUN-U07-D-001', 'MATH.SYN.QUAD.GENERAL_FORM'), ('Q-FUN-U07-R-001', 'MATH.SYN.QUAD.GENERAL_FORM'),
+  ('Q-EQU-U06-T-004', 'MATH.SYN.QUAD.ROOTS'), ('Q-FUN-U11-D-001', 'MATH.SYN.QUAD.ROOTS'), ('Q-FUN-U11-P-002', 'MATH.SYN.QUAD.ROOTS'), ('Q-FUN-U12-T-002', 'MATH.SYN.QUAD.ROOTS'),
+  ('Q-FUN-U12-D-001', 'MATH.SYN.QUAD.INEQ'),
+  ('Q-FUN-U14-D-001', 'MATH.SYN.QUAD.EXTREMUM'), ('Q-SPR-DP-C1', 'MATH.SYN.QUAD.EXTREMUM'), ('Q-SPR-QF-C1', 'MATH.SYN.QUAD.EXTREMUM'),
+  ('Q-FUN-U13-D-001', 'MATH.SYN.QUAD.APPLY'), ('Q-FUN-U13-L-002', 'MATH.SYN.QUAD.APPLY'), ('Q-FUN-U13-T-003', 'MATH.SYN.QUAD.APPLY'),
+  ('Q-FUN-U06-T-002', 'MATH.SYN.QUAD.ANALYTIC'), ('Q-FUN-U09-P-002', 'MATH.SYN.QUAD.ANALYTIC'), ('Q-FUN-U10-D-001', 'MATH.SYN.QUAD.ANALYTIC')
+) v (item_id, node_id);
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM kge.item_tag t LEFT JOIN platform.item i ON i.subject = t.subject AND i.item_id = t.item_id
+              WHERE t.map_version_id = '5e000000-0000-4000-8000-0000000000e1' AND t.license_state = 'unverified'
+                AND i.admission IS DISTINCT FROM 'source_unverified') THEN
+    RAISE EXCEPTION '试用种子：有真题没登记，或准入状态不是“来源未核实”';
+  END IF;
+END $$;
 SET LOCAL session_replication_role = origin;
 
 -- ---------- ③ 作答与判分（以学习服务身份写；答案与判分和题库一致） ----------

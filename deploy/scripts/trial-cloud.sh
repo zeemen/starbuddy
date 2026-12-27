@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 云上试用机（specs/t4-cloud-trial）：一台一次性服务器跑合成数据的试用环境，浏览器经 HTTPS + 访问口令打开。
+# 云上试用机（specs/t4-cloud-trial）：一台一次性服务器跑试用环境（账号与作答都是合成的，诊断出真题），浏览器经 HTTPS + 访问口令打开。
 #   构建处（GitHub Actions 的 trial-bundle，或任何装了 Docker 的 x86 机器）：
 #     bash deploy/scripts/trial-cloud.sh bundle <输出文件.tar>   构建镜像，连同要用的仓库文件打成一个包
 #   服务器上（root，Ubuntu 24.04，已解开上面的包）：
@@ -7,15 +7,15 @@
 #     bash deploy/scripts/trial-cloud.sh reset                   清空试用数据，回到初始状态（地址、口令、证书不变）
 #     bash deploy/scripts/trial-cloud.sh access                  再看一次地址、口令、证书指纹
 #     bash deploy/scripts/trial-cloud.sh down                    停掉并清空
-# 不建云资源、不需要云账号凭据；只放合成数据。
+# 不建云资源、不需要云账号凭据；不放真实学生数据。包里有带答案的真题：只放私有仓库与私有存储桶。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 export STARBUDDY_REGISTRY=starbuddy-local STARBUDDY_IMAGE_TAG=trial
 PG_LOCAL=starbuddy-local/postgres:trial
 IMAGES=(learning insight knowledge review-console bff adapter-aya adapter-zhixing adapter-wenli web)
-# 服务器上运行所需的仓库文件：迁移与种子、编排、两份合成夹具、内容登记脚本与它读的契约产物
+# 服务器上运行所需的仓库文件：迁移与种子、编排、合成诊断夹具、内容登记脚本与它读的契约产物
 FILES=(db deploy/compose deploy/scripts/trial.sh deploy/scripts/trial-cloud.sh tools/content-register
-  services/learning/learning/diagnosis/fixtures services/learning/learning/practice/fixtures)
+  services/learning/learning/diagnosis/fixtures)
 TLS="$ROOT/deploy/compose/.trial-tls"
 STATE="${TRIAL_STATE_FILE:-/etc/starbuddy-trial.env}"
 
