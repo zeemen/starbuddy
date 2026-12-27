@@ -7,6 +7,7 @@ import { latexToText, mathRuns } from "../../../../apps/web/src/lib/rich-item.ts
 import type { ContentPack, PackItem } from "../../src/content.ts";
 import { optionKeyMap, relabelHint } from "../../src/pack/option-order.ts";
 import type { StemEdit, StemEditFile } from "../../src/pack/stem-convert.ts";
+import { ANSWER_GUARD_MAX_LEVEL, hintLevelFor } from "../../src/methods/teach.ts";
 import { runsPlain, type RichInline } from "../../src/rich-text.ts";
 
 export interface SheetQuestion {
@@ -57,8 +58,9 @@ const REASON: Record<StemEdit["reason"], string> = {
 export const FORMAT_NAME: Record<PackItem["format"], string> = { single: "单选", multi: "多选", fill: "填空" };
 export const USAGE_NAME: Record<PackItem["usage"], string> = { D: "诊断", P: "错因探查", L: "学习训练", T: "迁移", R: "延迟复测" };
 
-/** 提交前学生最多看到第 3 级（specs/t5-tutoring），之前就写出答案等于直接给答案 */
-const HINTS_BEFORE_SUBMIT = 4;
+/** 学生现在最多看到第 3 级；填空题这几级里含答案原文的，适配器整级不给（src/methods/teach.ts），这里用同一个判断 */
+const VISIBLE_LEVELS = ANSWER_GUARD_MAX_LEVEL + 1;
+const withheld = (it: PackItem, level: number): boolean => hintLevelFor(it, level) === -1;
 /** 比对用：公式按学生看到的样子排成文字，去掉空白 */
 const flat = (runs: readonly RichInline[]): string => runs.map((r) => (r.type === "text" ? r.text : r.type === "math" ? (latexToText(r.latex) ?? r.latex) : "")).join("").replace(/\s/g, "");
 const flatRaw = (s: string): string => flat(mathRuns(s) as RichInline[]);
@@ -69,11 +71,14 @@ export function warningsOf(it: PackItem, legacy: SheetQuestion): string[] {
   const out: string[] = [];
   // 答案就是题干里的已知量（“对顶角相等”一类）时，提示里圈出已知条件不算写出答案
   const stem = it.stem!.map((p) => flat(p.runs)).join("");
-  const early = it.hintPath.slice(0, HINTS_BEFORE_SUBMIT);
+  const levels = it.hintPath.slice(0, VISIBLE_LEVELS).map((_, i) => i);
+  const hidden = levels.filter((i) => withheld(it, i));
+  if (hidden.length > 0) out.push(`第 ${hidden.join("、")} 级提示里有答案，平台不给学生看，学生会少看到提示`);
+  const early = levels.filter((i) => !hidden.includes(i)).map((i) => it.hintPath[i]!);
   const gives = it.options
     ? early.some((h) => it.answer.some((k) => new RegExp(`(?<!可)选\\s*${k}(?=。|，|；|$)`).test(h)))
     : early.map(flatRaw).some((h) => it.answer.map(flatAnswer).some((a) => a.length >= 2 && !stem.includes(a) && h.includes(a)));
-  if (gives) out.push("提交前能看到的提示里可能已有答案");
+  if (gives) out.push("学生能看到的提示里可能已有答案");
   if (legacy.figureSvg) out.push("原来有图，学生现在看不到");
   if (it.options && it.format === "single") {
     const len = (k: string) => [...runsPlain(it.option_content![k]!)].length;
@@ -130,7 +135,7 @@ ${options}<p class="answer"><b>标准答案：</b>${answer}</p>${wrong}
 ${changesHtml(it, q, file)}
 ${q.figureSvg ? `<details class="fig"><summary>看原来的图（学生看不到）</summary>${q.figureSvg}</details>` : ""}
 <details><summary>解析和提示</summary><p><b>解析（学生看不到）：</b>${teacherHtml(q.options ? relabelHint(it.id, q.analysis, keys) : q.analysis)}</p>
-<ol class="hints">${it.hintPath.map((h, i) => `<li><small>${LEVELS[i] ?? `第 ${i} 级`}${i < HINTS_BEFORE_SUBMIT ? "" : "，提交前看不到"}</small>${rawHtml(h)}</li>`).join("")}</ol></details>
+<ol class="hints">${it.hintPath.map((h, i) => `<li><small>${LEVELS[i] ?? `第 ${i} 级`}${i >= VISIBLE_LEVELS ? "，学生现在看不到" : withheld(it, i) ? "，里面有答案，平台不给学生看" : ""}</small>${rawHtml(h)}</li>`).join("")}</ol></details>
 <fieldset><legend>这道题</legend>${[["ok", "可以用"], ["fix", "要改"], ["drop", "不用"]].map(([v, t]) =>
     `<label><input type="radio" name="v-${it.id}" value="${v}">${t}</label>`).join("")}<button type="button" class="clear">清除</button>
 <label class="note">意见<textarea rows="1" name="n-${it.id}" placeholder="选“要改”或“不用”时，写一句为什么"></textarea></label></fieldset>

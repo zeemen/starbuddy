@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { optionKeyMap } from "../src/pack/option-order.ts";
 import type { StemEditFile } from "../src/pack/stem-convert.ts";
+import { teachHint } from "../src/methods/teach.ts";
 import { buildSheet, isEdited, warningsOf, type SheetLegacy, type SheetQuestion } from "../scripts/review-sheet/sheet.ts";
 import { realPack } from "./helpers.ts";
 
@@ -66,13 +67,18 @@ test("章节里少一道、多一道或重复一道都不生成", () => {
   }
 });
 
-test("疑点：前几级提示写出答案才提醒；答案本来就是题干已知量的不提醒", () => {
+test("疑点：前几级提示含答案时，按适配器的同一判断写明平台不给看；第 4 级以后不提醒；选择题按“选 X”提醒", () => {
   const it = itemById.get("Q-ALG-U02-D-001")!;
   const leak = "可能已有答案";
-  const has = (x: typeof it) => warningsOf(x, fake(it.id)).some((w) => w.includes(leak));
-  assert.equal(has({ ...it, hintPath: ["", "", "", "得 $3x+3$"] }), true);
-  assert.equal(has({ ...it, hintPath: ["", "", "", "", "得 $3x+3$"] }), false);
-  assert.equal(warningsOf(itemById.get("Q-PLN-U06-D-001")!, fake("Q-PLN-U06-D-001")).some((w) => w.includes(leak)), false);
+  const hints = (hintPath: string[]) => warningsOf({ ...it, hintPath }, fake(it.id)).filter((w) => w.includes("答案"));
+  assert.deepEqual(hints(["", "", "", "得 $3x+3$"]), ["第 3 级提示里有答案，平台不给学生看，学生会少看到提示"]);
+  assert.deepEqual(hints(["", "", "", "", "得 $3x+3$"]), []);
+  // 写法不同、适配器的原文比对认不出、但排出来一样的：提醒老师
+  const degree = { ...it, answer: ["90°"], stem: [{ type: "paragraph" as const, runs: [{ type: "text" as const, text: "求角" }] }], hintPath: ["得 $90\\degree$"] };
+  assert.ok(warningsOf(degree, fake(it.id)).some((w) => w.includes(leak)));
+  // 真实内容包：被标“平台不给看”的，正是适配器不给原文的那些题
+  const hidden = pack.items.filter((i) => [0, 1, 2, 3].some((l) => l < i.hintPath.length && teachHint(realPack, { skill_node: `aya:${i.mainNodes[0]}`, item_ref: `aya:${i.id}`, allowed_hint_level: l }).withheld));
+  assert.deepEqual(pack.items.filter((i) => article(i.id).includes("平台不给学生看，")).map((i) => i.id), hidden.map((i) => i.id));
   const choice = pack.items.find((i) => i.format === "single")!;
   const chosen = (k: string) => warningsOf({ ...choice, hintPath: [`选 ${k}。`] }, fake(choice.id)).some((w) => w.includes(leak));
   assert.equal(chosen(choice.answer[0]!), true);
