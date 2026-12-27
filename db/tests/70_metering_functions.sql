@@ -76,14 +76,16 @@ SELECT t.ok(
                                        -- 0070 洞察服务幂等记录的保留期清理
                                        'insight.retention_purge_tool_idempotency(timestamptz, integer)'::regprocedure,
                                        -- 0081 导出包暂存的保留期清理
-                                       'platform.retention_purge_export_package(timestamptz, integer)'::regprocedure))
+                                       'platform.retention_purge_export_package(timestamptz, integer)'::regprocedure,
+                                       -- 0097 转介记录的保留期清理
+                                       'platform.retention_purge_referral_notice(timestamptz, integer)'::regprocedure))
   AND NOT (SELECT bool_or(has_function_privilege('starbuddy_scheduler', f, 'EXECUTE')) FROM unnest(ARRAY[
      'platform.meter_reserve(uuid, text, text, text, numeric, text, text)', 'platform.meter_settle(uuid, numeric)',
      'platform.meter_release(uuid, text)', 'platform.meter_open_subscription(uuid, text)',
      'platform.enroll_subject(uuid, platform.subject)', 'platform.pause_subject(uuid, platform.subject)',
      'platform.meter_check_entitlement(uuid)', 'platform.meter_grant_period(uuid)']::regprocedure[]) f),
   '定时任务角色只能调用过期、续期与抽检（0023），以及冻结预测（0034）、执行删除请求（0035）、只读的处理判据（0059）、调用记录留存删除（0060）、'
-  '分区续建（0062）、五个保留期清理（0063）、幂等记录保留期清理（0070）与导出包保留期清理（0081）');
+  '分区续建（0062）、五个保留期清理（0063）、幂等记录保留期清理（0070）、导出包保留期清理（0081）与转介记录保留期清理（0097）');
 SELECT t.ok(NOT EXISTS (
   SELECT 1 FROM unnest(ARRAY['starbuddy_learning', 'starbuddy_review']) r(role)
    CROSS JOIN (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace

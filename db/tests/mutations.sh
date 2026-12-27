@@ -2195,6 +2195,11 @@ M+=(
   ["转介：给停用监护人的手机号"]="$(afr 'platform.referral_contact(uuid)' "' AND a.status = ''active'''" "''")"
   ["转介：BFF 可看手机号"]="GRANT EXECUTE ON FUNCTION platform.referral_contact(uuid) TO starbuddy_bff;"
   ["转介：审核台可直接读联系方式"]="GRANT SELECT ON platform.account_contact TO starbuddy_review;"
+  # 保留期清理（0097，specs/referral-retention）：由 79zzm 发现
+  ["转介：保留期清理提前删"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "'180 days'" "'30 days'")"
+  ["转介：保留期清理删没跟进完的"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "'WHERE x.resolved_at <'" "'WHERE coalesce(x.resolved_at, x.first_at) <'")"
+  ["转介：保留期清理不分批"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "' LIMIT p_batch'" "''")"
+  ["转介：保留期清理不核时钟"]="$(afr 'platform.retention_purge_referral_notice(timestamptz, integer)' "'PERFORM platform.retention_args_ok(p_now, p_batch);'" "''")"
 )
 
 # 并行执行（每个变异各起一个一次性 Postgres，互不影响）；DBMUT_JOBS 控制并发数，默认等于 CPU 核数

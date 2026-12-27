@@ -1015,6 +1015,8 @@ func|platform.retention_purge_export_package(timestamp with time zone,integer)|s
 func|platform.retention_purge_export_package(timestamp with time zone,integer)|starbuddy_scheduler|EXECUTE|starbuddy_authz
 func|platform.retention_purge_ingest_request(timestamp with time zone,integer)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.retention_purge_ingest_request(timestamp with time zone,integer)|starbuddy_scheduler|EXECUTE|starbuddy_authz
+func|platform.retention_purge_referral_notice(timestamp with time zone,integer)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.retention_purge_referral_notice(timestamp with time zone,integer)|starbuddy_scheduler|EXECUTE|starbuddy_authz
 func|platform.retire_content_version(uuid,text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.retire_content_version(uuid,text)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.review_current_staff()|starbuddy_authz|EXECUTE|SUPERUSER
@@ -1274,6 +1276,7 @@ owner|platform.retention_purge_auth_rate_counter(timestamp with time zone,intege
 owner|platform.retention_purge_auth_session(timestamp with time zone,integer)|starbuddy_authz
 owner|platform.retention_purge_export_package(timestamp with time zone,integer)|starbuddy_authz
 owner|platform.retention_purge_ingest_request(timestamp with time zone,integer)|starbuddy_authz
+owner|platform.retention_purge_referral_notice(timestamp with time zone,integer)|starbuddy_authz
 owner|platform.retire_content_version(uuid,text)|starbuddy_authz
 owner|platform.review_feedback_list(text,integer,timestamp with time zone,uuid)|starbuddy_authz
 owner|platform.review_feedback_set_status(uuid,text)|starbuddy_authz
@@ -1627,6 +1630,7 @@ rel|platform.profile_page_statement_v|starbuddy_bff|SELECT|starbuddy_authz
 rel|platform.profile_page|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.profile_page|starbuddy_learning|INSERT|SUPERUSER
 rel|platform.profile_page|starbuddy_learning|SELECT|SUPERUSER
+rel|platform.referral_notice|starbuddy_authz|DELETE|SUPERUSER
 rel|platform.referral_notice|starbuddy_authz|SELECT|SUPERUSER
 rel|platform.referral_notice|starbuddy_eraser|DELETE|SUPERUSER
 rel|platform.release_record|starbuddy_authz|INSERT|SUPERUSER
@@ -1947,6 +1951,7 @@ secdef|platform.retention_purge_auth_rate_counter(timestamp with time zone,integ
 secdef|platform.retention_purge_auth_session(timestamp with time zone,integer)
 secdef|platform.retention_purge_export_package(timestamp with time zone,integer)
 secdef|platform.retention_purge_ingest_request(timestamp with time zone,integer)
+secdef|platform.retention_purge_referral_notice(timestamp with time zone,integer)
 secdef|platform.retire_content_version(uuid,text)
 secdef|platform.review_feedback_list(text,integer,timestamp with time zone,uuid)
 secdef|platform.review_feedback_set_status(uuid,text)

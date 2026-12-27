@@ -17,7 +17,7 @@ PLT-23 数据维护（specs/plt23-data-maintenance，迁移 0062、0063）补了
   之后读 platform.partition_horizon，任何一张表已建到的最后一个月不足“当月 + 3 个月”就退出码 1（告警；正常情况下续建后是当月 + 6）；
 - 保留期清理（五个 retention_purge_* 函数，只授 starbuddy_scheduler）：写入幂等 30 天、验证码过期后 1 天、会话失效后 30 天、
   限流计数 2 天、行为事件 180 天（保留期写在库函数里，这里不另设）；每张表小批量循环、一批不满即停，同上。
-  之后加入同一循环的：0070 洞察服务幂等记录、0081 导出包暂存（都是过期即删）。
+  之后加入同一循环的：0070 洞察服务幂等记录、0081 导出包暂存（都是过期即删）、0097 转介记录（跟进完 180 天后）。
 命令行（services/scheduler 按时间表以子进程调用；也可手动，只连本机数据库）：
 
   SCHEDULER_ENV=dev SCHEDULER_DATABASE_URL=postgresql://...@localhost/... python -m insight.scheduled freeze
@@ -164,7 +164,8 @@ HORIZON_FUNC = "platform.partition_horizon"
 MIN_MONTHS_AHEAD = 3                             # 续建之后，任何一张表已建到的最后一个月不足“当月 + 3 个月”即告警（spec 默认）
 PARTITIONED = ("attempt", "evidence_event", "model_call_log", "usage_ledger")
 # 表 → 库函数（保留期写在库函数里：写入幂等 30 天、验证码过期后 1 天、会话失效后 30 天、限流计数 2 天、行为事件 180 天；
-# 0070 洞察服务幂等记录：过期（24 小时有效期）即删；0081 导出包暂存：过期（最长 1 小时）即删）
+# 0070 洞察服务幂等记录：过期（24 小时有效期）即删；0081 导出包暂存：过期（最长 1 小时）即删；
+# 0097 转介记录：跟进完 180 天后，没跟进完的不删）
 RETENTION_FUNCS = {
     "ingest_request": "platform.retention_purge_ingest_request",
     "auth_otp_challenge": "platform.retention_purge_auth_otp",
@@ -173,6 +174,7 @@ RETENTION_FUNCS = {
     "behavior_event": "insight.retention_purge_behavior_event",
     "tool_idempotency": "insight.retention_purge_tool_idempotency",
     "export_package": "platform.retention_purge_export_package",
+    "referral_notice": "platform.retention_purge_referral_notice",
 }
 
 
@@ -190,7 +192,7 @@ async def ensure_partitions(conn: asyncpg.Connection) -> dict[str, Any]:
 
 
 async def purge_retention(conn: asyncpg.Connection, batch: int = 1000, max_batches: int = 10_000) -> tuple[dict[str, int], int, bool]:
-    """七张表依次清理（0063 的五张、0070 的幂等记录与 0081 的导出包暂存）：每张表每批一个事务、一批不满即停。返回（表 → 删除条数, 总批次数, 是否有表到了批次上限仍可能有到期）"""
+    """八张表依次清理（0063 的五张、0070 的幂等记录、0081 的导出包暂存与 0097 的转介记录）：每张表每批一个事务、一批不满即停。返回（表 → 删除条数, 总批次数, 是否有表到了批次上限仍可能有到期）"""
     if not 1 <= batch <= MAX_PURGE_BATCH or max_batches < 1:
         raise ValueError("batch must be 1-10000 and max_batches positive")
     await assert_scheduler_role(conn)

@@ -161,6 +161,8 @@ SELECT t.ok(NOT EXISTS (
      AND NOT (p.oid = 'platform.export_package_drop(bytea)'::regprocedure AND g.nspname = 'platform' AND g.relname = 'export_package')
      AND NOT (p.oid = 'platform.export_package_purge(uuid, uuid)'::regprocedure AND g.nspname = 'platform' AND g.relname = 'export_package')
      AND NOT (p.oid = 'platform.retention_purge_export_package(timestamptz, integer)'::regprocedure AND g.nspname = 'platform' AND g.relname = 'export_package')
+     -- 0097：转介记录保留期清理只删跟进完超过 180 天的（不按学生删，只授调度器；79zzm）
+     AND NOT (p.oid = 'platform.retention_purge_referral_notice(timestamptz, integer)'::regprocedure AND g.nspname = 'platform' AND g.relname = 'referral_notice')
      AND (p.prosrc ~* ('delete\s+from\s+(only\s+)?"?' || g.nspname || '"?\s*\.\s*"?' || g.relname || '"?(\s|;|$)')
           OR p.prosrc ~* 'delete\s+from\s+%[is]')),
   '攻击面：除删除执行函数外，没有函数删除个人层清单里的表');
