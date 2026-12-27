@@ -22,6 +22,8 @@ describe('点点课堂外入口（BFF 学生端意图判断路由）', { skip: H
   let bare: ShellHarness;
   const logs: Record<string, unknown>[] = [];
   const seen: IntentRequest[] = [];
+  const talked: string[] = [];
+  let talk: EntryOutcome<IntentBody> | null = null;
   let impl: ((b: IntentRequest) => EntryOutcome<IntentBody>) | null = null;
   const F = { g: '', S: '', aS: '', S2: '', aS2: '' };
   const O = { g: '', T: '', aT: '' };
@@ -31,6 +33,10 @@ describe('点点课堂外入口（BFF 学生端意图判断路由）', { skip: H
       seen.push({ ...b, subjects: [...b.subjects] });
       if (impl) return impl(b);
       return { kind: 'ok', status: 200, replayed: false, body: { decision: 'route', intent: 'hint', subject: 'aya', node_id: 'MATH.SYN.T1.N1' } };
+    },
+    async referral(b) {
+      talked.push(b.student_ref);
+      return talk ?? { kind: 'ok', status: 200, replayed: false, body: { decision: 'referral', intent: null, subject: null, node_id: null } };
     },
   };
   const ok = (body: IntentBody): EntryOutcome<IntentBody> => ({ kind: 'ok', status: 200, replayed: false, body });
@@ -181,6 +187,42 @@ describe('点点课堂外入口（BFF 学生端意图判断路由）', { skip: H
       }
     } finally {
       impl = null;
+    }
+  });
+
+  test('想找人说说：只转学生 ID，回 referral；宵禁、没有在读学科也能用；不是本人到不了学习服务；失败映射；开关关 404', async () => {
+    const p = (student: string) => `/students/${student}/entry/referral`;
+    const want = { decision: 'referral', intent: null, subject: null, node_id: null };
+    await h.su.query(`INSERT INTO platform.student_time_guard (student_id, daily_cap_minutes, curfew_start, curfew_end, updated_at, updated_by)
+                      VALUES ($1, 600, '00:00', '23:59', now(), $2)`, [F.S, F.g]);
+    try {
+      for (const [account, student] of [[F.aS, F.S], [F.aS2, F.S2]] as const) {
+        const r = await callAs(shell.base, 'POST', p(student), await sess(account));
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual(r.body, want);
+        assert.equal(talked.at(-1), student);
+      }
+      const n = talked.length;
+      assert.equal((await callAs(shell.base, 'POST', p(F.S), await sess(F.g))).status, 403);
+      for (const [account, student] of [[F.aS2, F.S], [O.aT, F.S], [F.aS, randomUUID()]] as const) {
+        assert.equal((await callAs(shell.base, 'POST', p(student), await sess(account))).text, P.NOT_FOUND);
+      }
+      assert.equal((await callAs(off.base, 'POST', p(F.S), await off.sessionFor(F.aS))).text, P.NOT_FOUND);
+      assert.equal(talked.length, n);
+      for (const [o, status, code] of [
+        [{ kind: 'failure', status: 404, problem: { code: 'NOT_FOUND' } }, 404, 'NOT_FOUND'],
+        [{ kind: 'unknown', reason: '501 ENTRY_UNAVAILABLE' }, 503, 'ENTRY_UNAVAILABLE'],
+        [{ kind: 'unknown', reason: 'TimeoutError' }, 503, 'UPSTREAM_UNAVAILABLE'],
+        [ok({ decision: 'close', intent: null, subject: null, node_id: null }), 503, 'UPSTREAM_UNAVAILABLE'],
+      ] as [EntryOutcome<IntentBody>, number, string][]) {
+        talk = o;
+        const r = await callAs(shell.base, 'POST', p(F.S), await sess(F.aS));
+        assert.deepEqual([r.status, r.body.code], [status, code]);
+      }
+      assert.equal(await reservations(F.S), 0, '不计量');
+    } finally {
+      talk = null;
+      await h.su.query(`DELETE FROM platform.student_time_guard WHERE student_id = $1`, [F.S]);
     }
   });
 

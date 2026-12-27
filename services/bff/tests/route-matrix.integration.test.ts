@@ -164,6 +164,7 @@ export const SAMPLES: Record<string, Sample> = {
   'GET /students/{student_id}/lessons/catalog/{subject}': none,
   // 点点课堂外入口（specs/diandian-entry-intent PR 3b，开关 entry_intent）：学习服务（假实现）回选择卡；只给学生本人
   'POST /students/{student_id}/entry/intent': b(() => ({ text: '合成题目：一个数加 3 等于 5，这个数是几？' })),
+  'POST /students/{student_id}/entry/referral': none,
   // 家长诉求（PLT-14 第 1 步，开关 family_goals）：只给家长，学生会话一律 404（guardianOnly404）；样例只设关注学科（S 在读数学）
   'GET /students/{student_id}/family-goals': none,
   'PUT /students/{student_id}/family-goals': b(() => ({ focus_subjects: ['aya'], target_scores: [], school_id: null, note: null })),
@@ -297,6 +298,7 @@ const lessonLearning: LessonLearning = {
 const entryCalls: string[] = [];
 const entryLearning: EntryLearning = {
   async intent(b) { entryCalls.push(`intent:${b.student_ref}`); return { kind: 'ok', status: 200, replayed: false, body: { decision: 'choose', intent: null, subject: null, node_id: null } }; },
+  async referral(b) { entryCalls.push(`referral:${b.student_ref}`); return { kind: 'ok', status: 200, replayed: false, body: { decision: 'referral', intent: null, subject: null, node_id: null } }; },
 };
 /** 月度计划生成（洞察服务）：按“没有权益”回答，不写任何快照 */
 const monthlyCalls: string[] = [];

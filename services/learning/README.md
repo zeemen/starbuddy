@@ -311,6 +311,7 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
 - 阈值 0.8（`CONFIDENCE_THRESHOLD`，待教研校准）；情绪信号不看置信度一律转介；坏输出、注入、未知或跨科节点、路由失败都落到选择卡。
 - 关键词兜底（`learning/entry/signals.py`，specs/diandian-entry-fallback）：学生说自己不想活、伤害自己这类最明确的话不等模型，直接 `referral`；
   范围更宽的一档只在模型出错或输出不合格时查。词与讲题对话（`adapters/aya/src/core/chat-check.ts`）同一份，再加几类，`tests/test_entry_signals.py` 核对。
+- `POST /internal/v1/entry/referral`（specs/diandian-entry-talk）：学生在选择卡上点“想找人说说”。只收 `student_ref`，不调模型，留一条转介记录，固定回 `referral`。
 - 学生原文不落库、不进日志；日志只记接口名、状态码、错误码、耗时。不扣学生额度：usage_id / idempotency_key 每次新生成，只进路由账本（哈希）。
 - 测试：`tests/test_entry_intent_prompt.py`、`tests/test_entry_intent_api.py`、`tests/test_entry_signals.py`；变异 `make entry-mutation`。评测：`evals/diandian-intent/`。
 

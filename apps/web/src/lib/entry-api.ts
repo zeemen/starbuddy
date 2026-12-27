@@ -12,16 +12,23 @@ export type EntryApi = { ok: true; value: unknown } | { ok: false; status: numbe
 const OFF = { ok: false, status: 404, code: 'NOT_FOUND', reason: null } as const;
 /** 学习服务等模型最多 10 秒，BFF 到学习服务 15 秒：这里多留余量 */
 const TIMEOUT_MS = 20_000;
+/** 留转介记录：不调模型，用不了那么久；浏览器里 server action 排队执行，拖久了会挡住学生接着问题 */
+const REFERRAL_TIMEOUT_MS = 5_000;
 
 /** 学生带题来问的原文转 BFF 判意图（不扣次；原文不落库、不进日志） */
-export async function postEntryIntent(s: BffSession, student: string, text: string): Promise<EntryApi> {
+export const postEntryIntent = (s: BffSession, student: string, text: string): Promise<EntryApi> => post(s, student, 'intent', { text });
+/** 学生点了“想找人说说”：留一条转介记录；没有请求体 */
+export const postEntryReferral = (s: BffSession, student: string): Promise<EntryApi> => post(s, student, 'referral');
+
+async function post(s: BffSession, student: string, what: 'intent' | 'referral', body?: { text: string }): Promise<EntryApi> {
   if (!entryIntentEnabled()) return OFF;
   if (!isUuid(student)) return OFF;
   let r: Response;
   try {
-    r = await fetch(`${bffBaseUrl()}/bff/v0/students/${student}/entry/intent`, {
-      method: 'POST', headers: { ...(await bffHeaders(s, true)), 'content-type': 'application/json' }, body: JSON.stringify({ text }),
-      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS),
+    r = await fetch(`${bffBaseUrl()}/bff/v0/students/${student}/entry/${what}`, {
+      method: 'POST', headers: { ...(await bffHeaders(s, true)), ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(what === 'intent' ? TIMEOUT_MS : REFERRAL_TIMEOUT_MS),
     });
   } catch {
     return { ok: false, status: 503, code: 'UNAVAILABLE', reason: null };

@@ -4,7 +4,7 @@
 // 授权、开通科目、宵禁、限流都在 BFF。客户端只传学生与原文；原文不落库、不进日志。
 // 学习服务不可用、结果未知、返回形状不对：一律出不带科目的选择卡（规格第三节：路由失败落到选择卡），两个选项都去科目选择页。
 import { redirect } from 'next/navigation';
-import { postEntryIntent } from '../lib/entry-api.ts';
+import { postEntryIntent, postEntryReferral } from '../lib/entry-api.ts';
 import { actionSession } from '../lib/session.ts';
 import { isUuid } from '../lib/star-map.ts';
 import { practiceEnabled } from '../practice/features.ts';
@@ -32,4 +32,11 @@ export async function entryIntentAction(csrf: string, student: string, text: str
   const view = pickDecision(r.value);
   if (!view) return fallback(student);
   return { kind: 'decision', view, hrefs: targets(student, view.subject, practiceEnabled()) };
+}
+
+/** 学生点了“想找人说说”：只留一条转介记录（specs/diandian-entry-talk）。面板已经显示话术，不看结果，所以什么也不返回 */
+export async function entryReferralAction(csrf: string, student: string): Promise<void> {
+  if (!entryIntentEnabled() || typeof student !== 'string' || !isUuid(student)) return;
+  const s = await actionSession(csrf);
+  if (s) await postEntryReferral(s, student);
 }

@@ -89,4 +89,6 @@ test('客户端：POST /internal/v1/entry/intent，Bearer 会话令牌，学生�
   assert.equal((await c.intent(body)).kind, 'unknown');
   reply = () => { throw new TypeError('fetch failed'); };
   assert.equal((await c.intent(body)).kind, 'unknown');
+  assert.equal((await c.referral({ student_ref: 's' })).kind, 'unknown');
+  assert.equal(seen.at(-1)!.url, 'http://127.0.0.1:8788/internal/v1/entry/referral');
 });

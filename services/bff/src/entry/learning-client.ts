@@ -11,6 +11,8 @@ export interface IntentBody { decision: unknown; intent: unknown; subject: unkno
 
 export interface EntryLearning {
   intent(body: IntentRequest, timeoutMs?: number): Promise<EntryOutcome<IntentBody>>;
+  /** 学生点了“想找人说说”：留一条转介记录，不调模型 */
+  referral(body: { student_ref: string }): Promise<EntryOutcome<IntentBody>>;
 }
 
 export interface HttpEntryOptions {
@@ -23,29 +25,31 @@ export interface HttpEntryOptions {
 
 export function httpEntryLearning(opts: HttpEntryOptions): EntryLearning {
   const doFetch = opts.fetchImpl ?? fetch;
-  const url = `${opts.baseUrl.replace(/\/$/, '')}/internal/v1/entry/intent`;
+  const base = opts.baseUrl.replace(/\/$/, '');
+  const post = async (url: string, body: unknown, cap?: number): Promise<EntryOutcome<IntentBody>> => {
+    const timeout = Math.max(1, Math.floor(Math.min(opts.timeoutMs ?? 15_000, cap ?? Infinity)));
+    let res: Response;
+    try {
+      res = await doFetch(url, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${opts.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeout),
+        redirect: 'error',
+      });
+    } catch (err) {
+      return { kind: 'unknown', reason: err instanceof Error ? err.name : 'fetch failed' };
+    }
+    let parsed: unknown = null;
+    try {
+      parsed = await res.json();
+    } catch {
+      if (res.ok) return { kind: 'unknown', reason: 'unreadable success body' };
+    }
+    return classify<IntentBody>(res.status, parsed, false);
+  };
   return {
-    async intent(body, cap) {
-      const timeout = Math.max(1, Math.floor(Math.min(opts.timeoutMs ?? 15_000, cap ?? Infinity)));
-      let res: Response;
-      try {
-        res = await doFetch(url, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${opts.token}`, 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(timeout),
-          redirect: 'error',
-        });
-      } catch (err) {
-        return { kind: 'unknown', reason: err instanceof Error ? err.name : 'fetch failed' };
-      }
-      let parsed: unknown = null;
-      try {
-        parsed = await res.json();
-      } catch {
-        if (res.ok) return { kind: 'unknown', reason: 'unreadable success body' };
-      }
-      return classify<IntentBody>(res.status, parsed, false);
-    },
+    intent: (body, cap) => post(`${base}/internal/v1/entry/intent`, body, cap),
+    referral: (body) => post(`${base}/internal/v1/entry/referral`, body),
   };
 }

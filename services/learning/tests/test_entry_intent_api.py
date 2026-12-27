@@ -24,6 +24,7 @@ from learning.model_router import DEFAULT_PATH, FakeProvider, MemorySink, ModelR
 from test_mastery_db import N1, N2, N3, mpg, mpools, student  # noqa: F401
 
 URL = "/internal/v1/entry/intent"
+TALK = "/internal/v1/entry/referral"
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi/entry-internal.v0.yaml"
 SECRET = "【合成】学生原文-不应出现在日志与库里-8e1f"
 AUTH = {"authorization": f"Bearer {SESSION_CREDENTIAL}"}
@@ -197,6 +198,17 @@ async def test_only_referral_leaves_a_record(client, model, student, mpools):
     assert await notices() == [("entry", 8)]
 
 
+async def test_talk_option_records_without_model(client, model, student, mpools, caplog):
+    """选择卡“想找人说说”：不调模型，留一条转介记录；多带字段 400；日志没有学生 ID"""
+    caplog.set_level(logging.DEBUG)
+    r = await client.post(TALK, json={"student_ref": student})
+    assert (r.status_code, r.json(), model.seen) == (200, dec("referral"), [])
+    for bad in ({}, {"student_ref": "x"}, {"student_ref": 5}, {"student_ref": student, "text": "x"}):
+        assert (await client.post(TALK, json=bad)).status_code == 400
+    assert [tuple(x) for x in await mpools[1].fetch("SELECT source, times FROM platform.referral_notice WHERE student_id = $1::uuid", student)] == [("entry", 1)]
+    assert student not in caplog.text
+
+
 async def test_oversized_catalog_is_not_sent_and_hint_does_not_route(client, model, student, monkeypatch):
     monkeypatch.setattr(entry_api, "MAX_CATALOG", 2)
     model.reply = out(node_ids=[])
@@ -261,8 +273,9 @@ async def test_student_without_processing_basis_is_404_before_model(client, mode
         await c.execute(
             """INSERT INTO platform.student_profile (id, account_id, household_id, grade, region, textbook_version, birth_year_month)
                VALUES ($1::uuid, $2::uuid, $3::uuid, 9, 'nanjing', 'suke-2024', '2012-03-01')""", sid, acct, household)
-    r = await client.post(URL, json=req(sid))
-    assert (r.status_code, r.json()["code"]) == (404, "STUDENT_NOT_FOUND")
+    for url, body in ((URL, req(sid)), (TALK, {"student_ref": sid})):
+        r = await client.post(url, json=body)
+        assert (r.status_code, r.json()["code"]) == (404, "STUDENT_NOT_FOUND")
     assert model.seen == []
 
 
@@ -272,7 +285,8 @@ async def test_disabled_is_501(mpools, model, sink, student):
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://learning.test", headers=AUTH) as c:
             r = await c.post(URL, json=req(student))
-    assert (r.status_code, r.json()["code"]) == (501, "ENTRY_UNAVAILABLE")
+            t = await c.post(TALK, json={"student_ref": student})
+    assert (r.status_code, r.json()["code"]) == (t.status_code, t.json()["code"]) == (501, "ENTRY_UNAVAILABLE")
     assert model.seen == []
 
 
@@ -297,7 +311,7 @@ def test_internal_openapi_matches_api_keys():
     doc = yaml.safe_load(OPENAPI.read_text(encoding="utf-8"))
     src = (Path(__file__).resolve().parents[1] / "learning/entry/api.py").read_text(encoding="utf-8")
     routes = re.findall(r'@app\.post\("([^"]+)"\)(.*?)(?=@app\.|\Z)', src, re.S)
-    assert {p for p, _ in routes} == set(doc["paths"]) == {URL}
+    assert {p for p, _ in routes} == set(doc["paths"]) == {URL, TALK}
     for path, body in routes:
         m = re.search(r"_keys\(b, (\{[^}]*\})(?:, (\{[^}]*\}))?\)", body)
         assert m, path

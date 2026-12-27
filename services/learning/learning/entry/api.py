@@ -7,6 +7,7 @@ specs/diandian-entry-intent PR 3，[NEEDS-HUMAN]：模型调用、计量判断�
   不记意图、科目、知识点与学生 ID。意图与选择不汇总成偏好，不进画像（规则 12）。
 - 模型调用走路由表 T1 × L2（境内已备案模型）。不扣学生额度（规格第六节第 3 条）：usage_id 与 idempotency_key 每次新生成，
   只用于路由的幂等与调用账本（只记哈希）；成本由路由的成本护栏管。
+- 学生在选择卡上点“想找人说说”（specs/diandian-entry-talk）：/internal/v1/entry/referral 只收学生，不收文字、不调模型，留一条转介记录。
 - 返回只有结构化决定，没有给学生看的文字：话术是点点规格书 4.15 的人写人审占位，由前端按决定取用。
 - 没开（LEARNING_ENTRY_INTENT 不是 1）一律 501 ENTRY_UNAVAILABLE。
 """
@@ -87,18 +88,22 @@ def decide(r: IntentResult, text: str = "", threshold: float = CONFIDENCE_THRESH
     return out("choose", None, r.subject, r.node_ids[0] if r.node_ids and r.subject is not None else None)
 
 
+def _student(b: dict) -> str:
+    student = b["student_ref"]
+    if not isinstance(student, str) or not UUID_RE.fullmatch(student.lower()):
+        raise IngestError(400, "INVALID_REQUEST", "bad student_ref")
+    return student.lower()
+
+
 def _check(b: dict) -> tuple[str, list[str], str]:
-    student, subjects, text = b["student_ref"], b["subjects"], b["text"]
-    if not (isinstance(student, str) and isinstance(subjects, list) and all(isinstance(x, str) for x in subjects)
-            and isinstance(text, str)):
+    student, subjects, text = _student(b), b["subjects"], b["text"]
+    if not (isinstance(subjects, list) and all(isinstance(x, str) for x in subjects) and isinstance(text, str)):
         raise IngestError(400, "INVALID_REQUEST", "bad field types")
-    if not UUID_RE.fullmatch(student.lower()):
-        raise IngestError(400, "INVALID_REQUEST", "bad field values")
     if not subjects or len(set(subjects)) != len(subjects) or any(x not in SUBJECT_NAMES for x in subjects):
         raise IngestError(400, "SUBJECT_NOT_SUPPORTED", "subjects must be distinct codes among aya, wenli, zhixing")
     if not text.strip() or len(text) > MAX_TEXT_CHARS:
         raise IngestError(400, "INVALID_REQUEST", f"text must be 1-{MAX_TEXT_CHARS} characters")
-    return student.lower(), sorted(subjects), text
+    return student, sorted(subjects), text
 
 
 def register(app: FastAPI, authorized: Callable[[Request], bool], state: dict, *, enabled: bool) -> None:
@@ -149,3 +154,16 @@ def register(app: FastAPI, authorized: Callable[[Request], bool], state: dict, *
                 await referral.record(state.get("pool"), student, referral.ENTRY)   # 只记触发过，不带原文与意图；记不进去也照样返回
             return out
         return await run("intent", request, fn)
+
+    @app.post("/internal/v1/entry/referral")
+    async def ask_for_person(request: Request) -> JSONResponse:
+        async def fn() -> dict:
+            b = await _body(request)
+            _keys(b, {"student_ref"})
+            if not enabled:
+                raise IngestError(501, "ENTRY_UNAVAILABLE", "entry intent is not enabled on this service")
+            student = _student(b)
+            await allowed(student)
+            await referral.record(state.get("pool"), student, referral.ENTRY)
+            return REFERRAL_DECISION
+        return await run("referral", request, fn)

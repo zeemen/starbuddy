@@ -805,6 +805,9 @@ SM=(
   # 点点课堂外入口（specs/diandian-entry-intent PR 3b）：只认学生本人、宵禁、按在读学科给科目、请求体只收原文、决定白名单与学科码、
   # 失败映射、不重试、开关与限流；这几条跑 tests/entry-units.test.ts、tests/entry.integration.test.ts、tests/shell-openapi.test.ts（BFFMUT_FILTER=点点入口：）
   $'点点入口：不核对学生本人\tsrc/entry/service.ts\t  if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;\\n  const subjects\t  const subjects'
+  $'点点入口：想找人说说不核对学生本人\tsrc/entry/service.ts\t  if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;\\n  const r = await deps.learning.referral\t  const r = await deps.learning.referral'
+  $'点点入口：想找人说说不核对返回\tsrc/entry/service.ts\treturn view?.decision === \'referral\' ? { status: 200, body: view } : UNAVAILABLE;\treturn { status: 200, body: r.body };'
+  $'点点入口：想找人说说与提问共用限流桶\tsrc/http/entry-routes.ts\trateLimits: RL_TALK }\trateLimits: RL }'
   $'点点入口：不挡宵禁\tsrc/entry/service.ts\t  if (curfew) return CURFEW;\\n\t'
   $'点点入口：暂停的科目也算\tsrc/entry/service.ts\te.status = \'active\' AND \t'
   $'点点入口：没有科目也调学习服务\tsrc/entry/service.ts\t  if (subjects.length === 0) return NO_SUBJECTS;\\n\t'
