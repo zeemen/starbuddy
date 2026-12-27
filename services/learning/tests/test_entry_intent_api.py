@@ -199,7 +199,7 @@ async def test_only_referral_leaves_a_record(client, model, student, mpools):
 
 
 async def test_talk_option_records_without_model(client, model, student, mpools, caplog):
-    """选择卡“想找人说说”：不调模型，留一条转介记录；多带字段 400；日志没有学生 ID"""
+    """选择卡“不是题目，想找人说说”：不调模型，留一条转介记录；多带字段 400；日志没有学生 ID"""
     caplog.set_level(logging.DEBUG)
     r = await client.post(TALK, json={"student_ref": student})
     assert (r.status_code, r.json(), model.seen) == (200, dec("referral"), [])

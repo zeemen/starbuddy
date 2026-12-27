@@ -34,7 +34,7 @@ export async function entryIntentAction(csrf: string, student: string, text: str
   return { kind: 'decision', view, hrefs: targets(student, view.subject, practiceEnabled()) };
 }
 
-/** 学生点了“想找人说说”：只留一条转介记录（specs/diandian-entry-talk）。面板已经显示话术，不看结果，所以什么也不返回 */
+/** 学生点了“不是题目，想找人说说”：只留一条转介记录（specs/diandian-entry-talk）。面板已经显示话术，不看结果，所以什么也不返回 */
 export async function entryReferralAction(csrf: string, student: string): Promise<void> {
   if (!entryIntentEnabled() || typeof student !== 'string' || !isUuid(student)) return;
   const s = await actionSession(csrf);

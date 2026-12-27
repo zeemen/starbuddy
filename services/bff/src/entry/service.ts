@@ -106,7 +106,7 @@ const failed = (r: Exclude<EntryOutcome<IntentBody>, { kind: 'ok' }>): Reply => 
   return r.status === 404 ? NOT_FOUND : UNAVAILABLE;
 };
 
-/** 学生在选择卡上点“想找人说说”（specs/diandian-entry-talk）：只留一条转介记录，不收文字、不调模型。
+/** 学生在选择卡上点“不是题目，想找人说说”（specs/diandian-entry-talk）：只留一条转介记录，不收文字、不调模型。
  *  不查宵禁与在读学科：不占时长也不是学习请求，晚上更可能要用。前端不等这个返回就显示转介话术 */
 export async function entryReferral(deps: EntryDeps, account: string, student: string): Promise<Reply> {
   if (!(await isSelf(deps.pool, account, student))) return NOT_FOUND;

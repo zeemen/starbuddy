@@ -7,7 +7,7 @@ specs/diandian-entry-intent PR 3，[NEEDS-HUMAN]：模型调用、计量判断�
   不记意图、科目、知识点与学生 ID。意图与选择不汇总成偏好，不进画像（规则 12）。
 - 模型调用走路由表 T1 × L2（境内已备案模型）。不扣学生额度（规格第六节第 3 条）：usage_id 与 idempotency_key 每次新生成，
   只用于路由的幂等与调用账本（只记哈希）；成本由路由的成本护栏管。
-- 学生在选择卡上点“想找人说说”（specs/diandian-entry-talk）：/internal/v1/entry/referral 只收学生，不收文字、不调模型，留一条转介记录。
+- 学生在选择卡上点“不是题目，想找人说说”（specs/diandian-entry-talk）：/internal/v1/entry/referral 只收学生，不收文字、不调模型，留一条转介记录。
 - 返回只有结构化决定，没有给学生看的文字：话术是点点规格书 4.15 的人写人审占位，由前端按决定取用。
 - 没开（LEARNING_ENTRY_INTENT 不是 1）一律 501 ENTRY_UNAVAILABLE。
 """

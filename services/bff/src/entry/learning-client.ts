@@ -11,7 +11,7 @@ export interface IntentBody { decision: unknown; intent: unknown; subject: unkno
 
 export interface EntryLearning {
   intent(body: IntentRequest, timeoutMs?: number): Promise<EntryOutcome<IntentBody>>;
-  /** 学生点了“想找人说说”：留一条转介记录，不调模型 */
+  /** 学生点了“不是题目，想找人说说”：留一条转介记录，不调模型 */
   referral(body: { student_ref: string }): Promise<EntryOutcome<IntentBody>>;
 }
 

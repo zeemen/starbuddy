@@ -46,7 +46,7 @@ MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "说道理的话也算": [(SG, "(?!不要|不能|不应|不会|别|劝|他|她|人)", "")],
     "压力大小也算": [(SG, 'r"压力大小|不想活动|', 'r"不想活动|')],
     "少了讲题对话的词": [(SG, "|霸凌|", "|")],
-    # “想找人说说”（specs/diandian-entry-talk）
+    # “不是题目，想找人说说”（specs/diandian-entry-talk）
     "点了想找人说说不留记录": [(API, "            await referral.record(state.get(\"pool\"), student, referral.ENTRY)\n            return REFERRAL_DECISION",
                       "            return REFERRAL_DECISION")],
     "想找人说说不做处理判据": [(API, "            student = _student(b)\n            await allowed(student)\n", "            student = _student(b)\n")],

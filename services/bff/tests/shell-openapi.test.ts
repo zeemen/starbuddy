@@ -140,7 +140,7 @@ test('点点课堂外入口：entry.v0.yaml 的操作集合恰好等于入口路
   const enumText = /code:\s*\n\s*enum: \[([^\]]+)\]/.exec(spec)![1]!;
   assert.ok(codes.size >= 4, `问题码 ${[...codes].join(',')}`);
   for (const c of codes) assert.ok(enumText.includes(c), `${c} 不在 entry.v0.yaml 的问题码枚举里`);
-  // 只给学生本人，挂入口自己的限流桶（每分钟 10 次：每次都是一次模型调用）；“想找人说说”不共用这个桶
+  // 只给学生本人，挂入口自己的限流桶（每分钟 10 次：每次都是一次模型调用）；“不是题目，想找人说说”不共用这个桶
   for (const r of ENTRY_ROUTES) assert.deepEqual([r.auth, r.csrf, r.rateLimits.map((x) => x.bucket)], 
     ['student', 'session', [r.path.endsWith('/referral') ? 'entry_referral.session.minute' : 'entry.session.minute']], r.path);
   const cfg = JSON.parse(readFileSync(new URL('../config/auth.json', import.meta.url), 'utf8'));

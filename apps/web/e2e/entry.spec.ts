@@ -114,7 +114,7 @@ test('想找人说说：点一下就是登记表里的转介话术，留记录�
   await page.context().setOffline(false);
 });
 
-test('休息时间：带题来问被挡住，提示旁边仍有“想找人说说”，话术与留记录的请求都不受影响', async ({ page }) => {
+test('休息时间：带题来问被挡住，提示旁边仍有“不是题目，想找人说说”，话术与留记录的请求都不受影响', async ({ page }) => {
   await loginStudent(page, P2);
   await page.goto(`/s/${P2}/today`);
   await ask(page, 'E2E-CHOOSE 合成题');

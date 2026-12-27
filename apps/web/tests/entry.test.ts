@@ -143,7 +143,7 @@ test('面板不渲染 BFF 返回的文字；原文不进浏览器存储、地址
   assert.equal((api.match(/\bfetch\(/g) ?? []).length, 1);
   for (const s of [panel, action, api]) assert.ok(!/internal\/v1|LEARNING_|8788|8789/.test(s));
   assert.match(api, /\/bff\/v0\/students\/\$\{student\}\/entry\/\$\{what\}`/);
-  // “想找人说说”：先显示话术再留记录，不等结果，失败不报错
+  // “不是题目，想找人说说”：先显示话术再留记录，不等结果，失败不报错
   assert.match(panel, /decision: 'referral'[^\n]*\n\s+void entryReferralAction\(csrf, student\)\.catch\(\(\) => \{\}\);/);
 });
 

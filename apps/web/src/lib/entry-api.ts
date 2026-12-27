@@ -17,7 +17,7 @@ const REFERRAL_TIMEOUT_MS = 5_000;
 
 /** 学生带题来问的原文转 BFF 判意图（不扣次；原文不落库、不进日志） */
 export const postEntryIntent = (s: BffSession, student: string, text: string): Promise<EntryApi> => post(s, student, 'intent', { text });
-/** 学生点了“想找人说说”：留一条转介记录；没有请求体 */
+/** 学生点了“不是题目，想找人说说”：留一条转介记录；没有请求体 */
 export const postEntryReferral = (s: BffSession, student: string): Promise<EntryApi> => post(s, student, 'referral');
 
 async function post(s: BffSession, student: string, what: 'intent' | 'referral', body?: { text: string }): Promise<EntryApi> {

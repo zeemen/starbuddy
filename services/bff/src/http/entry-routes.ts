@@ -24,7 +24,7 @@ const referral: Handler = async (ctx) => {
 };
 
 const RL = [{ bucket: 'entry.session.minute', dim: 'session' }] as const;
-// “想找人说说”单独一个桶：问题问得太快被挡住时，转介记录照样留得下
+// “不是题目，想找人说说”单独一个桶：问题问得太快被挡住时，转介记录照样留得下
 const RL_TALK = [{ bucket: 'entry_referral.session.minute', dim: 'session' }] as const;
 
 export const ENTRY_ROUTES: readonly Route[] = [
