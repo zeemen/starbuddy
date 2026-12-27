@@ -35,7 +35,7 @@ const threeDecisions = () =>
 test("真实内容包：格式 3，721 道题全部来源待核（source_unverified、来源未登记），没有套用任何决定，C9 严格且无标记", () => {
   assert.equal(base.format, "aya-content-pack/3");
   assert.equal(base.admission_decisions, null);
-  assert.equal(base.pack_version, `0.3.0-${base.legacy_commit.slice(0, 7)}`);
+  assert.equal(base.pack_version, `0.4.0-${base.legacy_commit.slice(0, 7)}`);
   assert.ok(!("source_verified" in base));
   for (const it of base.items) {
     assert.equal(it.admission, "source_unverified", it.id);
@@ -115,7 +115,7 @@ test("按决定重建：只改文件里的题，其余回到默认；版本号�
   assert.equal(by.get(A3!.id)!.source.license_status, "denied");
   assert.equal(p.items.filter((i) => i.admission === "source_unverified").length, 718);
   const digest = decisionsDigest(f);
-  assert.equal(p.pack_version, `0.3.0-${base.legacy_commit.slice(0, 7)}.d${digest.slice(7, 15)}`);
+  assert.equal(p.pack_version, `0.4.0-${base.legacy_commit.slice(0, 7)}.d${digest.slice(7, 15)}`);
   assert.deepEqual(p.admission_decisions, { format: "aya-admission-decisions/1", export_ref: "SYN-EXPORT-0001", exported_at: "2026-10-01T00:00:00Z", digest, decisions: 3 });
   const loaded = indexPack(p);
   assert.equal(loaded.itemsSourceVersion, `items:aya-pack@${p.pack_version}`);

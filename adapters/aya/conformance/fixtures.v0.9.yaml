@@ -239,7 +239,7 @@ cases:
     method: grade
     attempt:
       item_ref: "aya:Q-FUN-U06-D-001"
-      response: {choice: ["A"]}        # 标准答案 A
+      response: {choice: ["B"]}        # 标准答案 B
     expect:
       verdict: correct
       review_reasons_include: [content_not_admitted]
@@ -249,7 +249,7 @@ cases:
     method: grade
     attempt:
       item_ref: "aya:Q-INV-U03-R-001"
-      response: {choice: ["B"]}        # B 陷阱 E-INV-004（表征错误）+ E-INV-003（概念错误）
+      response: {choice: ["A"]}        # A 陷阱 E-INV-004（表征错误）+ E-INV-003（概念错误）
     expect:
       verdict: incorrect
       review_reasons_include: [content_not_admitted]
@@ -270,7 +270,7 @@ cases:
     method: grade
     attempt:
       item_ref: "aya:Q-ALG-U05-R-001"
-      response: {choice: ["D", "A"]}   # 标准答案 {A, D}；key 集合比对，顺序无关
+      response: {choice: ["C", "A"]}   # 标准答案 {A, C}；key 集合比对，顺序无关
     expect:
       verdict: correct
       review_reasons_include: [content_not_admitted]
@@ -280,7 +280,7 @@ cases:
     method: grade
     attempt:
       item_ref: "aya:Q-ALG-U05-R-001"
-      response: {choice: ["A"]}        # 少选 D，集合不等 → 错；所选 A 不带陷阱 → 无错因
+      response: {choice: ["A"]}        # 少选 C，集合不等 → 错；所选 A 不带陷阱 → 无错因
     expect:
       verdict: incorrect
       review_reasons_include: [content_not_admitted]
@@ -302,7 +302,7 @@ cases:
     method: diagnose
     mode: gap_test
     attempts:
-      - {item_ref: "aya:Q-INV-U03-R-001", response: {choice: ["A"]}, self_report: confident, elapsed_sec: 60}  # 单选答对
+      - {item_ref: "aya:Q-INV-U03-R-001", response: {choice: ["B"]}, self_report: confident, elapsed_sec: 60}  # 单选答对
       - {item_ref: "aya:Q-AXS-U02-D-001", response: {text: "6"}, self_report: unsure}                         # 标准答案 3；答错（陷阱 E-AXS-006）
     expect:
       outcomes: [demonstrated, not_demonstrated]

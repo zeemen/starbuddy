@@ -289,7 +289,9 @@ export function Diagnosis({ api, copy: C = DIAGNOSIS_COPY }: { api: DiagnosisApi
                   <label key={o.key}>
                     <input type={step.item.format === 'single' ? 'radio' : 'checkbox'} name={`choice-${step.seq}`} value={o.key}
                            checked={choice.includes(o.key)} onChange={() => toggle(o.key)} />
-                    {' '}{o.key}. {rich && rich.key === o.key ? <RichRuns runs={rich.content} /> : o.text}
+                    {' '}<span>{o.key}.</span>{' '}
+                    {/* 选项文字整块包起来：label 是 flex，不包的话文字与公式的每一段各成一列（真题的选项多是混排） */}
+                    <span data-item-text="option">{rich && rich.key === o.key ? <RichRuns runs={rich.content} /> : o.text}</span>
                   </label>
                 );
               })}

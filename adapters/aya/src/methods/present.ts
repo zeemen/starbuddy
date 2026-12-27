@@ -2,7 +2,7 @@
 // 只读、确定性：不判分、不产生证据、不读时钟、不调模型。输出前按白名单投影——逐字段从内容包里挑契约列出的那几样
 // （题型、选项键、题干与选项内容的受限富文本、作答格式、版权状态、内容版本），答案、陷阱、提示阶梯、审核等级、来源编号一律不碰。
 // 作答格式不从答案推出：多选的 max_choices 取选项数（不取正确选项数），填空一律 expression（不按标准答案像不像数字给）。
-// 题干缺失（真实内容包至今不收录题干）或版权受限 → content_state = withheld：只给题型、选项键与作答格式。
+// 题干缺失或版权受限 → content_state = withheld：只给题型、选项键与作答格式。
 import type { LoadedPack, PackItem } from "../content.ts";
 import { projectParagraphs, projectRuns, type RichInline, type RichParagraph } from "../rich-text.ts";
 

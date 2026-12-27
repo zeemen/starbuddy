@@ -1,0 +1,439 @@
+{
+ "format": "aya-stem-edits/1",
+ "note": "对旧题库题面的逐条修改（specs/aya-item-stems）。工程改写，待数学老师看。",
+ "edits": [
+  {
+   "id": "Q-CGT-U04-D-002",
+   "field": "stem",
+   "from": "如SSS",
+   "to": "如 ASA",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-CIR-U04-D-001",
+   "field": "stem",
+   "from": "如图，圆心角",
+   "to": "在 $\\odot O$ 中，圆心角",
+   "reason": "no_figure"
+  },
+  {
+   "id": "Q-CIR-U05-D-002",
+   "field": "stem",
+   "from": "如：8,25",
+   "to": "如：6,40",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-CIR-U05-D-003",
+   "field": "stem",
+   "from": "如图，$PA$",
+   "to": "$PA$",
+   "reason": "no_figure"
+  },
+  {
+   "id": "Q-CIR-U05-D-003",
+   "field": "stem",
+   "from": "$PO$ 交 $\\odot O$ 于点 $B$",
+   "to": "线段 $PO$ 交 $\\odot O$ 于点 $B$",
+   "reason": "no_figure"
+  },
+  {
+   "id": "Q-CIR-U05-T-001",
+   "field": "stem",
+   "from": "如：5,7",
+   "to": "如：3,8",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-CIR-U06-D-002",
+   "field": "stem",
+   "from": "如：6,54√3",
+   "to": "如：4,5√3",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-CIR-U07-D-001",
+   "field": "stem",
+   "from": "如：2π cm",
+   "to": "如：7π cm",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-CIR-U07-D-002",
+   "field": "stem",
+   "from": "如：4π cm²",
+   "to": "如：7π cm²",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-CIR-U08-D-002",
+   "field": "stem",
+   "from": "如：15π cm²",
+   "to": "如：7π cm²",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-DCE-U04-D-001",
+   "field": "stem",
+   "from": "用如 $[140,145)$ 的形式",
+   "to": "用如 $[10,15)$ 的形式",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-DCE-U04-D-002",
+   "field": "stem",
+   "from": "用如 $[141,146)$ 的形式",
+   "to": "用如 $[10,15)$ 的形式",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-DCE-U04-T-001",
+   "field": "stem",
+   "from": "用如 $[144,149)$ 的形式",
+   "to": "用如 $[10,15)$ 的形式",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-FRAC-U02-D-001",
+   "field": "stem",
+   "from": "如 $\\dfrac{6}{3x}$",
+   "to": "如 $\\dfrac{5}{4x}$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-INEQ-U01-R-001",
+   "field": "B",
+   "from": "误把不等号变成",
+   "to": "把不等号变成",
+   "reason": "option_gives_away"
+  },
+  {
+   "id": "Q-INEQ-U01-T-001",
+   "field": "stem",
+   "from": "用 $x<\\ldots$ 的形式",
+   "to": "用 $x<\\ldots$ 或 $x>\\ldots$ 的形式",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-INEQ-U02-D-003",
+   "field": "C",
+   "from": "（漏看负号）",
+   "to": "",
+   "reason": "option_gives_away"
+  },
+  {
+   "id": "Q-INEQ-U04-D-001",
+   "field": "stem",
+   "from": " $\\begin{cases}x>1\\\\x\\leq4\\end{cases}$",
+   "to": "（① $x>1$，② $x\\leq4$）",
+   "reason": "format"
+  },
+  {
+   "id": "Q-INEQ-U04-D-002",
+   "field": "stem",
+   "from": " $\\begin{cases}x\\geq-2\\\\x<3\\end{cases}$",
+   "to": "（① $x\\geq-2$，② $x<3$）",
+   "reason": "format"
+  },
+  {
+   "id": "Q-INEQ-U04-D-003",
+   "field": "stem",
+   "from": " $\\begin{cases}x>5\\\\x<2\\end{cases}$",
+   "to": "（① $x>5$，② $x<2$）",
+   "reason": "format"
+  },
+  {
+   "id": "Q-INEQ-U04-R-001",
+   "field": "stem",
+   "from": " $\\begin{cases}x>1\\\\x\\leq4\\end{cases}$",
+   "to": "（① $x>1$，② $x\\leq4$）",
+   "reason": "format"
+  },
+  {
+   "id": "Q-INEQ-U04-T-001",
+   "field": "stem",
+   "from": " $\\begin{cases}x\\geq-2\\\\x<3\\end{cases}$",
+   "to": "（① $x\\geq-2$，② $x<3$）",
+   "reason": "format"
+  },
+  {
+   "id": "Q-INEQ-U05-D-002",
+   "field": "stem",
+   "from": "承接上题（预算不超过 $50$ 元，每本 $8$ 元，至少买 $3$ 本，设买 $x$ 本），$x$",
+   "to": "买练习册的预算不超过 $50$ 元，每本 $8$ 元，至少要买 $3$ 本。设买 $x$ 本，则 $x$",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-INV-U01-D-001",
+   "field": "stem",
+   "from": "（如：$y=\\dfrac{24}{x}(x>0)$）",
+   "to": "（函数与取值范围用逗号分隔，如：$y=3x,x>1$）",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-INV-U01-R-001",
+   "field": "stem",
+   "from": "（如：$y=\\dfrac{56}{x}(x>0)$）",
+   "to": "（函数与取值范围用逗号分隔，如：$y=3x,x>1$）",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-INV-U01-T-001",
+   "field": "stem",
+   "from": "（如：$y=\\dfrac{40}{x}(x>0)$）",
+   "to": "（函数与取值范围用逗号分隔，如：$y=3x,x>1$）",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-LIN-U02-D-001",
+   "field": "stem",
+   "from": "如：$k=2,b=-3$",
+   "to": "如：$k=5,b=1$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-LIN-U04-D-001",
+   "field": "stem",
+   "from": "一次函数 $y=x+2$ 的图象如图所示。随着",
+   "to": "一次函数 $y=x+2$ 中，随着",
+   "reason": "no_figure"
+  },
+  {
+   "id": "Q-LIN-U04-D-002",
+   "field": "stem",
+   "from": "一次函数 $y=-2x+3$ 的图象如图所示。随着",
+   "to": "一次函数 $y=-2x+3$ 中，随着",
+   "reason": "no_figure"
+  },
+  {
+   "id": "Q-MUS-U02-R-001",
+   "field": "D",
+   "from": "蓝色",
+   "to": "第 $4$ 种颜色",
+   "reason": "option_gives_away"
+  },
+  {
+   "id": "Q-MUS-U05-T-001",
+   "field": "stem",
+   "from": "后写答案 $20$",
+   "to": "后得到 $20$",
+   "reason": "format"
+  },
+  {
+   "id": "Q-PLN-U04-D-001",
+   "field": "C",
+   "from": "因为把直角当作$60^\\circ$来算，",
+   "to": "因为",
+   "reason": "option_gives_away"
+  },
+  {
+   "id": "Q-PRB-U02-T-002",
+   "field": "stem",
+   "from": "接上题，袋中 $2$ 红 $1$ 蓝。",
+   "to": "袋中有 $2$ 个红球、$1$ 个蓝球，除颜色外相同。",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-RAD-U01-D-002",
+   "field": "stem",
+   "from": "如 $x\\geq3$",
+   "to": "如 $x\\geq8$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-RAD-U01-D-003",
+   "field": "stem",
+   "from": "形如 $|x-1|$",
+   "to": "形如 $|x+5|$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-RAD-U02-D-003",
+   "field": "stem",
+   "from": "形如 $4\\sqrt2$",
+   "to": "形如 $7\\sqrt3$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-RAD-U02-D-005",
+   "field": "stem",
+   "from": "形如 $8\\sqrt2$",
+   "to": "形如 $7\\sqrt3$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-RAD-U02-R-001",
+   "field": "stem",
+   "from": "形如 $18\\sqrt2$",
+   "to": "形如 $7\\sqrt3$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-RAD-U03-D-001",
+   "field": "stem",
+   "from": "形如 $4\\sqrt2$",
+   "to": "形如 $7\\sqrt3$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-RAD-U03-D-003",
+   "field": "stem",
+   "from": "形如 $10\\sqrt2$",
+   "to": "形如 $7\\sqrt3$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-RAD-U03-R-001",
+   "field": "stem",
+   "from": "形如 $25\\sqrt2$",
+   "to": "形如 $7\\sqrt3$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-RAD-U03-T-001",
+   "field": "stem",
+   "from": "形如 $16\\sqrt2$",
+   "to": "形如 $7\\sqrt3$",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-SIM-U10-D-001",
+   "field": "stem",
+   "from": "用逗号分隔两个答案",
+   "to": "两个数用逗号分隔",
+   "reason": "format"
+  },
+  {
+   "id": "Q-SLE-U05-R-002",
+   "field": "A",
+   "from": "：由 $\\{x+y=13,\\ x-y=3\\}$ 解得 $x=8$、$y=5$",
+   "to": "",
+   "reason": "option_gives_away"
+  },
+  {
+   "id": "Q-SPR-DP-V1",
+   "field": "stem",
+   "from": "把抛物线换成 $y=-x^2+2x$，与 $x$ 轴",
+   "to": "抛物线 $y=-x^2+2x$ 与 $x$ 轴",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-SPR-GP-S2",
+   "field": "stem",
+   "from": "由 $\\triangle ACD",
+   "to": "$Rt\\triangle ABC$ 中 $\\angle ACB=90^\\circ$，$CD\\perp AB$ 于 $D$。由 $\\triangle ACD",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-SPR-GP-S3",
+   "field": "stem",
+   "from": "$AD=4$",
+   "to": "$Rt\\triangle ABC$ 中 $\\angle ACB=90^\\circ$，$CD\\perp AB$ 于 $D$，$AD=4$",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-SPR-GP-S4",
+   "field": "stem",
+   "from": "不用相似",
+   "to": "$Rt\\triangle ABC$ 中 $\\angle ACB=90^\\circ$，$CD\\perp AB$ 于 $D$，$AD=4$，$BD=9$。不用相似",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-SPR-GP-V1",
+   "field": "stem",
+   "from": "同样的图形，改为 $AD=2$",
+   "to": "$Rt\\triangle ABC$ 中 $\\angle ACB=90^\\circ$，$CD\\perp AB$ 于 $D$，$AD=2$",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-SPR-ND-C1",
+   "field": "stem",
+   "from": "若等和积方程",
+   "to": "若一元二次方程的两根 $x_1$、$x_2$ 满足 $x_1+x_2=x_1\\cdot x_2$，称它为「等和积方程」。若等和积方程",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-SPR-ND-S3",
+   "field": "stem",
+   "from": "若 $x^2+bx+6=0$",
+   "to": "若一元二次方程的两根 $x_1$、$x_2$ 满足 $x_1+x_2=x_1\\cdot x_2$，称它为「等和积方程」。若 $x^2+bx+6=0$",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-SPR-ND-V1",
+   "field": "stem",
+   "from": "若 $x^2-5x+m=0$",
+   "to": "若一元二次方程的两根 $x_1$、$x_2$ 满足 $x_1+x_2=x_1\\cdot x_2$，称它为「等和积方程」。若 $x^2-5x+m=0$",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-SPR-QF-S2",
+   "field": "stem",
+   "from": "$M$ 为抛物线上",
+   "to": "抛物线 $y=x^2-2x-3$ 与直线 $y=x-3$ 交于 $C$、$E$ 两点。$M$ 为抛物线上",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-SPR-QF-V1",
+   "field": "stem",
+   "from": "抛物线换成 $y=x^2-4$，直线换成 $y=2x-1$，交于两点",
+   "to": "抛物线 $y=x^2-4$ 与直线 $y=2x-1$ 交于两点",
+   "reason": "needs_context"
+  },
+  {
+   "id": "Q-STA-U04-D-004",
+   "field": "stem",
+   "from": "如：$4$ cm",
+   "to": "如：$9$ cm",
+   "reason": "example_is_answer"
+  },
+  {
+   "id": "Q-TRF-U01-D-001",
+   "field": "stem",
+   "from": "如图，三角形",
+   "to": "三角形",
+   "reason": "no_figure"
+  },
+  {
+   "id": "Q-TRF-U03-D-002",
+   "field": "stem",
+   "from": "图中点 $O$",
+   "to": "点 $O$",
+   "reason": "no_figure"
+  }
+ ],
+ "strip_option_notes": [
+  "Q-ALG-U05-R-001",
+  "Q-AXS-U01-D-002",
+  "Q-DCE-U04-D-003",
+  "Q-DCE-U04-R-001",
+  "Q-INEQ-U01-D-003",
+  "Q-INEQ-U02-D-001",
+  "Q-INEQ-U03-T-001",
+  "Q-INEQ-U04-D-002",
+  "Q-INEQ-U04-D-003",
+  "Q-INEQ-U04-R-001",
+  "Q-INEQ-U05-D-002",
+  "Q-INEQ-U05-R-001",
+  "Q-INV-U05-D-002",
+  "Q-LEQ-U05-D-003",
+  "Q-LEQ-U05-T-002",
+  "Q-LEQ-U06-D-004",
+  "Q-MUS-U02-D-001",
+  "Q-MUS-U02-R-001",
+  "Q-MUS-U05-D-001",
+  "Q-PAR-U04-D-001",
+  "Q-PAR-U04-D-002",
+  "Q-PAR-U04-D-003",
+  "Q-RAD-U02-D-004",
+  "Q-SIM-U07-D-001",
+  "Q-SLE-U02-D-002",
+  "Q-SLE-U03-D-002",
+  "Q-SLE-U05-D-001",
+  "Q-SLE-U05-D-003",
+  "Q-SLE-U05-D-006",
+  "Q-SLE-U05-R-002",
+  "Q-SLE-U05-T-001",
+  "Q-TRG-U04-D-001"
+ ]
+}

@@ -235,7 +235,7 @@ const MUTATIONS: Record<string, Edit[]> = {
   "替代包的版本号不带摘要": [[C, "const versionTag = altDigest ? `${pack.pack_version}-${altDigest}` : pack.pack_version;", "const versionTag = pack.pack_version;"]],
   "叠加文件不计入摘要": [[C, "    hash.update(\"overlay\\0\").update(overlayText);\n", ""]],
   "题面不做答案词扫描": [[C, "problems.push(...(shape.length ? shape : presentationLeakProblems(it)));", "problems.push(...shape);"]],
-  "填空题干写出答案也放行": [[C, 'if (it.format === "fill" && plain.some((s) => hintRevealsAnswer(s, answers))) out.push(', 'if (it.format === "fill" && plain.some((s) => s === answers[0])) out.push(']],
+  "填空题干写出答案也放行": [[C, "!ANSWER_IS_A_GIVEN.has(it.id) && plain.some((s) => hintRevealsAnswer(s, answers))) out.push(", "!ANSWER_IS_A_GIVEN.has(it.id) && plain.some((s) => s === answers[0])) out.push("]],
   "“解析式”之外的“解析”也放行": [[C, "解析(?!式)|", "解析式|"]],
   "题面不限总字数": [[C, "> MAX_TOTAL_CHARS) out.push(", "> MAX_TOTAL_CHARS * 2) out.push("]],
   "文字片段允许双向控制符与零宽字符": [[RT, "\\u007F-\\u009F\\u200B-\\u200F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]{1,2000}$/u;", "\\u007F]{1,2000}$/u;"]],

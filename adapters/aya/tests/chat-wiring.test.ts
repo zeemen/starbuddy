@@ -14,7 +14,7 @@ import { hintRevealsAnswer } from "../src/methods/teach.ts";
 import { parseRouteConfig, type RouteConfig } from "../src/route-client.ts";
 import { createAdapterServer } from "../src/server.ts";
 import { ROUTE_TOKEN, startRouteStub, STUB_MODEL, VERIFY_OK } from "./chat-route-stub.ts";
-import { context, contract, realPack, taxonomy } from "./helpers.ts";
+import { barePack, context, contract, realPack, taxonomy } from "./helpers.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
 const pack = loadPackFrom({ packPath: fileURLToPath(new URL("deploy/compose/trial-content/aya-pack.synthetic.json", ROOT)), candidateAllowed: true });
@@ -249,9 +249,9 @@ test("不合格的请求不调模型：没有题面、最后一句不是学生�
     assert.deepEqual([r.status, r.body.code], [status, code], JSON.stringify(over));
     assert.ok(!JSON.stringify(r.body).includes(long));
   }
-  const real = realPack.pack.items[0]!;
-  const r = await adapterWith(config(), [], realPack).serve("POST", "teach", body({ item_ref: `aya:${real.id}`, skill_node: `aya:${real.mainNodes[0]}` }));
-  assert.deepEqual([r.status, (r.body as Teach).code], [422, "MODE_NOT_SUPPORTED"], "真实题目没有题干，不开对话");
+  const real = barePack.pack.items[0]!;
+  const r = await adapterWith(config(), [], barePack).serve("POST", "teach", body({ item_ref: `aya:${real.id}`, skill_node: `aya:${real.mainNodes[0]}` }));
+  assert.deepEqual([r.status, (r.body as Teach).code], [422, "MODE_NOT_SUPPORTED"], "没有题面的题不开对话");
   assert.equal(stub.calls.length, 0);
 });
 

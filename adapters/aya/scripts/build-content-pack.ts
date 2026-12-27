@@ -9,13 +9,17 @@
 // 节点板块 board；板块中考占比（Q1 推导值，待教研校准）；“阿鸦节点 → KGE 知识节点”对应表（KGE-01 之前为空）。
 // 格式 3（specs/release-gate-sprint4 设计要点第 7 节）另加：逐题来源与准入依据（按平台导出的准入决定文件重建）、
 // 提示原文的 C9 词表检查。收尾与 rebuild-content-pack.ts 共用 scripts/pack-cli.ts（参数见那里：--decisions、--c9、--report、--out）。
-// 题干、解析、前置关系（prerequisites）仍不进内容包。答案只在适配器进程内使用，任何接口都不返回（decisions #4）。
+// 题干与选项内容（specs/aya-item-stems，2026-12-27 用户决定题目不需要授权、全部放行）：按 content/stem-edits.json 改写后转成受限富文本；
+// 选择题按题号打乱选项并重新标字母（src/pack/option-order.ts）。解析、图形、前置关系（prerequisites）仍不进内容包。答案只在适配器进程内使用，任何接口都不返回（decisions #4）。
 // 同一 legacy 提交、同一决定文件、同一词表：两次生成逐字节相同（规范化序列化，不读时钟）。
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PACK_FORMAT, type ContentPack, type PackItem, type SkillLinks } from "../src/content.ts";
 import { DEFAULT_SOURCE, packVersionFor } from "../src/pack/admission.ts";
+import { optionKeyMap, relabelHint } from "../src/pack/option-order.ts";
+import { applyEdits, convertRuns, convertStem, GIVEAWAY, stripNote, type StemEditFile } from "../src/pack/stem-convert.ts";
 import { finishPack, packCliOptions, runCli } from "./pack-cli.ts";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
@@ -30,7 +34,7 @@ if (git("status", "--porcelain") !== "") {
   process.exit(1);
 }
 
-type LegacyQuestion = PackItem & Record<string, unknown>;
+type LegacyQuestion = Omit<PackItem, "stem" | "options"> & { stem: string; options?: { key: string; text: string; traps?: string[] }[] };
 const topics = await import(pathToFileURL(`${ROOT}/content/topics.ts`).href);
 const abilities = await import(pathToFileURL(`${ROOT}/content/abilities.ts`).href);
 const examweights = await import(pathToFileURL(`${ROOT}/content/examweights.ts`).href);
@@ -41,13 +45,27 @@ const boardOfNode = topics.boardOfNode as Map<string, string>;
 // 阿鸦节点 → KGE 知识节点：平台导出的 kge.skill_link（带地图版本）。KGE-01 导入阿鸦图谱之前没有，保持为空（spec 待人确认 #2）。
 // 有导出文件时用 AYA_SKILL_LINKS=/path/to/export.json 指定，格式同 SkillLinks。
 const skillLinks: SkillLinks = process.env.AYA_SKILL_LINKS
-  ? (JSON.parse((await import("node:fs")).readFileSync(process.env.AYA_SKILL_LINKS, "utf8")) as SkillLinks)
+  ? (JSON.parse(readFileSync(process.env.AYA_SKILL_LINKS, "utf8")) as SkillLinks)
   : { map_ref: null, links: [] };
+
+const editFile = JSON.parse(readFileSync(resolve(HERE, "../content/stem-edits.json"), "utf8")) as StemEditFile;
+const edits = editFile.edits;
+const strip = new Set(editFile.strip_option_notes);
+for (const e of edits) {
+  const q = (topics.allQuestionById as Map<string, LegacyQuestion>).get(e.id);
+  if (!q || (e.field !== "stem" && !q.options?.some((o) => o.key === e.field))) throw new Error(`题面修改清单里的 ${e.id} ${e.field} 在旧题库里不存在`);
+}
+const editsOf = (id: string, field: string) => edits.filter((e) => e.id === id && e.field === field);
+const optionText = (id: string, key: string, text: string): string => {
+  const out = applyEdits(strip.has(id) ? stripNote(text) : text, editsOf(id, key));
+  if (GIVEAWAY.test(out)) throw new Error(`题目 ${id} 的选项 ${key} 自己写明了错在哪里，请加进 content/stem-edits.json：${out}`);
+  return out;
+};
 
 const pack: ContentPack = {
   format: PACK_FORMAT,
   pack_name: "aya-pack",
-  // 格式 3 起 0.3.0（题目与答案未变，六段标识的 content_version 不变）；套用准入决定时由 finishPack 加 .d<摘要>
+  // 0.4.0 起带题面、选项重新标了字母（六段标识的 content_version 不变，见 specs/aya-item-stems/lessons.md）；套用准入决定时由 finishPack 加 .d<摘要>
   pack_version: packVersionFor(commit, null),
   legacy_commit: commit,
   // 六段标识。textbook_version、grade 待人确认（specs/adapter-aya-sprint1/lessons.md）
@@ -66,19 +84,26 @@ const pack: ContentPack = {
     .sort((a, b) => a.id.localeCompare(b.id)),
   items: questions
     .map((q): PackItem => {
+      const keys = optionKeyMap(q.id, (q.options ?? []).map((o) => o.key));
       const item: PackItem = {
         id: q.id,
         format: q.format,
-        answer: q.answer,
+        answer: q.options ? q.answer.map((k) => keys.get(k) ?? k).sort() : q.answer,
+        stem: convertStem(applyEdits(q.stem, editsOf(q.id, "stem")), `题目 ${q.id} 的题干`),
         mainNodes: q.mainNodes,
         reviewStatus: q.reviewStatus,
         admission: "source_unverified",
         source: { ...DEFAULT_SOURCE },
-        usage: q.usage as PackItem["usage"],
-        estMinutes: q.estMinutes as number,
-        hintPath: [...(q.hintPath as string[])],
+        usage: q.usage,
+        estMinutes: q.estMinutes,
+        hintPath: q.hintPath.map((h) => (q.options ? relabelHint(q.id, h, keys) : h)),
       };
-      if (q.options) item.options = q.options.map((o) => (o.traps ? { key: o.key, traps: o.traps } : { key: o.key }));
+      if (q.options) {
+        const options = q.options.map((o) => ({ ...o, old: o.key, key: keys.get(o.key)! })).sort((a, b) => (a.key < b.key ? -1 : 1));
+        item.options = options.map((o) => (o.traps ? { key: o.key, traps: o.traps } : { key: o.key }));
+        item.option_content = Object.fromEntries(options.map((o) =>
+          [o.key, convertRuns(optionText(q.id, o.old, o.text), `题目 ${q.id} 的选项 ${o.old}`)]));
+      }
       if (q.wrongAnswerTraps) item.wrongAnswerTraps = q.wrongAnswerTraps;
       return item;
     })
