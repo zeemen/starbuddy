@@ -443,6 +443,18 @@
     "type": "string"
    }
   },
+  "POST /review/v0/referrals/{referral_id}/resolve": {
+   "outcome": {
+    "enum": [
+     "false_alarm",
+     "guardian_contacted",
+     "other_channel"
+    ],
+    "nullable": false,
+    "required": true,
+    "type": "string"
+   }
+  },
   "POST /review/v0/spot-checks/sign": {
    "decision": {
     "enum": [

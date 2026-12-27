@@ -36,6 +36,7 @@ export default async function ReviewLayout({ children }: { children: ReactNode }
             <a href="/review/policy">考情政策</a>
             <a href="/review/pages">编译页面</a>
             <a href="/review/spot-checks">事后抽检</a>
+            <a href="/review/referrals">转介跟进</a>
             {tagWorklist ? <a href="/review/tag-candidates">低置信打标</a> : null}
             {internalTest ? <a href="/review/feedback">问题反馈</a> : null}
             {internalTest ? <a href="/review/internal-test">退出状态</a> : null}

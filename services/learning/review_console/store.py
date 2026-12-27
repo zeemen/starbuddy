@@ -53,6 +53,7 @@ FIXED_DETAIL = {"NOT_SUBMITTED": "当前内容还没有人提交审核：先提�
                 "SUBMITTER_SIGN": "提交人不能给自己提交的内容签字，请另一名教研签字"}
 SUBMIT_UNAVAILABLE_DETAIL = "提交审核还没有开通（迁移 0085 未执行）"
 REGRADE_UNAVAILABLE_DETAIL = "改判还没有开通（迁移 0066 未执行）"
+REFERRAL_UNAVAILABLE_DETAIL = "转介跟进还没有开通（迁移 0095 未执行）"
 SOURCE_BUSY_DETAIL = "官方来源清单的这一行正被占用（可能有来源文件正在登记），请稍后重试"
 
 
@@ -650,6 +651,27 @@ class ReviewStore:
             except asyncpg.UndefinedFunctionError:
                 raise ReviewError(503, "REGRADE_UNAVAILABLE", REGRADE_UNAVAILABLE_DETAIL) from None
         await self._as_staff(staff, run)
+
+    # ---------- 转介跟进（specs/t6-referral-record，迁移 0095）：只经库函数；学生 ID 只在领取的返回里给，不进日志 ----------
+    async def _referral(self, staff: uuid.UUID, sql: str, *args: Any) -> Any:
+        async def run(c):
+            try:
+                return await c.fetchval(sql, *args)
+            except asyncpg.UndefinedFunctionError:
+                raise ReviewError(503, "REFERRAL_UNAVAILABLE", REFERRAL_UNAVAILABLE_DETAIL) from None
+        return await self._as_staff(staff, run)
+
+    async def referral_overview(self, staff: uuid.UUID) -> dict[str, Any]:
+        return json.loads(await self._referral(staff, "SELECT platform.referral_overview()"))
+
+    async def referral_list(self, staff: uuid.UUID) -> list[dict[str, Any]]:
+        return json.loads(await self._referral(staff, "SELECT platform.referral_open_list()"))
+
+    async def take_referral(self, staff: uuid.UUID, referral_id: uuid.UUID) -> dict[str, Any]:
+        return json.loads(await self._referral(staff, "SELECT platform.take_referral($1)", referral_id))
+
+    async def resolve_referral(self, staff: uuid.UUID, referral_id: uuid.UUID, outcome: str) -> None:
+        await self._referral(staff, "SELECT platform.resolve_referral($1, $2)", referral_id, outcome)
 
     # ---------- 内部测试运营（LT-06，迁移 0059；开关 REVIEW_CONSOLE_INTERNAL_TEST）：反馈只读列表与改状态、退出状态。
     # 只经三个库函数（核对 active staff）；学生只给不透明指针，不给 student_id 与提交者账号；反馈文本只给页面显示，不进日志 ----------

@@ -13,12 +13,16 @@ import typing
 import pytest
 
 from review_console import responses as R
+from review_console.app import ReferralResolveBody
 
 # (schema, 表, 列, 模型, 字段, 口径)
 CASES = [
     ("platform", "review_task", "source_kind", R.QueueItem, "source_kind", "equal"),
     ("platform", "review_task", "status", R.QueueItem, "status", "equal"),
     ("platform", "feedback", "status", R.FeedbackRow, "status", "equal"),
+    ("platform", "referral_notice", "source", R.ReferralRow, "source", "equal"),
+    ("platform", "referral_notice", "source", R.ReferralTaken, "source", "equal"),
+    ("platform", "referral_notice", "outcome", ReferralResolveBody, "outcome", "equal"),
     ("kge", "map_version", "status", R.MapVersion, "status", "equal"),
     ("kge", "map_change", "status", R.ChangeRequest, "status", "equal"),
     ("kge", "content_review", "risk_level", R.Signoff, "risk_level", "equal"),

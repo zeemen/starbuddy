@@ -135,6 +135,11 @@ class RegradeBody(_Strict):
     reason_code: str = Field(pattern=BASIS)
 
 
+class ReferralResolveBody(_Strict):
+    """转介跟进结果（迁移 0095）：三种编码，不收自由文本；与 platform.referral_notice.outcome 的 CHECK 一致"""
+    outcome: Literal["guardian_contacted", "other_channel", "false_alarm"]
+
+
 FEEDBACK_STATUSES = ("new", "triaged", "closed")  # 与 platform.feedback.status 的 CHECK 一致（迁移 0059）
 
 
@@ -675,6 +680,29 @@ def create_app(settings: ReviewSettings | None = None, authenticate: StaffAuthen
                     raise ReviewError(422, "INVALID_PARAMETER", "只有改标才指定目标候选")
                 status = await state["review"].decide_tag(staff, candidate_id, "accepted" if body.decision == "accept" else "rejected")
             return {"status": status, "decision": body.decision, "decided_by": str(staff)}
+
+    # ---------- 转介跟进（specs/t6-referral-record，迁移 0095）：没有开关——记录一直在写，页面不能藏着；库函数不存在时 503 ----------
+    @app.get("/review/v0/referrals/overview", **_resp("GET /review/v0/referrals/overview"))
+    async def referral_overview(request: Request):
+        """在职教研都能看的汇总：没跟进与没领取的条数、最早时间、指定了几个跟进人；不含学生。"""
+        return await state["review"].referral_overview(request.state.staff)
+
+    @app.get("/review/v0/referrals", **_resp("GET /review/v0/referrals"))
+    async def referral_list(request: Request):
+        """没跟进完的转介记录（最早的在前，至多 200 条）：只给有跟进权限的在职教研；学生只给不透明指针。"""
+        return {"items": await state["review"].referral_list(request.state.staff)}
+
+    @app.post("/review/v0/referrals/{referral_id}/take", **_resp("POST /review/v0/referrals/{referral_id}/take"))
+    async def referral_take(referral_id: uuid.UUID, request: Request, response: Response):
+        """领取（别人领取的可以接手，自己领取的可以再看）：这一次响应里给学生 ID，库里记下领取人与看过的人；不缓存。"""
+        response.headers["Cache-Control"] = "no-store"
+        return await state["review"].take_referral(request.state.staff, referral_id)
+
+    @app.post("/review/v0/referrals/{referral_id}/resolve", **_resp("POST /review/v0/referrals/{referral_id}/resolve"))
+    async def referral_resolve(referral_id: uuid.UUID, body: ReferralResolveBody, request: Request):
+        """标记跟进结果：只有当前领取人能标记，标记后不能改（库函数核对）。"""
+        await state["review"].resolve_referral(request.state.staff, referral_id, body.outcome)
+        return {"status": "resolved"}
 
     # ---------- LT-06 内部成员测试运营（specs/launch-lt06-internal-test-ops）：开关默认关，关着不注册（依赖迁移 0059） ----------
     if internal_on:

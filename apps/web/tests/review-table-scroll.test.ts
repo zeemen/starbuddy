@@ -11,6 +11,7 @@ const COMPONENT = 'TableScroll.tsx';
 const HAS_CONTROLS: Record<string, string> = {
   'queue/page.tsx': '<td><a href={`/review/queue/${t.id}`}>',  // 每行一个“查看任务”链接
   'feedback/page.tsx': '<WorklistForm entryId={x.id}',  // 每行一个改状态表单
+  'referrals/page.tsx': '<TakeForm id={x.id}',  // 每行一个领取按钮
   'tag-candidates/page.tsx': '<WorklistForm entryId={c.id}',  // 每行一个处理表单
 };
 /** 必须经 TableScroll 的文件 → 标题 id（源码写法） */

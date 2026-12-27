@@ -1,6 +1,7 @@
 // 审核台首页：按学科列出地图版本（草稿、已发布、已撤下），链到差异视图与版本记录。
 import { redirect } from 'next/navigation';
 import { currentSession } from '../../lib/review-session.ts';
+import { ReferralOverviewLine } from './referrals/ReferralOverviewLine.tsx';
 import { SUBJECTS, STATUS_LABEL, isSubject, listVersions, type SubjectCode } from '../../lib/review.ts';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +15,7 @@ export default async function ReviewHome({ searchParams }: { searchParams: Promi
   if (!r.ok && r.problem.status === 401) redirect('/review/login');
   return (
     <main>
+      <ReferralOverviewLine staff={staff} link />
       <h1>地图版本</h1>
       <nav aria-label="学科" className="review-tabs">
         {SUBJECTS.map((s) => (

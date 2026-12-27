@@ -46,6 +46,9 @@
   "PUBLISH_FAILED_UNSIGNED": [
    409
   ],
+  "REFERRAL_UNAVAILABLE": [
+   503
+  ],
   "REGRADE_UNAVAILABLE": [
    503
   ],

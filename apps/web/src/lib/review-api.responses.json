@@ -4415,6 +4415,108 @@
    "nullable": false,
    "type": "object"
   },
+  "GET /review/v0/referrals": {
+   "enum": null,
+   "fields": {
+    "items": {
+     "enum": null,
+     "items": {
+      "enum": null,
+      "fields": {
+       "first_at": {
+        "enum": null,
+        "nullable": false,
+        "required": true,
+        "type": "string"
+       },
+       "id": {
+        "enum": null,
+        "nullable": false,
+        "required": true,
+        "type": "string"
+       },
+       "last_at": {
+        "enum": null,
+        "nullable": false,
+        "required": true,
+        "type": "string"
+       },
+       "mine": {
+        "enum": null,
+        "nullable": false,
+        "required": true,
+        "type": "boolean"
+       },
+       "source": {
+        "enum": [
+         "entry",
+         "practice_chat"
+        ],
+        "nullable": false,
+        "required": true,
+        "type": "string"
+       },
+       "student_ref": {
+        "enum": null,
+        "nullable": false,
+        "required": true,
+        "type": "string"
+       },
+       "taken": {
+        "enum": null,
+        "nullable": false,
+        "required": true,
+        "type": "boolean"
+       },
+       "times": {
+        "enum": null,
+        "nullable": false,
+        "required": true,
+        "type": "integer"
+       }
+      },
+      "nullable": false,
+      "type": "object"
+     },
+     "nullable": false,
+     "required": true,
+     "type": "array"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
+  "GET /review/v0/referrals/overview": {
+   "enum": null,
+   "fields": {
+    "followers": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "integer"
+    },
+    "oldest_at": {
+     "enum": null,
+     "nullable": true,
+     "required": true,
+     "type": "string"
+    },
+    "open": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "integer"
+    },
+    "untaken": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "integer"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
   "GET /review/v0/spot-checks": {
    "enum": null,
    "fields": {
@@ -5145,6 +5247,69 @@
      "nullable": false,
      "required": true,
      "type": "string"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
+  "POST /review/v0/referrals/{referral_id}/resolve": {
+   "enum": null,
+   "fields": {
+    "status": {
+     "enum": [
+      "in_progress",
+      "open",
+      "resolved"
+     ],
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
+  "POST /review/v0/referrals/{referral_id}/take": {
+   "enum": null,
+   "fields": {
+    "first_at": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "id": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "last_at": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "source": {
+     "enum": [
+      "entry",
+      "practice_chat"
+     ],
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "student_id": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "string"
+    },
+    "times": {
+     "enum": null,
+     "nullable": false,
+     "required": true,
+     "type": "integer"
     }
    },
    "nullable": false,

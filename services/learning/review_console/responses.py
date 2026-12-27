@@ -861,6 +861,45 @@ class InternalTestExitList(_M):
     items: list[InternalTestExitRow]
 
 
+# ---------------------------------------------------------------- 转介跟进（specs/t6-referral-record，迁移 0095）
+
+ReferralSource = Literal["practice_chat", "entry"]
+
+
+class ReferralOverview(_M):
+    """不含学生；open 含已领取没跟进完的，followers 是在职且有跟进权限的人数"""
+    open: int
+    untaken: int
+    oldest_at: str | None
+    followers: int
+
+
+class ReferralRow(_M):
+    """列表里没有学生 ID，只有不透明指针"""
+    id: str
+    student_ref: str
+    source: ReferralSource
+    first_at: str
+    last_at: str
+    times: int
+    taken: bool
+    mine: bool
+
+
+class ReferralList(_M):
+    items: list[ReferralRow]
+
+
+class ReferralTaken(_M):
+    """领取的返回：全审核台只有这里给学生 ID（跟进人要用它联系家庭），库里记下看过的人"""
+    id: str
+    student_id: str
+    source: ReferralSource
+    first_at: str
+    last_at: str
+    times: int
+
+
 # ---------------------------------------------------------------- 路由 → 响应模型（app.py 按这张表挂；导出与覆盖核对也用它）
 
 class TaskAnswer(_M):
@@ -920,6 +959,10 @@ ROUTES: dict[str, type[_M]] = {
     "GET /review/v0/map-versions/{version_id}/preflight": PreflightView,
     "GET /review/v0/tag-candidates": TagWorklist,
     "POST /review/v0/tag-candidates/{candidate_id}/decide": TagDecideOut,
+    "GET /review/v0/referrals/overview": ReferralOverview,
+    "GET /review/v0/referrals": ReferralList,
+    "POST /review/v0/referrals/{referral_id}/take": ReferralTaken,
+    "POST /review/v0/referrals/{referral_id}/resolve": TaskStatusOut,
     "GET /review/v0/feedback": FeedbackList,
     "POST /review/v0/feedback/{feedback_id}/status": FeedbackStatusOut,
     "GET /review/v0/internal-test/exits": InternalTestExitList,

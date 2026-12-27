@@ -1,4 +1,4 @@
-// 审核台处理成功后条目会离开列表的三处（specs/review-done-notice）：每一条的表单用 WorklistForm，整个列表（含为空的那一支）包在
+// 审核台处理成功后条目会离开列表的四处（specs/review-done-notice）：每一条的表单用 WorklistForm，整个列表（含为空的那一支）包在
 // Worklist 里，server action 带回是哪一条。静态检查源码，另把源码逐条改坏，确认都会被发现；真实行为见 e2e/review*.spec.ts。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,6 +10,7 @@ const PAGES: Record<string, [string, string, string]> = {
   'tag-candidates/page.tsx': ['decideTagAction', 'data-testid="tag-empty"', 'candidate'],
   'policy/page.tsx': ['signPolicyRecordAction', 'data-testid="no-policy-drafts"', 'id'],
   'feedback/page.tsx': ['feedbackStatusAction', 'data-testid="feedback-empty"', 'id'],
+  'referrals/page.tsx': ['resolveReferralAction', 'data-testid="referral-empty"', 'id'],
 };
 type Files = Record<string, string>;
 const files: Files = Object.fromEntries([...Object.keys(PAGES), 'actions.ts'].map((f) => [f, read(f)]));
@@ -33,7 +34,7 @@ function problems(src: Files): string[] {
   return out;
 }
 
-test('三个待处理列表：列表与空列表都在 Worklist 里，结果带回是哪一条', () => {
+test('四个待处理列表：列表与空列表都在 Worklist 里，结果带回是哪一条', () => {
   assert.deepEqual(problems(files), []);
 });
 
