@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN" data-version="{{VERSION}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>数学核题表</title>
+<style>
+:root{--ink:#1d2733;--soft:#5a6775;--line:#d9dfe6;--bg:#f5f7f9;--main:#1f5fa8;--ok:#1d7a46;--fix:#9a5b00;--drop:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px 16px 80px}
+h1{font-size:26px;margin:8px 0}h2{font-size:21px;margin:32px 0 12px}h3{font-size:16px;margin:0}h4{margin:0 0 4px;font-size:15px}
+small{color:var(--soft);font-size:14px}h2 small{font-weight:400}
+.card,article{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}
+article{content-visibility:auto;contain-intrinsic-size:auto 480px;scroll-margin-top:130px}
+article[data-v=ok]{border-left:5px solid var(--ok)}article[data-v=fix]{border-left:5px solid var(--fix)}article[data-v=drop]{border-left:5px solid var(--drop)}
+article header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}article header span,.nodes{color:var(--soft);font-size:14px}
+.nodes{margin:2px 0 8px}.stem{font-size:17px}.stem p{margin:6px 0}
+.m{font-family:"Cambria Math",Cambria,"Times New Roman",serif}
+.opts,.hints{list-style:none;padding:0;margin:8px 0}.opts li{display:flex;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0}
+.opts small{display:block}.opts b{flex:0 0 1em}.opts .right{border-color:var(--ok);background:#eef8f1}.opts em{color:var(--ok);font-style:normal;font-weight:600;font-size:14px}
+.warn{margin:8px 0;padding:8px 12px 8px 30px;background:#fff6e5;border-radius:8px;color:#6b4000;font-size:15px}
+.changes{margin:10px 0;padding:10px 14px;background:#eef4fb;border-radius:8px}.changes ul{margin:4px 0;padding-left:20px}
+del{color:var(--drop)}ins{color:var(--ok);text-decoration:none;border-bottom:2px solid currentColor}
+summary{cursor:pointer;padding:6px 0;color:var(--main)}.hints li{margin:6px 0}.hints small{display:block}
+.fig svg{max-width:100%;height:220px;display:block;margin:auto}
+fieldset{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:12px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+legend{float:left;padding:0;font-weight:600}legend+*{clear:none}
+input[type=radio],input[type=checkbox]{width:18px;height:18px;margin:0 6px 0 0;vertical-align:-3px;flex:none}
+fieldset label{padding:4px 0}.note{flex:1 1 100%;display:flex;gap:10px;align-items:flex-start}
+textarea,input[type=text],select{font:inherit;color:inherit;border:1px solid #9aa6b2;border-radius:6px;padding:6px 10px;background:#fff;max-width:100%}
+textarea{flex:1;min-width:0;resize:vertical}
+button{font:inherit;border:1px solid var(--main);color:var(--main);background:#fff;border-radius:6px;padding:6px 14px;cursor:pointer}
+button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;color:var(--soft);text-decoration:underline;font-size:14px}
+:focus-visible{outline:3px solid #7fb0e8;outline-offset:2px}
+#bar{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid var(--line)}
+#bar>div{max-width:860px;margin:auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+#bar label{display:flex;gap:6px;align-items:center}#progress{flex:1 1 200px}
+.all{display:block;margin:4px 0 8px;font-weight:600}.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 16px}
+.picks label,.all{display:flex;align-items:flex-start}.picks input,.all input{margin-top:5px}.picked{color:var(--ok)}
+#pick section{margin:16px 0}#pick details{border-top:1px solid var(--line)}
+#save{color:var(--soft);font-size:14px}#save.bad{color:var(--drop);font-weight:600}
+[hidden]{display:none!important}
+@media(max-width:600px){#bar{position:static}article{scroll-margin-top:8px}}
+</style>
+</head>
+<body>
+<main>
+<h1>数学核题表</h1>
+<div class="card">
+<p>一共 {{TOTAL}} 道题。先选第一批要开的知识点，再核这些知识点的题就够了，不用一次看完。</p>
+<p><b>每道题请看这几点：</b></p>
+<ol>
+<li>题干不看图也读得懂，条件齐全，没有错。</li>
+<li>标准答案对，而且只有这一个答案；填空题的其他正确写法有没有漏。</li>
+<li>错误选项合理，不会一眼排除。</li>
+<li>提示讲得对，第 0–3 级没有直接说出答案。学生现在最多看到第 3 级；里面有答案的那一级，平台会自动不给看，改好了学生才能看到。</li>
+<li>考的确实是标着的知识点。</li>
+</ol>
+<p><b>蓝底的是我们改过的地方</b>，共 {{EDITED}} 道，排在每章最前面。<b>黄底的是电脑找出来的疑点</b>，可能是误报，请您判断。公式的写法（如“(1)/(2)”）就是学生现在看到的样子。</p>
+<p>勾选和意见自动存在这台电脑的这个浏览器里。看完一段就点“导出结果”，把文件发回给我们。换电脑接着看，先点“载入上次的文件”。</p>
+<p><small>这张表里有标准答案，请不要转发给学生或放到网上。题目来源和正式签字在审核台里做，不在这张表里。</small></p>
+<p><label>您的称呼 <input type="text" id="who" maxlength="20" autocomplete="off"></label></p>
+</div>
+
+<div class="card" id="pick">
+<h2 style="margin-top:0">第一步：选第一批开哪些知识点</h2>
+<p id="picksum" role="status"></p>
+{{PICKER}}
+</div>
+<h2 id="step2">第二步：核题</h2>
+</main>
+<div id="bar"><div>
+<label>章节 <select id="f-chapter"><option value="">全部</option>{{CHAPTERS}}</select></label>
+<label>看哪些 <select id="f-show">
+<option value="all">全部题</option><option value="picked">第一批知识点的题</option><option value="edited">改写过的</option><option value="warn">有疑点的</option><option value="todo">还没核的</option><option value="bad">要改或不用的</option>
+</select></label>
+<span id="progress" role="status"></span>
+<button type="button" class="main" id="export">导出结果</button><button type="button" id="import">载入上次的文件</button><input type="file" id="file" accept=".json" hidden>
+<span id="save" role="status"></span>
+</div></div>
+<main id="items">{{ITEMS}}<p id="none" class="card" hidden>这个条件下没有题。</p></main>
+<script>
+(() => {
+  'use strict';
+  const FORMAT = 'aya-review-result/1', version = document.documentElement.dataset.version, KEY = 'aya-review:' + version;
+  const $ = (id) => document.getElementById(id);
+  const arts = [...document.querySelectorAll('article')], byId = new Map(arts.map((a) => [a.id, a]));
+  const boxes = [...document.querySelectorAll('input[name=node]')], nodeIds = new Set(boxes.map((b) => b.value));
+  const VERDICTS = ['ok', 'fix', 'drop'];
+  let state = { who: '', nodes: [], items: {} }, dirty = false;
+
+  // 存档和载入的文件都先按这里核一遍，认不出的一律丢掉
+  const clean = (s) => {
+    const items = {};
+    for (const [id, m] of Object.entries((s && s.items) || {})) {
+      if (!byId.has(id) || !m) continue;
+      const v = VERDICTS.includes(m.v) ? m.v : '', n = typeof m.n === 'string' ? m.n.slice(0, 2000) : '';
+      if (v || n) items[id] = { v, n };
+    }
+    return { who: typeof s?.who === 'string' ? s.who.slice(0, 20) : '', nodes: Array.isArray(s?.nodes) ? [...new Set(s.nodes)].filter((n) => nodeIds.has(n)) : [], items };
+  };
+  const save = () => {
+    dirty = true;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      $('save').className = ''; $('save').textContent = '已自动保存';
+    } catch {
+      $('save').className = 'bad'; $('save').textContent = '这个浏览器存不了，关掉前请先导出结果';
+    }
+  };
+  const paint = (a) => {
+    const m = state.items[a.id] || { v: '', n: '' };
+    if (m.v) a.dataset.v = m.v; else delete a.dataset.v;
+    for (const r of a.querySelectorAll('input[type=radio]')) r.checked = r.value === m.v;
+    const t = a.querySelector('textarea'); if (t.value !== m.n) t.value = m.n;
+  };
+  const isPicked = (a, set) => a.dataset.nodes.split(' ').some((n) => set.has(n));
+  const tally = () => {
+    const set = new Set(state.nodes), mine = arts.filter((a) => isPicked(a, set)), done = (l) => l.filter((a) => a.dataset.v).length;
+    $('picksum').textContent = set.size ? `已选 ${set.size} 个知识点，涉及 ${mine.length} 道题。` : '还没有选。点开章节勾选，建议先选一两章。';
+    $('progress').textContent = `已核 ${done(arts)} / ${arts.length} 道` + (set.size ? `，其中第一批 ${done(mine)} / ${mine.length}` : '');
+    for (const d of document.querySelectorAll('[data-pick]')) {
+      const all = [...d.querySelectorAll('input[name=node]')], on = all.filter((b) => b.checked).length, head = d.querySelector('.pick-all');
+      head.checked = all.length > 0 && on === all.length; head.indeterminate = on > 0 && on < all.length;
+      d.querySelector('.picked').textContent = on ? `已选 ${on} 个` : '';
+    }
+  };
+  // 只在换条件时重新筛：边核边筛会让正在看的题突然消失
+  const filter = () => {
+    const ch = $('f-chapter').value, show = $('f-show').value, set = new Set(state.nodes);
+    let n = 0;
+    for (const a of arts) {
+      const v = a.dataset.v;
+      const on = (!ch || a.dataset.chapter === ch) && (show === 'all' || (show === 'picked' && isPicked(a, set)) || (show === 'edited' && a.dataset.edited === '1')
+        || (show === 'warn' && a.dataset.warn === '1') || (show === 'todo' && !v) || (show === 'bad' && (v === 'fix' || v === 'drop')));
+      a.hidden = !on; if (on) n++;
+    }
+    for (const s of document.querySelectorAll('.chapter')) s.hidden = !s.querySelector('article:not([hidden])');
+    $('none').hidden = n > 0;
+    $('none').textContent = show === 'picked' && set.size === 0 ? '还没有选知识点，请先在上面第一步里勾选。' : '这个条件下没有题。';
+  };
+  const paintAll = () => {
+    $('who').value = state.who;
+    const set = new Set(state.nodes);
+    for (const b of boxes) b.checked = set.has(b.value);
+    arts.forEach(paint); tally(); filter();
+  };
+  const mark = (a, change) => {
+    const m = { v: '', n: '', ...state.items[a.id], ...change };
+    if (m.v || m.n) state.items[a.id] = m; else delete state.items[a.id];
+    save(); paint(a); tally();
+  };
+
+  $('items').addEventListener('input', (e) => {
+    const a = e.target.closest('article'); if (!a) return;
+    if (e.target.type === 'radio') mark(a, { v: e.target.value });
+    else if (e.target.tagName === 'TEXTAREA') mark(a, { n: e.target.value });
+  });
+  $('items').addEventListener('click', (e) => { if (e.target.classList.contains('clear')) mark(e.target.closest('article'), { v: '' }); });
+  $('pick').addEventListener('change', (e) => {
+    if (e.target.classList.contains('pick-all')) for (const b of e.target.closest('details').querySelectorAll('input[name=node]')) b.checked = e.target.checked;
+    state.nodes = boxes.filter((b) => b.checked).map((b) => b.value);
+    save(); tally(); if ($('f-show').value === 'picked') filter();
+  });
+  $('who').addEventListener('input', (e) => { state.who = e.target.value; save(); });
+  $('f-chapter').addEventListener('change', filter); $('f-show').addEventListener('change', filter);
+
+  $('export').addEventListener('click', () => {
+    if (!state.who.trim()) { alert('请先填一下您的称呼，好分清是谁核的。'); $('who').focus(); return; }
+    const bare = Object.entries(state.items).filter(([, m]) => (m.v === 'fix' || m.v === 'drop') && !m.n.trim()).map(([id]) => id);
+    if (bare.length && !confirm(`有 ${bare.length} 道选了“要改”或“不用”，还没写原因：\n${bare.slice(0, 5).join('\n')}${bare.length > 5 ? '\n……' : ''}\n\n仍然导出吗？`)) return;
+    const now = new Date(), day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
+    const out = { format: FORMAT, pack_version: version, exported_at: now.toISOString(), ...state };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: `核题结果-${state.who.trim().replace(/[\\/:*?"<>|\s]+/g, '_')}-${day}.json` });
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+    dirty = false; $('save').textContent = '已导出，请把下载的文件发回';
+  });
+  $('import').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    let s; try { s = JSON.parse(await f.text()); } catch { s = null; }
+    if (s?.format !== FORMAT) { alert('这不是核题表导出的文件。'); return; }
+    if (s.pack_version !== version) { alert('这个文件是另一版题目导出的，不能载入到这张表。请联系我们。'); return; }
+    if ((Object.keys(state.items).length || state.nodes.length) && !confirm('载入后，这台电脑上现在的勾选和意见会被文件里的换掉。继续吗？')) return;
+    state = clean(s); save(); paintAll(); $('save').textContent = '已载入';
+  });
+  addEventListener('beforeunload', (e) => { if (dirty && $('save').className === 'bad') e.preventDefault(); });
+
+  try { state = clean(JSON.parse(localStorage.getItem(KEY))); } catch { /* 没有存档或读不了：从空白开始 */ }
+  paintAll();
+})();
+</script>
+</body>
+</html>

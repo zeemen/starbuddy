@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test --test-reporter=dot tests/*.test.ts",
     "build:pack": "node --import ./scripts/legacy-loader.ts scripts/build-content-pack.ts",
+    "build:review-sheet": "node --no-warnings --import ./scripts/legacy-loader.ts scripts/build-review-sheet.ts",
     "rebuild:pack": "node scripts/rebuild-content-pack.ts",
     "build:lessons": "node --no-warnings scripts/build-lesson-pack.ts",
     "check:lessons": "node --no-warnings scripts/check-lesson-draft.ts",

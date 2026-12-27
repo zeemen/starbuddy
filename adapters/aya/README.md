@@ -79,6 +79,7 @@ make adapter-aya-test                    # 在仓库根目录：类型检查 + �
 make adapter-aya-mutation                # 四个新方法与内容包格式 3 的变异测试（65 条，4 核约 9 分钟）
 AYA_ADAPTER_SERVICE_TOKEN=... npm start  # 启动（令牌 ≥ 32 字符，由部署环境注入）
 AYA_LEGACY_ROOT=/path/to/ayaheshui npm run build:pack   # 从 legacy 重新生成内容包（参数同下）
+AYA_LEGACY_ROOT=/path/to/ayaheshui npm run build:review-sheet -- --out <仓库外的文件.html>   # 老师核题表（含标准答案，不进仓库；specs/aya-review-sheet）
 npm run rebuild:pack -- --decisions <准入决定文件>        # 按平台导出的准入决定重建（--c9 strict|flag、--report、--out）
 npm run build:lessons -- --draft <讲评课草稿> --reviews <审核记录>   # 生成已发布的讲评课内容包 content/lessons.json（--out、--report）
 npm run check:lessons -- --draft <讲评课草稿> [--reviews <审核记录>] [--sheet <审核表>] [--verify-published]   # 讲评课草稿逐节自检、出审核表、复现核对（不写 content/lessons.json）
