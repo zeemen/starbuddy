@@ -1,5 +1,5 @@
 // present_item（契约 1.1.0 候选版，PLT-12：specs/present-item-contract/spec.md）的单测与泄露检查。全部是合成数据（规则 8）：
-// 真实内容包不收录题干，只用来测 withheld；带题面的情形用合成内容包（tests/helpers.ts syntheticPack）。
+// 真实内容包 0.4.0 起 721 道题都带题面；withheld 用去掉题面的内容包（barePack）测；其余情形用合成内容包（tests/helpers.ts syntheticPack）。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -12,7 +12,7 @@ import { applyStemOverlay, DEFAULT_PACK_PATH, loadPackFrom, type PackItem } from
 import { contractPath, loadContract } from "../src/contract.ts";
 import { FILL_MAX_LENGTH } from "../src/methods/present.ts";
 import { ALT_RE, IMAGE_REF_RE, LATEX_RE, TEXT_RE } from "../src/rich-text.ts";
-import { contextV1, contextV11, contract, keysOf, leaves, makeAdapter, presentContext, realPack, STUDENT, syntheticPack, taxonomy, type Json } from "./helpers.ts";
+import { barePack, contextV1, contextV11, contract, keysOf, leaves, makeAdapter, presentContext, realPack, STUDENT, syntheticPack, taxonomy, type Json } from "./helpers.ts";
 
 const adapter = makeAdapter();
 const CV = { ...realPack.pack.curriculum };
@@ -47,19 +47,21 @@ function assertNoLeak(resp: Json, item: PackItem) {
   if (item.source.source_ref) assert.ok(!strings.some((s) => s.includes(item.source.source_ref!)), `${item.id}：响应里出现了来源编号`);
 }
 
-// ---------- 真实内容包：全部 withheld ----------
-test("真实内容包的全部 721 道题：题面 withheld，只有题型、选项键与作答格式；合契约，不泄露答案、陷阱、提示", () => {
-  for (const item of realPack.pack.items) {
-    const r = call(adapter, body(item.id));
+// ---------- 真实内容包：全部带题面；去掉题面后全部 withheld ----------
+for (const [name, content] of [["带题面", realPack], ["去掉题面", barePack]] as const) test(`真实内容包的全部 721 道题（${name}）：合契约，来源如实标 unverified，不泄露答案、陷阱、提示`, () => {
+  const served = makeAdapter(content);
+  const full = content === realPack;
+  for (const item of content.pack.items) {
+    const r = call(served, body(item.id));
     assert.equal(r.status, 200, `${item.id} ${JSON.stringify(r.body).slice(0, 200)}`);
     const b = r.body as Json;
     assert.deepEqual(contract.validate("PresentItemResponse", b, "1.1.0"), { ok: true });
     const res = b.result;
     assert.equal(res.item_ref, `aya:${item.id}`);
-    assert.equal(res.content_state, "withheld");
+    assert.equal(res.content_state, full ? "complete" : "withheld");
     assert.equal(res.license_state, "unverified");
     assert.equal(res.item_version, `${realPack.pack.pack_name}@${realPack.pack.pack_version}`);
-    assert.ok(!("stem" in res));
+    assert.deepEqual(res.stem, item.stem);
     assert.deepEqual(b.evidence_ids, []);
     assert.ok(!("evidence" in b));
     assert.equal(b.semantics, "practice"); // 全部未准入
@@ -71,12 +73,16 @@ test("真实内容包的全部 721 道题：题面 withheld，只有题型、选
       assert.deepEqual(res.answer_format, { kind: "expression", max_length: FILL_MAX_LENGTH });
     } else {
       assert.equal(res.item_type, item.format === "single" ? "single_choice" : "multi_choice");
-      assert.deepEqual(res.options, (item.options ?? []).map((o) => ({ key: o.key })));
+      assert.deepEqual(res.options, (item.options ?? []).map((o) => (full ? { key: o.key, content: item.option_content![o.key] } : { key: o.key })));
       // 多选的可选上限取选项数，不取正确选项数（不能从作答格式推出答案个数）
       const max = item.format === "single" ? 1 : (item.options ?? []).length;
       assert.deepEqual(res.answer_format, { kind: "choice", min_choices: 1, max_choices: max });
     }
-    assertNoLeak(b, item);
+    // 题面与选项内容逐字等于内容包（上面已断言），答案词扫描在加载内容包时做（presentationLeakProblems）；这里查题面以外的部分。
+    // 题干里的已知量会和标准答案、典型错误答案的数字偶然相同（例如对顶角题），不能按子串查
+    const { stem: _stem, options, ...rest } = res;
+    assertNoLeak({ ...b, result: { ...rest, ...(options ? { options: options.map((o: Json) => ({ key: o.key })) } : {}) } }, item);
+    assert.deepEqual(FORBIDDEN_KEYS.filter((k) => keysOf(res).includes(k)), [], item.id);
   }
 });
 

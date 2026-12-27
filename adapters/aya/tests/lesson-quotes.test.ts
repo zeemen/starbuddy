@@ -13,16 +13,16 @@ import type { GuardScanOutput } from "../src/pack/hint-scan.ts";
 import { checkLessonDraft } from "../src/pack/lesson-check.ts";
 import { checkLessonQuotes, quotesIn } from "../src/pack/lesson-quotes.ts";
 import { buildLessonRelease, LESSON_REVIEWS_FORMAT, type GuardRunnerFor } from "../src/pack/lesson-release.ts";
-import { realPack } from "./helpers.ts";
+import { barePack } from "./helpers.ts";
 
-const ITEM = realPack.pack.items.find((i) => i.format === "fill" && i.stem === undefined)!;
+const ITEM = barePack.pack.items.find((i) => i.format === "fill" && i.stem === undefined)!;
 const NODE = ITEM.mainNodes[0]!;
 const STEM = "（合成题面）甲乙两地相距 120 千米，一辆车每小时行 40 千米。";
 const overlay: StemOverlay = {
   format: STEM_OVERLAY_FORMAT,
   items: { [ITEM.id]: { stem: [{ type: "paragraph", runs: [{ type: "text", text: STEM }, { type: "math", latex: "x+1=3" }] }] } },
 };
-const withStem = indexPack(applyStemOverlay(realPack.pack, overlay), "0a0b0c0d");
+const withStem = indexPack(applyStemOverlay(barePack.pack, overlay), "0a0b0c0d");
 
 const lesson = (id: string, opts: { line1?: string; board?: string; item?: boolean } = {}) => {
   const l: Record<string, unknown> = {
@@ -80,12 +80,12 @@ test("有题面：引语在题面里通过；不在就报这一处位置；公�
 });
 
 test("无从核对：那道题没有题面，或讲评课不针对某道题", () => {
-  assert.deepEqual(checkLessonQuotes("k", one(lesson("syn.q.nostem", { line1: GOOD }), realPack), realPack),
+  assert.deepEqual(checkLessonQuotes("k", one(lesson("syn.q.nostem", { line1: GOOD }), barePack), barePack),
     [{ lesson: "k", part: "line:l1", outcome: "quote_unverifiable" }]);
   assert.deepEqual(checkLessonQuotes("k", one(lesson("syn.q.noitem", { line1: GOOD, item: false })), withStem),
     [{ lesson: "k", part: "line:l1", outcome: "quote_unverifiable" }]);
   // 没有引语的课什么都不报
-  assert.deepEqual(checkLessonQuotes("k", one(lesson("syn.q.none"), realPack), realPack), []);
+  assert.deepEqual(checkLessonQuotes("k", one(lesson("syn.q.none"), barePack), barePack), []);
 });
 
 test("build:lessons：对不上整包不发布，消息只有编号与位置；无从核对照常发布并在报告里列出位置", () => {
@@ -98,7 +98,7 @@ test("build:lessons：对不上整包不发布，消息只有编号与位置；�
   });
   // 没审的课不发布，也不核对
   assert.doesNotThrow(() => buildLessonRelease(draftOf(bad, ok), approvedAll(ok), withStem, cleanRunner));
-  const { pack, report } = buildLessonRelease(draftOf(ok), approvedAll(ok), realPack, cleanRunner);
+  const { pack, report } = buildLessonRelease(draftOf(ok), approvedAll(ok), barePack, cleanRunner);
   assert.deepEqual(pack.lessons.map((l) => l.lesson_id), ["syn.q.ok"]);
   assert.deepEqual(report.quote_unverifiable, [{ lesson: "syn.q.ok@0.1.0", part: "line:l1" }]);
   assert.deepEqual(buildLessonRelease(draftOf(ok), approvedAll(ok), withStem, cleanRunner).report.quote_unverifiable, []);
@@ -113,7 +113,7 @@ test("check:lessons：对不上算这一节不合格、不进审核表；无从�
   assert.equal(row("syn.q.ok").status, "ok");
   assert.equal(row("syn.q.ok").quotes, undefined);
   assert.equal(r.ok, false);
-  const noStem = checkLessonDraft(draftOf(ok, plain), realPack, undefined, cleanRunner);
+  const noStem = checkLessonDraft(draftOf(ok, plain), barePack, undefined, cleanRunner);
   assert.equal(noStem.ok, true);
   assert.deepEqual(noStem.lessons.find((x) => x.lesson === "syn.q.ok@0.1.0")!.quotes, { mismatch: [], unverifiable: ["line:l1"] });
   assert.ok(!JSON.stringify(r).includes("150") && !JSON.stringify(noStem).includes("相距"), "结果里不能有引语或台词");
@@ -129,7 +129,7 @@ const skip = !guardOk && process.env.CONTRACT_STRICT !== "1" ? "没有可用的 
 test("命令行：无从核对的引语只提示位置，自检与发布照常通过；输出里没有引语与台词", { skip }, () => {
   const dir = mkdtempSync(join(tmpdir(), "aya-lesson-quotes-"));
   try {
-    const ok = lesson("syn.q.cli", { line1: GOOD });
+    const ok = lesson("syn.q.cli", { line1: GOOD, item: false }); // 真实内容包的题都有题面，没有绑定题目的讲评课才无从核对
     writeFileSync(join(dir, "draft.json"), JSON.stringify(draftOf(ok)));
     writeFileSync(join(dir, "reviews.json"), JSON.stringify(approvedAll(ok)));
     const check = spawnSync(process.execPath, ["--no-warnings", join(HERE, "scripts/check-lesson-draft.ts"), "--draft", join(dir, "draft.json")],

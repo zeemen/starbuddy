@@ -2,6 +2,7 @@
 // 组件级渲染（src/shell/RichItem.tsx，react-dom/server；同 tests/star-v1-render.test.ts 的加载方式）与渲染结果的泄露核对：
 // 没有 HTML 注入（文字一律转义）、没有答案类字段名、没有内部编码样式。全部是合成数据（规则 8）。
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { test } from 'node:test';
 import { pickView, type DiagnosisView } from '../src/lib/diagnosis.ts';
@@ -132,4 +133,15 @@ test('诊断视图与再练取题：开关关闭（没有 rich）时与之前相
   const r = pickNext(ready(keyed), entry);
   assert.ok(r && r.kind === 'ready' && r.ready.item.options?.map((o) => o.key).join() === 'a1,2');
   assert.equal(pickNext(ready({ ...keyed, options: [{ key: 'A 正确', text: '甲' }, { key: 'B', text: '乙' }] }), entry), null);
+});
+
+test('阿鸦真实内容包（specs/aya-item-stems）：721 道题的题面与选项都过白名单、公式都排得出来，没有退回纯文字的', () => {
+  const pack = JSON.parse(readFileSync(new URL('../../../adapters/aya/content/pack.json', import.meta.url), 'utf8')) as {
+    items: { id: string; stem: unknown; options?: { key: string }[]; option_content?: Record<string, unknown> }[] };
+  assert.equal(pack.items.length, 721);
+  for (const it of pack.items) {
+    const keys = (it.options ?? []).map((o) => o.key);
+    const rich = { stem: it.stem, ...(it.options ? { options: keys.map((key) => ({ key, content: it.option_content![key] })) } : {}) };
+    assert.ok(pickRich(rich, keys), it.id);
+  }
 });

@@ -3,12 +3,12 @@
 //
 // 格式 2（specs/adapter-aya-methods-sprint4 设计要点第 0 节）：题目加 usage、estMinutes、hintPath，节点加 board，
 // 另加板块中考占比（Q1 推导值，待教研校准）与“阿鸦节点 → KGE 知识节点”对应表（KGE-01 导入阿鸦图谱前为空）。
-// 仍然没有题干、解析与前置关系（前置关系由请求里的 node_path 提供，知识结构以 KGE 为准）。
+// 没有解析与前置关系（前置关系由请求里的 node_path 提供，知识结构以 KGE 为准）。
 // 格式 3（specs/release-gate-sprint4 设计要点第 7 节、待人确认 #9）：去掉整包的 source_verified，改为逐题来源
 // （source：来源编号、来源类型、授权状态）与准入依据（admission_review），准入按平台导出的准入决定文件重建
 // （src/pack/admission.ts）；另加 admission_decisions（所用决定文件的摘要）与 hint_scan（提示原文的 C9 词表检查记录）。
-// PLT-12（契约 1.1.0 present_item）：格式 3 的题目可选带 stem、option_content（受限富文本，src/rich-text.ts）。真实内容包仍然没有题干
-// （版权未核，spec“不做”），present_item 对这些题返回 content_state = withheld；只有测试与演练用的合成内容包带题面。
+// PLT-12（契约 1.1.0 present_item）：格式 3 的题目可选带 stem、option_content（受限富文本，src/rich-text.ts）。0.4.0 起真实内容包
+// 721 道题都带题面（specs/aya-item-stems）；来源仍如实标 unverified，能不能给学生看由平台决定（学习服务 present_item.py）。
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Question, RootCause } from "./core/types.ts";
@@ -16,6 +16,7 @@ import { ROOT_CAUSES } from "./core/types.ts";
 import { admissionProblems, type AdmissionDecisionsRecord, type AdmissionReview, type ItemSource } from "./pack/admission.ts";
 import type { HintScanRecord } from "./pack/hint-scan.ts";
 import { hintRevealsAnswer } from "./methods/teach.ts";
+import { ANSWER_IS_A_GIVEN } from "./pack/stem-reviewed.ts";
 import { MAX_OPTION_RUNS, MAX_TOTAL_CHARS, richTextProblems, runsChars, runsPlain, runsProblems, type RichInline, type RichParagraph } from "./rich-text.ts";
 
 export const PACK_FORMAT = "aya-content-pack/3";
@@ -42,8 +43,7 @@ export interface PackItem extends Question {
   /** 提示阶梯原文（legacy hintPath，索引即等级）。只在 teach(hint) 里按等级取一条，不整体返回 */
   hintPath: string[];
   /**
-   * 题面（受限富文本，契约 1.1.0 present_item，PLT-12）。可选：真实内容包至今不收录题干（版权未核，spec“不做”），
-   * 没有这个字段的题 present_item 返回 content_state = withheld。只有测试与演练用的合成内容包会带（AYA_CONTENT_PACK）。
+   * 题面（受限富文本，契约 1.1.0 present_item，PLT-12）。可选：没有这个字段的题 present_item 返回 content_state = withheld。
    */
   stem?: RichParagraph[];
   /** 选项内容（选项键 → 片段）。有 stem 的选择题每个选项都要有；没有 stem 的题不得有 */
@@ -147,7 +147,7 @@ export const ANSWER_MARKERS = /答案|故选|正确选项|正确答案|解析(?!
 /**
  * 题面的答案词扫描与总字数（审查建议 12、15；做法沿用 teach 的提示防泄露 hintRevealsAnswer）：
  * 填空题的题干与选项里不得出现标准答案原文（去掉空白与 `$` 后两个字符以上的答案按子串查；单个字符的答案——
- * 例如数字 2——在题干里本来就常见（题号、系数），不查）；任何题的题面不得出现“答案、故选、解析”之类的标记；
+ * 例如数字 2——在题干里本来就常见（题号、系数），不查；答案恰好是题干已知量的题逐题核对后记在 src/pack/stem-reviewed.ts）；任何题的题面不得出现“答案、故选、解析”之类的标记；
  * 题干与选项全部片段合计不超过 8000 字。只在格式已合格（presentationProblems 为空）时调用。
  */
 export function presentationLeakProblems(it: PackItem): string[] {
@@ -158,7 +158,7 @@ export function presentationLeakProblems(it: PackItem): string[] {
   if (parts.reduce((n, runs) => n + runsChars(runs), 0) > MAX_TOTAL_CHARS) out.push(`${where} 的题面超过 ${MAX_TOTAL_CHARS} 字`);
   const plain = parts.map(runsPlain);
   const answers = it.answer.filter((a) => a.replace(/[\s$]/g, "").length >= 2);
-  if (it.format === "fill" && plain.some((s) => hintRevealsAnswer(s, answers))) out.push(`${where} 的题面里出现了标准答案`);
+  if (it.format === "fill" && !ANSWER_IS_A_GIVEN.has(it.id) && plain.some((s) => hintRevealsAnswer(s, answers))) out.push(`${where} 的题面里出现了标准答案`);
   if (plain.some((s) => ANSWER_MARKERS.test(s))) out.push(`${where} 的题面里有答案或解析标记`);
   return out;
 }
@@ -277,7 +277,7 @@ export interface StemOverlay {
   items: Record<string, { stem: RichParagraph[]; option_content?: Record<string, RichInline[]> }>;
 }
 
-/** 把叠加文件里的题面放到对应题目上（不改输入）。叠加的题必须在内容包里，且原来没有题面 */
+/** 把叠加文件里的题面放到对应题目上（不改输入；原有题面被替换）。叠加的题必须在内容包里 */
 export function applyStemOverlay(pack: ContentPack, overlay: StemOverlay): ContentPack {
   if (overlay?.format !== STEM_OVERLAY_FORMAT || typeof overlay.items !== "object" || overlay.items === null) {
     throw new Error(`题面叠加文件不合格：format 应为 ${STEM_OVERLAY_FORMAT}`);
@@ -290,8 +290,8 @@ export function applyStemOverlay(pack: ContentPack, overlay: StemOverlay): Conte
     items: pack.items.map((it) => {
       const o = overlay.items[it.id];
       if (!o) return it;
-      if (it.stem !== undefined) throw new Error(`题目 ${it.id} 已有题面，叠加文件不能覆盖`);
-      return { ...it, stem: o.stem, ...(o.option_content !== undefined ? { option_content: o.option_content } : {}) };
+      const { option_content: _replaced, ...rest } = it;
+      return { ...rest, stem: o.stem, ...(o.option_content !== undefined ? { option_content: o.option_content } : {}) };
     }),
   };
 }

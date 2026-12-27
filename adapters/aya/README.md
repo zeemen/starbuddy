@@ -7,9 +7,9 @@ v1.0（`plugin-api.v1.0.yaml`，2026-10-09 签字）与迁移期旧版 v0.9 并�
 （或环境变量 `AYA_CONTRACT_VERSION=0.9.0`）改报 0.9.0。候选版开关 `--allow-candidate-contract` / `STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1`
 现在只管 1.1.0。
 v1.1（`plugin-api.v1.1.yaml`，PLT-12）：六个方法照旧，另加只读的 `present_item`（`src/methods/present.ts`，只按 1.1.0 应答）。
-真实内容包不收录题干，题面一律 `withheld`（只有题型、选项键、作答格式）；测试与演练可用 `AYA_CONTENT_PACK` 换一份带合成题面
+真实内容包 0.4.0 起 721 道题都带题面（`specs/aya-item-stems`），来源如实标 `unverified`，能不能给学生看由学习服务决定；测试与演练可用 `AYA_CONTENT_PACK` 换一份带合成题面
 （题目可选字段 `stem`、`option_content`，受限富文本，`src/rich-text.ts`）的内容包，或用 `AYA_STEM_OVERLAY` / `--stem-overlay`
-给真实内容包里的几道题叠加合成题面（`conformance/stems.synthetic.json`，1.1.0 一致性测试用）。这两项只在候选版开关打开时才读，
+把真实内容包里几道题的题面换成合成题面（`conformance/stems.synthetic.json`，1.1.0 一致性测试用）。这两项只在候选版开关打开时才读，
 开关没开却设了就拒绝启动；用了它们时内容版本号接上文件的 sha256 前 8 位（`items` 段与题面 `item_version`）。
 题面加载时另做答案词扫描（填空题的标准答案原文、“答案”“故选”“解析”等标记）与总字数（≤ 8000）检查。
 `present_item` 的请求用契约的 `PresentItemContext`（不带学生 ID 与计量 ID），只读，不进幂等缓存。
@@ -57,10 +57,12 @@ src/content.ts   服务端内容包加载与引用完整性检查
 src/taxonomy.ts  读取 docs/mapping/error-taxonomy.v0.9.yaml（根因 → 学科编码 → 跨科大类）
 src/server.ts    node:http，服务间令牌，路径前缀 /plugin/v0
 src/pack/        内容包格式 3 的构建逻辑：admission.ts（准入决定文件的解析与校验、按决定重建、规范化序列化）、
-                 hint-scan.ts（提示原文的 C9 词表检查）
+                 hint-scan.ts（提示原文的 C9 词表检查）、stem-convert.ts（旧题面 → 受限富文本）、
+                 option-order.ts（打乱选项、重新标字母）、stem-reviewed.ts（答案恰好是已知量的题）
 content/pack.json   由 legacy 生成的内容包（格式 3）：判分字段 + 题目用途、预估用时、提示阶梯；逐题来源与准入依据；节点板块；
                     板块中考占比（Q1 推导值，待教研校准）；阿鸦节点 → KGE 知识节点对应表（KGE-01 之前为空）；
-                    所用准入决定文件的摘要；C9 检查记录。没有题干、解析、前置关系
+                    所用准入决定文件的摘要；C9 检查记录；题面与选项内容（受限富文本）。没有解析、图形、前置关系
+content/stem-edits.json   对旧题库题面的逐条修改（示例就是答案、写着“如图”却没有图、要看上一题、选项自己写明错在哪里、平台排不出的公式）
 scripts/build-content-pack.ts    从 legacy 生成内容包（legacy 有未提交改动时拒绝）
 scripts/rebuild-content-pack.ts  按准入决定重建内容包（不需要 legacy；只改准入与来源，重做 C9）
 scripts/pack-cli.ts              两个构建脚本共用的收尾：决定文件 → 重建 → C9 → 校验 → 写文件
@@ -90,7 +92,7 @@ npm run register:sql > aya-register.sql  # 生成登记 SQL；目标库由执行
   以及决定文件里有这道题时的 `admission_review`（`review_level` 学科审核等级、`review_ids` 审核记录编号）。
 - **整包字段**：`admission_decisions`（决定文件的格式、导出批次、导出时刻、SHA-256 摘要、条数；没有时为 null）、
   `hint_scan`（C9 记录）。整包的 `source_verified` 已去掉。
-- **版本号**：`pack_version` 为 `0.3.0-<legacy 提交前 7 位>`；套用了准入决定时加 `.d<摘要前 8 位>`，
+- **版本号**：`pack_version` 为 `0.4.0-<legacy 提交前 7 位>`；套用了准入决定时加 `.d<摘要前 8 位>`，
   所以准入变化会体现在 `source_version` 的 items 段。六段标识的 `content_version` 不变（题目与答案没变）。
 - **决定文件**（`aya-admission-decisions/1`，由平台导出、人执行）：
   ```json
