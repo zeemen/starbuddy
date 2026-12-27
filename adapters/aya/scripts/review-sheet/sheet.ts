@@ -1,0 +1,173 @@
+// 老师核题表的内容（specs/aya-review-sheet）：把内容包里的题按“学期 → 章节”排成一张网页，老师离线打开、逐题勾选、导出结果。
+// 这里只有纯函数：输入内容包、修改清单和旧题库里老师核对要看的部分（原题干、解析、图形、知识点名称），输出 HTML 字符串。
+// 题面与提示用学生端同一份排版（apps/web/src/lib/rich-item.ts），老师看到的就是学生看到的写法。
+// 页面里有标准答案和解析：产物只发给核题的老师，不进仓库、不放到任何网址上。
+import { readFileSync } from "node:fs";
+import { latexToText, mathRuns } from "../../../../apps/web/src/lib/rich-item.ts";
+import type { ContentPack, PackItem } from "../../src/content.ts";
+import { optionKeyMap, relabelHint } from "../../src/pack/option-order.ts";
+import type { StemEdit, StemEditFile } from "../../src/pack/stem-convert.ts";
+import { runsPlain, type RichInline } from "../../src/rich-text.ts";
+
+export interface SheetQuestion {
+  id: string;
+  stem: string;
+  options?: { key: string; text: string }[];
+  analysis: string;
+  /** 旧题库图形渲染出的 SVG（只来自旧仓库代码，不含用户输入） */
+  figureSvg?: string;
+}
+export interface SheetChapter {
+  id: string;
+  semester: string;
+  name: string;
+  label: string;
+  nodes: { id: string; name: string }[];
+  questionIds: string[];
+}
+export interface SheetLegacy {
+  chapters: SheetChapter[];
+  questions: ReadonlyMap<string, SheetQuestion>;
+  /** 错因码 → 说明 */
+  traps: ReadonlyMap<string, string>;
+}
+
+export const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const runsHtml = (runs: readonly RichInline[]): string => runs.map((r) =>
+  r.type === "text" ? esc(r.text) : r.type === "math" ? `<span class="m">${esc(latexToText(r.latex) ?? r.latex)}</span>` : esc(`［${r.alt ?? "图"}］`)).join("");
+/** 带 $…$ 的原文（提示、解析、改写前的题干）；** 强调与换行只做最基本的处理 */
+const rawHtml = (s: string): string => s.replace(/\*\*/g, "").split(/\n+/).map((l) => runsHtml(mathRuns(l) as RichInline[])).join("<br>");
+/** 只给老师看的原文（改写前的题干、改动片段、解析）：学生端排不出的写法先换成看得懂的；改动片段可能切在公式中间，$ 不成对时整段当公式排 */
+const teacherHtml = (s: string): string => {
+  const t = s.replace(/\\begin\{cases\}([\s\S]*?)\\end\{cases\}/g, (_, b: string) => `\\{${b.replace(/\\\\/g, "；")}`).replace(/\\odot/g, "⊙").replace(/\^(?:\{\\circ\}|\\circ(?![A-Za-z]))/g, "\\degree ");
+  if (t.split("$").length % 2 === 1) return rawHtml(t);
+  const whole = t.replace(/\$/g, "").replace(/\*\*/g, "");
+  return esc(latexToText(whole) ?? whole);
+};
+const unrendered = (s: string): boolean => mathRuns(s).some((r) => r.type === "math" && latexToText(r.latex) === null) || /\\[a-zA-Z]/.test(s.split("$").filter((_, i) => i % 2 === 0).join(""));
+
+const REASON: Record<StemEdit["reason"], string> = {
+  example_is_answer: "作答示例就是答案，换了一个数",
+  no_figure: "现在显示不了图，改成不看图也说得清",
+  needs_context: "要看上一题才懂，补全了条件",
+  option_gives_away: "选项自己写明了对错，去掉",
+  format: "公式排不出来，换成等价写法",
+};
+export const FORMAT_NAME: Record<PackItem["format"], string> = { single: "单选", multi: "多选", fill: "填空" };
+export const USAGE_NAME: Record<PackItem["usage"], string> = { D: "诊断", P: "错因探查", L: "学习训练", T: "迁移", R: "延迟复测" };
+
+/** 提交前学生最多看到第 3 级（specs/t5-tutoring），之前就写出答案等于直接给答案 */
+const HINTS_BEFORE_SUBMIT = 4;
+/** 比对用：公式按学生看到的样子排成文字，去掉空白 */
+const flat = (runs: readonly RichInline[]): string => runs.map((r) => (r.type === "text" ? r.text : r.type === "math" ? (latexToText(r.latex) ?? r.latex) : "")).join("").replace(/\s/g, "");
+const flatRaw = (s: string): string => flat(mathRuns(s) as RichInline[]);
+const flatAnswer = (a: string): string => (latexToText(a) ?? a).replace(/[\s$]/g, "");
+
+/** 机器能先看出来、请老师特别留意的地方 */
+export function warningsOf(it: PackItem, legacy: SheetQuestion): string[] {
+  const out: string[] = [];
+  // 答案就是题干里的已知量（“对顶角相等”一类）时，提示里圈出已知条件不算写出答案
+  const stem = it.stem!.map((p) => flat(p.runs)).join("");
+  const early = it.hintPath.slice(0, HINTS_BEFORE_SUBMIT);
+  const gives = it.options
+    ? early.some((h) => it.answer.some((k) => new RegExp(`(?<!可)选\\s*${k}(?=。|，|；|$)`).test(h)))
+    : early.map(flatRaw).some((h) => it.answer.map(flatAnswer).some((a) => a.length >= 2 && !stem.includes(a) && h.includes(a)));
+  if (gives) out.push("提交前能看到的提示里可能已有答案");
+  if (legacy.figureSvg) out.push("原来有图，学生现在看不到");
+  if (it.options && it.format === "single") {
+    const len = (k: string) => [...runsPlain(it.option_content![k]!)].length;
+    const right = len(it.answer[0]!);
+    const longest = Math.max(...it.options.filter((o) => o.key !== it.answer[0]).map((o) => len(o.key)));
+    if (right >= longest + 6 && right >= longest * 1.5) out.push("正确选项明显比别的长，容易被猜中");
+  }
+  if (/【|（延迟复测）/.test(stem)) out.push("题干里有内部标签");
+  if (it.hintPath.some(unrendered)) out.push("提示里有排不出来的公式");
+  return out;
+}
+
+const LEVELS = ["第 0 级", "第 1 级", "第 2 级", "第 3 级", "第 4 级", "第 5 级", "第 6 级"];
+
+function changesHtml(it: PackItem, q: SheetQuestion, file: StemEditFile): string {
+  const keys = optionKeyMap(it.id, (q.options ?? []).map((o) => o.key));
+  const rows = file.edits.filter((e) => e.id === it.id).map((e) =>
+    `<li><b>${e.field === "stem" ? "题干" : `选项 ${keys.get(e.field)}`}</b>：<del>${teacherHtml(e.from)}</del> → ${e.to ? `<ins>${teacherHtml(e.to)}</ins>` : "（删去）"}<br><small>${REASON[e.reason]}</small></li>`);
+  if (file.strip_option_notes.includes(it.id)) {
+    for (const o of [...(q.options ?? [])].sort((a, b) => (keys.get(a.key)! < keys.get(b.key)! ? -1 : 1))) {
+      const note = /（[^（）]*）$/.exec(o.text)?.[0];
+      if (note) rows.push(`<li><b>选项 ${keys.get(o.key)}</b>：去掉了 <del>${teacherHtml(note)}</del></li>`);
+    }
+    rows.push("<li><small>括号里写明了对错，学生一看就能排除，所以去掉</small></li>");
+  }
+  if (rows.length === 0) return "";
+  return `<div class="changes"><h4>我们改过这道题，请对一下</h4><ul>${rows.join("")}</ul>` +
+    `<details><summary>看改写前的整个题干</summary><p>${teacherHtml(q.stem)}</p></details></div>`;
+}
+
+export const isEdited = (id: string, file: StemEditFile): boolean => file.strip_option_notes.includes(id) || file.edits.some((e) => e.id === id);
+
+function itemHtml(it: PackItem, chapter: string, legacy: SheetLegacy, nodeName: ReadonlyMap<string, string>, file: StemEditFile): string {
+  const q = legacy.questions.get(it.id);
+  if (!q) throw new Error(`旧题库里没有题目 ${it.id}`);
+  const keys = optionKeyMap(it.id, (q.options ?? []).map((o) => o.key));
+  const trapText = (codes: readonly string[] | undefined) => (codes ?? []).map((c) => teacherHtml(legacy.traps.get(c) ?? c)).join("；");
+  const warnings = warningsOf(it, q);
+  const edited = isEdited(it.id, file);
+  const answer = it.options ? it.answer.join("、") : it.answer.map((a) => `<span class="m">${rawHtml(/\\/.test(a) && !a.includes("$") ? `$${a}$` : a)}</span>`).join(" 或 ");
+  const options = it.options
+    ? `<ol class="opts">${it.options.map((o) => `<li class="${it.answer.includes(o.key) ? "right" : ""}"><b>${o.key}</b><span>${runsHtml(it.option_content![o.key]!)}` +
+      `${it.answer.includes(o.key) ? ' <em>正确</em>' : ""}${o.traps ? `<small>选它说明：${trapText(o.traps)}</small>` : ""}</span></li>`).join("")}</ol>`
+    : "";
+  const wrong = it.wrongAnswerTraps?.length
+    ? `<p class="wrong"><b>常见错答：</b>${it.wrongAnswerTraps.map((w) => `${w.pattern.map((p) => `<span class="m">${esc(latexToText(p) ?? p)}</span>`).join("、")}（${trapText(w.traps)}）`).join("；")}</p>`
+    : "";
+  return `<article id="${it.id}" data-chapter="${chapter}" data-nodes="${it.mainNodes.join(" ")}" data-edited="${edited ? 1 : 0}" data-warn="${warnings.length ? 1 : 0}">
+<header><h3>${it.id}</h3><span>${FORMAT_NAME[it.format]} · ${USAGE_NAME[it.usage]} · 约 ${it.estMinutes} 分钟</span></header>
+<p class="nodes">考的知识点：${it.mainNodes.map((n) => teacherHtml(nodeName.get(n) ?? n)).join("、")}</p>
+${warnings.length ? `<ul class="warn">${warnings.map((w) => `<li>${w}</li>`).join("")}</ul>` : ""}
+<div class="stem">${it.stem!.map((p) => `<p>${runsHtml(p.runs)}</p>`).join("")}</div>
+${options}<p class="answer"><b>标准答案：</b>${answer}</p>${wrong}
+${changesHtml(it, q, file)}
+${q.figureSvg ? `<details class="fig"><summary>看原来的图（学生看不到）</summary>${q.figureSvg}</details>` : ""}
+<details><summary>解析和提示</summary><p><b>解析（学生看不到）：</b>${teacherHtml(q.options ? relabelHint(it.id, q.analysis, keys) : q.analysis)}</p>
+<ol class="hints">${it.hintPath.map((h, i) => `<li><small>${LEVELS[i] ?? `第 ${i} 级`}${i < HINTS_BEFORE_SUBMIT ? "" : "，提交前看不到"}</small>${rawHtml(h)}</li>`).join("")}</ol></details>
+<fieldset><legend>这道题</legend>${[["ok", "可以用"], ["fix", "要改"], ["drop", "不用"]].map(([v, t]) =>
+    `<label><input type="radio" name="v-${it.id}" value="${v}">${t}</label>`).join("")}<button type="button" class="clear">清除</button>
+<label class="note">意见<textarea rows="1" name="n-${it.id}" placeholder="选“要改”或“不用”时，写一句为什么"></textarea></label></fieldset>
+</article>`;
+}
+
+export function buildSheet(pack: ContentPack, file: StemEditFile, legacy: SheetLegacy): string {
+  const byId = new Map(pack.items.map((i) => [i.id, i]));
+  const nodeName = new Map(legacy.chapters.flatMap((c) => c.nodes.map((n) => [n.id, n.name] as const)));
+  const placed = legacy.chapters.flatMap((c) => c.questionIds);
+  if (new Set(placed).size !== placed.length || placed.length !== byId.size || placed.some((id) => !byId.has(id))) throw new Error("章节里的题目与内容包对不上");
+  const count = new Map<string, number>();
+  for (const i of pack.items) for (const n of i.mainNodes) count.set(n, (count.get(n) ?? 0) + 1);
+
+  const semesters = [...new Set(legacy.chapters.map((c) => c.semester))];
+  const picker = semesters.filter((s) => legacy.chapters.some((c) => c.semester === s && c.nodes.length > 0)).map((s) => `<section><h3>${esc(s)}</h3>${legacy.chapters.filter((c) => c.semester === s).map((c) => {
+    const usable = c.nodes.filter((n) => count.has(n.id));
+    return `<details data-pick="${c.id}"><summary><span>${esc(c.name)}</span> <small>${usable.length} 个知识点有题，共 ${c.questionIds.length} 道 <b class="picked"></b></small></summary>
+<label class="all"><input type="checkbox" class="pick-all">整章都选</label>
+<div class="picks">${usable.map((n) => `<label><input type="checkbox" name="node" value="${n.id}"><span>${teacherHtml(n.name)} <small>${count.get(n.id)} 道</small></span></label>`).join("")}</div>
+${usable.length < c.nodes.length ? `<p><small>另有 ${c.nodes.length - usable.length} 个知识点没有题，不能选。</small></p>` : ""}</details>`;
+  }).join("")}</section>`).join("");
+
+  // 每章里改写过的排最前，其余按知识点；同一知识点里保持旧题库的先后（压轴专项是一步接一步的）
+  const items = legacy.chapters.map((c) => {
+    const order = new Map(c.nodes.map((n, i) => [n.id, i]));
+    const rank = (it: PackItem) => (isEdited(it.id, file) ? 0 : 1e6) + (order.get(it.mainNodes[0]!) ?? 1e5);
+    const list = c.questionIds.map((id) => byId.get(id)!).sort((a, b) => rank(a) - rank(b));
+    return `<section class="chapter" data-chapter="${c.id}"><h2>${esc(c.name)} <small>${esc(c.label)}</small></h2>${list.map((i) => itemHtml(i, c.id, legacy, nodeName, file)).join("")}</section>`;
+  }).join("");
+  const chapters = semesters.map((s) => `<optgroup label="${esc(s)}">${legacy.chapters.filter((c) => c.semester === s).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</optgroup>`).join("");
+  const fill: Record<string, string> = {
+    VERSION: esc(pack.pack_version), TOTAL: String(pack.items.length), EDITED: String(pack.items.filter((i) => isEdited(i.id, file)).length),
+    PICKER: picker, CHAPTERS: chapters, ITEMS: items,
+  };
+  return readFileSync(new URL("./page.html", import.meta.url), "utf8").replace(/\{\{([A-Z]+)\}\}/g, (_, k: string) => {
+    if (!Object.hasOwn(fill, k)) throw new Error(`页面模板里有认不出的占位 ${k}`);
+    return fill[k]!;
+  });
+}

@@ -1,0 +1,80 @@
+// 老师核题表（specs/aya-review-sheet）：用真实内容包配合成的“旧题库”内容检查生成结果，不需要旧仓库。
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { optionKeyMap } from "../src/pack/option-order.ts";
+import type { StemEditFile } from "../src/pack/stem-convert.ts";
+import { buildSheet, isEdited, warningsOf, type SheetLegacy, type SheetQuestion } from "../scripts/review-sheet/sheet.ts";
+import { realPack } from "./helpers.ts";
+
+const { pack, itemById } = realPack;
+const file = JSON.parse(readFileSync(new URL("../content/stem-edits.json", import.meta.url), "utf8")) as StemEditFile;
+const MARK = `</script><img src=x onerror="alert(1)">`;
+const fake = (id: string): SheetQuestion => {
+  const it = itemById.get(id)!;
+  return {
+    id, stem: `合成题干 ${MARK}`, analysis: "合成解析：选 A。",
+    ...(it.options ? { options: it.options.map((o) => ({ key: o.key, text: `合成选项${o.key}（合成说明${o.key}）` })) } : {}),
+  };
+};
+const nodeIds = [...new Set(pack.items.flatMap((i) => i.mainNodes))];
+const ids = pack.items.map((i) => i.id);
+const legacy: SheetLegacy = {
+  chapters: [
+    { id: "one", semester: "七年级上", name: "第一章", label: "合成", nodes: [...nodeIds.map((id) => ({ id, name: `点 ${id} $x^2$` })), { id: "K-NONE-0001", name: "没有题的点" }], questionIds: ids.slice(0, 700) },
+    { id: "two", semester: "中考专题", name: "专项", label: "合成", nodes: [], questionIds: ids.slice(700) },
+  ],
+  questions: new Map(ids.map((id) => [id, fake(id)])),
+  traps: new Map(),
+};
+const html = buildSheet(pack, file, legacy);
+const article = (id: string) => html.slice(html.indexOf(`<article id="${id}"`), html.indexOf("</article>", html.indexOf(`<article id="${id}"`)));
+
+test("每道题恰好出现一次，标准答案与内容包一致；改写过的排在每章最前", () => {
+  const seen = [...html.matchAll(/<article id="([^"]+)"/g)].map((m) => m[1]!);
+  assert.deepEqual([...seen].sort(), [...ids].sort());
+  for (const it of pack.items.filter((i) => i.options)) assert.deepEqual([...article(it.id).matchAll(/class="right"><b>(\w)/g)].map((m) => m[1]), it.answer, it.id);
+  const edited = seen.slice(0, 700).map((id) => isEdited(id, file));
+  assert.equal(edited.lastIndexOf(true) + 1, edited.filter(Boolean).length);
+});
+
+test("文字按文本转义；占位全部换掉；没有题的知识点不能选", () => {
+  assert.ok(!html.includes("<img src=x"));
+  assert.ok(html.includes("&lt;/script&gt;&lt;img"));
+  assert.equal(html.match(/<\/script>/g)!.length, 1);
+  assert.ok(!/\{\{[A-Z]+\}\}/.test(html));
+  assert.ok(html.includes("另有 1 个知识点没有题"));
+  assert.ok(!html.includes('value="K-NONE-0001"'));
+  assert.ok(html.includes('<span class="m">x²</span>'));
+});
+
+test("页面不联网：没有外部脚本、样式、图片和请求", () => {
+  assert.ok(!/<(?:script|link|img|iframe)[^>]+(?:src|href)=|fetch\(|XMLHttpRequest|[:\s]url\(/.test(html));
+});
+
+test("解析里的选项字母、去掉的括号说明，都按学生看到的新字母写", () => {
+  const id = file.strip_option_notes.find((x) => (optionKeyMap(x, itemById.get(x)!.options!.map((o) => o.key)).get("A") ?? "A") !== "A")!;
+  const key = optionKeyMap(id, itemById.get(id)!.options!.map((o) => o.key)).get("A")!;
+  assert.ok(article(id).includes(`合成解析：选 ${key}。`));
+  assert.ok(article(id).includes(`<b>选项 ${key}</b>：去掉了 <del>（合成说明A）</del>`));
+});
+
+test("章节里少一道、多一道或重复一道都不生成", () => {
+  const [one, two] = legacy.chapters as [SheetLegacy["chapters"][0], SheetLegacy["chapters"][0]];
+  for (const q of [two.questionIds.slice(1), [...two.questionIds, "Q-NONE"], [...two.questionIds.slice(1), ids[0]!]]) {
+    assert.throws(() => buildSheet(pack, file, { ...legacy, chapters: [one, { ...two, questionIds: q }] }), /对不上/);
+  }
+});
+
+test("疑点：前几级提示写出答案才提醒；答案本来就是题干已知量的不提醒", () => {
+  const it = itemById.get("Q-ALG-U02-D-001")!;
+  const leak = "可能已有答案";
+  const has = (x: typeof it) => warningsOf(x, fake(it.id)).some((w) => w.includes(leak));
+  assert.equal(has({ ...it, hintPath: ["", "", "", "得 $3x+3$"] }), true);
+  assert.equal(has({ ...it, hintPath: ["", "", "", "", "得 $3x+3$"] }), false);
+  assert.equal(warningsOf(itemById.get("Q-PLN-U06-D-001")!, fake("Q-PLN-U06-D-001")).some((w) => w.includes(leak)), false);
+  const choice = pack.items.find((i) => i.format === "single")!;
+  const chosen = (k: string) => warningsOf({ ...choice, hintPath: [`选 ${k}。`] }, fake(choice.id)).some((w) => w.includes(leak));
+  assert.equal(chosen(choice.answer[0]!), true);
+  assert.equal(chosen(choice.options!.find((o) => o.key !== choice.answer[0])!.key), false);
+});
