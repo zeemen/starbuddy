@@ -35,7 +35,7 @@ function page(res, status, title, body, extra = {}) {
     'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'", ...extra,
   }).end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>body{font:16px/1.7 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1c2333}td,th{padding:.45rem .6rem;border-bottom:1px solid #ccd;text-align:left}
-input,button{font:inherit;padding:.5rem .8rem}code{font-size:1.15em}</style><h1>${title}</h1>${body}</html>`);
+input,button{font:inherit;padding:.5rem .8rem}code{font-size:1.15em;white-space:nowrap}</style><h1>${title}</h1>${body}</html>`);
 }
 const loginPage = (res, status, note = '') => page(res, status, '魁星点斗 · 试用环境', `<p>内部试用，全部是虚构数据。请勿填写真实姓名、手机号或学校。</p>${note && `<p role="alert"><strong>${note}</strong></p>`}
 <form method="post" action="/__trial/login"><label>访问口令 <input name="password" type="password" autocomplete="current-password" required autofocus></label> <button>进入</button></form>`);
@@ -58,8 +58,8 @@ function codesPage(res) {
 <p>到<a href="/review/login" target="_blank" rel="noopener">审核台登录页</a>填登录名、口令和下面的 6 位码。6 位码每 30 秒换一次，每个只能用一次；提示不对就等下一个。</p>
 <table><tr><th>登录名</th><th>口令</th><th>看什么</th><th>现在的 6 位码</th></tr>${teachers.join('')}</table>
 <h3>走一遍转介跟进</h3>
-<p>1. 用 +99900000109 登录，进入孩子的学习页，打开“点点”，随便打一道题发出去。2. 点“不是题目，想找人说说”。
-3. 用审核台账号登录，打开“转介跟进”，领取那一条，再选处理结果。试用环境没有接模型，点点认不出题目，所以每次都会出选择卡。</p>
+<p>1. 用 +99900000109 登录，点“打开学生模式”，再打开“点点”，随便打一道题发出去。2. 点“不是题目，想找人说说”。
+3. 用审核台账号登录，打开“转介跟进”，领取那一条，再选处理结果。试用环境没有接模型，点点认不出题目，所以打题目进去都会出选择卡。</p>
 <p>账号是大家共用的，别人的操作你也会看到。同一号码每分钟 1 次、每天 10 次验证码。请勿填写任何真实信息。</p>`, { refresh: '5' });
 }
 

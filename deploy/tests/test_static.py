@@ -186,6 +186,17 @@ def test_trial_overlay(compose_local):
         assert not DOMAIN.search(s), s[:60]
 
 
+def test_trial_entry_never_reaches_a_model(compose_local):
+    """试用打开点点入口：三处开关一致；test 路由的每个假供应商都有地址（缺了学习服务起不来），且都是回环"""
+    env = {s: v.get("environment", {}) for s, v in yaml.safe_load((ROOT / "deploy/compose/trial.yaml").read_text(encoding="utf-8"))["services"].items()}
+    assert env["learning"]["LEARNING_ENTRY_INTENT"] == "1"
+    assert env["bff"]["STARBUDDY_ENTRY_INTENT"] == env["web"]["STARBUDDY_ENTRY_INTENT"] == "entry_intent"
+    vendors = yaml.safe_load((ROOT / "services/learning/config/model_routes.yaml").read_text(encoding="utf-8"))["environments"]["test"]["vendors"]
+    want = {v["base_url_env"] for v in vendors.values()}
+    assert want == {k for k in env["learning"] if k.startswith("MODEL_")}
+    assert {env["learning"][k] for k in want} == {"http://127.0.0.1:9"}
+
+
 def test_synthetic_db_name(compose_local):
     """合成种子只认 starbuddy_dev* / starbuddy_test*；库名不符时冒烟会在灌种子这一步失败。"""
     name = compose_local["services"]["db"]["environment"]["POSTGRES_DB"]

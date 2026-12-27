@@ -21,6 +21,10 @@ services:
       LEARNING_MASTERY_CONFIG_AYA: config/mastery/synthetic-test.json
       LEARNING_LESSON_TICKET_SECRET: ${LEARNING_LESSON_TICKET_SECRET:?}
       LEARNING_ENTRY_INTENT: "1" # 点点入口（specs/trial-review-console）：没接模型，认不出意图时一律出选择卡
+      # test 模式的模型路由只认这三个假供应商，不填地址拒绝启动。指向没有服务的回环端口：每次调用立刻失败，不连任何外部服务
+      MODEL_FAKE_A_URL: http://127.0.0.1:9
+      MODEL_FAKE_B_URL: http://127.0.0.1:9
+      MODEL_FAKE_X_URL: http://127.0.0.1:9
 
   adapter-aya: # 合成题库与讲评课（specs/t2-trial-data）：替代内容包只在候选版开关打开时才读
     volumes: ["./trial-content:/srv/trial-content:ro"]
