@@ -54,6 +54,7 @@ FIXED_DETAIL = {"NOT_SUBMITTED": "当前内容还没有人提交审核：先提�
 SUBMIT_UNAVAILABLE_DETAIL = "提交审核还没有开通（迁移 0085 未执行）"
 REGRADE_UNAVAILABLE_DETAIL = "改判还没有开通（迁移 0066 未执行）"
 REFERRAL_UNAVAILABLE_DETAIL = "转介跟进还没有开通（迁移 0095 未执行）"
+REFERRAL_CONTACT_UNAVAILABLE_DETAIL = "查看监护人手机号还没有开通（迁移 0096 未执行）"
 SOURCE_BUSY_DETAIL = "官方来源清单的这一行正被占用（可能有来源文件正在登记），请稍后重试"
 
 
@@ -652,13 +653,14 @@ class ReviewStore:
                 raise ReviewError(503, "REGRADE_UNAVAILABLE", REGRADE_UNAVAILABLE_DETAIL) from None
         await self._as_staff(staff, run)
 
-    # ---------- 转介跟进（specs/t6-referral-record，迁移 0095）：只经库函数；学生 ID 只在领取的返回里给，不进日志 ----------
-    async def _referral(self, staff: uuid.UUID, sql: str, *args: Any) -> Any:
+    # ---------- 转介跟进（specs/t6-referral-record，迁移 0095；specs/referral-contact，迁移 0096）：只经库函数；
+    # 学生 ID 只在领取的返回里给，监护人手机号只在 referral_contact 的返回里给，都不进日志 ----------
+    async def _referral(self, staff: uuid.UUID, sql: str, *args: Any, missing: str = REFERRAL_UNAVAILABLE_DETAIL) -> Any:
         async def run(c):
             try:
                 return await c.fetchval(sql, *args)
             except asyncpg.UndefinedFunctionError:
-                raise ReviewError(503, "REFERRAL_UNAVAILABLE", REFERRAL_UNAVAILABLE_DETAIL) from None
+                raise ReviewError(503, "REFERRAL_UNAVAILABLE", missing) from None
         return await self._as_staff(staff, run)
 
     async def referral_overview(self, staff: uuid.UUID) -> dict[str, Any]:
@@ -669,6 +671,10 @@ class ReviewStore:
 
     async def take_referral(self, staff: uuid.UUID, referral_id: uuid.UUID) -> dict[str, Any]:
         return json.loads(await self._referral(staff, "SELECT platform.take_referral($1)", referral_id))
+
+    async def referral_contact(self, staff: uuid.UUID, referral_id: uuid.UUID) -> dict[str, Any]:
+        return json.loads(await self._referral(staff, "SELECT platform.referral_contact($1)", referral_id,
+                                               missing=REFERRAL_CONTACT_UNAVAILABLE_DETAIL))
 
     async def resolve_referral(self, staff: uuid.UUID, referral_id: uuid.UUID, outcome: str) -> None:
         await self._referral(staff, "SELECT platform.resolve_referral($1, $2)", referral_id, outcome)

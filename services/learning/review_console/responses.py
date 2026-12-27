@@ -900,6 +900,12 @@ class ReferralTaken(_M):
     times: int
 
 
+class ReferralContact(_M):
+    """监护人手机号（迁移 0096）：全审核台只有这里给联系方式；没有姓名（平台不存）与账号 ID；没有有效绑定的监护人时 phones 为空"""
+    id: str
+    phones: list[str]
+
+
 # ---------------------------------------------------------------- 路由 → 响应模型（app.py 按这张表挂；导出与覆盖核对也用它）
 
 class TaskAnswer(_M):
@@ -962,6 +968,7 @@ ROUTES: dict[str, type[_M]] = {
     "GET /review/v0/referrals/overview": ReferralOverview,
     "GET /review/v0/referrals": ReferralList,
     "POST /review/v0/referrals/{referral_id}/take": ReferralTaken,
+    "POST /review/v0/referrals/{referral_id}/contact": ReferralContact,
     "POST /review/v0/referrals/{referral_id}/resolve": TaskStatusOut,
     "GET /review/v0/feedback": FeedbackList,
     "POST /review/v0/feedback/{feedback_id}/status": FeedbackStatusOut,

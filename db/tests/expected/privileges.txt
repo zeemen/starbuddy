@@ -389,6 +389,7 @@ col|platform.profile_page.student_id|starbuddy_eraser|SELECT|SUPERUSER
 col|platform.profile_page.subject|starbuddy_authz|SELECT|SUPERUSER
 col|platform.profile_page.subject|starbuddy_bff|SELECT|SUPERUSER
 col|platform.profile_page_check.student_id|starbuddy_eraser|SELECT|SUPERUSER
+col|platform.referral_notice.contact_views|starbuddy_authz|UPDATE|SUPERUSER
 col|platform.referral_notice.last_at|starbuddy_authz|UPDATE|SUPERUSER
 col|platform.referral_notice.outcome|starbuddy_authz|UPDATE|SUPERUSER
 col|platform.referral_notice.resolved_at|starbuddy_authz|UPDATE|SUPERUSER
@@ -982,6 +983,8 @@ func|platform.record_referral(uuid,text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.record_referral(uuid,text)|starbuddy_learning|EXECUTE|starbuddy_authz
 func|platform.redeem_guardian_invite(text)|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.redeem_guardian_invite(text)|starbuddy_bff|EXECUTE|starbuddy_authz
+func|platform.referral_contact(uuid)|starbuddy_authz|EXECUTE|starbuddy_authz
+func|platform.referral_contact(uuid)|starbuddy_review|EXECUTE|starbuddy_authz
 func|platform.referral_current_follower()|starbuddy_authz|EXECUTE|SUPERUSER
 func|platform.referral_open_list()|starbuddy_authz|EXECUTE|starbuddy_authz
 func|platform.referral_open_list()|starbuddy_review|EXECUTE|starbuddy_authz
@@ -1256,6 +1259,7 @@ owner|platform.profile_page_statement_v|starbuddy_authz
 owner|platform.publish_content_version(uuid)|starbuddy_authz
 owner|platform.record_referral(uuid,text)|starbuddy_authz
 owner|platform.redeem_guardian_invite(text)|starbuddy_authz
+owner|platform.referral_contact(uuid)|starbuddy_authz
 owner|platform.referral_open_list()|starbuddy_authz
 owner|platform.referral_overview()|starbuddy_authz
 owner|platform.release_record_export(platform.subject)|starbuddy_authz
@@ -1928,6 +1932,7 @@ secdef|platform.policy_signoff_record()
 secdef|platform.publish_content_version(uuid)
 secdef|platform.record_referral(uuid,text)
 secdef|platform.redeem_guardian_invite(text)
+secdef|platform.referral_contact(uuid)
 secdef|platform.referral_open_list()
 secdef|platform.referral_overview()
 secdef|platform.release_record_export(platform.subject)
