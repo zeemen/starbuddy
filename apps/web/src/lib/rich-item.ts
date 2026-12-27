@@ -134,7 +134,8 @@ export const LATEX_COMMANDS: readonly string[] = ['dfrac', 'frac', 'sqrt', 'tfra
 
 /** 提示原文里用到、但题面命令表（与 BFF、舞台包同一份，舞台包的版本锁着它）没有的几个命令：先换成字符再排版 */
 const HINT_SYMBOL: Record<string, string> = { leftrightarrow: '↔', dots: '…', square: '□', sum: 'Σ', dot: '', sin: 'sin', cos: 'cos', tan: 'tan', arctan: 'arctan' };
-const hintLatex = (s: string): string => s.replace(/\\([A-Za-z]+)/g, (m, name: string) => (Object.hasOwn(HINT_SYMBOL, name) ? HINT_SYMBOL[name]! : m));
+/** 提示原文把角度、温度写成 ^\circ、^{\circ}，紧排写成 \!：先换成 °、去掉紧排，否则会排成“90^(°)”“5°!C” */
+const hintLatex = (s: string): string => s.replace(/\^(?:\{\\circ\}|\\circ(?![A-Za-z]))/g, '°').replace(/\\!/g, '').replace(/\\([A-Za-z]+)/g, (m, name: string) => (Object.hasOwn(HINT_SYMBOL, name) ? HINT_SYMBOL[name]! : m));
 
 /**
  * 内容包原文（再练提示）里 $…$ 之间是公式、其余是文字：切成与富文本题面同样的片段，由 RichRuns 渲染（文字与公式都按文本转义）。

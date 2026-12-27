@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { test } from 'node:test';
 import { pickView, type DiagnosisView } from '../src/lib/diagnosis.ts';
-import { ANSWER_FIELD_NAMES, LATEX_COMMANDS, latexToText, pickRich } from '../src/lib/rich-item.ts';
+import { ANSWER_FIELD_NAMES, LATEX_COMMANDS, latexToText, mathRuns, pickRich } from '../src/lib/rich-item.ts';
 import { pickNext } from '../src/practice/view.ts';
 
 register('./tsx-loader.mjs', import.meta.url);
@@ -151,4 +151,12 @@ test('选项文字整块包在一个元素里（label 是 flex：不包的话文
     const src = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
     assert.match(src, /<span data-item-text="option">\{rich && rich\.key === o\.key \? <RichRuns runs=\{rich\.content\} \/> : o\.text\}<\/span>/, f);
   }
+});
+
+test('提示原文：角度、温度排成 °，不排成“^(°)”；紧排命令不留叹号；阿鸦真实内容包的提示里没有漏网的', () => {
+  const shown = (t: string) => mathRuns(t).map((r) => (r.type === 'math' ? latexToText(r.latex) ?? r.latex : r.type === 'text' ? r.text : '')).join('');
+  assert.equal(shown('得 $90^\\circ$，$5^{\\circ}\\text{C}$ 与 $12^\\circ\\!C$'), '得 90°，5°C 与 12°C');
+  assert.equal(shown('$x^2$ 与 $a^{m+n}$'), 'x² 与 a^(m+n)');
+  const pack = JSON.parse(readFileSync(new URL('../../../adapters/aya/content/pack.json', import.meta.url), 'utf8')) as { items: { id: string; hintPath: string[] }[] };
+  for (const it of pack.items) for (const h of it.hintPath) assert.doesNotMatch(shown(h), /\^\(°\)|°!/, it.id);
 });
