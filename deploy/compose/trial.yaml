@@ -20,6 +20,7 @@ services:
       LEARNING_PRACTICE_PRESENTER: synthetic
       LEARNING_MASTERY_CONFIG_AYA: config/mastery/synthetic-test.json
       LEARNING_LESSON_TICKET_SECRET: ${LEARNING_LESSON_TICKET_SECRET:?}
+      LEARNING_ENTRY_INTENT: "1" # 点点入口（specs/trial-review-console）：没接模型，认不出意图时一律出选择卡
 
   adapter-aya: # 合成题库与讲评课（specs/t2-trial-data）：替代内容包只在候选版开关打开时才读
     volumes: ["./trial-content:/srv/trial-content:ro"]
@@ -45,6 +46,7 @@ services:
       STARBUDDY_FAMILY_GOALS: family_goals
       STARBUDDY_MONTHLY_PLAN: monthly_plan
       STARBUDDY_INTERNAL_TEST: internal_test
+      STARBUDDY_ENTRY_INTENT: entry_intent
 
   web:
     environment:
@@ -54,6 +56,7 @@ services:
       STARBUDDY_FAMILY_GOALS: family_goals
       STARBUDDY_MONTHLY_PLAN: monthly_plan
       STARBUDDY_INTERNAL_TEST: internal_test
+      STARBUDDY_ENTRY_INTENT: entry_intent
       STARBUDDY_REVIEW_FEATURES: tag_worklist,revision_preflight
 
   gateway: # 前端在 test 模式只监听回环（有意的限制，不改）：用一个转发进程把 3080 接到前端的 3000

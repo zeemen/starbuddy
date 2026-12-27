@@ -1,6 +1,6 @@
 # 云上试用机（specs/t4-cloud-trial）：再叠加在 trial.yaml 上，由 deploy/scripts/trial-cloud.sh 起停。
 # 与本机试用的差别只有四点：① 入口换成 HTTPS + 访问口令（trial-cloud/gateway.mjs），发布到 443；
-# ② 数据库放在数据卷里，机器重启不丢（down -v 才清空）；③ 验证码在入口的“试用账号”页显示；
+# ② 数据库放在数据卷里，机器重启不丢（down -v 才清空）；③ 验证码与合成教研的 6 位码在入口的“试用账号”页显示；
 # ④ 前端与 BFF 采用入口给的客户端地址，按来源限流才分得开。
 # 仍是 test 模式、全部合成数据，不接模型、短信与任何外部服务；不得放真实学生数据。安全组只放行试用者的地址。
 services:
@@ -25,6 +25,8 @@ services:
     volumes:
       - ./trial-cloud/gateway.mjs:/srv/trial/gateway.mjs:ro
       - ./trial-accounts.tsv:/srv/trial/accounts.tsv:ro
+      - ./trial-cloud/trial-staff.mjs:/srv/trial/trial-staff.mjs:ro
+      - ./trial-staff.tsv:/srv/trial/staff.tsv:ro
       - ./.trial-tls:/srv/trial/tls:ro
       - bff-audit:/srv/trial/audit:ro
     environment:
@@ -33,6 +35,7 @@ services:
       TRIAL_CERT_FILE: /srv/trial/tls/cert.pem
       TRIAL_KEY_FILE: /srv/trial/tls/key.pem
       TRIAL_ACCOUNTS_FILE: /srv/trial/accounts.tsv
+      TRIAL_STAFF_FILE: /srv/trial/staff.tsv
       TRIAL_CODES_FILE: /srv/trial/audit/sms-capture.jsonl
 
 volumes:

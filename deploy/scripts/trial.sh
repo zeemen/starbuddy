@@ -3,6 +3,7 @@
 #   bash deploy/scripts/trial.sh up            构建（首次几分钟）、启动、灌合成账号，然后打开 http://127.0.0.1:3000
 #   bash deploy/scripts/trial.sh code [号码]   取最近一次验证码（页面上点“获取验证码”之后）
 #   bash deploy/scripts/trial.sh accounts      列出合成账号
+#   bash deploy/scripts/trial.sh staff         审核台的合成账号与现在的 6 位码（http://127.0.0.1:3000/review/login）
 #   bash deploy/scripts/trial.sh down          停掉并清空全部数据
 # up 加 --no-build 用已有镜像。令牌每次随机生成，不落盘。
 # 云上试用机不直接用本脚本：deploy/scripts/trial-cloud.sh 经 TRIAL_OVERLAY、TRIAL_URL 调它，多叠加一层带口令的 HTTPS 入口。
@@ -49,6 +50,9 @@ case "${1:-}" in
         .filter((m) => !process.argv[1] || m.phone === process.argv[1]).pop();
       console.log(l ? `${l.phone}  ${l.code}` : "还没有验证码");' "${2:-}" 2>/dev/null || { echo "还没有验证码（先在页面上点“获取验证码”）"; exit 1; } ;;
   accounts) accounts ;;
+  staff)
+    docker run --rm --network none -v "$ROOT/deploy/compose:/srv/trial:ro" --entrypoint node "$STARBUDDY_REGISTRY/starbuddy-bff:$STARBUDDY_IMAGE_TAG" \
+      /srv/trial/trial-cloud/trial-staff.mjs /srv/trial/trial-staff.tsv ;;
   down) "${C[@]}" down -v --remove-orphans; rm -rf "$ROOT/deploy/compose/.trial"; echo "已停掉并清空" ;;
-  *) sed -n 2,8p "$0"; exit 2 ;;
+  *) sed -n 2,9p "$0"; exit 2 ;;
 esac

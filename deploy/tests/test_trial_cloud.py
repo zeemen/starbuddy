@@ -1,6 +1,7 @@
 """云上试用机（specs/t4-cloud-trial）：叠加配置的边界，入口网关（真实进程，上游用本地桩）的口令、转发与来源校验。"""
 from __future__ import annotations
 
+import hmac
 import http.client
 import http.server
 import json
@@ -9,6 +10,7 @@ import shutil
 import ssl
 import subprocess
 import threading
+import time
 from urllib.parse import urlencode
 
 import pytest
@@ -17,6 +19,7 @@ import yaml
 from conftest import DEPLOY, ROOT
 
 HOST, PASSWORD, ORIGIN = "192.0.2.7", "syn-trial-password-0001", "https://192.0.2.7"
+STAFF_TSV = DEPLOY / "compose/trial-staff.tsv"
 HTML = {"accept": "text/html"}
 SCRIPT = (DEPLOY / "scripts/trial-cloud.sh").read_text(encoding="utf-8")
 
@@ -107,7 +110,8 @@ def gateway(tmp_path_factory):
     threading.Thread(target=app.serve_forever, daemon=True).start()
     p = subprocess.Popen([node, str(DEPLOY / "compose/trial-cloud/gateway.mjs")], stdout=subprocess.PIPE, text=True, env={
         "TRIAL_HOST": HOST, "TRIAL_PASSWORD": PASSWORD, "TRIAL_CERT_FILE": str(d / "cert.pem"), "TRIAL_KEY_FILE": str(d / "key.pem"),
-        "TRIAL_ACCOUNTS_FILE": str(DEPLOY / "compose/trial-accounts.tsv"), "TRIAL_CODES_FILE": str(d / "codes.jsonl"),
+        "TRIAL_ACCOUNTS_FILE": str(DEPLOY / "compose/trial-accounts.tsv"), "TRIAL_STAFF_FILE": str(DEPLOY / "compose/trial-staff.tsv"),
+        "TRIAL_CODES_FILE": str(d / "codes.jsonl"),
         "TRIAL_PORT": "0", "TRIAL_LISTEN": "127.0.0.1", "TRIAL_UPSTREAM_PORT": str(app.server_port)})
     port = int(p.stdout.readline().rsplit(" ", 1)[1])
     ctx = ssl.create_default_context()
@@ -195,7 +199,39 @@ def test_codes_page(gateway, cookie):
     status, h, text = gateway("GET", "/__trial/", {"cookie": cookie})
     assert status == 200 and h["cache-control"] == "no-store" and h["refresh"] == "5"
     assert "222222" in text and "111111" not in text and "333333" not in text, "每个试用号码只显示最近一次；名单外的号码不显示"
-    assert text.count("+99900000") == 8
+    assert text.count("<td><code>+99900000") == 8
+
+
+def _totp(secret: bytes, step: int) -> str:
+    """RFC 6238 的 6 位码（测试方独立实现）"""
+    h = hmac.new(secret, step.to_bytes(8, "big"), "sha1").digest()
+    return str((int.from_bytes(h[(o := h[19] & 15):o + 4], "big") & 0x7FFFFFFF) % 1_000_000).zfill(6)
+
+
+def test_staff_codes_page(gateway, cookie):
+    """审核台账号：没有口令看不到（test_nothing_reaches_app_without_password）；页上的 6 位码与独立实现一致，密钥不出现"""
+    before = int(time.time() // 30)
+    text = gateway("GET", "/__trial/", {"cookie": cookie})[2]
+    steps = {before, int(time.time() // 30)}
+    rows = [line.split("\t") for line in STAFF_TSV.read_text(encoding="utf-8").splitlines()]
+    assert [x[0] for x in rows] == ["teacher.t1", "teacher.t2"]
+    for login, password, secret, _ in rows:
+        row = next(x for x in text.split("<tr>") if f"<code>{login}</code>" in x)
+        assert password in row and secret not in text
+        assert any(_totp(bytes.fromhex(secret), s) in row for s in steps)
+    assert 'href="/review/login"' in text
+
+
+def test_staff_accounts_match_seed():
+    """登录名、口令、密钥与种子一致，且都有转介跟进权限"""
+    seed = (ROOT / "db/seeds/dev/review-synthetic.sql").read_text(encoding="utf-8")
+    trial = (ROOT / "db/seeds/dev/trial-synthetic.sql").read_text(encoding="utf-8")
+    enrolled = {m[1]: (m[0], m[2], m[3]) for m in re.findall(r"staff_enroll\('([^']+)', '([^']+)', '([^']+)', '\\x([0-9a-f]+)'", seed)}
+    for line in STAFF_TSV.read_text(encoding="utf-8").splitlines():
+        login, password, secret, _ = line.split("\t")
+        account, *want = enrolled[login]
+        assert want == [password, secret], login
+        assert f"('{account}', 'referral_followup'," in trial, login
 
 
 def test_refuses_weak_password(gateway):

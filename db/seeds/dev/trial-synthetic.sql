@@ -3,7 +3,8 @@
 -- 前提：seed-synthetic.sh all 的其余种子都已执行；题库与讲评课见 deploy/compose/trial-content/（阿鸦适配器以替代内容包加载）。
 -- 内容（全部合成）：① 合成数学地图换成可读名称，补“二次函数专题”（与诊断夹具同一组节点）；② 自编题登记、准入、打标；
 --   ③ 错题再练的家庭（+99900000109）三个孩子各有错题，P1 另有一条到期复测；④ 首份报告的家庭（+99900000108）R1 有掌握判断；
---   ⑤ 四个家庭的一个孩子开通试点会员，宵禁挪到凌晨一分钟（试用环境走真实时钟，夜里也要能试；P2 留着宵禁做演示）。
+--   ⑤ 四个家庭的一个孩子开通试点会员，宵禁挪到凌晨一分钟（试用环境走真实时钟，夜里也要能试；P2 留着宵禁做演示）；
+--   ⑥ 审核台的合成教研 T1、T2 有转介跟进权限（specs/trial-review-console）。
 BEGIN;
 DO $$
 BEGIN
@@ -215,4 +216,9 @@ INSERT INTO platform.student_time_guard (student_id, daily_cap_minutes, curfew_s
 SELECT DISTINCT ON (l.student_id) l.student_id, NULL::smallint, time '04:00', time '04:01', now(), l.guardian_account_id
   FROM platform.guardian_student_link l ORDER BY l.student_id, l.guardian_account_id
 ON CONFLICT (student_id) DO NOTHING;
+
+-- ---------- ⑥ 转介跟进权限（正式环境只由 DBA 授予；登录名与口令见 deploy/compose/trial-staff.tsv） ----------
+INSERT INTO platform.staff_permission (staff_id, permission, granted_by) VALUES
+  ('5f0e0000-0000-4000-8000-0000000000e1', 'referral_followup', 'synthetic-trial'),
+  ('5f0e0000-0000-4000-8000-0000000000e2', 'referral_followup', 'synthetic-trial');
 COMMIT;
