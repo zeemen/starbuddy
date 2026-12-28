@@ -384,6 +384,11 @@ components:
               required: [choice]
               properties:
                 choice: { type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: { type: string, pattern: '^[A-Za-z0-9]{1,8}$' } }
+        self_report:
+          enum: [confident, unsure, guessed]
+          description: >
+            可选：学生自己选的把握度（学生自述，只给系统安排再练用；不改判分）。简答带了 422 INVALID_ANSWER（计量之前拒绝）。
+            同一张票据换了把握度等于换了作答：409 TICKET_USED。specs/practice-unsure
     AnswerResult:
       type: object
       additionalProperties: false

@@ -4,7 +4,8 @@
 - 错题：verdict ∈ {incorrect, partial}、不待复核、证据等级 A 或 B（C 级、没有等级的旧证据不进）、不在申诉中、
   输入通道 keypad 或 canvas、有主节点与层次的打标、记录时间在 lookback_days 之内；诊断里的错题按 include_diagnosis_attempts。
 - 闭环：本单元最近一次错题之后，另一道题（不是本条目里任何一道错题）独立做对：correct、不待复核、证据等级 A 或 B、
-  hint_level_used = 0、自报不是“猜的”。闭环只是再练状态，不是掌握结论，不写任何表。
+  hint_level_used = 0、自报不是“猜的”也不是“没把握”。闭环只是再练状态，不是掌握结论，不写任何表。
+  “没把握”只让错题条目留着再练（specs/practice-unsure），掌握照常计入；hint_followup 条目不看它（任务由 KGE-04 关闭，口径要一致）。
 - 轮次：条目开着时，之后同单元的每一道错题都是一轮再练做错（归入同一条目，不另开）。做过的轮数 = 错题数 − 1；
   做满 max_rounds 轮仍未闭环 → exhausted；否则第 k 轮在最近一次错题之后 round_delay_hours[k − 1] 小时开放。
 - 闭环之后再出现错题，另开一个条目（同一单元只返回最近的那个）。新增做对的证据永远不会把已闭环的条目重新打开。
@@ -29,6 +30,7 @@ WRONG_VERDICTS = frozenset({"incorrect", "partial"})
 CHANNELS = frozenset({"keypad", "canvas"})          # 拍照、语音不进（拍照错题是上传深度分析，另一项计量资源）
 LEVELS = frozenset({"A", "B"})
 APPEAL = "student_appeal"
+UNSURE = "unsure"                                   # 自报“没把握”（platform.attempt.self_report）
 STATUSES = ("due", "waiting", "closed", "exhausted", "unavailable")
 SOURCES = ("wrong", "hint_followup")
 WAITING_REASONS = ("round_delay", "pending_review")
@@ -146,7 +148,7 @@ def episodes(attempts: Iterable[AttemptFact], cfg: PracticeConfig, now: datetime
             else:
                 latest[u] = replace(ep, wrong_attempt_ids=ep.wrong_attempt_ids + (a.attempt_id,),
                                     wrong_item_ids=ep.wrong_item_ids | {a.item_id}, last_wrong_at=a.recorded_at, pending_review=False)
-        elif ep is not None and ep.closed_at is None and closes(a, ep.wrong_item_ids, ep.last_wrong_at):
+        elif ep is not None and ep.closed_at is None and a.self_report != UNSURE and closes(a, ep.wrong_item_ids, ep.last_wrong_at):
             latest[u] = replace(ep, closed_at=a.recorded_at, closing_attempt_id=a.attempt_id)
         elif hold_pending and ep is not None and ep.closed_at is None and awaiting_review(a, cfg.include_diagnosis_attempts):
             latest[u] = replace(ep, pending_review=True)

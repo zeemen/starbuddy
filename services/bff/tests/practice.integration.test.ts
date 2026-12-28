@@ -274,6 +274,18 @@ describe('错题再练（BFF 学生端路由与计量）', { skip: HAS_DB ? fals
     assert.equal(await practiceLog(), before, '取题不计次');
   });
 
+  test('自报的把握度（specs/practice-unsure）：选了才转给学习服务；计次照旧只一次', async () => {
+    const st = await sess(F.aS);
+    for (const v of ['confident', 'unsure', 'guessed']) {
+      const before = await practiceLog(F.S);
+      const r = await callAs(shell.base, 'POST', aPath(F.S), st, { ticket: await ticketFor(F.aS, F.S), answer: { choice: ['B'] }, self_report: v });
+      assert.equal(r.status, 200, r.text);
+      assert.equal(sent.filter((x) => x.op === 'answer').at(-1)!.body!['self_report'], v);
+      assert.equal(await practiceLog(F.S), before + 1);
+      assert.ok(!r.text.includes(v), '结果里不带回自报');
+    }
+  });
+
   test('作答计次：幂等键在票据里（BFF 生成的 UUIDv4），每张票据计一次；学习服务收到的 usage_id 由它派生、原票据原样转发；同一张票据重放、并发都不再计次；响应只有判分结论与条目状态', async () => {
     const st = await sess(F.aS);
     const ticket = await ticketFor(F.aS, F.S);
@@ -410,6 +422,7 @@ describe('错题再练（BFF 学生端路由与计量）', { skip: HAS_DB ? fals
       ['篡改', { ticket: tampered, answer: { choice: ['A'] } }, 'math', 'TICKET_INVALID'],
       ['兄妹的票据', { ticket: siblingTicket, answer: { choice: ['A'] } }, 'math', 'TICKET_INVALID'],
       ['换学科', { ticket, answer: { choice: ['A'] } }, 'politics', 'TICKET_INVALID'],
+      ['把握度不认识', { ticket, answer: { choice: ['A'] }, self_report: 'sure' }, 'math', 'INVALID'],
       ['单选给填空', { ticket, answer: { text: 'B' } }, 'math', 'INVALID_ANSWER'],
       ['单选多选', { ticket, answer: { choice: ['A', 'B'] } }, 'math', 'INVALID_ANSWER'],
       ['不存在的选项', { ticket, answer: { choice: ['E'] } }, 'math', 'INVALID_ANSWER'],

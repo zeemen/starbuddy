@@ -154,6 +154,7 @@ def test_independent_correct_on_another_item_closes():
     lambda t: ok(t, "I2", hint=1),                          # 提示后做对
     lambda t: ok(t, "I2", hint=None),                       # 没报提示等级
     lambda t: ok(t, "I2", self_report="guessed"),           # 自报“猜的”
+    lambda t: ok(t, "I2", self_report="unsure"),            # 自报“没把握”（specs/practice-unsure）
     lambda t: ok(t, "I2", review=True),                     # 待复核
     lambda t: ok(t, "I2", level="C"),                       # C 级
     lambda t: ok(t, "I2", reasons=("student_appeal",)),     # 申诉中
@@ -164,6 +165,14 @@ def test_these_do_not_close(closer):
     w = att(T0, "I1")
     e = one(build([w, closer(T0 + H)], T0 + 2 * H))
     assert e.status != "closed"
+
+
+def test_unsure_correct_keeps_the_round_open_until_a_sure_one():
+    w, u = att(T0, "I1"), ok(T0 + H, "I2", self_report="unsure")
+    e = one(build([w, u], T0 + 2 * H))
+    assert (e.status, e.round, e.rounds_done, e.anchor) == ("due", 1, 0, w.attempt_id)   # 同一轮、同一条目，不算做错
+    assert one(build([w, u, ok(T0 + 2 * H, "I3")], T0 + 3 * H)).status == "closed"
+    assert one(build([w, u, ok(T0 + 2 * H, "I3", self_report="confident")], T0 + 3 * H)).status == "closed"
 
 
 def test_correct_before_wrong_does_not_close():

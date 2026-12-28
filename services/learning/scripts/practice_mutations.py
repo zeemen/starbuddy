@@ -42,6 +42,7 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
     "原题做对也闭环": [(Q, "and a.item_id not in set(wrong_items)", "")],
     "提示后做对也闭环": [(Q, "and a.hint_level == 0", "and (a.hint_level or 0) <= 3")],
     "自报猜的也闭环": [(Q, 'and a.self_report != "guessed"', "")],
+    "自报没把握也闭环": [(Q, "and a.self_report != UNSURE and closes(", "and closes(")],
     "待复核的做对也闭环": [(Q, 'a.verdict == "correct" and not a.human_review_required', 'a.verdict == "correct"')],
     "再练做错另开条目": [(Q, "if ep is None or ep.closed_at is not None:", "if True:")],
     "闭环后的错题并入旧条目": [(Q, "if ep is None or ep.closed_at is not None:", "if ep is None:")],

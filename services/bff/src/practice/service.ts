@@ -49,7 +49,7 @@ import { P } from '../http/problems.ts';
 import type { Reply } from '../http/routes.ts';
 import { nodeNamesOrEmpty } from '../node-names.ts';
 import { pickRich, type RichItem } from '../item-rich.ts';
-import type { PracticeLearning, PracticeOutcome } from './learning-client.ts';
+import { isSelfReport, type PracticeLearning, type PracticeOutcome, type SelfReport } from './learning-client.ts';
 import { MAX_SEALED, MAX_TEXT_LENGTH, openTicket, sealTicket, SEALED_PREFIX, type ItemFormat, type OpenedTicket, type TicketDomain } from './ticket.ts';
 
 export interface PracticeOptions {
@@ -149,7 +149,8 @@ const isTime = (v: unknown): v is string => typeof v === 'string' && RFC3339.tes
 
 // ---------- 请求体 ----------
 export type AnswerValue = { text: string } | { choice: string[] };
-export interface AnswerInput { ticket: string; answer: AnswerValue }
+/** self_report：学生交客观题时自己选的把握度（学生自述，specs/practice-unsure）；没选就没有这一项，简答不收 */
+export interface AnswerInput { ticket: string; answer: AnswerValue; self_report?: SelfReport }
 
 function parseAnswerValue(a: unknown): AnswerValue | null {
   if (!isRecord(a)) return null;
@@ -166,13 +167,15 @@ function parseAnswerValue(a: unknown): AnswerValue | null {
   return null;
 }
 
-/** 作答请求体：只收票据与作答。幂等键在票据里（BFF 生成）；usage_id、幂等键、数量、资源类型、学生、purpose、channel 一律拒收 */
+/** 作答请求体：只收票据、作答与可选的把握度。幂等键在票据里（BFF 生成）；usage_id、幂等键、数量、资源类型、学生、purpose、channel 一律拒收 */
 export function parseAnswer(b: Record<string, unknown>): AnswerInput | null {
-  if (!exactKeys(b, ['ticket', 'answer'])) return null;
+  const { self_report, ...rest } = b;
+  if (!exactKeys(rest, ['ticket', 'answer'])) return null;
+  if ('self_report' in b && !isSelfReport(self_report)) return null;
   const { ticket } = b;
   const answer = parseAnswerValue(b['answer']);
   if (!answer || typeof ticket !== 'string' || !ticket.startsWith(SEALED_PREFIX) || ticket.length > MAX_SEALED) return null;
-  return { ticket, answer };
+  return { ticket, answer, ...(isSelfReport(self_report) ? { self_report } : {}) };
 }
 
 export interface HintInput { ticket: string; level: number }
@@ -562,6 +565,7 @@ export async function practiceAnswer(deps: PracticeDeps, account: string, studen
   if (!t || t.subject !== subject) return TICKET_INVALID;
   if (answerTooLong(t, input.answer)) return INVALID;
   if (!answerFits(t.format, t.optionKeys, input.answer)) return INVALID_ANSWER;
+  if (t.format === 'text' && input.self_report !== undefined) return INVALID_ANSWER;  // 简答不问把握度（在计量之前拒绝）
   const key = t.idempotencyKey;  // 一张票据一个键（BFF 封装时生成）：计量与学习服务都用它
   if (deps.now() >= Date.parse(t.expiresAt) - EXPIRY_MARGIN_MS && !(await alreadyMetered(deps.pool, account, student, t))) {
     deps.note?.('ticket_expired_local');
@@ -618,7 +622,8 @@ async function answerAdmitted(deps: PracticeDeps, account: string, student: stri
   if (m.usage_id !== usage) throw new Error('usage_id derived by the database does not match the BFF');
   deps.note?.(m.outcome === 'allowed' ? 'practice_counted' : 'practice_count_existing');
   const r = await withRetry(deps, (ms) => deps.learning.answer(student, subject, { ticket: t.ticket, answer: input.answer, idempotency_key: key,
-                                                                                    usage_id: usage }, ms));
+                                                                                    usage_id: usage,
+                                                                                    ...(input.self_report === undefined ? {} : { self_report: input.self_report }) }, ms));
   if (r.kind === 'unknown') return fromUnknown(r);  // 已计次；同一张票据重试不再计次，学习服务按幂等找回
   if (r.kind === 'failure') return fromFailure(r, 'answer');
   const out = pickAnswer(r.body);

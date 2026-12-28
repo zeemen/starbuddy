@@ -206,6 +206,11 @@ paths:
                 answer: { type: object, description: '{text} 或 {choice}，按题型核对（不合格 422 INVALID_ANSWER，不送判分）；简答 {text} 去掉首尾空白后非空、不超过题面 max_length' }
                 idempotency_key: { type: string, description: 小写 UUIDv4；也是判分请求的键（重放查询用它） }
                 usage_id: { type: string, format: uuid, description: BFF 计量返回的 usage_id（PR 3：题库自练 meter_practice） }
+                self_report:
+                  enum: [confident, unsure, guessed]
+                  description: >
+                    可选：学生交题时自己选的把握度（学生自述，写进 platform.attempt.self_report；不改判分）。猜的做对不计入掌握也不闭环，
+                    没把握做对不闭环、掌握照常。只收客观题，简答带了 422 INVALID_ANSWER。specs/practice-unsure
       responses:
         '200':
           description: 作答已记录（响应头 idempotent-replayed 标明是否同一键重放）

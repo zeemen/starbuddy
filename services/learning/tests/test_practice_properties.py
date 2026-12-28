@@ -32,7 +32,7 @@ def random_attempts(rng: random.Random, n: int | None = None):
         out.append(att(t, f"I{rng.randrange(6)}", rng.choice(["correct", "correct", "incorrect", "partial", "needs_review"]),
                        unit=rng.choice(UNITS + [None]), hint=rng.choice([0, 0, 0, 1, 3, None]),
                        level=rng.choice(["A", "A", "B", "C", None]), channel=rng.choice(["keypad", "keypad", "canvas", "photo"]),
-                       review=rng.random() < 0.1, self_report=rng.choice([None, None, "confident", "guessed"]),
+                       review=rng.random() < 0.1, self_report=rng.choice([None, None, "confident", "unsure", "guessed"]),
                        diag=rng.random() < 0.2))
     return out
 
@@ -66,7 +66,7 @@ def test_closure_is_monotone_under_non_wrong_evidence():
         for _ in range(rng.randint(1, 8)):
             t = t + H
             a = att(t, f"I{rng.randrange(8)}", "correct", unit=rng.choice(UNITS), hint=rng.choice([0, 1, None]),
-                    level=rng.choice(["A", "B", "C"]), self_report=rng.choice([None, "guessed"]), review=rng.random() < 0.2)
+                    level=rng.choice(["A", "B", "C"]), self_report=rng.choice([None, "unsure", "guessed"]), review=rng.random() < 0.2)
             assert Q.wrong_reason(a, CFG, now) is not None
             extra.append(a)
         after = {e.unit: e for e in Q.build(seq + extra, (), (), CFG, now, capped=False)}

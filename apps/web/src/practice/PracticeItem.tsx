@@ -15,13 +15,14 @@ import { RichRuns } from '../shell/RichItem.tsx';
 import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';
 import { AnsweredItem, ItemStem } from './AnsweredItem.tsx';
+import { SelfReportField } from './SelfReport.tsx';
 import { TextAnswer } from './TextAnswer.tsx';
 import { HintLadder } from './HintLadder.tsx';
 import { TutorChat } from './TutorChat.tsx';
 import { answerPracticeAction, followingPracticeAction, nextPracticeAction, type FollowingOutcome } from './actions.ts';
 import { cooldownMs } from '../lib/retry-after.ts';
 import { useCooldown } from './use-cooldown.ts';
-import { keepsTicket, needsNewItem, resubmitsSnapshot, shanghaiMinute, type AnswerView, type ReadyView, type UiError } from './view.ts';
+import { keepsTicket, needsNewItem, resubmitsSnapshot, shanghaiMinute, type AnswerView, type ReadyView, type SelfReport, type UiError } from './view.ts';
 
 type Phase = 'loading' | 'item' | 'result' | 'empty' | 'stopped';
 
@@ -42,6 +43,8 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
   const { cooling, start: startCooldown, clear: clearCooldown } = useCooldown();
   const [text, setText] = useState('');
   const [choice, setChoice] = useState<string[]>([]);
+  /** 学生自己选的把握度（可以不选）；和作答一起记进首次提交的快照，再提交时原样发 */
+  const [sure, setSure] = useState<SelfReport | null>(null);
   const [message, setMessage] = useState('');
   const [hintsDone, setHintsDone] = useState(false);
   /** 判分之后还有没有别的条目可练；没问到时为 null，页面不提（返回列表照常在） */
@@ -54,7 +57,7 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
   const load = useCallback(async () => {
     setPhase('loading');
     sent.current = null;
-    setError(null); setMessage(''); setResult(null); setAnswered(null); setReady(null); setHintsDone(false); setText(''); setChoice([]);
+    setError(null); setMessage(''); setResult(null); setAnswered(null); setReady(null); setHintsDone(false); setSure(null); setText(''); setChoice([]);
     clearCooldown();
     const r = await nextPracticeAction(csrf, student, subject, entry);
     if (r.kind === 'ready') {
@@ -96,7 +99,7 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
     setBusy(true);
     setError(null);
     try {
-      const r = await answerPracticeAction(csrf, student, subject, entry, ready.ticket, answer);
+      const r = await answerPracticeAction(csrf, student, subject, entry, ready.ticket, answer, ready.item.format === 'text' ? null : sure);
       if (r.kind === 'result') {
         setError(null); setMessage('');
         setResult(r.result);
@@ -158,6 +161,7 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
               })}
             </fieldset>
           )}
+          {item.format === 'text' ? null : <SelfReportField value={sure} disabled={locked} onChange={setSure} />}
           {ready.hints ? (
             // 提交过一次（结果未知、限流）之后不再要提示：学习服务那边这次作答可能已经收下
             <HintLadder key={ready.ticket} csrf={csrf} student={student} subject={subject} ticket={ready.ticket} disabled={busy || locked}
@@ -185,6 +189,8 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
               <>{' '}<span data-value="next-round-at">{shanghaiMinute(result.entry.next_round_at)}</span></>
             ) : null}
           </p>
+          {result.verdict === 'correct' && result.entry.status === 'due' && (sure === 'unsure' || sure === 'guessed')
+            ? <p data-testid="practice-kept-unsure">{C.keptUnsure}</p> : null}
           {item && answered ? <AnsweredItem item={item} answer={answered} testId="practice-answered" copy={C} /> : null}
           {result.entry.status === 'due' ? (
             <p className="diagnosis-actions"><button type="button" onClick={() => void load()} data-testid="practice-another">{C.another}</button></p>
