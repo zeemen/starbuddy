@@ -206,6 +206,14 @@ export function pickExamScope(raw: unknown): ExamScopeView | null {
   return { nodes: out };
 }
 
+/** 范围的学科与知识点编号：只在服务端用来对上错题再练的条目（specs/exam-scope-practice），不交给页面显示 */
+export function pickExamScopeNodes(raw: unknown): { subject: string; nodeIds: string[] } | null {
+  if (!pickExamScope(raw)) return null;
+  const { subject, nodes } = (raw as { scope: { subject: unknown; nodes: { id: unknown }[] } }).scope;
+  if (typeof subject !== 'string' || !nodes.every((n) => typeof n.id === 'string')) return null;
+  return { subject, nodeIds: nodes.map((n) => n.id as string) };
+}
+
 export interface PredictionView { prediction_id: string; claim_id: string; low: number; high: number; interval_level: number; frozen_at: string; frozen: boolean }
 
 export function pickPrediction(raw: unknown): PredictionView | null {

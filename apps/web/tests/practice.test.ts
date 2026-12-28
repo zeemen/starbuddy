@@ -377,7 +377,7 @@ test('页面与 action 先过开关（读会话之前）；只认学生本人；
 
 test('组件里没有中文文案；不渲染判断句、错因与票据；不写浏览器存储；题面与数值放在 data-item-text / data-value 里', () => {
   const tsx = src.filter((f) => f.path.startsWith('src/practice/') && f.path.endsWith('.tsx'));
-  assert.equal(tsx.length, 6);  // PracticeItem、PracticePages、判分后留着的题目 AnsweredItem、提示 HintLadder、对话 TutorChat 与简答输入框 TextAnswer（再练与复测共用）
+  assert.equal(tsx.length, 7);  // PracticeItem、PracticePages、考试页的 ScopePractice、判分后留着的题目 AnsweredItem、提示 HintLadder、对话 TutorChat 与简答输入框 TextAnswer（再练与复测共用）
   for (const f of [...tsx, ...src.filter((x) => x.path.startsWith('src/app/s/[studentId]/learn/[subject]/practice/'))]) {
     assert.deepEqual(code(f.text).match(/[一-鿿]+/g) ?? [], [], f.path);
     assert.ok(!/data-claim-id|error_category|subject_category|mastery|confidence|evidence/.test(code(f.text)), f.path);

@@ -16,9 +16,10 @@ import {
 } from '../shell/copy.ts';
 import { requireGuardian, requireOwnStudent, requireTrust } from '../shell/guard.ts';
 import { examDeleteAction, examPlanAction, examScoreAction } from './actions.ts';
+import { ScopePractice } from '../practice/ScopePractice.tsx';
 import { sideBase } from './links.tsx';
 import {
-  defaultFullScore, DEVIATION_DIRECTIONS, EXAM_SUBJECTS, EXAM_TYPES, pickExamScope, pickPrediction, pickReconciliation, pickScopeOptions, UUID,
+  defaultFullScore, DEVIATION_DIRECTIONS, EXAM_SUBJECTS, EXAM_TYPES, pickExamScope, pickExamScopeNodes, pickPrediction, pickReconciliation, pickScopeOptions, UUID,
   type Audience, type ExamScopeView, type PredictionView, type ReconcileView, type ScopeOptions,
 } from './view.ts';
 
@@ -133,6 +134,8 @@ export async function ExamPage({ studentId, examId, audience }: { studentId: str
   const prediction = pr.ok ? pickPrediction(pr.value) : null;
   const picked = rr.ok ? pickReconciliation(rr.value, prediction) : null;
   const scope = sr.ok ? pickExamScope(sr.value) : null;
+  // 范围里的再练条目只给学生本人看（specs/exam-scope-practice）：家长没有再练入口
+  const practiceScope = audience === 'student' && sr.ok ? pickExamScopeNodes(sr.value) : null;
   const base = sideBase(audience, studentId);
   return (
     <main data-testid="exam-page" data-trust-root="exam">
@@ -145,6 +148,7 @@ export async function ExamPage({ studentId, examId, audience }: { studentId: str
           <p className="muted" data-unavailable="exam-scope">{TRUST.unavailable}</p>
         </section>
       ) : scope ? <ScopeList scope={scope} /> : null}
+      {practiceScope ? <ScopePractice session={ps.session} studentId={studentId} scope={practiceScope} /> : null}
 
       <section aria-labelledby="score-heading">
         <h2 id="score-heading">{EXAM.scoreHeading}</h2>

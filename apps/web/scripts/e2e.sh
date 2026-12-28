@@ -240,6 +240,8 @@ PGOPTIONS='-c starbuddy.allow_synthetic_seed=on' psql -X -q -v ON_ERROR_STOP=1 -
 FL_PORT="$(free_port)"
 PR_BFF_PORT="$(free_port)"
 WEB_PRACTICE_PORT="$(free_port)"
+# 考试页上的再练条目（specs/exam-scope-practice；e2e/exam-practice.spec.ts）：第八个前端，连第五套 BFF
+WEB_EXAM_PRACTICE_PORT="$(free_port)"
 # 作答被拒后的冷却（specs/retry-after-cooldown；e2e/practice.spec.ts）：第五个 BFF 打开分学科闸门（STARBUDDY_SUBJECT_GATE），
 # 换一份测试配置（BFF_CONCURRENCY_CONFIG 只在 test 认）：每科每生同时 1 个、retry-after 1 秒，其余同 config/concurrency.json。
 # 端到端串行（workers 1），平时同一学生同一科不会有并发请求；只有冷却那条用例故意开两页、让第二页的作答被拒。
@@ -262,7 +264,9 @@ export SB_FAKE_LEARNING_LOG="$FL_REQLOG"
   exec node --no-warnings "$WEB/scripts/fake-learning-practice.ts" ) > "$FLLOG" 2>&1 < /dev/null &
 FL_PID=$!
 ( cd "$ROOT/services/bff" || exit 1
-  unset STARBUDDY_STARMAP STARBUDDY_TRUST_UI STARBUDDY_FAMILY_GOALS STARBUDDY_MONTHLY_PLAN  # 星图、信任界面、家长诉求开关全关：不从调用方环境继承
+  unset STARBUDDY_STARMAP STARBUDDY_FAMILY_GOALS STARBUDDY_MONTHLY_PLAN  # 星图、家长诉求开关全关：不从调用方环境继承
+  # 信任界面只开 reconcile：考试页上的再练条目（specs/exam-scope-practice，e2e/exam-practice.spec.ts）；第五个前端不开，再练页面没有考试入口
+  export STARBUDDY_TRUST_UI=reconcile
   export BFF_DATABASE_URL="postgresql://bff_app@/starbuddy_test?host=$PGHOST" PORT="$PR_BFF_PORT" BFF_AUTH_CONFIG="$AUTH_CFG" \
     BFF_LEARNING_URL="http://127.0.0.1:$FL_PORT" BFF_LEARNING_TOKEN="$FL_WRITE_CRED" BFF_LEARNING_SESSION_TOKEN="$FL_CRED" \
     STARBUDDY_ENV=test BFF_SHELL_ORIGIN="http://127.0.0.1:$WEB_PRACTICE_PORT" BFF_SMS_CAPTURE_FILE="$SMS_INBOX" \
@@ -371,7 +375,7 @@ export STARBUDDY_BFF_URL="http://127.0.0.1:$BFF_PORT" STARBUDDY_REVIEW_URL="http
   STARBUDDY_STARMAP_BFF_URL="http://127.0.0.1:$SM_BFF_PORT" WEB_STARMAP_PORT \
   STARBUDDY_REPORT_BFF_URL="http://127.0.0.1:$RP_BFF_PORT" WEB_REPORT_PORT \
   STARBUDDY_PRACTICE_BFF_URL="http://127.0.0.1:$PR_BFF_PORT" WEB_PRACTICE_PORT \
-  STARBUDDY_FAMILY_BFF_URL="http://127.0.0.1:$FG_BFF_PORT" WEB_FAMILY_PORT WEB_PWA_OFF_PORT
+  STARBUDDY_FAMILY_BFF_URL="http://127.0.0.1:$FG_BFF_PORT" WEB_FAMILY_PORT WEB_PWA_OFF_PORT WEB_EXAM_PRACTICE_PORT
 cd "$WEB"
 # 端到端用测试构建（冲刺 2-L）：开发专用页面（page.dev.tsx：探针、诊断演示页与符号样张页）只在 STARBUDDY_DEV_PAGES=1 且
 # STARBUDDY_ENV=dev/test 构建时才是页面（next.config.ts，构建期常量）。测试构建输出到 .next-e2e、类型检查用 tsconfig.e2e.json，正式的 .next 保持生产构建，

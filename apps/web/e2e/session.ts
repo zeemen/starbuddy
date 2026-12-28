@@ -19,6 +19,8 @@ export const REPORT_BASE = `http://127.0.0.1:${Number(process.env['WEB_REPORT_PO
 /** 错题再练的第五套（specs/practice-loop-stage1 PR 4，playwright.config.ts 的 practice-on 项目）：前端与它连的 BFF */
 export const PRACTICE_BFF = process.env['STARBUDDY_PRACTICE_BFF_URL'] ?? 'http://127.0.0.1:8794';
 export const PRACTICE_BASE = `http://127.0.0.1:${Number(process.env['WEB_PRACTICE_PORT'] ?? 3104)}`;
+/** 考试页上的再练条目（specs/exam-scope-practice）：第八个前端，连第五套 BFF；登录仍在 PRACTICE_BASE，cookie 不分端口 */
+export const EXAM_PRACTICE_BASE = `http://127.0.0.1:${Number(process.env['WEB_EXAM_PRACTICE_PORT'] ?? 3107)}`;
 /** 家长诉求的第六套（PLT-14 第 1 步，playwright.config.ts 的 family-on 项目）：前端与它连的 BFF */
 export const FAMILY_BFF = process.env['STARBUDDY_FAMILY_BFF_URL'] ?? 'http://127.0.0.1:8795';
 export const FAMILY_BASE = `http://127.0.0.1:${Number(process.env['WEB_FAMILY_PORT'] ?? 3105)}`;

@@ -328,6 +328,8 @@ export const EXAM = {
   deleteNote: '只能删自己录的；删掉后预测与对账一并删除，不能恢复，已录的成绩会留下',
   submitDelete: '删除',
 } as const;
+/** 考试页上的再练条目（specs/exam-scope-practice） */
+export const EXAM_PRACTICE = { heading: '范围里可以再练的题' } as const;
 /** 考试录入的学科（产品命名空间；英语不显示） */
 export const EXAM_SUBJECT: Record<string, string> = {
   aya: '数学', wenli: '语文', zhixing: '道法',
@@ -911,7 +913,7 @@ export const ALL_TRUST_COPY: string[] = [
   ...Object.values(TRUST), ...Object.values(WHY), ...Object.values(WHY_STATUS), ...Object.values(EVIDENCE_SOURCE),
   ...Object.values(EVIDENCE_LEVEL), ...Object.values(DISPUTE), ...Object.values(DISPUTE_KIND), ...Object.values(DISPUTE_RESULT),
   ...Object.values(DISPUTE_WITHDRAW_RESULT),
-  ...Object.values(DISPUTE_STATUS), ...Object.values(EXAM), ...Object.values(EXAM_SUBJECT), ...Object.values(EXAM_TYPE),
+  ...Object.values(DISPUTE_STATUS), ...Object.values(EXAM), ...Object.values(EXAM_PRACTICE), ...Object.values(EXAM_SUBJECT), ...Object.values(EXAM_TYPE),
   ...Object.values(EXAM_RESULT), ...Object.values(EXAM_DELETE_RESULT), ...Object.values(PREDICTION), ...Object.values(RECONCILE), ...Object.values(DEVIATION_DIRECTION),
   ...Object.values(ADJUSTMENT), ...Object.values(DATA_RIGHTS), ...Object.values(SELF_DATA), ...Object.values(ERASURE_STATUS), ...Object.values(ERASURE_CANCEL_REASON),
   ...Object.values(ERASURE_SCOPE), ...Object.values(DATA_RESULT), ...Object.values(CONFIDENCE_BAND), ...Object.values(TRUST_SLOT),
