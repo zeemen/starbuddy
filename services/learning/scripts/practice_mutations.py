@@ -109,6 +109,7 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
 }
 
 DB: dict[str, list[tuple[str, str, str]]] = {
+    "自报的把握度不写进作答": [(AN, "hint_level=hinted, self_report=self_report)", "hint_level=hinted, self_report=None)")],
     "作答不确认条目仍开着这一轮": [(AN, "if cur is None or cur.status != \"due\" or cur.round != t.round or cur.anchor != t.anchor:",
                               "if cur is None:")],
     "不核对票据的学生": [(AN, "if t.student != student or t.subject != subject:", "if t.subject != subject:")],
@@ -247,7 +248,7 @@ PRESENT: dict[str, list[tuple[str, str, str]]] = {
 H, RV, RST = "learning/practice/hint.py", "learning/retest/service.py", "learning/retest/store.py"
 HINT_TESTS = ["tests/test_practice_hint.py"]
 HINT: dict[str, list[tuple[str, str, str]]] = {
-    "作答照旧固定报 0": [(AN, "content_version=cv, hint_level=hinted)", "content_version=cv, hint_level=0)")],
+    "作答照旧固定报 0": [(AN, "content_version=cv, hint_level=hinted, ", "content_version=cv, hint_level=0, ")],
     "没给出原文的也算看过": [(ST, "coalesce(max(h.hint_level) FILTER (WHERE h.shown), 0)", "coalesce(max(h.hint_level), 0)")],
     "旧提示一直算": [(ST, "SELECT max(a.recorded_at) FROM platform.attempt a", "SELECT NULL::timestamptz FROM platform.attempt a")],
     "不分题目": [(ST, "WHERE {SINCE_LAST_ATTEMPT} AND h.item_id = $3", "WHERE {SINCE_LAST_ATTEMPT} AND $3::text IS NOT NULL")],
