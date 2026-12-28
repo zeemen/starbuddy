@@ -162,9 +162,9 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     "也认编排层令牌": [(APP, '    practice_api.register(app, session_ok, state)',
                     '    practice_api.register(app, lambda r: session_ok(r) or '
                     '_bearer_ok(r.headers.get("authorization"), settings.orchestrator_client_credential or "-"), state)')],
-    "请求可以给 purpose、channel": [(API, '_keys(b, {"student_ref", "subject", "ticket", "answer", "idempotency_key", "usage_id"})',
+    "请求可以给 purpose、channel": [(API, '_keys(b, {"student_ref", "subject", "ticket", "answer", "idempotency_key", "usage_id"}, {"self_report"})',
                                   '_keys(b, {"student_ref", "subject", "ticket", "answer", "idempotency_key", "usage_id"}, '
-                                  '{"purpose", "channel", "hint_level_used", "evidence_level"})')],
+                                  '{"self_report", "purpose", "channel", "hint_level_used", "evidence_level"})')],
     "合成题面不核对库名": [(APP, 'if not SYNTHETIC_DB.fullmatch(db or ""):\n            raise RuntimeError("再练合成题面',
                        'if False:\n            raise RuntimeError("再练合成题面')],
     "题面带出夹具字段": [(PR, "return _clean(view)", "return dict(it)")],
