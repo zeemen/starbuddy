@@ -70,11 +70,12 @@ export async function codeFor(phone: string, after: number): Promise<string> {
   throw new Error('收件箱里没有验证码');
 }
 
-/** 错题再练的合成学习服务桩到现在为止收到的请求数（scripts/fake-learning-practice.ts 每个请求往 SB_FAKE_LEARNING_LOG 追加一行） */
-export function fakeLearningRequests(): number {
+/** 错题再练的合成学习服务桩到现在为止收到的请求数（scripts/fake-learning-practice.ts 每个请求往 SB_FAKE_LEARNING_LOG 追加一行）；给了 path 只数这个接口的 */
+export function fakeLearningRequests(path?: string): number {
   const file = process.env['SB_FAKE_LEARNING_LOG'];
   if (!file) throw new Error('SB_FAKE_LEARNING_LOG 未设置（由 scripts/e2e.sh 提供）');
-  return readFileSync(file, 'utf8').split('\n').filter(Boolean).length;
+  return readFileSync(file, 'utf8').split('\n').filter(Boolean)
+    .filter((line) => path === undefined || (JSON.parse(line) as { path: string }).path === path).length;
 }
 
 /** 以家长身份登录（走登录页），停在家长首页 */

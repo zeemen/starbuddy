@@ -115,7 +115,7 @@ test('组件：简答用 TextAnswer（上限取题面 max_length、字数在 dat
     assert.match(s, new RegExp(`<TextAnswer id=\\{ids\\.answer\\} countId=\\{ids\\.count\\} label=\\{${C}\\.textLabel\\} countLabel=\\{${C}\\.textCount\\} value=\\{text\\}`), p);
     assert.match(s, /max=\{item\.max_length \?\? MAX_TEXT_ANSWER\} disabled=\{locked\} onChange=\{setText\}/, p);
     assert.match(s, /ready\.item\.format === 'fill' \|\| ready\.item\.format === 'text' \? \(text\.trim\(\) \? \{ text: text\.trim\(\) \} : null\)/, p);
-    assert.match(s, /item\.format === 'text' \? \(\s*<TextStem stem=\{item\.stem\}/, p);
+    assert.match(s, new RegExp(`<ItemStem item=\\{item\\} testId=\"${p.includes('retest') ? 'retest' : 'practice'}-stem\" />`), p);  // 分段由 ItemStem 做，见 answered-item.test.ts
   }
   const item = code(read('src/practice/PracticeItem.tsx'));
   assert.match(item, /result\.entry\.waiting_reason === 'pending_review' \? PRACTICE_PENDING_REVIEW_WAIT\.after : PRACTICE_AFTER\[result\.entry\.status\]/);

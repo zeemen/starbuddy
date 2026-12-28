@@ -270,6 +270,12 @@ details.constellation[open] > summary::before { content: "▾" / ""; }
 /* 错题再练（specs/practice-loop-stage1 PR 4，开关 practice）：列表沿用 .trust-table；入口与按钮触控目标不小于 44px；不用颜色区分对错 */
 .practice-table a, .practice-item a, [data-testid="practice-entry"], [data-testid="practice-back"] { display: inline-flex; align-items: center; min-height: 44px; }
 .practice-item { max-width: 720px; }
+/* 判分后留着的题目与作答（specs/practice-keep-item）：只读，选过的选项用文字标出，不用颜色 */
+.answered-item { border: 1px solid var(--rule); padding: 8px 12px; margin: 12px 0; }
+.answered-item ul { list-style: none; margin: 0; padding: 0; }
+.answered-item li { padding: 4px 0; }
+.answered-item [data-item-text] { overflow-wrap: anywhere; }
+.answered-item [data-item-text="answer"] { white-space: pre-wrap; }
 .practice-chat textarea { display: block; box-sizing: border-box; width: 100%; max-width: 100%; }
 .practice-chat [data-item-text] { overflow-wrap: anywhere; white-space: pre-wrap; }
 

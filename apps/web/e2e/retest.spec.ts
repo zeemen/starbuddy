@@ -88,6 +88,9 @@ test('学生本人：科目页有入口 → 列表只有类别占位与状态 �
   await expect(result).toHaveAttribute('data-entry-status', 'done');
   await expect(page.getByTestId('retest-verdict')).toHaveText(RETEST_VERDICT['correct']!);
   await expect(page.getByTestId('retest-another')).toHaveCount(0);
+  await expect(page.getByTestId('retest-answered-stem')).toContainText('【合成题面】');  // specs/practice-keep-item
+  await expect(page.getByTestId('retest-answered').locator('li').nth(1)).toContainText(RETEST.chosen);
+  await expect(page.getByTestId('retest-answered-chosen')).toHaveCount(1);
   await onlyCopy(page);
   await axe(page);
 
@@ -198,6 +201,7 @@ test('道法简答复测（specs/zhixing-practice-subjective）：多行输入�
   await expect(sec.getByTestId('retest-verdict')).toHaveText(RETEST.pendingReview);
   await expect(sec.getByTestId('retest-after')).toHaveText(RETEST_AFTER['waiting']!);
   await expect(sec.getByTestId('retest-another')).toHaveCount(0);
+  await expect(sec.getByTestId('retest-answered-mine')).toHaveText('（合成）复测作答');
   await onlyCopy(page);
   await axe(page);
   await page.goto(list(P1, 'politics'));

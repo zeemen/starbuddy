@@ -99,6 +99,13 @@ export function pickQueue(raw: unknown): EntryView[] | null {
   return out.every((e): e is EntryView => e !== null) ? out : null;
 }
 
+/** 做完这一条之后接着练哪一条：按列表顺序取它后面第一条能练的，后面没有就从头找；都没有为 null（specs/practice-keep-item） */
+export function followingEntry(entries: readonly EntryView[], entry: string): string | null {
+  const at = entries.findIndex((e) => e.entry_id === entry);
+  const open = [...entries.slice(at + 1), ...entries.slice(0, at + 1)].filter((e) => e.status === 'due' && e.entry_id !== entry);
+  return open[0]?.entry_id ?? null;
+}
+
 export type NextView = { kind: 'ready'; ready: ReadyView } | { kind: 'empty' };
 
 /**

@@ -99,8 +99,24 @@ test('学生本人：科目页有入口 → 列表只陈述再练状态 → 取�
   await expect(result).toHaveAttribute('data-verdict', 'correct');
   await expect(result).toHaveAttribute('data-entry-status', 'closed');
   await expect(page.getByTestId('practice-verdict')).toHaveText(PRACTICE_VERDICT['correct']!);
+  // 判分后题目与自己选的都还在（只读），并能接着练下一条（specs/practice-keep-item）
+  const answered = page.getByTestId('practice-answered');
+  await expect(page.getByTestId('practice-answered-stem')).toContainText('【合成题面】');
+  await expect(answered.locator('li')).toHaveCount(4);
+  await expect(page.getByTestId('practice-answered-chosen')).toHaveCount(1);
+  await expect(answered.locator('li').nth(1)).toContainText(PRACTICE.chosen);
+  await expect(answered.locator('input, textarea, button')).toHaveCount(0);
+  await expect(page.getByTestId('practice-following')).toHaveText(PRACTICE.following);
+  await expect(page.getByTestId('practice-following')).toHaveAttribute('href', item(P1, E('106')));  // 102–105 都不能练
+  await expect(page.getByTestId('practice-all-done')).toHaveCount(0);
   await onlyCopy(page);
   await axe(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), '手机宽度没有横向滚动').toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByTestId('practice-following').click();
+  await expect(page).toHaveURL(new RegExp(`${item(P1, E('106'))}$`));
+  await expect(itemSection(page)).toHaveAttribute('data-phase', 'item');
 
   await page.getByTestId('practice-back-to-list').click();
   await expect(row(page, E('101'))).toHaveAttribute('data-entry-status', 'closed');
@@ -171,6 +187,7 @@ test('再练做错：结果未知时作答控件禁用，用同一张票据原�
   await expect(result).toHaveAttribute('data-entry-status', 'waiting');
   await expect(page.getByTestId('practice-verdict')).toHaveText(PRACTICE_VERDICT['incorrect']!);
   await expect(page.getByTestId('practice-after').locator('[data-value="next-round-at"]')).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+  await expect(page.getByTestId('practice-answered-mine')).toHaveText('41');  // 判了分的那份首次作答
   await onlyCopy(page);
   await page.getByTestId('practice-back-to-list').click();
   await expect(row(page, E('10b'))).toHaveAttribute('data-entry-status', 'waiting');
@@ -283,6 +300,7 @@ test('讲题对话（specs/t5-tutoring 第三节）：看完提示才有；一�
   await page.getByTestId('practice-submit').click();
   await expect(page.getByTestId('practice-result')).toHaveAttribute('data-verdict', 'incorrect');
   await expect(said, '作答前聊的还在').toHaveCount(3);
+  await expect(page.getByTestId('practice-answered-stem'), '接着聊的时候看得到题目').toBeVisible();
   await expect(chat).not.toContainText(PRACTICE_CHAT.counts);
   await input.fill('（合成）那该怎么想');
   await send.click();
@@ -310,14 +328,15 @@ test('作答被闸门拒：提交按钮按 retry-after 冷却，冷却完由学�
   await expect(itemSection(other)).toHaveAttribute('data-phase', 'item');
   await page.getByLabel(/答案/).fill('SLOW-SYN');
   await other.getByLabel(/答案/).fill('合成作答');
-  const before = fakeLearningRequests();
+  const answers = () => fakeLearningRequests('/internal/v1/practice/answer');  // 只数作答：第一页判分后还会读一次列表
+  const before = answers();
   await page.getByTestId('practice-submit').click();
   // 等待时的动作级过程状态（specs/process-status）：状态行换成“正在提交”，不出现服务端内部阶段
   const waiting = page.getByTestId('practice-status').getByTestId('process-status');
   await expect(waiting).toHaveAttribute('data-stage', 'submitting');
   await expect(waiting).toContainText(PROCESS_STATUS.submitting);
-  await expect.poll(() => fakeLearningRequests(), { message: '第一页的作答已到桩（占着名额）' }).toBeGreaterThan(before);
-  const atStub = fakeLearningRequests();
+  await expect.poll(() => answers(), { message: '第一页的作答已到桩（占着名额）' }).toBeGreaterThan(before);
+  const atStub = answers();
   const btn = other.getByTestId('practice-submit');
   await btn.click();
   await expect(itemSection(other)).toHaveAttribute('data-error', 'rate_limited');
@@ -340,7 +359,7 @@ test('作答被闸门拒：提交按钮按 retry-after 冷却，冷却完由学�
   await onlyCopy(page);
   await expect(page.getByTestId('practice-result')).toHaveAttribute('data-pending-review', 'true', { timeout: 10_000 });
   await expect(page.getByTestId('process-status')).toHaveCount(0);  // 有结果后状态行恢复
-  expect(fakeLearningRequests(), '被拒与冷却中的点击都没到桩').toBe(atStub);
+  expect(answers(), '被拒与冷却中的点击都没到桩').toBe(atStub);
   await btn.click();                                       // 冷却结束不自动重发：学生自己点
   await expect(other.getByTestId('practice-result')).toHaveAttribute('data-pending-review', 'true');
   await other.close();
@@ -476,6 +495,10 @@ test('道法简答（specs/zhixing-practice-subjective）：列表“等复核�
   await expect(sec.getByTestId('practice-verdict')).toHaveText(PRACTICE.pendingReview);
   await expect(sec.getByTestId('practice-after')).toHaveText(PRACTICE_PENDING_REVIEW_WAIT.after);
   await expect(sec.getByTestId('practice-another')).toHaveCount(0);  // 等复核期间不出新题
+  await expect(sec.getByTestId('practice-answered-stem').locator('p')).toHaveCount(2);
+  await expect(sec.getByTestId('practice-answered-mine')).toHaveText('（合成）作答');
+  await expect(sec.getByTestId('practice-all-done')).toHaveText(PRACTICE.allDone);  // 道法另一条也在等复核
+  await expect(sec.getByTestId('practice-following')).toHaveCount(0);
   await onlyCopy(page);
   await axe(page);
 

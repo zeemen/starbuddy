@@ -544,6 +544,11 @@ export const PRACTICE = {
   resultHeading: '这次作答',
   pendingReview: '等待复核',
   itemUnavailable: '这一条暂时没有可练的题',
+  // 判分后留在页面上的题目与作答、接着练（specs/practice-keep-item）
+  myAnswer: '我的回答',
+  chosen: '我选的',
+  following: '练下一条',
+  allDone: '现在能练的都练完了',
   // 再练提示（specs/t5-tutoring 第二节）：提示原文来自内容包，这里只有按钮与状态
   hint: '要提示',
   hintMore: '再要一级提示',
@@ -671,6 +676,8 @@ export const RETEST = {
   resultHeading: '这次作答',
   pendingReview: '等待复核',
   itemUnavailable: '这一条暂时没有可做的题',
+  myAnswer: '我的回答',
+  chosen: '我选的',
 } as const;
 /** 条目类别（retest / verify） */
 export const RETEST_KIND: Record<string, string> = { retest: '复测', verify: '验证题' };
