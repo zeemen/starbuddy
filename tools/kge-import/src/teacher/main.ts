@@ -28,7 +28,7 @@ export function main(argv = process.argv.slice(2)): number {
     writeFileSync(join(out, "tags.sql"), r.tagsSql);
     writeFileSync(join(out, "bind-content.sql"), r.bindSql);
     writeFileSync(join(out, "summary.md"), [`# 地图草稿 aya ${draft.map_version}`, "", `知识点 ${String(r.map.report.imported_nodes)} 个，前置关系 ${r.map.edges.length} 条，题目 ${r.items.length} 道。`, "",
-      `只有 1 道题的（答错后没有别的题可再练）：${lone.length ? lone.join("、") : "无"}`, "", "没有收进来的：", ...(r.skipped.length ? r.skipped.map((s) => `- ${s}`) : ["- 无"]), "",
+      `只有 1 道题的（答错后没有别的题可再练）：${lone.length ? lone.join("、") : "无"}`, "", "可以签准入的题（审核台内容版本页照这份勾选）：", ...r.items.map((u) => `- ${u.id}`), "", "没有收进来的：", ...(r.skipped.length ? r.skipped.map((s) => `- ${s}`) : ["- 无"]), "",
       "老师写的意见（工具不会自动照办，导入前逐条处理）：", ...(r.notes.length ? r.notes.map((s) => `- ${s}`) : ["- 无"]), ""].join("\n"));
     console.log(`kge-teacher: 知识点 ${String(r.map.report.imported_nodes)} 个、题目 ${r.items.length} 道，没收 ${r.skipped.length} 项，老师意见 ${r.notes.length} 条 → ${out}`);
     return 0;

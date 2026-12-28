@@ -7,10 +7,10 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { currentSession, staffCookieName, staffCookieOptions } from '../../lib/review-session.ts';
 import {
-  ADMISSION_APPLY_MAX, addSourceDomain, isAdmission, isDecision, isLicenseStatus, isPolicyRecordType, isSourceType, applyAdmission, editNode, isBasis, isCommit, isDigest,
+  ADMISSION_APPLY_MAX, addSourceDomain, isAdmission, isDecision, isKnownSourceType, isLicenseStatus, isPolicyRecordType, isSourceType, applyAdmission, editNode, isBasis, isCommit, isDigest,
   isItemId, isNodeId, isResolutionCode, isReviewLevel, isSourceHost, isSourceNote, isSourceRef, isSubject, isTaskId, isVersionId, lines,
   loginRequest, logoutRequest, publishContentVersion, publishScheme, publishVersion, releaseTask, resolveTask, retireContentVersion,
-  retireSourceDomain, retireVersion, signAdmission, signChange, signContentVersion, signPage, signPolicyRecord, signScheme, signSpotCheck,
+  retireSourceDomain, retireVersion, parseBatchItems, signAdmission, signAdmissionBatch, signChange, signContentVersion, signPage, signPolicyRecord, signScheme, signSpotCheck,
   signVersion, submitContentVersion, submitVersion, takeTask, type AdmissionSign, type Result, decideTag, isTagDecision, isFeedbackStatus, setFeedbackStatus, taskAnswer,
   type TaskAnswer, REGRADE_RESOLUTION_CODE, isRegradeVerdict, parseRegradeScore, regradeTask,
   isReferralOutcome, referralContact, resolveReferral, takeReferral,
@@ -281,6 +281,21 @@ export async function signAdmissionAction(_: ActionState | null, f: FormData): P
     ...(level ? { review_level: level } : {}), ...(ref ? { source_ref: ref } : {}), ...(type ? { source_type: type } : {}),
     ...(license ? { license_status: license } : {}) };
   return doneAt(await signAdmission(who, body), 'signed', `/review/content/${cv}`);
+}
+
+export async function signAdmissionBatchAction(_: ActionState | null, f: FormData): Promise<ActionState> {
+  const who = await staff();
+  if (!who) return { code: 'UNAUTHENTICATED' };
+  const cv = text(f, 'cv');
+  const subject = text(f, 'subject');
+  const level = text(f, 'review_level');
+  const ref = text(f, 'source_ref').trim();
+  const type = text(f, 'source_type');
+  const items = parseBatchItems(f.getAll('item'));
+  if (!isVersionId(cv) || !isSubject(subject) || !isReviewLevel(level) || !isSourceRef(ref) || !isKnownSourceType(type)
+      || text(f, 'license_status') !== 'cleared' || text(f, 'checked') !== 'yes' || !items) return INVALID;
+  return doneAt(await signAdmissionBatch(who, { subject, review_level: level, source_ref: ref, source_type: type, license_status: 'cleared', items }),
+    'signed', `/review/content/${cv}`);
 }
 
 export async function applyAdmissionAction(_: ActionState | null, f: FormData): Promise<ActionState> {

@@ -9,7 +9,7 @@ cd adapters/aya && npm run register:sql                             # 等价写�
 psql -X -v ON_ERROR_STOP=1 -f /tmp/aya-register.sql                 # 目标库由执行人决定
 ```
 
-- 只增不改（ON CONFLICT DO NOTHING；内容版本已发布或已撤下时不再追加）；准入最高登记为 `pending_review`，升级只经发布闸门。
+- 只增不改（ON CONFLICT DO NOTHING；内容版本已发布或已撤下时不再追加）；新题一律登记为 `pending_review`（已拒的保持 `rejected`），升级只经发布闸门。
 - **为什么在这里**（W13 T11，`specs/tech-debt-batch3` 待人确认 #4，2026-11-09 确认）：登记是平台运维工具，不是适配器运行时；
   原来放在 `adapters/<科>/scripts/`，生成写 `platform.*` 的 SQL，与规则 1“适配器不直接读写平台表”字面冲突。脚本只读本科适配器的内容包加载代码
   （`adapters/<科>/src/content.ts`），`tests/placement.test.ts` 核对位置与引用。

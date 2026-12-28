@@ -4916,6 +4916,24 @@
    "nullable": false,
    "type": "object"
   },
+  "POST /review/v0/admission/sign-batch": {
+   "enum": null,
+   "fields": {
+    "review_ids": {
+     "enum": null,
+     "items": {
+      "enum": null,
+      "nullable": false,
+      "type": "string"
+     },
+     "nullable": false,
+     "required": true,
+     "type": "array"
+    }
+   },
+   "nullable": false,
+   "type": "object"
+  },
   "POST /review/v0/auth/login": {
    "enum": null,
    "fields": {

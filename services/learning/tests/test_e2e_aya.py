@@ -91,7 +91,7 @@ async def test_content_registration_is_complete_and_idempotent(aya_adapter, pool
                       (SELECT count(*) FROM platform.item i JOIN platform.curriculum_version v ON v.id = i.curriculum_version_id
                         WHERE v.textbook_version = 'suke-2024') AS items,
                       (SELECT count(*) FROM platform.item i JOIN platform.curriculum_version v ON v.id = i.curriculum_version_id
-                        WHERE v.textbook_version = 'suke-2024' AND i.admission = 'source_unverified') AS unverified""")
+                        WHERE v.textbook_version = 'suke-2024' AND i.admission = 'pending_review') AS pending""")
     assert tuple(got) == (1, 959, 721, 721)
 
 

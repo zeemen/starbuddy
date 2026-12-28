@@ -5,12 +5,13 @@ import { notFound, redirect } from 'next/navigation';
 import { currentSession } from '../../../../lib/review-session.ts';
 import {
   ACTION_LABEL, ADMISSIONS, ADMISSION_LABEL, DECISION_LABEL, LICENSE_STATUSES, RESULT_LABEL, RETIRE_BASIS, SOURCE_TYPES, STATUS_LABEL,
-  admissionApplyBatch, admissionPage, admissionQuery, canSignSubmission, formatTime, getContentView, isVersionId, parseAdmissionFilter, signerTail, submissionNote, type ContentItem,
+  SOURCE_TYPE_LABEL, admissionApplyBatch, admissionBatchItems, admissionPage, admissionQuery, canSignSubmission, formatTime, getContentView, isVersionId, parseAdmissionFilter, signerTail, submissionNote, type ContentItem,
 } from '../../../../lib/review.ts';
 import { ActionForm } from '../../ActionForm.tsx';
 import { DiffTable } from '../../DiffTable.tsx';
+import { BatchAdmission } from '../BatchAdmission.tsx';
 import {
-  applyAdmissionAction, publishContentAction, retireContentAction, signAdmissionAction, signContentAction, submitContentAction,
+  applyAdmissionAction, publishContentAction, retireContentAction, signAdmissionAction, signAdmissionBatchAction, signContentAction, submitContentAction,
 } from '../../actions.ts';
 
 export const dynamic = 'force-dynamic';
@@ -196,6 +197,10 @@ export default async function ContentVersionPage({ params, searchParams }: {
             {list.total === 0 ? <p data-testid="admission-empty">没有符合条件的题目</p> : (
               <>
                 <p data-testid="admission-page">第 {list.page} / {list.pages} 页，共 {list.total} 题</p>
+                <BatchAdmission action={signAdmissionBatchAction} labels={RESULT_LABEL} cv={v.id} subject={v.subject}
+                  items={admissionBatchItems(list.rows, d.pending_admissions)}
+                  sourceTypes={Object.entries(SOURCE_TYPE_LABEL).map(([code, label]) => ({ code, label }))} />
+                <h3>逐题签</h3>
                 {list.rows.map((it) => <AdmissionForm key={it.item_id} cv={v.id} subject={v.subject} item={it} />)}
                 {list.pages > 1 ? (
                   <nav aria-label="题目准入翻页" className="review-tabs">

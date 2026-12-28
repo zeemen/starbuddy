@@ -60,6 +60,10 @@ class ReviewIdOut(_M):
     review_id: str
 
 
+class ReviewIdsOut(_M):
+    review_ids: list[str]
+
+
 class PublishedOut(_M):
     published_at: str
 
@@ -952,6 +956,7 @@ ROUTES: dict[str, type[_M]] = {
     "POST /review/v0/content-versions/{cv}/publish": PublishedOut,
     "POST /review/v0/content-versions/{cv}/retire": StatusOut,
     "POST /review/v0/admission/sign": ReviewIdOut,
+    "POST /review/v0/admission/sign-batch": ReviewIdsOut,
     "POST /review/v0/admission/apply": AdmissionApplyOut,
     "GET /review/v0/policy": PolicyList,
     "GET /review/v0/policy/schemes/{scheme}": PolicyView,

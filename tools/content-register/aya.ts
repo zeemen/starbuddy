@@ -9,13 +9,14 @@
 //
 // 只增不改：已登记的行 ON CONFLICT DO NOTHING；内容版本已发布或已撤下时不再往里追加（4-G 迁移 0039：登记只能追加到草稿，
 // 否则保护触发器会在冲突判断之前拒绝，重跑登记就会失败）。准入状态的升级（例如来源核实后改为 admitted）属于
-// 发布闸门，不由本脚本做：新题最高登记为 pending_review。准入降级（例如改为 rejected）同样不由本脚本同步，
+// 发布闸门，不由本脚本做：新题一律登记为 pending_review（来源是否已核由签字人在升为 admitted 时写明，库函数核对）。
+// 这条规则改动之前登记的题仍是 source_unverified，本脚本不改它们，要在审核台逐题先签“待学科审核”。准入降级（例如改为 rejected）同样不由本脚本同步，
 // 要走发布流程（lessons 待人确认）。
 import { fileURLToPath } from "node:url";
 import { loadPack, type Admission, type LoadedPack, type PackItem } from "../../adapters/aya/src/content.ts";
 
-/** 登记时的准入状态：内容包说 admitted 也只登记为 pending_review（准入升级属于发布闸门） */
-export const registeredAdmission = (a: Admission): Admission => (a === "admitted" ? "pending_review" : a);
+/** 登记时的准入状态：一律 pending_review（与语文、道法一致，不用先逐题签一轮“送审”）；已被拒的保持 rejected（只会更严） */
+export const registeredAdmission = (a: Admission): Admission => (a === "rejected" ? "rejected" : "pending_review");
 
 /** 题型编码（插件契约 v1.1 的 item_type；platform.item.item_type，迁移 0093）：掌握的“稳定”门槛按它数题型 */
 export const ITEM_TYPE: Record<PackItem["format"], string> = { single: "single_choice", multi: "multi_choice", fill: "fill_blank" };

@@ -8,7 +8,7 @@ import type * as Review from '../src/lib/review.ts';
 import type { ContentItem, ReleaseRecord } from '../src/lib/review.ts';
 
 const at = process.env['REVIEW_PAGING_SRC'];
-const { ADMISSION_APPLY_MAX, ADMISSION_PAGE_SIZE, admissionApplyBatch, admissionPage, admissionQuery, parseAdmissionFilter } =
+const { ADMISSION_APPLY_MAX, ADMISSION_PAGE_SIZE, admissionApplyBatch, admissionBatchItems, admissionPage, admissionQuery, parseAdmissionFilter, parseBatchItems } =
   (await import(at ? pathToFileURL(at).href : '../src/lib/review.ts')) as typeof Review;
 
 const items = (n: number, admission = 'pending_review'): ContentItem[] => Array.from({ length: n }, (_, i) => ({
@@ -67,4 +67,20 @@ test('分批执行：200 条一次带完，201 条先带前 200 条；上限与�
   const py = readFileSync(new URL('../../../services/learning/review_console/app.py', import.meta.url), 'utf8');
   const m = py.match(/class AdmissionApplyBody\(_Strict\):\n\s+review_ids: [^\n]*max_length=(\d+)\)/);
   assert.equal(Number(m?.[1]), ADMISSION_APPLY_MAX);
+});
+
+test('一起签准入：只列待学科审核、没有待执行签字的题；带的是这道题自己的摘要', () => {
+  const rows = [...items(3), ...items(1, 'source_unverified').map((x) => ({ ...x, item_id: 'SYN-U' })), ...items(1, 'admitted').map((x) => ({ ...x, item_id: 'SYN-A' }))]
+    .map((x, i) => ({ ...x, admission_digest: String(i).repeat(64) }));
+  const got = admissionBatchItems(rows, [{ item_id: 'SYN-PG-002' }] as unknown as ReleaseRecord[]);
+  assert.deepEqual(got, [{ item_id: 'SYN-PG-001', admission_digest: '0'.repeat(64) }, { item_id: 'SYN-PG-003', admission_digest: '2'.repeat(64) }]);
+});
+
+test('一起签准入的表单值：认不出、重复、空、超过上限都整份不收', () => {
+  const d = 'b'.repeat(64);
+  assert.deepEqual(parseBatchItems([`Q-1 ${d}`, `Q-2 ${d}`]), [{ item_id: 'Q-1', expected_digest: d }, { item_id: 'Q-2', expected_digest: d }]);
+  for (const bad of [[], [`Q-1 ${d}`, `Q-1 ${d}`], ['Q-1'], [`Q-1 ${d} x`], [`<x> ${d}`], ['Q-1 zz'], [`Q-1 ${d}`, 3]]) assert.equal(parseBatchItems(bad), null, String(bad));
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `Q-${i} ${d}`);
+  assert.equal(parseBatchItems(many(ADMISSION_APPLY_MAX))?.length, ADMISSION_APPLY_MAX);
+  assert.equal(parseBatchItems(many(ADMISSION_APPLY_MAX + 1)), null);
 });

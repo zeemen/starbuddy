@@ -5,7 +5,8 @@
   2. 内容版本登记：阿鸦内容包的登记 SQL（tools/content-register/aya.ts，以学习服务身份 starbuddy_learning 执行，只增不改），
      草稿指向第 1 步的地图版本；
   3. 内容版本签字与发布（审核台接口，签字人回传看到的摘要）；
-  4. 准入变更：5 道题经“签字 → 执行”走到 admitted / pending_review（来源已核与未核各一）/ rejected，以及 admitted 后降为 rejected；
+  4. 准入变更：2 道题一起签、一起执行到 admitted（其中一道再降为 rejected），1 道直接 rejected；另 2 道模拟按旧规则登记为
+     source_unverified 的题，逐题签到 pending_review（来源已核与未核各一）；
   5. 导出版本记录（审核台 /review/v0/records，含 PR D 的 content_version、admission 行）；
   6. 导出阿鸦准入决定文件（python -m review_console.admission_export，审核台读身份 + 迁移 0042 只读函数）；
   7. 阿鸦离线重建内容包（adapters/aya：npm run rebuild:pack 同一脚本，输出到产物目录，不改仓库里的内容包）；
@@ -23,6 +24,7 @@ import hmac
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -74,18 +76,19 @@ def missing_prerequisites() -> str | None:
     return None
 
 
-def admission_plan(item_ids: list[str]) -> list[dict[str, Any]]:
-    """按题号排序取前 5 道，确定性地安排准入变化（签字人与执行人交替；来源编号全部是合成编号）。"""
+# 按题号排序取前 5 道 a–e。b、d 模拟“登记时一律待学科审核”之前登记的题：来源待核，先要逐题签到待学科审核
+OLD_REGISTERED = (1, 3)
+
+
+def admission_plan(item_ids: list[str]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """确定性地安排准入变化：先一起签的一批，再逐题的（签字人与执行人交替；来源编号全部是合成编号）。"""
     a, b, c, d, e = sorted(item_ids)[:5]
     src = lambda n: {"source_ref": f"SYN-SRC-WALK-{n:04d}", "source_type": "self_authored", "license_status": "cleared"}  # noqa: E731
-    return [
-        {"item_id": a, "to": "pending_review", "review_level": "Q1", **src(1), "signer": T1, "applier": T2},
-        {"item_id": a, "to": "admitted", "review_level": "Q2", "license_status": "cleared", "signer": T2, "applier": T1},
+    batch = {"item_ids": [a, e], "review_level": "Q2", **src(1), "signer": T1, "applier": T2}
+    return batch, [
         {"item_id": b, "to": "pending_review", "review_level": "Q1", **src(2), "signer": T1, "applier": T2},
         {"item_id": c, "to": "rejected", "review_level": None, "source_type": "unknown", "license_status": "denied", "signer": T2, "applier": T1},
         {"item_id": d, "to": "pending_review", "review_level": None, "signer": T1, "applier": T2},  # 来源未核：导出时回到缺省
-        {"item_id": e, "to": "pending_review", "review_level": "Q1", **src(5), "signer": T2, "applier": T1},
-        {"item_id": e, "to": "admitted", "review_level": "Q3", "license_status": "cleared", "signer": T1, "applier": T2},
         {"item_id": e, "to": "rejected", "review_level": None, "basis_code": "content_error", "signer": T2, "applier": T1},  # 降级
     ]
 
@@ -135,6 +138,11 @@ def _seed(pg) -> None:
 
 def _register(pg) -> None:
     sql = subprocess.run(["node", "--no-warnings", "../../tools/content-register/aya.ts"], cwd=AYA, check=True, capture_output=True).stdout.decode()
+    ids = sorted(i["id"] for i in json.loads((AYA / "content/pack.json").read_text(encoding="utf-8"))["items"])
+    for n in OLD_REGISTERED:
+        sql, k = re.subn(rf"(\('{re.escape(ids[n])}', '[^']+', )'pending_review'", r"\1'source_unverified'", sql)
+        if k != 1:
+            raise StepFailed("登记 SQL 里找不到要模拟旧登记的题")
     pg.psql("SET ROLE starbuddy_learning;\n" + sql)
     # 草稿指向已发布的合成地图版本（学习服务对草稿的 map_version_id 有列级 UPDATE，0039）
     pg.psql(f"SET ROLE starbuddy_learning;\nUPDATE platform.curriculum_version SET map_version_id = '{MAP_ID}'"
@@ -203,8 +211,14 @@ async def _review_flow(pg, w: Walk) -> dict[str, Any]:
                    changes=len(cd["changes"]), submitter=str(T3), signer=str(T1), publisher=str(T2))
 
             # 4. 准入变更：每一步“签字（回传看到的题目登记摘要）→ 另一名 staff 执行”
-            plan = admission_plan([i["item_id"] for i in cd["items"]])
-            since = None
+            batch, plan = admission_plan([i["item_id"] for i in cd["items"]])
+            digests = {i["item_id"]: i["admission_digest"] for i in cd["items"]}
+            signed = await w.call(c, "POST", "/review/v0/admission/sign-batch", batch["signer"], json={
+                "subject": "aya", **{k: batch[k] for k in ("review_level", "source_ref", "source_type", "license_status")},
+                "items": [{"item_id": i, "expected_digest": digests[i]} for i in batch["item_ids"]], "basis_code": "walkthrough"})
+            ap = await w.call(c, "POST", "/review/v0/admission/apply", batch["applier"], json={"review_ids": signed["review_ids"]})
+            since = ap["recompute_since"]
+            w.step("admission_batch", item_ids=batch["item_ids"], to="admitted", applied=ap["applied"])
             for p in plan:
                 items = {i["item_id"]: i for i in (await w.call(c, "GET", f"/review/v0/content-versions/{cv['id']}/diff", T1))["items"]}
                 before = items[p["item_id"]]
@@ -214,7 +228,6 @@ async def _review_flow(pg, w: Walk) -> dict[str, Any]:
                         "basis_code": p.get("basis_code", "walkthrough")}
                 rid = (await w.call(c, "POST", "/review/v0/admission/sign", p["signer"], json=body))["review_id"]
                 ap = await w.call(c, "POST", "/review/v0/admission/apply", p["applier"], json={"review_ids": [rid]})
-                since = since or ap["recompute_since"]
                 w.step("admission_change", item_id=p["item_id"], **{"from": before["admission"]}, to=p["to"], applied=ap["applied"])
 
             # 5. 版本记录导出（审核台接口与命令行同一函数 service.version_record）

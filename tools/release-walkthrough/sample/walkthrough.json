@@ -47,17 +47,12 @@
    "submitter": "5f7a0000-0000-4000-8000-0000000000a3"
   },
   {
-   "applied": 1,
-   "from": "source_unverified",
-   "item_id": "Q-ALG-U01-D-001",
-   "step": "admission_change",
-   "to": "pending_review"
-  },
-  {
-   "applied": 1,
-   "from": "pending_review",
-   "item_id": "Q-ALG-U01-D-001",
-   "step": "admission_change",
+   "applied": 2,
+   "item_ids": [
+    "Q-ALG-U01-D-001",
+    "Q-ALG-U02-D-002"
+   ],
+   "step": "admission_batch",
    "to": "admitted"
   },
   {
@@ -69,7 +64,7 @@
   },
   {
    "applied": 1,
-   "from": "source_unverified",
+   "from": "pending_review",
    "item_id": "Q-ALG-U01-R-001",
    "step": "admission_change",
    "to": "rejected"
@@ -80,20 +75,6 @@
    "item_id": "Q-ALG-U02-D-001",
    "step": "admission_change",
    "to": "pending_review"
-  },
-  {
-   "applied": 1,
-   "from": "source_unverified",
-   "item_id": "Q-ALG-U02-D-002",
-   "step": "admission_change",
-   "to": "pending_review"
-  },
-  {
-   "applied": 1,
-   "from": "pending_review",
-   "item_id": "Q-ALG-U02-D-002",
-   "step": "admission_change",
-   "to": "admitted"
   },
   {
    "applied": 1,
@@ -129,7 +110,7 @@
      "review"
     ]
    ],
-   "rows": 21,
+   "rows": 17,
    "step": "version_record"
   },
   {
@@ -139,9 +120,58 @@
     "pending_review": 1,
     "rejected": 2
    },
-   "note": "准入决定导出：nanjing/2027/9/suke-2024/aya/0.1.0（published）平台 721 道题 → 4 条决定 {\"admitted\": 1, \"pending_review\": 1, \"rejected\": 2}；pending_review 回到缺省 1 道；<export-ref-1>",
+   "note": "准入决定导出：nanjing/2027/9/suke-2024/aya/0.1.0（published）平台 721 道题 → 4 条决定 {\"admitted\": 1, \"pending_review\": 1, \"rejected\": 2}；pending_review 回到缺省 717 道；<export-ref-1>",
    "pending_review_as_default": [
-    "Q-ALG-U02-D-001"
+    "Q-ALG-U02-D-001",
+    "Q-ALG-U02-R-001",
+    "Q-ALG-U02-T-001",
+    "Q-ALG-U03-D-001",
+    "Q-ALG-U03-D-002",
+    "Q-ALG-U03-T-001",
+    "Q-ALG-U04-D-001",
+    "Q-ALG-U04-D-002",
+    "Q-ALG-U04-D-003",
+    "Q-ALG-U04-R-001",
+    "Q-ALG-U05-D-001",
+    "Q-ALG-U05-D-002",
+    "Q-ALG-U05-R-001",
+    "Q-ALG-U05-T-001",
+    "Q-ALG-U05-T-002",
+    "Q-ALG-U06-D-001",
+    "Q-ALG-U06-R-001",
+    "Q-ALG-U06-T-001",
+    "Q-APP-U01-D-001",
+    "Q-APP-U01-D-002",
+    "Q-APP-U01-D-003",
+    "Q-APP-U01-P-001",
+    "Q-APP-U01-R-001",
+    "Q-APP-U01-T-001",
+    "Q-APP-U02-D-001",
+    "Q-APP-U02-D-002",
+    "Q-APP-U02-D-003",
+    "Q-APP-U02-R-001",
+    "Q-APP-U03-D-001",
+    "Q-APP-U03-P-001",
+    "Q-APP-U03-R-001",
+    "Q-APP-U04-D-001",
+    "Q-APP-U04-P-001",
+    "Q-APP-U04-R-001",
+    "Q-APP-U05-D-001",
+    "Q-APP-U05-D-002",
+    "Q-APP-U05-T-001",
+    "Q-APP-U06-D-001",
+    "Q-APP-U06-D-002",
+    "Q-AXS-U01-D-001",
+    "Q-AXS-U01-D-002",
+    "Q-AXS-U01-D-003",
+    "Q-AXS-U01-R-001",
+    "Q-AXS-U01-T-001",
+    "Q-AXS-U02-D-001",
+    "Q-AXS-U02-D-002",
+    "Q-AXS-U02-D-003",
+    "Q-AXS-U02-R-001",
+    "Q-AXS-U02-T-001",
+    "Q-AXS-U03-D-001"
    ],
    "step": "admission_export"
   },
@@ -165,9 +195,9 @@
   },
   {
    "ok": true,
-   "same": 720,
+   "same": 4,
    "step": "pack_verify",
-   "stricter": 1,
+   "stricter": 717,
    "violations": 0
   }
  ],
