@@ -107,6 +107,39 @@ test('准入表单分页与筛选；第 2 页签字后仍在第 2 页，执行�
   await filter.getByRole('link', { name: '清除筛选' }).click();
   await expect(page.getByTestId('admission-page')).toHaveText('第 1 / 2 页，共 60 题');
 
+  // 一起签准入（specs/math-content-opening 第八节）：第 2 页的 7 题。有一题登记在打开页面后变了 → 整批不签，写明是哪一题，勾选与填写都留着
+  await filter.getByLabel('准入状态').selectOption('pending_review');
+  await filter.getByRole('button', { name: '筛选' }).click();
+  await page.getByRole('link', { name: '下一页' }).click();
+  await expect(page.getByTestId('admission-page')).toHaveText('第 2 / 2 页，共 57 题');
+  await hydrated(page);
+  psql(`UPDATE platform.item SET source_ref = 'SYN-SRC-CHANGED' WHERE item_id = 'SYN-ADM-A-053'`);
+  const batch = page.getByTestId('admission-batch');
+  await expect(batch.getByRole('button')).toBeDisabled();
+  await batch.getByLabel('全选本页 7 题').check();
+  await batch.getByLabel('来源记录编号').fill('SYN-SRC-BATCH');
+  await batch.getByLabel('来源类型').selectOption({ label: '改编' });
+  await batch.getByLabel('学科审核等级').selectOption('Q2');
+  await batch.getByLabel('这些题有授权，或无需授权').check();
+  await batch.getByLabel('勾选的题我都逐题核对过题干、答案和提示').check();
+  await batch.getByRole('button', { name: '批准勾选的 7 题为已准入' }).click();
+  await expect(batch.getByRole('status')).toContainText('SYN-ADM-A-053：');
+  await expect(batch.getByRole('status')).toContainText('整批都没有签');
+  await expect(page.getByText('没有待执行的准入变化')).toBeVisible();
+  await expect(batch.getByLabel('来源记录编号')).toHaveValue('SYN-SRC-BATCH');
+  await expect(batch.getByLabel('SYN-ADM-A-053')).toBeChecked();
+  // 去掉那一题再签：6 条待执行，表单里只剩没签的那一题；执行后生效
+  await batch.getByLabel('SYN-ADM-A-053').uncheck();
+  await batch.getByRole('button', { name: '批准勾选的 6 题为已准入' }).click();
+  await expect(page.getByTestId('admission-pending')).toContainText('待执行的准入变化 6 条');
+  await expect(batch.getByRole('status')).toHaveText('已签字');
+  await expect(batch.locator('.batch-items li')).toHaveCount(1);
+  await page.getByRole('button', { name: '执行这些准入变化' }).click();
+  await expect(page.getByText('没有待执行的准入变化')).toBeVisible();
+  expect(psql(`SELECT count(*), count(DISTINCT signer), min(source_type), min(license_status) FROM platform.release_record
+                WHERE curriculum_version_id = '${CV60}' AND action = 'review' AND to_admission = 'admitted'`).trim()).toBe('6|1|adapted|cleared');
+  expect(psql(`SELECT count(*) FROM platform.item WHERE curriculum_version_id = '${CV60}' AND admission = 'admitted'`).trim()).toBe('6');
+
   // 201 条待执行：第一批 200 条，第二批 1 条
   await page.goto(`/review/content/${CV201}`);
   await hydrated(page);

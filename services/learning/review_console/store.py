@@ -487,11 +487,32 @@ class ReviewStore:
     async def retire_content_version(self, staff: uuid.UUID, cv: uuid.UUID, basis_code: str) -> None:
         await self._as_staff(staff, lambda c: c.execute("SELECT platform.retire_content_version($1, $2)", cv, basis_code))
 
-    async def sign_admission(self, staff: uuid.UUID, b: dict[str, Any]) -> uuid.UUID:
-        return await self._as_staff(staff, lambda c: c.fetchval(
+    @staticmethod
+    async def _sign_admission(c, b: dict[str, Any]) -> uuid.UUID:
+        return await c.fetchval(
             "SELECT platform.sign_admission($1::platform.subject, $2, $3::platform.admission, $4, $5, $6, $7, $8, $9, $10)",
             b["subject"], b["item_id"], b["to_admission"], b["decision"], b.get("review_level"), b.get("source_ref"), b.get("source_type"),
-            b.get("license_status"), b["expected_digest"], b.get("basis_code")))
+            b.get("license_status"), b["expected_digest"], b.get("basis_code"))
+
+    async def sign_admission(self, staff: uuid.UUID, b: dict[str, Any]) -> uuid.UUID:
+        return await self._as_staff(staff, lambda c: self._sign_admission(c, b))
+
+    async def sign_admission_batch(self, staff: uuid.UUID, b: dict[str, Any]) -> list[uuid.UUID]:
+        """一批题批准为已准入：同一事务里逐题调同一个签字函数（逐题核对摘要与门槛），一道不合格整批回滚，说明里写明是哪一道。"""
+        common = {**b, "to_admission": "admitted", "decision": "approved"}
+
+        async def run(c):
+            out = []
+            for it in sorted(b["items"], key=lambda i: i["item_id"]):  # 固定顺序取行锁
+                try:
+                    out.append(await self._sign_admission(c, {**common, **it}))
+                except asyncpg.PostgresError as e:
+                    err = db_error(e)
+                    if err.code not in ("RULE_VIOLATION", "NOT_FOUND"):
+                        raise err from None
+                    raise ReviewError(err.status, err.code, f"{it['item_id']}：{err.detail or '题目不存在'}（整批都没有签）") from None
+            return out
+        return await self._as_staff(staff, run)
 
     async def change_admission(self, staff: uuid.UUID, review_ids: list[uuid.UUID]) -> tuple[int, Any]:
         """执行一批批准的准入审核（一条不合格整批回滚）；返回（条数，执行前的时刻）——执行记录的时间都不早于它，

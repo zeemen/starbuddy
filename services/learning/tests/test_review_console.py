@@ -483,6 +483,54 @@ CV2 = uuid.UUID("c0700000-0000-4000-8000-0000000000f2")
 CVA = uuid.UUID("c0700000-0000-4000-8000-0000000000f3")
 
 
+async def test_admission_sign_batch(pg, rc):
+    """一起签准入（specs/math-content-opening 第八节）：每题各留一条记录；有一道不合格整批不签，说明写明是哪一道；门槛与逐题签相同。"""
+    c, _, _ = rc
+    cv = str(uuid.uuid4())
+    pg.psql(f"""SET ROLE starbuddy_learning;
+      INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version)
+        VALUES ('{cv}', 'synth-rc-batch', 2031, 8, 'syn-rc', 'wenli', '1.0.0');
+      INSERT INTO platform.skill_node (subject, local_id, curriculum_version_id, label_code) VALUES ('wenli', 'SYN-RCB', '{cv}', 'syn-rcb');
+      INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission)
+        SELECT 'wenli', 'SYN-RCB-' || n, '{cv}'::uuid, 'SYN-RCB', (CASE WHEN n < 4 THEN 'pending_review' ELSE 'source_unverified' END)::platform.admission
+          FROM generate_series(1, 4) n;""")
+    view = lambda: c.get(f"/review/v0/content-versions/{cv}/diff", headers=H(SF1))  # noqa: E731
+    d = (await view()).json()
+    dig = {i["item_id"]: i["admission_digest"] for i in d["items"]}
+    picks = lambda *ns: [{"item_id": f"SYN-RCB-{n}", "expected_digest": dig[f"SYN-RCB-{n}"]} for n in ns]  # noqa: E731
+    body = {"subject": "wenli", "review_level": "Q2", "source_ref": "SYN-SRC-RCB", "source_type": "adapted", "license_status": "cleared"}
+    post = lambda who=SF1, **kw: c.post("/review/v0/admission/sign-batch", json={**body, **kw}, headers=H(who))  # noqa: E731
+    # 整批不签：来源待核的不能直接升；摘要不符；等级不够；题目不存在
+    for items, extra, status, words in [
+        (picks(1, 4), {}, 409, ("SYN-RCB-4：", "不允许的准入变化")),
+        ([*picks(1), {"item_id": "SYN-RCB-2", "expected_digest": ZERO}], {}, 409, ("SYN-RCB-2：", "摘要不符")),
+        (picks(1, 2), {"review_level": "Q1"}, 409, ("SYN-RCB-1：", "Q2")),
+        ([*picks(1), {"item_id": "SYN-RCB-9", "expected_digest": ZERO}], {}, 404, ("SYN-RCB-9：", "题目不存在")),
+    ]:
+        r = await post(items=items, **extra)
+        assert r.status_code == status and all(w in r.json()["detail"] for w in (*words, "整批都没有签")), r.text
+    # 参数：重复、空、超过 200、来源未知、授权不是 cleared、夹带目标准入
+    for bad in ({"items": picks(1, 1)}, {"items": []}, {"items": [{"item_id": f"SYN-X{n}", "expected_digest": ZERO} for n in range(201)]},
+                {"items": picks(1), "source_type": "unknown"}, {"items": picks(1), "license_status": "unverified"},
+                {"items": picks(1), "to_admission": "rejected"}):
+        assert (await post(**bad)).status_code == 422, bad
+    assert (await post(PARENT, items=picks(1))).status_code == 403
+    assert (await view()).json()["pending_admissions"] == []
+    # 一起签两道：两条各自的记录，签字人、来源、摘要逐题在案；没勾的不动；执行后才生效
+    r = await post(items=picks(2, 1))
+    assert r.status_code == 200, r.text
+    ids = r.json()["review_ids"]
+    d = (await view()).json()
+    assert {p["id"]: p["item_id"] for p in d["pending_admissions"]} == dict(zip(ids, ["SYN-RCB-1", "SYN-RCB-2"], strict=True))
+    rows = pg.psql(f"""SELECT item_id, signer, to_admission, review_level, source_ref, source_type, license_status, digest FROM platform.release_record
+                        WHERE curriculum_version_id = '{cv}' ORDER BY item_id""").strip().splitlines()
+    assert rows == [f"SYN-RCB-{n}|{SF1}|admitted|Q2|SYN-SRC-RCB|adapted|cleared|{dig[f'SYN-RCB-{n}']}" for n in (1, 2)]
+    assert all(i["admission"] != "admitted" for i in d["items"])
+    assert (await c.post("/review/v0/admission/apply", json={"review_ids": ids}, headers=H(SF1))).json()["applied"] == 2
+    assert {i["item_id"]: i["admission"] for i in (await view()).json()["items"]} == {
+        "SYN-RCB-1": "admitted", "SYN-RCB-2": "admitted", "SYN-RCB-3": "pending_review", "SYN-RCB-4": "source_unverified"}
+
+
 async def test_content_version_review_flow(pg, rc):
     c, kp, _ = rc
     pg.psql(f"""SET ROLE starbuddy_learning;

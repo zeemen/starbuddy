@@ -281,6 +281,14 @@ export interface AdmissionSign {
 }
 export const signAdmission = (staff: string, body: AdmissionSign) =>
   send(staff, 'POST /review/v0/admission/sign', '/review/v0/admission/sign', body);
+export type AdmissionSignBatch = Required<Pick<AdmissionSign, 'subject' | 'review_level' | 'source_ref'>> & {
+  source_type: Exclude<(typeof SOURCE_TYPES)[number], 'unknown'>;
+  license_status: 'cleared';
+  items: { item_id: string; expected_digest: string }[];
+  basis_code?: string;
+};
+export const signAdmissionBatch = (staff: string, body: AdmissionSignBatch) =>
+  send(staff, 'POST /review/v0/admission/sign-batch', '/review/v0/admission/sign-batch', body);
 export const applyAdmission = (staff: string, review_ids: string[]) =>
   send(staff, 'POST /review/v0/admission/apply', '/review/v0/admission/apply', { review_ids });
 
@@ -289,10 +297,14 @@ export const ADMISSION_LABEL: Record<string, string> = {
   source_unverified: '来源待核', pending_review: '待学科审核', admitted: '已准入', rejected: '已拒绝',
 };
 export const SOURCE_TYPES = ['unknown', 'self_authored', 'adapted', 'textbook', 'exam_paper', 'reference_book'] as const;
+export const SOURCE_TYPE_LABEL: Record<Exclude<(typeof SOURCE_TYPES)[number], 'unknown'>, string> = {
+  self_authored: '自己编写', adapted: '改编', textbook: '教材', exam_paper: '考试真题', reference_book: '教辅书',
+};
 export const LICENSE_STATUSES = ['unverified', 'cleared', 'denied'] as const;
 const oneOf = <T extends string>(list: readonly T[]) => (s: unknown): s is T => typeof s === 'string' && (list as readonly string[]).includes(s);
 export const isAdmission = oneOf(ADMISSIONS);
 export const isSourceType = oneOf(SOURCE_TYPES);
+export const isKnownSourceType = (s: string): s is keyof typeof SOURCE_TYPE_LABEL => Object.hasOwn(SOURCE_TYPE_LABEL, s);
 export const isLicenseStatus = oneOf(LICENSE_STATUSES);
 /** 与迁移 0039 platform.item.source_ref、platform.skill_local_id 一致 */
 export const isSourceRef = (s: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(s);
@@ -340,6 +352,21 @@ export function admissionPage(items: readonly ContentItem[], f: AdmissionFilter)
   const pages = Math.max(1, Math.ceil(hit.length / ADMISSION_PAGE_SIZE));
   const page = Math.min(f.item_page, pages);
   return { rows: hit.slice((page - 1) * ADMISSION_PAGE_SIZE, page * ADMISSION_PAGE_SIZE), total: hit.length, page, pages };
+}
+/** 可以一起签为已准入的题（specs/math-content-opening 第八节）：待学科审核，且没有已批准、待执行的签字（免得重复签） */
+export function admissionBatchItems(rows: readonly ContentItem[], pending: readonly ReleaseRecord[]): { item_id: string; admission_digest: string }[] {
+  const waiting = new Set(pending.map((p) => p.item_id));
+  return rows.filter((x) => x.admission === 'pending_review' && !waiting.has(x.item_id)).map(({ item_id, admission_digest }) => ({ item_id, admission_digest }));
+}
+/** 一起签的表单里每道题一个值“编号 摘要”；有一个认不出、重复、为空或超过上限就整份不收 */
+export function parseBatchItems(values: readonly unknown[]): AdmissionSignBatch['items'] | null {
+  const out: AdmissionSignBatch['items'] = [];
+  for (const v of values) {
+    const [item_id = '', expected_digest = '', ...rest] = typeof v === 'string' ? v.split(' ') : [];
+    if (rest.length > 0 || !isItemId(item_id) || !isDigest(expected_digest)) return null;
+    out.push({ item_id, expected_digest });
+  }
+  return out.length > 0 && out.length <= ADMISSION_APPLY_MAX && new Set(out.map((x) => x.item_id)).size === out.length ? out : null;
 }
 /** 本次执行的准入变化：待执行的超过上限时只取前面一批，余下的执行后再取 */
 export const admissionApplyBatch = (pending: readonly ReleaseRecord[]): ReleaseRecord[] => pending.slice(0, ADMISSION_APPLY_MAX);
@@ -1007,6 +1034,7 @@ export interface ReviewRequests {
   'POST /review/v0/content-versions/{cv}/publish': DigestReq;
   'POST /review/v0/content-versions/{cv}/retire': BasisReq;
   'POST /review/v0/admission/sign': AdmissionSign;
+  'POST /review/v0/admission/sign-batch': AdmissionSignBatch;
   'POST /review/v0/admission/apply': { review_ids: string[] };
   'POST /review/v0/policy/schemes/{scheme}/sign': DecisionDigestReq;
   'POST /review/v0/policy/schemes/{scheme}/publish': DigestReq;
@@ -1069,6 +1097,7 @@ export interface ReviewResponses {
   'POST /review/v0/content-versions/{cv}/publish': PublishedOut;
   'POST /review/v0/content-versions/{cv}/retire': StatusOut;
   'POST /review/v0/admission/sign': ReviewIdOut;
+  'POST /review/v0/admission/sign-batch': { review_ids: string[] };
   'POST /review/v0/admission/apply': { applied: number; recompute_since: string; recompute: string };
   'GET /review/v0/policy': { schemes: SchemeListRow[]; drafts: PolicyDraft[] };
   'GET /review/v0/policy/schemes/{scheme}': PolicyView;

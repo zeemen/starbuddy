@@ -22,7 +22,7 @@ import asyncpg
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import service
 from learning import health, obs
@@ -165,6 +165,30 @@ class AdmissionSignBody(_Strict):
     license_status: Literal["unverified", "cleared", "denied"] | None = None
     expected_digest: str = Field(pattern=DIGEST)
     basis_code: str | None = Field(default=None, pattern=BASIS)
+
+
+class AdmissionBatchItem(_Strict):
+    item_id: str = Field(pattern=ITEM_ID)
+    expected_digest: str = Field(pattern=DIGEST)
+
+
+class AdmissionSignBatchBody(_Strict):
+    """一起签准入（specs/math-content-opening 第八节）：只用于“批准为已准入”，来源、授权、等级这一批共用、都必须写明；
+    每道题带自己的登记摘要、各留一条签字记录，有一道不合格整批不签。要驳回、改拒绝或来源不同的题，仍逐题签"""
+    subject: Literal["wenli", "aya", "zhixing", "echo"]
+    review_level: str = Field(pattern=r"^Q[0-5]$")
+    source_ref: str = Field(pattern=SOURCE_REF)
+    source_type: Literal["self_authored", "adapted", "textbook", "exam_paper", "reference_book"]
+    license_status: Literal["cleared"]
+    items: list[AdmissionBatchItem] = Field(min_length=1, max_length=200)
+    basis_code: str | None = Field(default=None, pattern=BASIS)
+
+    @field_validator("items")
+    @classmethod
+    def _distinct(cls, v: list[AdmissionBatchItem]) -> list[AdmissionBatchItem]:
+        if len({i.item_id for i in v}) != len(v):
+            raise ValueError("题目不能重复")
+        return v
 
 
 class AdmissionApplyBody(_Strict):
@@ -575,6 +599,11 @@ def create_app(settings: ReviewSettings | None = None, authenticate: StaffAuthen
     async def admission_sign(body: AdmissionSignBody, request: Request):
         rid = await state["review"].sign_admission(request.state.staff, body.model_dump())
         return {"review_id": str(rid)}
+
+    @app.post("/review/v0/admission/sign-batch", **_resp("POST /review/v0/admission/sign-batch"))
+    async def admission_sign_batch(body: AdmissionSignBatchBody, request: Request):
+        ids = await state["review"].sign_admission_batch(request.state.staff, body.model_dump())
+        return {"review_ids": [str(i) for i in ids]}
 
     @app.post("/review/v0/admission/apply", **_resp("POST /review/v0/admission/apply"))
     async def admission_apply(body: AdmissionApplyBody, request: Request):

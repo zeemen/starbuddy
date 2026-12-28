@@ -33,6 +33,10 @@ const MUTATIONS: [string, string, string][] = [
   ['翻页丢准入状态', "if (f.admission) q.set('admission', f.admission);", ''],
   ['翻页丢编号', "if (f.item_q) q.set('item_q', f.item_q);", ''],
   ['分批不截断', 'pending.slice(0, ADMISSION_APPLY_MAX)', 'pending.slice()'],
+  ['一起签漏掉已签待执行的判断', "x.admission === 'pending_review' && !waiting.has(x.item_id)", "x.admission === 'pending_review'"],
+  ['一起签带上来源待核的题', "x.admission === 'pending_review' && !waiting", "x.admission !== 'admitted' && !waiting"],
+  ['一起签不查重复', 'new Set(out.map((x) => x.item_id)).size === out.length', 'true'],
+  ['一起签不查摘要格式', '|| !isDigest(expected_digest)) return null', ') return null'],
   ['上限与后端不一致', 'ADMISSION_APPLY_MAX = 200', 'ADMISSION_APPLY_MAX = 100'],
 ];
 

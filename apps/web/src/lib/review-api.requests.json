@@ -170,6 +170,67 @@
     "type": "string"
    }
   },
+  "POST /review/v0/admission/sign-batch": {
+   "basis_code": {
+    "enum": null,
+    "nullable": true,
+    "required": false,
+    "type": "string"
+   },
+   "items": {
+    "enum": null,
+    "items": {
+     "enum": null,
+     "type": "string"
+    },
+    "nullable": false,
+    "required": true,
+    "type": "array"
+   },
+   "license_status": {
+    "enum": [
+     "cleared"
+    ],
+    "nullable": false,
+    "required": true,
+    "type": "string"
+   },
+   "review_level": {
+    "enum": null,
+    "nullable": false,
+    "required": true,
+    "type": "string"
+   },
+   "source_ref": {
+    "enum": null,
+    "nullable": false,
+    "required": true,
+    "type": "string"
+   },
+   "source_type": {
+    "enum": [
+     "adapted",
+     "exam_paper",
+     "reference_book",
+     "self_authored",
+     "textbook"
+    ],
+    "nullable": false,
+    "required": true,
+    "type": "string"
+   },
+   "subject": {
+    "enum": [
+     "aya",
+     "echo",
+     "wenli",
+     "zhixing"
+    ],
+    "nullable": false,
+    "required": true,
+    "type": "string"
+   }
+  },
   "POST /review/v0/auth/login": {
    "code": {
     "enum": null,
