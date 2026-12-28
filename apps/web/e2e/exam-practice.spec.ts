@@ -6,7 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { ALL_SHELL_COPY, EXAM, EXAM_PRACTICE, PRACTICE, PRACTICE_STATUS } from '../src/shell/copy.ts';
 import { expectNoDomLeak } from './dom-leak.ts';
-import { EXAM_PRACTICE_BASE, loginGuardian, loginStudent } from './session.ts';
+import { EXAM_PRACTICE_BASE, loginGuardian, loginStudent, PRACTICE_BASE } from './session.ts';
 
 const P1 = '59000000-0000-4000-8000-0000000000c1';
 const SELF = '59000000-0000-4000-8000-0000000000b1';
@@ -60,8 +60,10 @@ test('学生考试页：只列范围里现在能练与等下一轮的；能练�
     await clean(page);
     await page.setViewportSize({ width: 360, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), '手机宽度没有横向滚动').toBeLessThanOrEqual(0);
-    await rows.nth(0).getByTestId('exam-practice-start').click();
-    await expect(page).toHaveURL(`${EXAM_PRACTICE_BASE}/s/${P1}/learn/math/practice/${E107}`);
+    // 取题是改变状态的请求，这套 BFF 只认第五个前端的来源：核对链接后到第五个前端打开同一个地址
+    const href = `/s/${P1}/learn/math/practice/${E107}`;
+    await expect(rows.nth(0).getByTestId('exam-practice-start')).toHaveAttribute('href', href);
+    await page.goto(`${PRACTICE_BASE}${href}`);
     await expect(page.getByTestId('practice-item')).toHaveAttribute('data-phase', 'item');
     // 范围里没有能练的、也没有在等的：整栏不显示，不写“没有要练的”
     await page.goto(`${EXAM_PRACTICE_BASE}/s/${P1}/exams/${none}`);
