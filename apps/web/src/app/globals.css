@@ -174,7 +174,7 @@ a { color: inherit; }
 .review-work { font-size: 0.9rem; white-space: pre-wrap; }
 .node-editor summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .batch-items { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 0 12px; }
-.batch-items label { display: flex; align-items: center; gap: 8px; min-height: 44px; overflow-wrap: anywhere; }
+:is(.batch-items label, .check-line) { display: flex; align-items: center; gap: 8px; min-height: 44px; overflow-wrap: anywhere; }
 .inline-form { display: inline; }
 
 /* “能做对吗”探针（冲刺 2-L）：按钮至少 44px 高，便于触屏；不用颜色区分选项（不暗示对错） */

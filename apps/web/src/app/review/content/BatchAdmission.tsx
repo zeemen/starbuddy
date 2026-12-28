@@ -37,7 +37,7 @@ export function BatchAdmission({ action, labels, cv, subject, items, sourceTypes
           <p className="muted">只列本页“待学科审核”、还没签过的题。来源不同的题请分批签；要驳回或改为已拒绝，用下面每道题自己的表单。</p>
           <input type="hidden" name="cv" value={cv} />
           <input type="hidden" name="subject" value={subject} />
-          <p><label><input type="checkbox" checked={all} onChange={(e) => setPicked(new Set(e.target.checked ? items.map((i) => i.item_id) : []))} /> 全选本页 {items.length} 题</label></p>
+          <p><label className="check-line"><input type="checkbox" checked={all} onChange={(e) => setPicked(new Set(e.target.checked ? items.map((i) => i.item_id) : []))} /> 全选本页 {items.length} 题</label></p>
           <ul className="batch-items">
             {items.map((i) => (
               <li key={i.item_id}>
@@ -60,8 +60,8 @@ export function BatchAdmission({ action, labels, cv, subject, items, sourceTypes
               {['Q2', 'Q3', 'Q4', 'Q5'].map((q) => <option key={q} value={q}>{q}</option>)}
             </select>
           </p>
-          <p><label><input type="checkbox" name="license_status" value="cleared" required /> 这些题有授权，或无需授权</label></p>
-          <p><label><input type="checkbox" name="checked" value="yes" required /> 勾选的题我都逐题核对过题干、答案和提示</label></p>
+          <p><label className="check-line"><input type="checkbox" name="license_status" value="cleared" required /> 这些题有授权，或无需授权</label></p>
+          <p><label className="check-line"><input type="checkbox" name="checked" value="yes" required /> 勾选的题我都逐题核对过题干、答案和提示</label></p>
           <button type="submit" disabled={!hydrated || pending || chosen.length === 0}>批准勾选的 {chosen.length} 题为已准入</button>
           <p className="muted">有一道不合格，整批都不签。签字后还要“执行”才生效。</p>
         </>
