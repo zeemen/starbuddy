@@ -611,7 +611,7 @@ kge-items-test:
 	  if [ "$(CONTRACT_STRICT)" = "1" ]; then exit 1; else exit 0; fi; fi
 	@$(call guard,$(KGE_INVENTORY_MISSING))cd tools/kge-import && ../kge-inventory/node_modules/.bin/tsc -p tsconfig.json && echo "kge-items-test: 类型检查通过"
 	@$(call guard,$(KGE_INVENTORY_MISSING))cd tools/kge-import && node --no-warnings --test --test-reporter=dot tests/*.test.ts && echo "kge-items-test: 单测通过"
-	@$(call guard,$(KGE_INVENTORY_MISSING))bash tools/kge-import/tests/items-db.sh; rc=$$?; \
+	@$(call guard,$(KGE_INVENTORY_MISSING))bash tools/kge-import/tests/items-db.sh && bash tools/kge-import/tests/teacher-db.sh; rc=$$?; \
 	  if [ $$rc -eq 3 ] && [ "$(CONTRACT_STRICT)" != "1" ]; then exit 0; else exit $$rc; fi
 
 # KGE-02 覆盖矩阵报表：单测 + 只读 SQL 与报表在一次性库上逐字节核对

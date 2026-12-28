@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { optionKeyMap } from "../src/pack/option-order.ts";
 import type { StemEditFile } from "../src/pack/stem-convert.ts";
 import { teachHint } from "../src/methods/teach.ts";
-import { buildSheet, isEdited, warningsOf, type SheetLegacy, type SheetQuestion } from "../scripts/review-sheet/sheet.ts";
+import { buildSheet, isEdited, warningsOf, type SheetDraft, type SheetLegacy, type SheetQuestion } from "../scripts/review-sheet/sheet.ts";
 import { realPack } from "./helpers.ts";
 
 const { pack, itemById } = realPack;
@@ -83,4 +83,29 @@ test("疑点：前几级提示含答案时，按适配器的同一判断写明�
   const chosen = (k: string) => warningsOf({ ...choice, hintPath: [`选 ${k}。`] }, fake(choice.id)).some((w) => w.includes(leak));
   assert.equal(chosen(choice.answer[0]!), true);
   assert.equal(chosen(choice.options!.find((o) => o.key !== choice.answer[0])!.key), false);
+});
+
+const draft = JSON.parse(readFileSync(new URL("../../../tools/kge-import/drafts/aya-fun.json", import.meta.url), "utf8")) as SheetDraft;
+
+test("有草稿的章：说明卡先填好、按文本转义；每道题带知识点与要求选择；选第一批用草稿的知识点", () => {
+  const nodes = draft.nodes.map((n, i) => (i === 0 ? { ...n, includes: [MARK] } : n));
+  const funIds = Object.keys(draft.items), rest = ids.filter((id) => !(id in draft.items));
+  const page = buildSheet(pack, file, { ...legacy, chapters: [
+    { ...legacy.chapters[0]!, id: "fun", questionIds: funIds }, { ...legacy.chapters[1]!, nodes: legacy.chapters[0]!.nodes, questionIds: rest }] }, [{ ...draft, nodes }]);
+  assert.equal(page.match(/class="card point"/g)!.length, draft.nodes.length);
+  assert.ok(!page.includes("<img src=x") && page.match(/<\/script>/g)!.length === 1 && !/\{\{[A-Z]+\}\}/.test(page));
+  const part = (id: string) => page.slice(page.indexOf(`<article id="${id}"`), page.indexOf("</article>", page.indexOf(`<article id="${id}"`)));
+  for (const [id, t] of Object.entries(draft.items)) {
+    assert.deepEqual([...part(id).matchAll(/<option value="([^"]+)" selected>/g)].map((m) => m[1]), [t.node, t.level], id);
+    assert.ok(part(id).includes(`data-nodes="${t.node}"`), id);
+  }
+  assert.ok(!part(rest[0]!).includes("t-node"));
+  const picker = page.slice(page.indexOf('data-pick="fun"') >= 0 ? page.indexOf('data-pick="fun"') : page.indexOf("data-pick"));
+  assert.deepEqual([...picker.slice(0, picker.indexOf("</details>")).matchAll(/name="node" value="([^"]+)"/g)].map((m) => m[1]).sort(), draft.nodes.map((n) => n.id).sort());
+});
+
+test("草稿里的题不在内容包，或归到草稿外的知识点：不生成", () => {
+  for (const items of [{ "Q-NONE": { node: draft.nodes[0]!.id, level: "apply" } }, { [ids[0]!]: { node: "K-NONE-0001", level: "apply" } }]) {
+    assert.throws(() => buildSheet(pack, file, legacy, [{ chapter: "one", nodes: draft.nodes, items }]), /对不上题目或知识点/);
+  }
 });

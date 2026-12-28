@@ -44,6 +44,8 @@ export interface BuildOptions {
   topic: string;
   version: string; // 地图版本号 x.y.z
   standardYear?: number;
+  /** 前置边的依据；缺省是旧题库自带的前置 */
+  edgeEvidence?: string;
 }
 
 export interface BuiltNode {
@@ -310,7 +312,7 @@ function renderSql(mv: string, opts: BuildOptions, nodes: BuiltNode[], edges: Ed
   ];
   if (edges.length > 0) {
     lines.push("INSERT INTO kge.knowledge_edge (map_version_id, from_id, to_map_version_id, to_id, type, strength, evidence_ref) VALUES",
-      edges.map(([a, b]) => `  (${q(mv)}, ${q(a)}, ${q(mv)}, ${q(b)}, 'prerequisite', 'strong', 'legacy:aya prerequisites')`).join(",\n") + ";");
+      edges.map(([a, b]) => `  (${q(mv)}, ${q(a)}, ${q(mv)}, ${q(b)}, 'prerequisite', 'strong', ${q(opts.edgeEvidence ?? "legacy:aya prerequisites")})`).join(",\n") + ";");
   }
   const leaves = nodes.filter((n) => n.oldId);
   lines.push("INSERT INTO kge.id_migration (map_version_id, subject, old_id, new_id, rule) VALUES",
