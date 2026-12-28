@@ -23,7 +23,7 @@ function seed(): void {
     INSERT INTO platform.curriculum_version (id, region, exam_year, grade, textbook_version, subject, content_version) VALUES
       ('${CV60}', 'synth-adm-a', 2031, 8, 'syn-adm', 'zhixing', '0.1.0'), ('${CV201}', 'synth-adm-b', 2031, 8, 'syn-adm', 'zhixing', '0.1.0');
     INSERT INTO platform.skill_node (subject, local_id, curriculum_version_id, label_code) VALUES
-      ('zhixing', 'SYN-ADM-A', '${CV60}', 'syn-adm-a'), ('zhixing', 'SYN-ADM-B', '${CV201}', 'syn-adm-b');
+      ('zhixing', 'SYN-ADM-A', '${CV60}', 'syn-adm-a'), ('zhixing', 'SYN-ADM-A2', '${CV60}', 'syn-adm-a2'), ('zhixing', 'SYN-ADM-B', '${CV201}', 'syn-adm-b');
     INSERT INTO platform.item (subject, item_id, curriculum_version_id, skill_local_id, admission)
       SELECT 'zhixing', 'SYN-ADM-A-' || lpad(n::text, 3, '0'), '${CV60}'::uuid, 'SYN-ADM-A',
              (CASE WHEN n <= 57 THEN 'pending_review' ELSE 'source_unverified' END)::platform.admission FROM generate_series(1, 60) n;
@@ -113,7 +113,7 @@ test('准入表单分页与筛选；第 2 页签字后仍在第 2 页，执行�
   await page.getByRole('link', { name: '下一页' }).click();
   await expect(page.getByTestId('admission-page')).toHaveText('第 2 / 2 页，共 57 题');
   await hydrated(page);
-  psql(`UPDATE platform.item SET source_ref = 'SYN-SRC-CHANGED' WHERE item_id = 'SYN-ADM-A-053'`);
+  psql(`UPDATE platform.item SET skill_local_id = 'SYN-ADM-A2' WHERE item_id = 'SYN-ADM-A-053'`);
   const batch = page.getByTestId('admission-batch');
   await expect(batch.getByRole('button')).toBeDisabled();
   await batch.getByLabel('全选本页 7 题').check();

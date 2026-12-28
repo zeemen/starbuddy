@@ -508,9 +508,9 @@ class ReviewStore:
                     out.append(await self._sign_admission(c, {**common, **it}))
                 except asyncpg.PostgresError as e:
                     err = db_error(e)
-                    if err.code not in ("RULE_VIOLATION", "NOT_FOUND"):
-                        raise err from None
-                    raise ReviewError(err.status, err.code, f"{it['item_id']}：{err.detail or '题目不存在'}（整批都没有签）") from None
+                    if err.code in ("RULE_VIOLATION", "NOT_FOUND"):
+                        err.detail = f"{it['item_id']}：{err.detail or '题目不存在'}（整批都没有签）"
+                    raise err from None
             return out
         return await self._as_staff(staff, run)
 
