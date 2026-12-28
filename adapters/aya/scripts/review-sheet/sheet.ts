@@ -26,6 +26,12 @@ export interface SheetChapter {
   nodes: { id: string; name: string }[];
   questionIds: string[];
 }
+/** 知识点说明与题目归类的草稿（tools/kge-import/drafts，格式 kge-teacher-draft/1）。有草稿的章按草稿的知识点选、核 */
+export interface SheetDraft {
+  chapter: string;
+  nodes: { id: string; name: string; levels: string[]; includes: string[]; excludes: string[]; examples: string[]; prerequisites: string[] }[];
+  items: Record<string, { node: string; level: string }>;
+}
 export interface SheetLegacy {
   chapters: SheetChapter[];
   questions: ReadonlyMap<string, SheetQuestion>;
@@ -55,6 +61,8 @@ const REASON: Record<StemEdit["reason"], string> = {
   option_gives_away: "选项自己写明了对错，去掉",
   format: "公式排不出来，换成等价写法",
 };
+/** 认知层次：编码与 kge.item_tag.cognitive_level 一致 */
+export const LEVEL_NAME: Record<string, string> = { know: "记住", understand: "理解", apply: "会用", synthesize: "综合运用" };
 export const FORMAT_NAME: Record<PackItem["format"], string> = { single: "单选", multi: "多选", fill: "填空" };
 export const USAGE_NAME: Record<PackItem["usage"], string> = { D: "诊断", P: "错因探查", L: "学习训练", T: "迁移", R: "延迟复测" };
 
@@ -111,7 +119,7 @@ function changesHtml(it: PackItem, q: SheetQuestion, file: StemEditFile): string
 
 export const isEdited = (id: string, file: StemEditFile): boolean => file.strip_option_notes.includes(id) || file.edits.some((e) => e.id === id);
 
-function itemHtml(it: PackItem, chapter: string, legacy: SheetLegacy, nodeName: ReadonlyMap<string, string>, file: StemEditFile): string {
+function itemHtml(it: PackItem, chapter: string, legacy: SheetLegacy, nodeName: ReadonlyMap<string, string>, file: StemEditFile, draft: SheetDraft | undefined): string {
   const q = legacy.questions.get(it.id);
   if (!q) throw new Error(`旧题库里没有题目 ${it.id}`);
   const keys = optionKeyMap(it.id, (q.options ?? []).map((o) => o.key));
@@ -126,9 +134,15 @@ function itemHtml(it: PackItem, chapter: string, legacy: SheetLegacy, nodeName: 
   const wrong = it.wrongAnswerTraps?.length
     ? `<p class="wrong"><b>常见错答：</b>${it.wrongAnswerTraps.map((w) => `${w.pattern.map((p) => `<span class="m">${esc(latexToText(p) ?? p)}</span>`).join("、")}（${trapText(w.traps)}）`).join("；")}</p>`
     : "";
-  return `<article id="${it.id}" data-chapter="${chapter}" data-nodes="${it.mainNodes.join(" ")}" data-edited="${edited ? 1 : 0}" data-warn="${warnings.length ? 1 : 0}">
+  const tag = draft?.items[it.id];
+  const option = (v: string, t: string, on: boolean) => `<option value="${v}"${on ? " selected" : ""}>${esc(t)}</option>`;
+  const about = tag
+    ? `<p class="tag"><label>考的知识点 <select name="t-node">${draft!.nodes.map((n) => option(n.id, n.name, n.id === tag.node)).join("")}</select></label> ` +
+      `<label>要求 <select name="t-level">${Object.entries(LEVEL_NAME).map(([v, t]) => option(v, t, v === tag.level)).join("")}</select></label></p>`
+    : `<p class="nodes">考的知识点：${it.mainNodes.map((n) => teacherHtml(nodeName.get(n) ?? n)).join("、")}</p>`;
+  return `<article id="${it.id}" data-chapter="${chapter}" data-nodes="${tag ? tag.node : it.mainNodes.join(" ")}" data-edited="${edited ? 1 : 0}" data-warn="${warnings.length ? 1 : 0}">
 <header><h3>${it.id}</h3><span>${FORMAT_NAME[it.format]} · ${USAGE_NAME[it.usage]} · 约 ${it.estMinutes} 分钟</span></header>
-<p class="nodes">考的知识点：${it.mainNodes.map((n) => teacherHtml(nodeName.get(n) ?? n)).join("、")}</p>
+${about}
 ${warnings.length ? `<ul class="warn">${warnings.map((w) => `<li>${w}</li>`).join("")}</ul>` : ""}
 <div class="stem">${it.stem!.map((p) => `<p>${runsHtml(p.runs)}</p>`).join("")}</div>
 ${options}<p class="answer"><b>标准答案：</b>${answer}</p>${wrong}
@@ -142,21 +156,39 @@ ${q.figureSvg ? `<details class="fig"><summary>看原来的图（学生看不到
 </article>`;
 }
 
-export function buildSheet(pack: ContentPack, file: StemEditFile, legacy: SheetLegacy): string {
+/** 一个知识点的说明卡：草稿先填好，老师直接改 */
+function pointHtml(n: SheetDraft["nodes"][number], draft: SheetDraft): string {
+  const area = (k: string, t: string, v: string[]) => `<label class="area">${t}<textarea name="${k}" rows="${Math.max(2, v.length)}">${esc(v.join("\n"))}</textarea></label>`;
+  const box = (k: string, v: string, t: string, on: boolean) => `<label><input type="checkbox" name="${k}" value="${v}"${on ? " checked" : ""}>${esc(t)}</label>`;
+  const count = Object.values(draft.items).filter((t) => t.node === n.id).length;
+  return `<section class="card point" id="p-${n.id}"><h3>${esc(n.name)} <small>${count} 道题</small></h3>
+${area("inc", "包含：学生要会什么（一行一条）", n.includes)}${area("exc", "不包含：容易混进来、但算别的知识点的（一行一条）", n.excludes)}${area("exa", "典型题例（自己编的例子，不要抄学生的作答）", n.examples)}
+<div class="checks"><b>要求到哪一步</b>${Object.entries(LEVEL_NAME).map(([v, t]) => box("lv", v, t, n.levels.includes(v))).join("")}</div>
+<details><summary>要先会哪些知识点 <small class="pre"></small></summary><div class="checks">${draft.nodes.filter((m) => m.id !== n.id).map((m) => box("pre", m.id, m.name, n.prerequisites.includes(m.id))).join("")}</div></details>
+<fieldset><legend>这个知识点</legend>${[["ok", "说明没问题"], ["drop", "不要这个知识点"]].map(([v, t]) => `<label><input type="radio" name="pv-${n.id}" value="${v}">${t}</label>`).join("")}<button type="button" class="clear">清除</button>
+<label class="note">意见<textarea rows="1" name="pn" placeholder="例如：名称要改成什么"></textarea></label></fieldset></section>`;
+}
+
+export function buildSheet(pack: ContentPack, file: StemEditFile, legacy: SheetLegacy, drafts: readonly SheetDraft[] = []): string {
   const byId = new Map(pack.items.map((i) => [i.id, i]));
+  const draftOf = new Map(drafts.map((d) => [d.chapter, d]));
+  const tagged = new Map(drafts.flatMap((d) => Object.keys(d.items).map((id) => [id, d] as const)));
+  for (const [id, d] of tagged) if (!byId.has(id) || !d.nodes.some((n) => n.id === d.items[id]!.node)) throw new Error(`知识点草稿里的 ${id} 对不上题目或知识点`);
   const nodeName = new Map(legacy.chapters.flatMap((c) => c.nodes.map((n) => [n.id, n.name] as const)));
   const placed = legacy.chapters.flatMap((c) => c.questionIds);
   if (new Set(placed).size !== placed.length || placed.length !== byId.size || placed.some((id) => !byId.has(id))) throw new Error("章节里的题目与内容包对不上");
   const count = new Map<string, number>();
-  for (const i of pack.items) for (const n of i.mainNodes) count.set(n, (count.get(n) ?? 0) + 1);
+  for (const i of pack.items) for (const n of tagged.has(i.id) ? [tagged.get(i.id)!.items[i.id]!.node] : i.mainNodes) count.set(n, (count.get(n) ?? 0) + 1);
 
   const semesters = [...new Set(legacy.chapters.map((c) => c.semester))];
   const picker = semesters.filter((s) => legacy.chapters.some((c) => c.semester === s && c.nodes.length > 0)).map((s) => `<section><h3>${esc(s)}</h3>${legacy.chapters.filter((c) => c.semester === s).map((c) => {
-    const usable = c.nodes.filter((n) => count.has(n.id));
+    const draft = draftOf.get(c.id);
+    const nodes = draft?.nodes ?? c.nodes;
+    const usable = nodes.filter((n) => count.has(n.id));
     return `<details data-pick="${c.id}"><summary><span>${esc(c.name)}</span> <small>${usable.length} 个知识点有题，共 ${c.questionIds.length} 道 <b class="picked"></b></small></summary>
 <label class="all"><input type="checkbox" class="pick-all">整章都选</label>
 <div class="picks">${usable.map((n) => `<label><input type="checkbox" name="node" value="${n.id}"><span>${teacherHtml(n.name)} <small>${count.get(n.id)} 道</small></span></label>`).join("")}</div>
-${usable.length < c.nodes.length ? `<p><small>另有 ${c.nodes.length - usable.length} 个知识点没有题，不能选。</small></p>` : ""}</details>`;
+${usable.length < nodes.length ? `<p><small>另有 ${nodes.length - usable.length} 个知识点没有题，不能选。</small></p>` : ""}</details>`;
   }).join("")}</section>`).join("");
 
   // 每章里改写过的排最前，其余按知识点；同一知识点里保持旧题库的先后（压轴专项是一步接一步的）
@@ -164,11 +196,12 @@ ${usable.length < c.nodes.length ? `<p><small>另有 ${c.nodes.length - usable.l
     const order = new Map(c.nodes.map((n, i) => [n.id, i]));
     const rank = (it: PackItem) => (isEdited(it.id, file) ? 0 : 1e6) + (order.get(it.mainNodes[0]!) ?? 1e5);
     const list = c.questionIds.map((id) => byId.get(id)!).sort((a, b) => rank(a) - rank(b));
-    return `<section class="chapter" data-chapter="${c.id}"><h2>${esc(c.name)} <small>${esc(c.label)}</small></h2>${list.map((i) => itemHtml(i, c.id, legacy, nodeName, file)).join("")}</section>`;
+    return `<section class="chapter" data-chapter="${c.id}"><h2>${esc(c.name)} <small>${esc(c.label)}</small></h2>${list.map((i) => itemHtml(i, c.id, legacy, nodeName, file, tagged.get(i.id))).join("")}</section>`;
   }).join("");
   const chapters = semesters.map((s) => `<optgroup label="${esc(s)}">${legacy.chapters.filter((c) => c.semester === s).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</optgroup>`).join("");
   const fill: Record<string, string> = {
     VERSION: esc(pack.pack_version), TOTAL: String(pack.items.length), EDITED: String(pack.items.filter((i) => isEdited(i.id, file)).length),
+    POINTS: drafts.map((d) => `<h3>${esc(legacy.chapters.find((c) => c.id === d.chapter)!.name)}</h3>${d.nodes.map((n) => pointHtml(n, d)).join("")}`).join(""),
     PICKER: picker, CHAPTERS: chapters, ITEMS: items,
   };
   return readFileSync(new URL("./page.html", import.meta.url), "utf8").replace(/\{\{([A-Z]+)\}\}/g, (_, k: string) => {

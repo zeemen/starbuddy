@@ -156,3 +156,19 @@ node src/chinese/main.ts map --domain samples/chinese/reading.yaml --domain samp
   `snapshot.json`（`kge-chinese-snapshot/1`，覆盖报表 `tools/kge-coverage --subject wenli` 的输入）。同一输入逐字节相同。发布走已有路径，本工具不发布。
 
 `make kge-chinese-import`（单测 + 一次性库上的 `tests/chinese/chinese-db.sh`）、`make kge-chinese-mutation`，两者都并入 `check`。
+
+## 老师核题结果 → 地图草稿（specs/math-content-opening）
+
+`drafts/aya-fun.json` 是起草的 19 个知识点说明和 35 道题的归类，**没有经过老师核对**。它先填进数学核题表
+（`adapters/aya` 的 `npm run build:review-sheet`），老师改过、确认后导出一个 JSON，再由这里生成可导入的文件：
+
+```bash
+node --no-warnings src/teacher/main.ts --result <老师导出的文件.json> --out <输出目录>
+```
+
+输出 `import.sql`（地图草稿）、`tags.sql`（题目标签）、`bind-content.sql`（内容版本用哪张地图）、`summary.md`（收了什么、没收什么、老师的意见）。
+执行顺序：登记题目 → `import.sql` → `tags.sql` → 审核台发布地图（1 人提交、另外 2 人批准）→ `bind-content.sql` → 审核台发布内容版本。
+
+- 只收老师选了“说明没问题”的知识点和“可以用”的题；对不上的整份拒绝并逐条说明，不生成一半。
+- 标签写成“已批准”，但只在草稿地图上：两位老师批准整张地图之前，知识服务看不到（`tests/teacher-db.sh` 核对）。
+- 老师导出的文件和生成的目录不进仓库。
