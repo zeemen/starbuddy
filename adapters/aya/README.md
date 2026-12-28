@@ -117,6 +117,7 @@ npm run register:sql > aya-register.sql  # 生成登记 SQL；目标库由执行
     重建后用 `... verify --pack <重建后的内容包>` 逐题核对不比平台宽。导出只比平台更严：内容版本未发布不导出；
     来源未核或没有执行记录的 pending_review 不写（重建后回到 source_unverified）；admitted、rejected 缺执行记录或依据时整份拒绝；
     同一道题有两条执行时间相同的执行记录时分不出先后，也整份拒绝。导出与核对都只连本机数据库（连接串全部主机与连上的服务端地址都核对）。
+    测试环境的库不直接连：由人取快照文件，加 `--snapshot`、`--target-label` 离线导出（`deploy/runbooks/math-content-release.md`）。
   - **发布门禁：重建内容包后未跑 verify 不得发布。** 每次用平台导出的决定文件重建内容包（`npm run rebuild:pack -- --decisions …`）之后，
     必须对重建后的内容包跑 `python -m review_console.admission_export verify --pack <重建后的内容包>` 且退出码为 0，才能提交、合入或部署
     这份内容包；退出码 1（有比平台宽的题）或 2（输入不对、连不上本机库、角色不对）都不得发布。平台内容版本不是已发布（草稿、已撤下）时，

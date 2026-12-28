@@ -12,7 +12,7 @@ import { applyStemOverlay, DEFAULT_PACK_PATH, loadPackFrom, type PackItem } from
 import { contractPath, loadContract } from "../src/contract.ts";
 import { FILL_MAX_LENGTH } from "../src/methods/present.ts";
 import { ALT_RE, IMAGE_REF_RE, LATEX_RE, TEXT_RE } from "../src/rich-text.ts";
-import { barePack, contextV1, contextV11, contract, keysOf, leaves, makeAdapter, presentContext, realPack, STUDENT, syntheticPack, taxonomy, type Json } from "./helpers.ts";
+import { barePack, contextV1, contextV11, contract, keysOf, leaves, makeAdapter, presentContext, realPack, STUDENT, syntheticPack, taxonomy, unadmittedPack, type Json } from "./helpers.ts";
 
 const adapter = makeAdapter();
 const CV = { ...realPack.pack.curriculum };
@@ -48,9 +48,9 @@ function assertNoLeak(resp: Json, item: PackItem) {
 }
 
 // ---------- 真实内容包：全部带题面；去掉题面后全部 withheld ----------
-for (const [name, content] of [["带题面", realPack], ["去掉题面", barePack]] as const) test(`真实内容包的全部 721 道题（${name}）：合契约，来源如实标 unverified，不泄露答案、陷阱、提示`, () => {
+for (const [name, content] of [["带题面", unadmittedPack], ["去掉题面", barePack]] as const) test(`真实内容包的全部 721 道题（${name}）：合契约，来源如实标 unverified，不泄露答案、陷阱、提示`, () => {
   const served = makeAdapter(content);
-  const full = content === realPack;
+  const full = content === unadmittedPack;
   for (const item of content.pack.items) {
     const r = call(served, body(item.id));
     assert.equal(r.status, 200, `${item.id} ${JSON.stringify(r.body).slice(0, 200)}`);
@@ -60,11 +60,11 @@ for (const [name, content] of [["带题面", realPack], ["去掉题面", barePac
     assert.equal(res.item_ref, `aya:${item.id}`);
     assert.equal(res.content_state, full ? "complete" : "withheld");
     assert.equal(res.license_state, "unverified");
-    assert.equal(res.item_version, `${realPack.pack.pack_name}@${realPack.pack.pack_version}`);
+    assert.equal(res.item_version, `${content.pack.pack_name}@${content.pack.pack_version}`);
     assert.deepEqual(res.stem, item.stem);
     assert.deepEqual(b.evidence_ids, []);
     assert.ok(!("evidence" in b));
-    assert.equal(b.semantics, "practice"); // 全部未准入
+    assert.equal(b.semantics, "practice"); // 没有准入
     assert.equal(b.human_review_required, false);
     if (item.format === "fill") {
       assert.equal(res.item_type, "fill_blank");

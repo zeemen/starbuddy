@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PackItem } from "../src/content.ts";
 import { VARIANT_ALGORITHM } from "../src/methods/variation.ts";
-import { contextV1, contractV1, makeAdapterV1, realPack, syntheticPack, type Json } from "./helpers.ts";
+import { contextV1, contractV1, makeAdapterV1, realPack, syntheticPack, unadmittedPack, type Json } from "./helpers.ts";
 
 const trapOf = (root: string) => realPack.pack.traps.find((t) => t.rootCause === root)!.code;
 const YUNSUAN = trapOf("运算错误"); // → yunsuan_cuowu
@@ -117,8 +117,8 @@ test("三种 empty_reason：节点不在内容包 → skill_node_unknown；匹�
   }
 });
 
-test("真实内容包：721 道全部未准入，按原题或节点选一律返回 no_admitted_candidate", () => {
-  const real = makeAdapterV1();
+test("真实题目在没有准入时：按原题或节点选一律返回 no_admitted_candidate", () => {
+  const real = makeAdapterV1(unadmittedPack);
   const items = realPack.pack.items.filter((_, i) => i % 9 === 0);
   assert.ok(items.length >= 80);
   for (const it of items) {

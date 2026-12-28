@@ -1,12 +1,12 @@
 // 试用环境的内容（specs/trial-real-items）：诊断出真题，再练、复测仍出自编题。
 //   npm run build:trial-pack            写 deploy/compose/trial-content/ 下的 aya-pack.trial.json 与 diagnosis.trial.json
-// 输入：正式内容包（真题原样照搬，来源仍是“未核实”、未准入）、自编题库 aya-pack.synthetic.json、对应表 real-items.json。
+// 输入：正式内容包（真题照搬、去掉正式准入，来源一律标“未核实”）、自编题库 aya-pack.synthetic.json、对应表 real-items.json。
 // 自编题里有 28 道借用了真题的题号，这里换成 SYNP- 开头，同一题号不再对应两份内容。
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_PACK_PATH, type ContentPack, type PackItem } from "../src/content.ts";
 import { hintTexts } from "../src/pack/hint-scan.ts";
-import { serializePack } from "../src/pack/admission.ts";
+import { applyAdmissionDecisions, serializePack } from "../src/pack/admission.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
 export const TRIAL_DIR = new URL("deploy/compose/trial-content/", ROOT);
@@ -17,7 +17,8 @@ export interface RealItems { targets: Record<string, string[]>; nodes: Record<st
 export const trialId = (id: string) => id.replace(/^Q-/, "SYNP-");
 
 export function buildTrial(): { pack: string; diagnosis: string } {
-  const real: ContentPack = read(DEFAULT_PACK_PATH);
+  // 试用环境的库里没有真题的签字，去掉正式内容包里的准入，免得把正式依据带进试用环境
+  const real = applyAdmissionDecisions(read(DEFAULT_PACK_PATH) as ContentPack, null);
   const own: ContentPack = read(new URL("aya-pack.synthetic.json", TRIAL_DIR));
   const map: RealItems = read(new URL("real-items.json", TRIAL_DIR));
   const fixture = read(FIXTURE);

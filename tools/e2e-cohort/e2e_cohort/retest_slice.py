@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -126,9 +127,19 @@ def missing_prerequisites() -> str | None:
 
 
 # ---------------- 合成内容包副本 ----------------
-def synthetic_pack(base: dict) -> dict:
-    """真实内容包原样 + ITEMS 里的合成题（不改输入）；做法同 tools/loadtest/loadtest/writepath.py 的 synthetic_pack。"""
+def without_admission(base: dict) -> dict:
+    """内容包的副本，去掉全部真实准入决定（不改输入）：合成题不与真实准入依据混在一份内容包里。与阿鸦 applyAdmissionDecisions(pack, null) 同口径。"""
     pack = json.loads(json.dumps(base))
+    for it in pack["items"]:
+        it.pop("admission_review", None)
+        it.update(admission="source_unverified", source={"source_ref": None, "source_type": "unknown", "license_status": "unverified"})
+    pack.update(admission_decisions=None, pack_version=re.sub(r"\.d[0-9a-f]{8}$", "", pack["pack_version"]))
+    return pack
+
+
+def synthetic_pack(base: dict) -> dict:
+    """真实内容包（去掉真实准入）+ ITEMS 里的合成题（不改输入）；做法同 tools/loadtest/loadtest/writepath.py 的 synthetic_pack。"""
+    pack = without_admission(base)
     have = {it["id"]: it for it in pack["items"]}
     anchor = {area: have[ref]["mainNodes"][0] for area, ref in ANCHOR.items()}
     for n, (item_id, area, _stem, answer) in enumerate(ITEMS, 1):
@@ -140,9 +151,6 @@ def synthetic_pack(base: dict) -> dict:
             "admission_review": {"review_level": "Q2", "review_ids": [sid("retest-slice", "review", item_id)]},
             "usage": "L", "estMinutes": 1, "hintPath": ["（合成提示）先读题，再写出结果。"],
         })
-    if pack.get("admission_decisions") is not None:
-        # 真实内容包已有准入决定文件时不能把合成题混进它的摘要（会把占位冒充成真实依据）：不支持，失败
-        raise ValueError("真实内容包已有准入决定记录：合成副本不与真实准入依据混用")
     # 合成占位（全零 sha256、合成导出编号）：不是真实准入依据；条数与副本里带审核依据的题数一致（阿鸦 indexPack 的口径）
     pack["admission_decisions"] = {"format": "aya-admission-decisions/1", "export_ref": PLACEHOLDER_EXPORT,
                                    "exported_at": "2026-12-20T00:00:00Z", "digest": PLACEHOLDER_DIGEST,

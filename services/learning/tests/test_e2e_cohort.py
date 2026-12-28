@@ -595,7 +595,7 @@ def test_retest_via_admitted_slice_detects_counterexamples():
 
 
 def test_retest_slice_pack_and_students_are_synthetic():
-    """合成内容包副本：真实内容包原样 + 8 道 SYN-RT-* 题（admitted、来源 self_authored、授权 cleared、Q2），准入决定记录是全零占位；
+    """合成内容包副本：真实内容包（去掉真实准入）+ 8 道 SYN-RT-* 题（admitted、来源 self_authored、授权 cleared、Q2），准入决定记录是全零占位；
     不改真实内容包、不升真实题；切片学生的作答答案与对错按用例给出（R02 复测答错）"""
     from e2e_cohort import retest_slice as R
 
@@ -605,7 +605,8 @@ def test_retest_slice_pack_and_students_are_synthetic():
     assert json.dumps(base, sort_keys=True) == before, "不改输入"
     added = [it for it in pack["items"] if it["id"].startswith("SYN-RT-")]
     assert [it["id"] for it in added] == list(R.ITEM_IDS) and len(pack["items"]) == len(base["items"]) + 8
-    assert {it["id"]: it for it in pack["items"] if not it["id"].startswith("SYN-RT-")} == {it["id"]: it for it in base["items"]}
+    assert {it["id"]: it for it in pack["items"] if not it["id"].startswith("SYN-RT-")} == \
+        {it["id"]: it for it in R.without_admission(base)["items"]}
     for it in added:
         assert it["admission"] == "admitted" and it["admission_review"]["review_level"] == "Q2"
         assert it["source"]["source_type"] == "self_authored" and it["source"]["license_status"] == "cleared"

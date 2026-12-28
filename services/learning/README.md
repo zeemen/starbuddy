@@ -227,7 +227,9 @@ staff 对应表（`kge-pages-staff-map/1`，审核台配置，由人维护，不
   `aya-admission-decisions/1`（规则与格式见模块说明与 adapters/aya/README.md“内容包格式 3”）；`… verify --pack <重建后的内容包>` 逐题核对不比平台宽。
 - **发布门禁：重建内容包后未跑 verify 不得发布**（verify 退出码 0 才能提交、合入或部署重建后的内容包）。平台内容版本不是已发布时，
   内容包里 pending_review、admitted 的题一律不合格（`reason = version_not_published`）。
-- 与 `expire-affairs` 同样只连本机数据库（`local_only` + `check_server_local`），只用审核台读身份（只继承 `starbuddy_kge`）。
+- **测试环境**：由人在跳板上用 psql 执行 `review_console/admission_snapshot.sql` 取快照，再加 `--snapshot <文件> --target-label staging` 离线导出与核对，
+  不连库、不读连接串；标签不符或超过 24 小时即拒（退出码 2）。步骤见 `deploy/runbooks/math-content-release.md`。
+- 不给快照时，与 `expire-affairs` 同样只连本机数据库（`local_only` + `check_server_local`），只用审核台读身份（只继承 `starbuddy_kge`）。
 - 读库之前先校验：内容包格式、六段标识、题号与准入枚举，输出路径（已存在且没加 `--replace` 即拒，`--replace` 时决定文件与报告各自原子替换，失败不留临时文件）。
 - 退出码：0 成功；1 平台数据不能安全导出或 verify 不合格；2 输入不对、不是本机库、角色不对或库拒绝（只给简短说明，不打堆栈）。
 - 合成走查：`make release-walkthrough [RELEASE_WALK_OUT=<新目录或空目录>]`（已纳入 `make check`）。

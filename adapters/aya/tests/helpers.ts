@@ -11,8 +11,10 @@ import { loadTaxonomy } from "../src/taxonomy.ts";
 export const contract = loadContract({ defaultVersion: "0.9.0" });
 export const taxonomy = loadTaxonomy();
 export const realPack = loadPack();
+/** 真实内容包去掉全部准入决定：测“未准入”行为用它，老师签准入、内容包重建后照样成立（specs/math-content-opening 第九节） */
+export const unadmittedPack = indexPack(applyAdmissionDecisions(realPack.pack, null));
 /** 去掉全部题面的真实内容包：测“这道题没有题面”的情形（真实内容包 0.4.0 起 721 道题都带题面） */
-export const barePack = indexPack({ ...realPack.pack, items: realPack.pack.items.map(({ stem: _s, option_content: _o, ...rest }): PackItem => rest) });
+export const barePack = indexPack({ ...unadmittedPack.pack, items: unadmittedPack.pack.items.map(({ stem: _s, option_content: _o, ...rest }): PackItem => rest) });
 
 export const STUDENT = "c1000000-0000-4000-8000-0000000000c1";
 export const RUBRIC = "aya-symbolic-ts@0.1.0";

@@ -162,10 +162,20 @@ def load_fixture(path: Path = PRACTICE_FIXTURE) -> dict[str, dict]:
 
 
 # ---------------- 合成内容包 ----------------
-def synthetic_pack(base: Mapping, fixture: Mapping[str, Mapping]) -> dict:
-    """真实内容包原样 + ITEMS 里的合成题（不改输入）。题面不进内容包（再练题面来自学习服务的合成夹具）；
-    标准答案：填空 "1"，选择题取第一个选项；主测节点取真实内容包第一道题的主测节点（判分与选题只看同节点）。"""
+def without_admission(base: Mapping) -> dict:
+    """内容包的副本，去掉全部真实准入决定（不改输入）：合成题不与真实准入依据混在一份内容包里。与阿鸦 applyAdmissionDecisions(pack, null) 同口径。"""
     pack = json.loads(json.dumps(base))
+    for it in pack["items"]:
+        it.pop("admission_review", None)
+        it.update(admission="source_unverified", source={"source_ref": None, "source_type": "unknown", "license_status": "unverified"})
+    pack.update(admission_decisions=None, pack_version=re.sub(r"\.d[0-9a-f]{8}$", "", pack["pack_version"]))
+    return pack
+
+
+def synthetic_pack(base: Mapping, fixture: Mapping[str, Mapping]) -> dict:
+    """真实内容包（去掉真实准入）+ ITEMS 里的合成题（不改输入）。题面不进内容包（再练题面来自学习服务的合成夹具）；
+    标准答案：填空 "1"，选择题取第一个选项；主测节点取真实内容包第一道题的主测节点（判分与选题只看同节点）。"""
+    pack = without_admission(base)
     skill = pack["items"][0]["mainNodes"][0]
     have = {it["id"] for it in pack["items"]}
     added = 0
@@ -188,9 +198,6 @@ def synthetic_pack(base: Mapping, fixture: Mapping[str, Mapping]) -> dict:
             it["answer"] = [f["options"][0]["key"]]
         pack["items"].append(it)
         added += 1
-    if pack.get("admission_decisions") is not None:
-        # 真实内容包已有准入决定文件时不能把合成题混进它的摘要（会把占位冒充成真实依据）：这一步不支持，失败
-        raise ValueError("真实内容包已有准入决定记录：合成副本不与真实准入依据混用")
     # 合成占位摘要（全零 sha256、合成导出编号）：不是真实准入依据；条数与副本里带审核依据的题数一致（阿鸦 indexPack 的口径）
     pack["admission_decisions"] = {"format": "aya-admission-decisions/1", "export_ref": PLACEHOLDER_EXPORT,
                                    "exported_at": "2026-10-18T00:00:00Z", "digest": PLACEHOLDER_DIGEST,

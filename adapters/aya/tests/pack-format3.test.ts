@@ -3,7 +3,7 @@
 // 适配器只对已准入题给 formal 与满置信度。全部合成数据：来源编号、审核记录编号、导出批次都是合成的。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,11 +16,12 @@ import {
   serializePack,
   type AdmissionDecisionFile,
 } from "../src/pack/admission.ts";
-import { contextV1, gradeBody, makeAdapter, makeAdapterV1, realPack, synReviewId, syntheticDecisionFile, type Json } from "./helpers.ts";
+import { contextV1, gradeBody, makeAdapter, makeAdapterV1, realPack, synReviewId, syntheticDecisionFile, unadmittedPack, type Json } from "./helpers.ts";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const PACK_PATH = join(HERE, "content/pack.json");
-const base = realPack.pack;
+const DECISIONS_PATH = join(HERE, "content/admission-decisions.json");
+const base = unadmittedPack.pack;
 const ids = new Set(base.items.map((i) => i.id));
 const parse = (raw: unknown) => parseAdmissionDecisions(raw, base.curriculum, ids);
 
@@ -32,7 +33,16 @@ const THREE = [CHOICE, A2!, A3!].map((i) => ({ id: i.id, reviewStatus: "Q2" as c
 const threeDecisions = () =>
   syntheticDecisionFile(THREE, [{}, { admission: "pending_review", review_level: "Q1" }, { admission: "rejected", license_status: "denied", review_level: null }]);
 
-test("真实内容包：格式 3，721 道题全部来源待核（source_unverified、来源未登记），没有套用任何决定，C9 严格且无标记", () => {
+test("已提交的内容包：正好等于按已提交的准入决定文件重建的结果；没有决定文件就一道也没有准入", () => {
+  const committed = readFileSync(PACK_PATH, "utf8");
+  const pack = JSON.parse(committed) as ContentPack;
+  const file = existsSync(DECISIONS_PATH) ? parse(JSON.parse(readFileSync(DECISIONS_PATH, "utf8"))) : null;
+  assert.equal(serializePack(applyAdmissionDecisions(pack, file)), committed);
+  assert.equal(realPack.pack.admission_decisions?.digest ?? null, file ? decisionsDigest(file) : null);
+});
+
+test("去掉准入决定的内容包：格式 3，721 道题全部来源待核（source_unverified、来源未登记），C9 严格且无标记", () => {
+  assert.equal(base.items.length, 721);
   assert.equal(base.format, "aya-content-pack/3");
   assert.equal(base.admission_decisions, null);
   assert.equal(base.pack_version, `0.4.0-${base.legacy_commit.slice(0, 7)}`);
@@ -136,7 +146,7 @@ test("重建先重置：新的决定文件里没有的题回到默认，旧决�
   assert.equal(serializePack(applyAdmissionDecisions(second, null)), serializePack(base));
 });
 
-test("确定性：同样的输入两次构建逐字节相同；构造顺序不同也相同；已提交的内容包按空决定重建逐字节不变", () => {
+test("确定性：同样的输入两次构建逐字节相同；构造顺序不同也相同", () => {
   const f = threeDecisions();
   const a = serializePack(applyAdmissionDecisions(base, parse(f)));
   const b = serializePack(applyAdmissionDecisions(structuredClone(base), parse(structuredClone(f))));
@@ -145,8 +155,6 @@ test("确定性：同样的输入两次构建逐字节相同；构造顺序不�
   const reversedKeys = (v: unknown): unknown =>
     Array.isArray(v) ? v.map(reversedKeys) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, reversedKeys(x)])) : v;
   assert.equal(serializePack(reversedKeys(applyAdmissionDecisions(base, parse(f))) as ContentPack), a);
-  const committed = readFileSync(PACK_PATH, "utf8");
-  assert.equal(serializePack(applyAdmissionDecisions(JSON.parse(committed) as ContentPack, null)), committed);
 });
 
 test("加载时的自洽检查：准入与来源、依据与决定记录、C9 记录不一致时拒绝加载", () => {
@@ -208,7 +216,7 @@ const guardOk =
   spawnSync(PY, ["-c", "import personas.guard"], { cwd: join(HERE, "../.."), env: { ...process.env, PYTHONPATH: join(HERE, "../../packages") } }).status === 0;
 const cliSkip = !guardOk && process.env.CONTRACT_STRICT !== "1" ? "没有可用的 Python 或 packages/personas（C9 依赖）" : false;
 
-test("命令行 rebuild：同一决定文件两次重建逐字节相同；--no-decisions 重建出已提交的内容包；决定不合格时不写文件", { skip: cliSkip }, () => {
+test("命令行 rebuild：同一决定文件两次重建逐字节相同；--no-decisions 重建出没有准入的内容包；决定不合格时不写文件", { skip: cliSkip }, () => {
   const dir = mkdtempSync(join(tmpdir(), "aya-rebuild."));
   try {
     const dec = join(dir, "decisions.json");
@@ -229,7 +237,7 @@ test("命令行 rebuild：同一决定文件两次重建逐字节相同；--no-d
     assert.deepEqual(report.hits, []);
     const r3 = run("--no-decisions", "--pack", join(dir, "a.json"), "--out", join(dir, "c.json"));
     assert.equal(r3.status, 0, r3.stderr);
-    assert.equal(readFileSync(join(dir, "c.json"), "utf8"), readFileSync(PACK_PATH, "utf8"));
+    assert.equal(readFileSync(join(dir, "c.json"), "utf8"), serializePack(base));
     const bad = threeDecisions() as AdmissionDecisionFile;
     bad.decisions[0]!.license_status = "unverified";
     writeFileSync(dec, JSON.stringify(bad));
