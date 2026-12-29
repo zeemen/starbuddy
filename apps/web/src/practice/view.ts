@@ -106,6 +106,16 @@ export function followingEntry(entries: readonly EntryView[], entry: string): st
   return open[0]?.entry_id ?? null;
 }
 
+/** 考试安排的学科（产品命名空间）→ 再练的学科码；没有再练的学科不在表里（specs/exam-scope-practice） */
+export const EXAM_PRACTICE_SUBJECT: Readonly<Record<string, 'math' | 'politics' | undefined>> = { aya: 'math', zhixing: 'politics' };
+
+/** 考试范围里的再练条目：知识点编号在范围里、现在能练的在前，下一轮还没开始或等复核的在后；做完的、没有题的不列 */
+export function entriesInScope(entries: readonly EntryView[], nodeIds: readonly string[]): EntryView[] {
+  const scope = new Set(nodeIds);
+  const inScope = entries.filter((e) => e.node_id !== null && scope.has(e.node_id));
+  return [...inScope.filter((e) => e.status === 'due'), ...inScope.filter((e) => e.status === 'waiting')];
+}
+
 export type NextView = { kind: 'ready'; ready: ReadyView } | { kind: 'empty' };
 
 /**

@@ -71,6 +71,10 @@ const MOBILE_DEVICES = [
 // PWA 停用开关（安全审查 1，e2e/pwa-off.spec.ts）：第七个前端打开 STARBUDDY_PWA_KILL_SWITCH=1，连开关全关那一套的 BFF，只跑 pwa-off.spec.ts
 const pwaOffPort = Number(process.env['WEB_PWA_OFF_PORT'] ?? 3106);
 const PWA_OFF_SPECS = /(^|\/)pwa-off\.spec\.ts$/;
+// 考试页上的再练条目（specs/exam-scope-practice，e2e/exam-practice.spec.ts）：第八个前端同时打开考试与错题再练，连第五套 BFF（它另开 reconcile）；
+// 登录仍走第五个前端（同一套 BFF 只认它的来源），cookie 不分端口。单独一个前端，免得再练页面多出考试入口、改了它的视觉基线
+const examPracticePort = Number(process.env['WEB_EXAM_PRACTICE_PORT'] ?? 3107);
+const EXAM_PRACTICE_SPECS = /(^|\/)exam-practice\.spec\.ts$/;
 const extraBrowsers = (process.env['STARBUDDY_E2E_BROWSERS'] ?? '').split(',').map((s) => s.trim())
   .filter((b): b is 'webkit' | 'firefox' => b === 'webkit' || b === 'firefox');
 /** 端到端用的合成签名密钥（见下方 serverEnv 的说明；e2e/behavior-events.spec.ts 用它构造 cookie） */
@@ -133,12 +137,13 @@ export default defineConfig({
   },
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.001, animations: 'disabled' } },
   projects: [
-    { name: 'trust-off', testIgnore: [/trust-on\.spec\.ts$/, STARMAP_SPECS, REPORT_SPECS, PRACTICE_SPECS, FAMILY_SPECS, REVIEW_KGE06_SPECS, REVIEW_INTERNAL_TEST_SPECS, MOBILE_ONLY_SPECS, PWA_OFF_SPECS] },
+    { name: 'trust-off', testIgnore: [/trust-on\.spec\.ts$/, STARMAP_SPECS, REPORT_SPECS, PRACTICE_SPECS, FAMILY_SPECS, REVIEW_KGE06_SPECS, REVIEW_INTERNAL_TEST_SPECS, MOBILE_ONLY_SPECS, PWA_OFF_SPECS, EXAM_PRACTICE_SPECS] },
     { name: 'pwa-off', testMatch: PWA_OFF_SPECS, use: { baseURL: `http://127.0.0.1:${pwaOffPort}` } },
     { name: 'trust-on', testMatch: /trust-on\.spec\.ts$/, use: { baseURL: `http://127.0.0.1:${trustPort}` } },
     { name: 'starmap-on', testMatch: STARMAP_SPECS, use: { baseURL: `http://127.0.0.1:${starmapPort}` } },
     { name: 'report-on', testMatch: [REPORT_SPECS, REVIEW_INTERNAL_TEST_SPECS], use: { baseURL: `http://127.0.0.1:${reportPort}` } },
     { name: 'practice-on', testMatch: [PRACTICE_SPECS, REVIEW_KGE06_SPECS], use: { baseURL: `http://127.0.0.1:${practicePort}` } },
+    { name: 'exam-practice-on', testMatch: EXAM_PRACTICE_SPECS, use: { baseURL: `http://127.0.0.1:${practicePort}` } },
     { name: 'family-on', testMatch: FAMILY_SPECS, use: { baseURL: `http://127.0.0.1:${familyPort}` } },
     ...MOBILE_DEVICES.map((d) => ({ name: d.name, testMatch: MOBILE_SPECS, use: { ...d.use, baseURL: `http://127.0.0.1:${port}` } })),
     ...extraBrowsers.map((b) => ({
@@ -229,6 +234,18 @@ export default defineConfig({
         ...serverEnv,
         STARBUDDY_BFF_URL: process.env['STARBUDDY_BFF_URL'] ?? 'http://127.0.0.1:8787',
         STARBUDDY_PWA_KILL_SWITCH: '1',
+      },
+    },
+    {
+      command: `npx --no-install next start -p ${examPracticePort} -H 127.0.0.1`,
+      url: `http://127.0.0.1:${examPracticePort}/dev/star-glyphs`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: {
+        ...serverEnv,
+        STARBUDDY_BFF_URL: process.env['STARBUDDY_PRACTICE_BFF_URL'] ?? 'http://127.0.0.1:8794',
+        STARBUDDY_PRACTICE: 'practice',
+        STARBUDDY_TRUST_UI: 'reconcile',
       },
     },
   ],
