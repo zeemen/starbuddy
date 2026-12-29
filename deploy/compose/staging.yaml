@@ -124,8 +124,6 @@ services:
     image: ${STARBUDDY_REGISTRY:?镜像仓库}/starbuddy-knowledge:${STARBUDDY_IMAGE_TAG:?镜像版本}
     networks:
       sbnet: {ipv4_address: 172.28.0.12}
-    volumes:
-      - ${STARBUDDY_PAGE_SNAPSHOT_DIR:?页面快照目录}:/run/snapshot:ro
     tmpfs: ["/tmp:size=64m,mode=1777"]
     environment:
       KNOWLEDGE_ENV: staging
@@ -133,7 +131,7 @@ services:
       KNOWLEDGE_PORT: "8790"
       KNOWLEDGE_DATABASE_URL: ${KNOWLEDGE_DATABASE_URL:?由运行环境注入}
       KNOWLEDGE_TOKEN_LEARNING: ${KNOWLEDGE_TOKEN_LEARNING:?由运行环境注入}
-      KNOWLEDGE_PAGE_SNAPSHOT: /run/snapshot
+      # 不设 KNOWLEDGE_PAGE_SNAPSHOT，与 deploy/k8s/staging.yaml 一致（核对表 D8）
       KNOWLEDGE_READ_CACHE: "0"
       KNOWLEDGE_CACHE_DIR: /tmp/knowledge-cache
     healthcheck:

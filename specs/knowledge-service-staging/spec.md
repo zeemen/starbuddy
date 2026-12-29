@@ -48,7 +48,7 @@
 ### 1. 改仓库（Claude，另开 PR）
 - `deploy/k8s/staging.yaml`：去掉知识服务的 `KNOWLEDGE_PAGE_SNAPSHOT`、快照挂载和 `knowledge-snapshot` 盘。
   `deploy/compose/staging.yaml` 与 `deploy/scripts/deploy-check.sh` 同样去掉快照目录。
-- 加部署测试：快照变量和对应的挂载要么都有，要么都没有；清单里不再出现没人写入的快照盘。
+- 加部署测试：快照变量、快照挂载都不出现；以后放页面时连同真实内容一起加，并改这条测试。
 - 改手册与核对表：D3、D4、D8、3-13、4-1、4-8、4-10、4-12、4-16、4-20，以及手册 3.3、4.0、4.1、4.3、4.4、第 6 节第 8 项。
   不再删学习服务的两行配置；**知识服务排在学习服务前面部署**。
 - `docs/gates/real-household-checklist.md` 第 15a 条、`deploy/runbooks/math-content-release.md` 第 8 步跟着改。

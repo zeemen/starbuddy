@@ -45,15 +45,6 @@ reclaimPolicy: Retain
 volumeBindingMode: WaitForFirstConsumer
 allowVolumeExpansion: true
 ---
-# 知识服务的页面快照（只读挂载；快照由发布流程写入，不经知识服务）
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata: {name: knowledge-snapshot, namespace: starbuddy-staging}
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: starbuddy-essd-encrypted
-  resources: {requests: {storage: 20Gi}}
----
 # BFF 白名单 OTP 审计文件（可写卷，单实例；云盘最小 20Gi）
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -199,7 +190,6 @@ spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
       volumes:
-        - {name: snapshot, persistentVolumeClaim: {claimName: knowledge-snapshot, readOnly: true}}
         - {name: rds-ca, configMap: {name: starbuddy-rds-ca}}
         - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 64Mi}}
       containers:
@@ -215,11 +205,10 @@ spec:
             - {name: KNOWLEDGE_EXTRA_HOST, value: "10.96.100.12"}
             - {name: KNOWLEDGE_DATABASE_URL, valueFrom: {secretKeyRef: {name: starbuddy-knowledge, key: database-url}}}
             - {name: KNOWLEDGE_TOKEN_LEARNING, valueFrom: {secretKeyRef: {name: starbuddy-knowledge, key: learning-token}}}
-            - {name: KNOWLEDGE_PAGE_SNAPSHOT, value: /run/snapshot}
+            # 不设 KNOWLEDGE_PAGE_SNAPSHOT：首次部署先不放页面快照（核对表 D8）；只有 page.get 回 501，出题不受影响
             - {name: KNOWLEDGE_READ_CACHE, value: "0"}
             - {name: KNOWLEDGE_CACHE_DIR, value: /tmp/knowledge-cache}
           volumeMounts:
-            - {name: snapshot, mountPath: /run/snapshot, readOnly: true}
             - {name: rds-ca, mountPath: /run/rds-ca, readOnly: true}
             - {name: tmp, mountPath: /tmp}
           readinessProbe: {httpGet: {path: /readyz, port: 8790}, periodSeconds: 10, timeoutSeconds: 3}
