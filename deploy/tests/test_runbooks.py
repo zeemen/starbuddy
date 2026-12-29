@@ -10,7 +10,8 @@ from conftest import DEPLOY
 
 RB = DEPLOY / "runbooks"
 MIGRATE = (DEPLOY / "migrate" / "migrate.py").read_text(encoding="utf-8")
-DOCS = ["README.md", "rds-restore-and-migrate-rehearsal.md", "rollback.md", "weekly-restore-verify.md", "staging-first-deploy.md"]
+DOCS = ["README.md", "rds-restore-and-migrate-rehearsal.md", "rollback.md", "weekly-restore-verify.md", "staging-first-deploy.md",
+        "math-content-release.md"]
 
 
 def text(name: str) -> str:
@@ -670,3 +671,30 @@ def test_first_deploy_claim_template_step():
     lexicon = "docs/design/sie/sie_lexicon.py"
     assert lexicon in step and (ROOT / lexicon).is_file()
     assert "services/bff/config/shell.json" in step and (ROOT / "services" / "bff" / "config" / "shell.json").is_file()
+
+
+def test_math_content_release_commands_exist():
+    """数学开题手册：引用的脚本、参数、文件都真实存在；取快照与导出用同一个标签；上线前再核对一次"""
+    t = text("math-content-release.md")
+    root = DEPLOY.parent
+    for p in ("tools/kge-import/src/teacher/main.ts", "services/learning/review_console/admission_snapshot.sql", "adapters/aya/content/pack.json",
+              "docs/gates/real-household-checklist.md", "specs/math-content-opening/spec.md"):
+        assert p.split("/")[-1] in t and (root / p).is_file(), p
+    scripts = (root / "adapters/aya/package.json").read_text(encoding="utf-8")
+    for s in re.findall(r"npm run (?:-s )?([a-z:-]+)", t):
+        assert f'"{s}"' in scripts, s
+    cli = (root / "services/learning/review_console/admission_export.py").read_text(encoding="utf-8")
+    runs = [x for x in t.splitlines() if "review_console.admission_export" in x]
+    assert [re.search(r"admission_export (\w+)", x).group(1) for x in runs] == ["export", "verify"]
+    for x in runs:
+        assert "--snapshot <快照文件> --target-label staging" in x
+        assert all(f'"{f}"' in cli for f in re.findall(r"--[a-z-]+", x)), x
+    teacher = (root / "tools/kge-import/src/teacher/main.ts").read_text(encoding="utf-8")
+    for f in ("import.sql", "tags.sql", "bind-content.sql", "summary.md"):
+        assert f in t and f'"{f}"' in teacher, f
+    order = [t.index(x) for x in ("/aya-register.sql\npsql", "/import.sql\n", "/tags.sql\n", "## 3. 发布地图", "/bind-content.sql\n", "## 5. 签准入", "## 6. 取准入快照")]
+    assert order == sorted(order)
+    # psql 一律出错即停；取快照的命令加 -q -At，输出才是一份干净的 JSON
+    assert all("ON_ERROR_STOP=1" in x for x in t.splitlines() if x.startswith("psql") and " -f " in x)
+    assert "-X -q -At -v ON_ERROR_STOP=1 -f services/learning/review_console/admission_snapshot.sql" in t
+    assert "部署之前重新取一次快照" in t and "24 小时内有效" in t

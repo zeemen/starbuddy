@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import random
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -849,11 +850,20 @@ STEM_LATEX = "x^2-2x+1"
 FIXTURE_ITEMS = {i["item_id"]: i for i in load_fixture()["items"]}
 
 
+def unadmitted_pack() -> dict:
+    """真实内容包去掉准入决定：老师签过准入、内容包重建之后，“来源未核实”的用例照样成立（specs/math-content-opening 第九节）。"""
+    pack = json.loads((ROOT / "adapters/aya/content/pack.json").read_text(encoding="utf-8"))
+    for it in pack["items"]:
+        it.pop("admission_review", None)
+        it.update(admission="source_unverified", source={"source_ref": None, "source_type": "unknown", "license_status": "unverified"})
+    return {**pack, "admission_decisions": None}
+
+
 def write_stem_pack(path: Path) -> None:
     """合成题面的内容包副本。学习服务只展示版权已核（original、licensed、public）的题面（审查建议 5），所以这些题另标为
     自编、授权已核、待审（pending_review，带合成审核记录编号；admission_decisions 的条数与之一致，摘要是合成的）：
     阿鸦报 license_state = original。准入仍未到 admitted，判分照常是 practice。"""
-    pack = json.loads((ROOT / "adapters/aya/content/pack.json").read_text(encoding="utf-8"))
+    pack = unadmitted_pack()
     n = 0
     for it in pack["items"]:
         f = FIXTURE_ITEMS.get(it["id"])
@@ -871,17 +881,15 @@ def write_stem_pack(path: Path) -> None:
     path.write_text(json.dumps(pack, ensure_ascii=False), encoding="utf-8")
 
 
-@pytest.fixture(scope="module")
-def aya_stems(aya_v1, tmp_path_factory):
-    """带合成题面的阿鸦适配器进程（候选契约打开）。内容登记沿用 aya_adapter 夹具做过的那一次。"""
+@contextmanager
+def aya_process(pack: Path):
+    """用指定内容包起一个阿鸦适配器进程（候选契约打开）。内容登记沿用 aya_adapter 夹具做过的那一次。"""
     import os
     import socket
     import subprocess
     import time
 
     from test_e2e_aya import AYA
-    pack = tmp_path_factory.mktemp("aya-stems") / "pack.json"
-    write_stem_pack(pack)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -897,11 +905,31 @@ def aya_stems(aya_v1, tmp_path_factory):
             pass
         if time.time() > deadline:
             proc.kill()
-            pytest.fail("带合成题面的阿鸦适配器没有启动")
+            pytest.fail("阿鸦适配器没有启动")
         time.sleep(0.2)
-    yield f"http://127.0.0.1:{port}"
-    proc.terminate()
-    proc.wait(timeout=10)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+@pytest.fixture(scope="module")
+def aya_stems(aya_v1, tmp_path_factory):
+    """带合成题面的阿鸦适配器进程。"""
+    pack = tmp_path_factory.mktemp("aya-stems") / "pack.json"
+    write_stem_pack(pack)
+    with aya_process(pack) as url:
+        yield url
+
+
+@pytest.fixture(scope="module")
+def aya_unadmitted(aya_v1, tmp_path_factory):
+    """真实内容包、没有任何准入的阿鸦适配器进程。"""
+    pack = tmp_path_factory.mktemp("aya-unadmitted") / "pack.json"
+    pack.write_text(json.dumps(unadmitted_pack(), ensure_ascii=False), encoding="utf-8")
+    with aya_process(pack) as url:
+        yield url
 
 
 @pytest.fixture
@@ -1003,9 +1031,9 @@ async def test_current_view_in_a_fresh_process_fetches_outside_transactions(dapi
 
 
 @pytest.mark.parametrize("presenter", ["synthetic", "adapter"])
-async def test_real_pack_unverified_items_are_501_by_default(dapi_with, aya_v1, student, presenter):
+async def test_real_pack_unverified_items_are_501_by_default(dapi_with, aya_unadmitted, student, presenter):
     """适配器是真实内容包（题目来源未核实）而没有放行：没有题面，开始诊断回 501，平台不补写题面。"""
-    on = await dapi_with(aya_v1, present_item_source="adapter", diagnosis_presenter=presenter)
+    on = await dapi_with(aya_unadmitted, present_item_source="adapter", diagnosis_presenter=presenter)
     r = await start(on, student)
     assert r.status_code == 501 and r.json()["code"] == "PRESENTER_UNAVAILABLE", r.text
 

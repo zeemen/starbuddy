@@ -259,7 +259,7 @@ REPORT = {"six_segment": "x", "status": "published", "platform_items": 0, "decis
 def fake_export(monkeypatch):
     calls: list[str] = []
 
-    async def f(pack_path):
+    async def f(pack_path, *_a):
         calls.append(pack_path)
         return FILE, REPORT
     monkeypatch.setattr(ax, "_export", f)
@@ -462,6 +462,122 @@ def test_db_export_draft_refused_then_published(pg, adx, monkeypatch, capsys):
     rebuilt["items"][2]["admission"] = "admitted"
     (adx / "rebuilt.json").write_text(json.dumps(rebuilt), encoding="utf-8")
     assert ax.main(["verify", "--pack", str(adx / "rebuilt.json")]) == 1
+
+
+# ---------- 快照文件（specs/math-content-opening 第九节）：psql 取快照，离线导出与核对，不连库 ----------
+SNAP_SQL = ROOT / "services/learning/review_console/admission_snapshot.sql"
+
+
+@pytest.fixture
+def no_db(monkeypatch):
+    """离线模式不读连接串、不连库。"""
+    monkeypatch.delenv("REVIEW_CONSOLE_ENV", raising=False)
+    monkeypatch.delenv("REVIEW_CONSOLE_KGE_DATABASE_URL", raising=False)
+
+    async def never(*_a, **_k):
+        raise AssertionError("不应连库")
+    monkeypatch.setattr(ax, "_connect", never)
+
+
+def test_db_snapshot_matches_live_read(pg, adx, monkeypatch, capsys):
+    """同一个库：真的用 psql 执行 admission_snapshot.sql，离线导出的决定与直接读库逐条相同；verify 结论相同。跑在上一条测试之后。"""
+    _env(monkeypatch, pg, KGE_LOGIN)
+    live, off, pack = adx / "live.json", adx / "off.json", str(adx / "pack.json")
+    assert ax.main(["export", "--pack", pack, "--out", str(live)]) == 0
+    text = pg.psql(SNAP_SQL.read_text(encoding="utf-8"))
+    doc = json.loads(text)
+    assert doc["target_label"] is None and str(STAFF) not in text and "signer" not in text  # 这个库不归迁移执行器管，没有标签
+    snap_file = adx / "snap.json"
+    snap_file.write_text(text, encoding="utf-8")
+    use = ["--snapshot", str(snap_file), "--target-label", "staging"]
+    assert ax.main(["export", "--pack", pack, "--out", str(off), *use]) == 2  # 没有标签的库：拒绝
+    assert "没有标签" in capsys.readouterr().err and not off.exists()
+    pg.psql("CREATE SCHEMA deploy_meta; CREATE TABLE deploy_meta.target (only_row boolean PRIMARY KEY DEFAULT true, label text NOT NULL);"
+            "INSERT INTO deploy_meta.target (label) VALUES ('staging');")
+    try:
+        snap_file.write_text(pg.psql(SNAP_SQL.read_text(encoding="utf-8")), encoding="utf-8")
+    finally:
+        pg.psql("DROP SCHEMA deploy_meta CASCADE;")
+
+    async def never(*_a, **_k):
+        raise AssertionError("不应连库")
+    monkeypatch.setattr(ax, "_connect", never)
+    monkeypatch.delenv("REVIEW_CONSOLE_KGE_DATABASE_URL")
+    assert ax.main(["export", "--pack", pack, "--out", str(off), *use]) == 0
+    a, b = (json.loads(x.read_text(encoding="utf-8")) for x in (live, off))
+    assert b["decisions"] == a["decisions"] and len(b["decisions"]) == 2 and b["curriculum"] == a["curriculum"]
+    good = {"format": "aya-content-pack/3", "curriculum": CUR, "pack_version": "x", "hint_scan": STRICT_SCAN,
+            "items": [{"id": "SYN-ADX-1", "admission": "admitted"}, {"id": "SYN-ADX-3", "admission": "rejected"}]}
+    for adm, code in (("source_unverified", 0), ("admitted", 1)):
+        (adx / "rb.json").write_text(json.dumps({**good, "items": [*good["items"], {"id": "SYN-ADX-2", "admission": adm}]}), encoding="utf-8")
+        assert ax.main(["verify", "--pack", str(adx / "rb.json"), *use]) == code
+
+
+def _snapfile(tmp_path, **over) -> str:
+    v = snap([item("SYN-ADX-1", "admitted", SRC)])
+    rec = {**apply(1, "SYN-ADX-1", "admitted", "Q2"), "decided_at": AT.isoformat()}
+    doc = {"format": ax.SNAPSHOT_FORMAT, "target_label": "staging", "read_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+           "versions": [snap([], content_version="0.0.9"), v], "records": [rec], **over}
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    (tmp_path / "pack.json").write_text(json.dumps(pk([{"id": "SYN-ADX-1", "admission": "source_unverified"}])), encoding="utf-8")
+    return str(p)
+
+
+def _run_export(tmp_path, path, label="staging"):
+    return ax.main(["export", "--pack", str(tmp_path / "pack.json"), "--out", str(tmp_path / "o.json"), "--snapshot", path, "--target-label", label])
+
+
+def test_snapshot_export_uses_read_time_and_is_deterministic(tmp_path, no_db):
+    path = _snapfile(tmp_path)
+    assert _run_export(tmp_path, path) == 0
+    first = (tmp_path / "o.json").read_text(encoding="utf-8")
+    f = json.loads(first)
+    read_at = dt.datetime.fromisoformat(json.loads(Path(path).read_text(encoding="utf-8"))["read_at"])
+    assert f["exported_at"] == read_at.strftime("%Y-%m-%dT%H:%M:%SZ") and [d["item_id"] for d in f["decisions"]] == ["SYN-ADX-1"]
+    (tmp_path / "o.json").unlink()
+    assert _run_export(tmp_path, path) == 0 and (tmp_path / "o.json").read_text(encoding="utf-8") == first
+
+
+NOW = dt.datetime.now(dt.timezone.utc)
+
+
+@pytest.mark.parametrize("over,pattern", [
+    ({"target_label": "staging-replica"}, "staging-replica 的库，不是 staging"),
+    ({"target_label": None}, "没有标签"),
+    ({"read_at": (NOW - dt.timedelta(hours=25)).isoformat()}, "24 小时以前"),
+    ({"read_at": (NOW + dt.timedelta(hours=1)).isoformat()}, "在未来"),
+    ({"read_at": "2031-03-01T00:00:00"}, "缺时区"),
+    ({"read_at": None}, "不是合法的时间"),
+    ({"format": "aya-admission-snapshot/2"}, "格式不对"),
+    ({"extra": 1}, "格式不对"),
+    ({"versions": None}, "缺内容版本"),
+    ({"versions": [{"items": []}]}, "缺内容版本"),
+    ({"records": [{**apply(1, "SYN-ADX-1", "admitted", "Q2"), "decided_at": AT.isoformat(), "signer": rid(3)}]}, "字段不对"),
+    ({"records": [{**apply(1, "SYN-ADX-1", "admitted", "Q2"), "decided_at": "昨天"}]}, "不是合法的时间"),
+])
+def test_snapshot_refused_without_output(over, pattern, tmp_path, no_db, capsys):
+    assert _run_export(tmp_path, _snapfile(tmp_path, **over)) == 2
+    err = capsys.readouterr().err
+    assert re.search(pattern, err) and "Traceback" not in err and not (tmp_path / "o.json").exists()
+
+
+def test_snapshot_truncated_or_missing_version(tmp_path, no_db, capsys):
+    path = _snapfile(tmp_path)
+    text = Path(path).read_text(encoding="utf-8")
+    Path(path).write_text(text[: len(text) // 2], encoding="utf-8")
+    assert _run_export(tmp_path, path) == 2 and "没有取完整" in capsys.readouterr().err
+    assert _run_export(tmp_path, _snapfile(tmp_path, versions=[])) == 1 and "平台上没有六段标识" in capsys.readouterr().err
+    # 平台上已准入、快照里却没有执行记录：与直接读库同一条规则，整份拒绝
+    assert _run_export(tmp_path, _snapfile(tmp_path, records=[])) == 1 and not (tmp_path / "o.json").exists()
+
+
+@pytest.mark.parametrize("extra", [["--snapshot", "s.json"], ["--target-label", "staging"]])
+@pytest.mark.parametrize("cmd", [["export", "--out", "o.json"], ["verify"]])
+def test_snapshot_and_label_go_together(cmd, extra, no_db):
+    with pytest.raises(SystemExit) as e:
+        ax.main([*cmd, "--pack", "p.json", *extra])
+    assert e.value.code == 2
 
 
 def test_db_export_refuses_wrong_role(pg, adx, monkeypatch, capsys):

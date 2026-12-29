@@ -97,7 +97,7 @@ PYTHONDONTWRITEBYTECODE=1 ../../services/learning/.venv/bin/python -m loadtest b
   - 替代内容包只在候选版开关打开时允许，所以合成阿鸦进程带 `STARBUDDY_ALLOW_CANDIDATE_CONTRACT=1`。**副作用**：这个进程同时接受 1.1.0
     候选版请求（含 present_item），只限该进程（其余适配器、学习服务、BFF 都不开）；学习服务对它仍按 1.0.0 发请求，题面来源仍是合成夹具；
   - 合成副本的准入决定记录（`admission_decisions`）是**合成占位摘要，不是真实准入依据**（导出编号 `SYN-EXPORT-LT-PLACEHOLDER`、全零 sha256），
-    条数与副本里带审核依据的题数一致；真实内容包已有准入决定记录时拒绝生成副本（不与真实依据混用）；
+    条数与副本里带审核依据的题数一致；真实内容包里的准入决定在副本里一律去掉（不与真实依据混用）；
   - `e2e_cohort.stack.adapters` 一次起三科，原阿鸦进程照起但不再收到请求（那是 e2e-cohort 的共用接口，本任务不改）；
 - 登记与准入：阿鸦内容登记脚本的 `registrationSql`（`node/aya-register.mts`）登记为 pending_review，两名合成 staff（新建；ID 已存在即停下）
   经发布闸门签准入并执行（`sign_admission` → `change_admission`）；合成地图草稿（两个知识节点、层次 apply、题目族与打标）经两人签字与

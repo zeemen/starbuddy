@@ -8,7 +8,7 @@ import { loadPackFrom } from "../src/content.ts";
 import { loadLessonsFrom } from "../src/lessons.ts";
 import { hintTexts } from "../src/pack/hint-scan.ts";
 import { buildTrial, trialId, type RealItems } from "../scripts/build-trial-pack.ts";
-import { realPack } from "./helpers.ts";
+import { realPack, unadmittedPack } from "./helpers.ts";
 
 const dir = new URL("../../../deploy/compose/trial-content/", import.meta.url);
 const path = (n: string) => fileURLToPath(new URL(n, dir));
@@ -59,7 +59,7 @@ test("试用题库与诊断题单由脚本生成，没有手改（改了来源�
 test("真题原样照搬、照旧标着来源未核实；自编题全部换成 SYNP- 题号，同一题号只有一份内容", () => {
   assert.equal(new Set(realIds).size, realIds.length);
   for (const id of realIds) {
-    assert.deepEqual(trial.itemById.get(id), realPack.itemById.get(id), id);
+    assert.deepEqual(trial.itemById.get(id), unadmittedPack.itemById.get(id), id);
     assert.equal(trial.itemById.get(id)!.admission, "source_unverified", id);
   }
   for (const it of trial.pack.items) if (!realIds.includes(it.id)) assert.ok(it.id.startsWith("SYNP-") && it.admission === "admitted", it.id);

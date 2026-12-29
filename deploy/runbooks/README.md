@@ -12,6 +12,7 @@
 | [rds-restore-and-migrate-rehearsal.md](rds-restore-and-migrate-rehearsal.md) | 每次执行迁移之前（含 0058）；每月一次备份可恢复性演练 |
 | [rollback.md](rollback.md) | 发布后出问题：应用回滚、迁移回滚（down）、按时间点恢复（PITR） |
 | [weekly-restore-verify.md](weekly-restore-verify.md) | 每周一次：恢复到副本、mark-replica，用 `restore_verify.py` 只读校验行数与校验和、迁移账本，并与上周报告比较（LT-05） |
+| [math-content-release.md](math-content-release.md) | 老师交回核题表以后：导入地图、发布、签准入、取准入快照、重建题库、上线；以后每次改准入也用它 |
 | [cloud-trial.md](cloud-trial.md) | 云上试用环境（T4，账号与作答都是合成的、诊断出真题，与 staging 分开）：打包、买一台服务器、安装、发给试用者、用完释放。一个人就能做，不适用下面的共同前提 |
 
 共同前提：

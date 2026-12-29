@@ -12,7 +12,7 @@ test("内容包：721 道题、959 个节点、429 个陷阱码，可追溯到 l
   assert.equal(p.nodes.length, 959);
   assert.equal(p.traps.length, 429);
   assert.match(p.legacy_commit, /^[0-9a-f]{40}$/);
-  assert.ok(p.pack_version.endsWith(p.legacy_commit.slice(0, 7)));
+  assert.match(p.pack_version, new RegExp(`-${p.legacy_commit.slice(0, 7)}(\\.d[0-9a-f]{8})?$`));
 });
 
 test("内容包格式 3（在格式 2 之上）：题目带用途、预估用时、提示阶梯；没有解析、图形、前置关系（spec 设计要点第 0 节）", () => {

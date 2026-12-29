@@ -14,7 +14,17 @@
 
 读库只用审核台已有的读身份 starbuddy_kge（连上后核对只继承这一个应用角色）与迁移 0042 的只读函数
 （platform.content_version_list / content_version_snapshot / release_record_export），在一个只读、可重复读的事务里读，
-不新增任何写入路径，不放宽任何授权；适配器不连库（规则 1）。只连本机数据库（规则 9）：连接前用审核台命令行的 local_only
+不新增任何写入路径，不放宽任何授权；适配器不连库（规则 1）。
+
+**测试环境用快照文件**（specs/math-content-opening 第九节）：本工具不连非本机的库。由人在跳板上用 psql 执行同目录的
+admission_snapshot.sql 得到快照文件，再离线导出与核对（不读任何连接串与环境变量）：
+
+  python -m review_console.admission_export export --snapshot <快照文件> --target-label staging --pack <内容包> --out <决定文件>
+  python -m review_console.admission_export verify --snapshot <快照文件> --target-label staging --pack <重建后的内容包>
+
+快照里的库标签必须与 --target-label 一致（防止拿错库，副本与合成数据的库都对不上）；读取时间超过 24 小时拒绝，重新取一份。
+
+不给 --snapshot 时直接读库，只连本机数据库（规则 9）：连接前用审核台命令行的 local_only
 核对连接串里的全部主机，连上后用 check_server_local 核对服务端地址（与时政下架任务同一套核对，迁移 0043 / PR D）。
 
 退出码：0 成功（verify：逐题不比平台宽，且提示原文 C9 检查是严格模式、零标记）；1 平台数据不能安全导出，或 verify 有比平台宽的题、
@@ -47,6 +57,12 @@ from typing import Any, Iterable
 
 FORMAT = "aya-admission-decisions/1"
 PACK_FORMAT = "aya-content-pack/3"
+SNAPSHOT_FORMAT = "aya-admission-snapshot/1"
+SNAPSHOT_KEYS = {"format", "target_label", "read_at", "versions", "records"}
+RECORD_KEYS = {"id", "line", "action", "curriculum_version_id", "item_id", "from_admission", "to_admission", "review_level",
+               "applies_review_id", "decided_at"}  # 不含签字人
+SNAPSHOT_MAX_AGE = dt.timedelta(hours=24)
+CLOCK_SKEW = dt.timedelta(minutes=5)
 REPORT_FORMAT = "aya-admission-export-report/1"
 VERIFY_FORMAT = "aya-admission-verify/1"
 SUBJECT = "aya"
@@ -321,6 +337,47 @@ def load_pack(path: str) -> dict[str, Any]:
     return validate_pack(pack, f"内容包 {path}")
 
 
+# ---------- 读快照文件（admission_snapshot.sql 的输出）：不连库 ----------
+def _time(v: Any, where: str) -> dt.datetime:
+    try:
+        t = dt.datetime.fromisoformat(v)
+    except (TypeError, ValueError):
+        raise InputError(f"{where} 不是合法的时间") from None
+    if t.tzinfo is None:
+        raise InputError(f"{where} 缺时区")
+    return t
+
+
+def load_snapshot(path: str, label: str, curriculum: dict[str, Any],
+                  now: dt.datetime) -> tuple[dict[str, Any], list[dict[str, Any]], dt.datetime]:
+    """读快照文件并校验，取出与内容包六段标识相同的内容版本。返回（平台快照, 准入执行记录, 读取时间），形状与 read_platform 相同。"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except ValueError:
+        raise InputError("快照文件不是合法的 JSON（可能没有取完整，重新取一份）") from None
+    if not isinstance(doc, dict) or doc.get("format") != SNAPSHOT_FORMAT or set(doc) != SNAPSHOT_KEYS:
+        raise InputError("快照文件的格式不对（用 admission_snapshot.sql 重新取一份）")
+    if doc["target_label"] != label:
+        raise InputError(f"快照取自标签为 {doc['target_label'] or '（没有标签）'} 的库，不是 {label}")
+    read_at = _time(doc["read_at"], "快照的读取时间")
+    if read_at > now + CLOCK_SKEW:
+        raise InputError("快照的读取时间在未来（核对两台机器的时钟）")
+    if now - read_at > SNAPSHOT_MAX_AGE:
+        raise InputError("快照是 24 小时以前取的，重新取一份")
+    versions, records = doc["versions"], doc["records"]
+    if not isinstance(versions, list) or not isinstance(records, list):
+        raise InputError("快照文件缺内容版本或执行记录")
+    for snap in versions:
+        validate_snapshot(snap)
+    for r in records:
+        if not isinstance(r, dict) or set(r) != RECORD_KEYS:
+            raise InputError("快照里的执行记录字段不对")
+    records = [{**r, "decided_at": _time(r["decided_at"], "执行记录的时间")} for r in records]
+    picked = pick_version([s["version"] for s in versions], curriculum)
+    return next(s for s in versions if s["version"] is picked), records, read_at
+
+
 # ---------- 读库：审核台的读身份 starbuddy_kge + 0042 只读函数 ----------
 async def read_platform(conn, curriculum: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """一个只读、可重复读事务里读快照与发布记录（两次读看到同一时刻的平台）。conn 须已核对角色。"""
@@ -379,25 +436,32 @@ async def _connect(url: str):
     return conn
 
 
-async def _export(pack_path: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    url = _env_url()
-    pack = load_pack(pack_path)
+async def _read(pack: dict[str, Any], url: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     conn = await _connect(url)
     try:
-        snap, recs = await read_platform(conn, pack["curriculum"])
+        return await read_platform(conn, pack["curriculum"])
     finally:
         await conn.close()
-    return build_decisions(snap, recs, pack["curriculum"], {i["id"] for i in pack["items"]}, dt.datetime.now(dt.timezone.utc))
 
 
-async def _verify(pack_path: str) -> dict[str, Any]:
-    url = _env_url()
+async def _export(pack_path: str, snapshot: str | None = None, label: str | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+    at = dt.datetime.now(dt.timezone.utc)
+    url = None if snapshot else _env_url()
     pack = load_pack(pack_path)
-    conn = await _connect(url)
-    try:
-        snap, _ = await read_platform(conn, pack["curriculum"])
-    finally:
-        await conn.close()
+    if snapshot:
+        snap, recs, at = load_snapshot(snapshot, label or "", pack["curriculum"], at)
+    else:
+        snap, recs = await _read(pack, url)  # type: ignore[arg-type]
+    return build_decisions(snap, recs, pack["curriculum"], {i["id"] for i in pack["items"]}, at)
+
+
+async def _verify(pack_path: str, snapshot: str | None = None, label: str | None = None) -> dict[str, Any]:
+    url = None if snapshot else _env_url()
+    pack = load_pack(pack_path)
+    if snapshot:
+        snap, _, _ = load_snapshot(snapshot, label or "", pack["curriculum"], dt.datetime.now(dt.timezone.utc))
+    else:
+        snap, _ = await _read(pack, url)  # type: ignore[arg-type]
     return check_not_more_lenient(pack, snap)
 
 
@@ -452,11 +516,16 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--replace", action="store_true", help="覆盖已有的决定文件与报告（各自原子替换）")
     v = sub.add_parser("verify", help="核对重建后的内容包没有比平台宽的准入（发布门禁：重建后未跑 verify 不得发布）")
     v.add_argument("--pack", required=True)
+    for x in (e, v):
+        x.add_argument("--snapshot", help="准入快照文件（admission_snapshot.sql 的输出）；给了就不连库")
+        x.add_argument("--target-label", help="快照应取自哪个库（迁移执行器的目标标签，如 staging）；与 --snapshot 一起给")
     a = p.parse_args(argv)
+    if bool(a.snapshot) != bool(a.target_label):
+        p.error("--snapshot 与 --target-label 要一起给")
     try:
         if a.cmd == "export":
             check_outputs(a.out, a.report, a.replace)  # 读库之前：输出路径不合要求就不连库
-            file, report = asyncio.run(_export(a.pack))
+            file, report = asyncio.run(_export(a.pack, a.snapshot, a.target_label))
             if a.report:  # 先写报告：决定文件（重建的输入）存在时，它的报告一定已经在
                 _write(a.report, dumps(report), a.replace)
             _write(a.out, dumps(file), a.replace)
@@ -464,7 +533,7 @@ def main(argv: list[str] | None = None) -> int:
                   f"{report['decisions']} 条决定 {json.dumps(report['exported'], ensure_ascii=False)}；"
                   f"pending_review 回到缺省 {report['pending_review_as_default_count']} 道；{report['export_ref']}", file=sys.stderr)
             return 0
-        out = asyncio.run(_verify(a.pack))
+        out = asyncio.run(_verify(a.pack, a.snapshot, a.target_label))
         sys.stdout.write(dumps(out))
         return 0 if out["ok"] else 1
     except InputError as x:  # 输入的形状或枚举不对：比较、读库之前就拒

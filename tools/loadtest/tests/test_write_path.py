@@ -23,7 +23,7 @@ def test_synthetic_pack_appends_admitted_objective_items_without_touching_base()
     assert json.dumps(BASE, sort_keys=True) == before                      # 不改输入
     added = pack["items"][len(BASE["items"]):]
     assert [it["id"] for it in added] == [i for i, _, _ in W.ITEMS]
-    assert pack["items"][:len(BASE["items"])] == BASE["items"]             # 真实题原样
+    assert pack["items"][:len(BASE["items"])] == W.without_admission(BASE)["items"]  # 真实题只去掉准入，其余原样
     for it in added:
         assert it["admission"] == "admitted" and it["source"]["license_status"] == "cleared" and it["reviewStatus"] == "Q2"
         assert it["admission_review"]["review_level"] == "Q2" and len(it["admission_review"]["review_ids"]) == 1
@@ -35,7 +35,7 @@ def test_synthetic_pack_appends_admitted_objective_items_without_touching_base()
         else:
             assert it["answer"] == [f["options"][0]["key"]] and [o["key"] for o in it["options"]] == [o["key"] for o in f["options"]]
     reviewed = sum(1 for it in pack["items"] if it.get("admission_review"))
-    assert BASE["admission_decisions"] is None and reviewed == len(W.ITEMS)
+    assert reviewed == len(W.ITEMS)
     dec = pack["admission_decisions"]
     assert dec["decisions"] == reviewed                                    # 与阿鸦 indexPack 的口径一致
     # 合成占位：不冒充真实准入依据（占位导出编号、全零摘要）
@@ -43,11 +43,17 @@ def test_synthetic_pack_appends_admitted_objective_items_without_touching_base()
     assert "PLACEHOLDER" in dec["export_ref"] and dec["format"] == "aya-admission-decisions/1"
 
 
-def test_synthetic_pack_refuses_to_mix_with_real_admission_decisions():
-    real = {**BASE, "admission_decisions": {"format": "aya-admission-decisions/1", "export_ref": "EXP-1", "exported_at": "x",
-                                            "digest": "sha256:" + "1" * 64, "decisions": 3}}
-    with pytest.raises(ValueError, match="准入决定"):
-        W.synthetic_pack(real, FIXTURE)
+def test_synthetic_pack_drops_real_admission():
+    """真实内容包带准入决定时（老师签过字之后）：副本里真实题全部回到未准入，决定记录只有合成占位，不冒充真实依据"""
+    real = json.loads(json.dumps(BASE))
+    real["items"][0].update(admission="admitted", source={"source_ref": "SYN-SRC-1", "source_type": "adapted", "license_status": "cleared"},
+                            admission_review={"review_level": "Q2", "review_ids": ["x"]})
+    real.update(pack_version="0.4.0-0ed2fe4.d1234abcd", admission_decisions={"format": "aya-admission-decisions/1", "export_ref": "EXP-1",
+                                                                          "exported_at": "x", "digest": "sha256:" + "1" * 64, "decisions": 1})
+    pack = W.synthetic_pack(real, FIXTURE)
+    assert pack == W.synthetic_pack(BASE, FIXTURE)
+    assert pack["pack_version"] == "0.4.0-0ed2fe4" and pack["admission_decisions"]["export_ref"] == W.PLACEHOLDER_EXPORT
+    assert pack["items"][0]["admission"] == "source_unverified" and "admission_review" not in pack["items"][0]
 
 
 def test_driver_answers_match_synthetic_answers():
