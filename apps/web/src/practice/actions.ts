@@ -6,15 +6,17 @@
 import { redirect } from 'next/navigation';
 import type { Answer } from '../lib/diagnosis.ts';
 import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
-import { answerPractice, chatPractice, hintPractice, nextPracticeItem } from '../lib/practice-api.ts';
+import { answerPractice, chatPractice, fetchPracticeQueue, hintPractice, nextPracticeItem } from '../lib/practice-api.ts';
 import { actionSession } from '../lib/session.ts';
 import { isPracticeSubject, practiceEnabled } from './features.ts';
-import { CHAT_HISTORY, chatError, MAX_CHAT_MESSAGE, MAX_HINT_LEVEL, pickAnswer, pickChat, pickHint, pickNext, uiError, UUID, type AnswerView, type ChatError, type ChatView,
+import { CHAT_HISTORY, chatError, followingEntry, MAX_CHAT_MESSAGE, MAX_HINT_LEVEL, pickAnswer, pickChat, pickHint, pickNext, pickQueue, uiError, UUID, type AnswerView, type ChatError, type ChatView,
          type HintView, type NextView, type UiError } from './view.ts';
 
 export type NextOutcome = NextView | { kind: 'error'; error: UiError };
 /** retryAfterSec：只在作答被限流（rate_limited）时带，BFF 给的 retry-after 秒数，没有为 null（specs/retry-after-cooldown） */
 export type AnswerOutcome = { kind: 'result'; result: AnswerView } | { kind: 'error'; error: UiError; retryAfterSec?: number | null };
+/** 还有没有别的条目可练；unknown：没问到（页面不提） */
+export type FollowingOutcome = { kind: 'entry'; entry: string } | { kind: 'none' } | { kind: 'unknown' };
 export type HintOutcome = { kind: 'hint'; hint: HintView } | { kind: 'error'; error: UiError };
 export type ChatOutcome = { kind: 'chat'; chat: ChatView } | { kind: 'error'; error: ChatError | UiError };
 
@@ -49,6 +51,20 @@ export async function nextPracticeAction(csrf: string, student: string, subject:
   const r = await nextPracticeItem(b.s, b.student, b.subject, entry);
   if (!r.ok) return err(uiError(r, 'next'));
   return pickNext(r.value, entry) ?? err('unavailable');
+}
+
+/**
+ * 判分之后问一次列表：接着练哪一条（只读，不计次）。学生正看着结果，所以任何失败都只回 unknown，不跳转、不报错；
+ * 能不能真的取到题（宵禁、额度）仍由打开那一条时的取题接口判断。
+ */
+export async function followingPracticeAction(csrf: string, student: string, subject: string, entry: string): Promise<FollowingOutcome> {
+  const b = await begin(csrf, student, subject);
+  if (!b || typeof entry !== 'string' || !UUID.test(entry)) return { kind: 'unknown' };
+  const r = await fetchPracticeQueue(b.s, b.student, b.subject);
+  const entries = r.ok ? pickQueue(r.value) : null;
+  if (!entries) return { kind: 'unknown' };
+  const next = followingEntry(entries, entry);
+  return next ? { kind: 'entry', entry: next } : { kind: 'none' };
 }
 
 /** 要一级提示：只传票据与第几级；作答时不传等级（学习服务自己记） */

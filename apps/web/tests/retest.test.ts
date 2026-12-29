@@ -180,7 +180,7 @@ test('组件里没有中文文案；不渲染判断句、任务原因与票据�
   assert.ok(!/retest-api/.test(code(read('src/retest/RetestItem.tsx'))), '客户端组件不引用服务端客户端');
   const item = code(read('src/retest/RetestItem.tsx'));
   assert.ok(!/\{ready\.ticket\}|\{r\.ready\.ticket\}|type="hidden"|name="ticket"/.test(item), '票据只在组件内存');
-  assert.match(item, /data-item-text="stem">\{item\.stem\}/);
+  assert.match(item, /<ItemStem item=\{item\} testId="retest-stem" \/>/);
   assert.match(item, /result\.pending_review \|\| !result\.verdict \? C\.pendingReview : RETEST_VERDICT\[result\.verdict\]/);
   assert.match(item, /const answer: Answer \| null = sent\.current\s*\?\?/);
   assert.match(item, /if \(!resubmitsSnapshot\(r\.error\)\) sent\.current = null;/);

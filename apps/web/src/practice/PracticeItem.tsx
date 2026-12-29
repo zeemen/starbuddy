@@ -1,5 +1,5 @@
 'use client';
-// 错题再练的作答组件（specs/practice-loop-stage1 PR 4）：取一道题 → 作答 → 只显示判分结论与条目新状态。
+// 错题再练的作答组件（specs/practice-loop-stage1 PR 4）：取一道题 → 作答 → 显示判分结论、条目新状态与刚做的那道题（只读）。
 //   - 数据全部经 server action（服务端 → BFF）；组件不直连 BFF，不知道题目引用、节点答案与错因；
 //   - 票据是 BFF 封装的不透明串，只放在组件内存里（不进 DOM、不进地址栏、不写浏览器存储），作答时原样带回；
 //     结果未知（retry）或被限流（rate_limited）时用同一张票据、原样的首次作答快照再提交一次（BFF 不再计次；作答控件禁用，
@@ -11,13 +11,14 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { Answer } from '../lib/diagnosis.ts';
 import { LESSON, PRACTICE as C, PRACTICE_AFTER, PRACTICE_ERROR, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_VERDICT } from '../shell/copy.ts';
-import { RichParagraphs, RichRuns } from '../shell/RichItem.tsx';
+import { RichRuns } from '../shell/RichItem.tsx';
 import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';
-import { TextAnswer, TextStem } from './TextAnswer.tsx';
+import { AnsweredItem, ItemStem } from './AnsweredItem.tsx';
+import { TextAnswer } from './TextAnswer.tsx';
 import { HintLadder } from './HintLadder.tsx';
 import { TutorChat } from './TutorChat.tsx';
-import { answerPracticeAction, nextPracticeAction } from './actions.ts';
+import { answerPracticeAction, followingPracticeAction, nextPracticeAction, type FollowingOutcome } from './actions.ts';
 import { cooldownMs } from '../lib/retry-after.ts';
 import { useCooldown } from './use-cooldown.ts';
 import { keepsTicket, needsNewItem, resubmitsSnapshot, shanghaiMinute, type AnswerView, type ReadyView, type UiError } from './view.ts';
@@ -33,6 +34,8 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
   const [phase, setPhase] = useState<Phase>('loading');
   const [ready, setReady] = useState<ReadyView | null>(null);
   const [result, setResult] = useState<AnswerView | null>(null);
+  /** 判了分的那份作答：留在结果页上给学生对照（specs/practice-keep-item） */
+  const [answered, setAnswered] = useState<Answer | null>(null);
   const [error, setError] = useState<UiError | null>(null);
   const [busy, setBusy] = useState(false);
   // 作答被闸门拒或被限流后，提交按钮按 retry-after 冷却（specs/retry-after-cooldown）；冷却结束只恢复按钮，不自动重发
@@ -41,6 +44,8 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
   const [choice, setChoice] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [hintsDone, setHintsDone] = useState(false);
+  /** 判分之后还有没有别的条目可练；没问到时为 null，页面不提（返回列表照常在） */
+  const [following, setFollowing] = useState<FollowingOutcome | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const started = useRef(false);
   /** 这张票据首次提交时的作答快照（只在组件内存）；结果未知或限流后再提交时原样发它 */
@@ -49,7 +54,7 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
   const load = useCallback(async () => {
     setPhase('loading');
     sent.current = null;
-    setError(null); setMessage(''); setResult(null); setReady(null); setHintsDone(false); setText(''); setChoice([]);
+    setError(null); setMessage(''); setResult(null); setAnswered(null); setReady(null); setHintsDone(false); setText(''); setChoice([]);
     clearCooldown();
     const r = await nextPracticeAction(csrf, student, subject, entry);
     if (r.kind === 'ready') {
@@ -73,6 +78,13 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
     if (phase !== 'loading') heading.current?.focus();
   }, [phase, ready?.ticket]);
 
+  useEffect(() => {
+    if (phase !== 'result') return;
+    let stale = false;
+    followingPracticeAction(csrf, student, subject, entry).then((r) => { if (!stale) setFollowing(r); }, () => { /* 没问到：不提 */ });
+    return () => { stale = true; setFollowing(null); };
+  }, [phase, csrf, student, subject, entry]);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!ready || busy || cooling) return;
@@ -88,6 +100,7 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
       if (r.kind === 'result') {
         setError(null); setMessage('');
         setResult(r.result);
+        setAnswered(answer);
         setPhase('result');
         return;
       }
@@ -118,13 +131,7 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
         <form onSubmit={submit} noValidate data-format={item.format}>
           <h2 id={ids.heading} ref={heading} tabIndex={-1}>{C.itemHeading}</h2>
           <p className="muted"><span>{C.colRound}</span>{' '}<span data-value="round">{ready.round}</span></p>
-          {item.rich ? (
-            <div data-testid="practice-stem" data-item-text="stem" className="item-rich"><RichParagraphs stem={item.rich.stem} /></div>
-          ) : item.format === 'text' ? (
-            <TextStem stem={item.stem} testId="practice-stem" />
-          ) : (
-            <p data-testid="practice-stem" data-item-text="stem">{item.stem}</p>
-          )}
+          <ItemStem item={item} testId="practice-stem" />
           {item.format === 'text' ? (
             // 道法简答（specs/zhixing-practice-subjective）：多行输入，显示已写字数与上限；结果未知或限流后原样重发时同样锁住
             <TextAnswer id={ids.answer} countId={ids.count} label={C.textLabel} countLabel={C.textCount} value={text}
@@ -178,9 +185,12 @@ export function PracticeItem({ csrf, student, subject, entry, listHref, lessonHr
               <>{' '}<span data-value="next-round-at">{shanghaiMinute(result.entry.next_round_at)}</span></>
             ) : null}
           </p>
+          {item && answered ? <AnsweredItem item={item} answer={answered} testId="practice-answered" copy={C} /> : null}
           {result.entry.status === 'due' ? (
             <p className="diagnosis-actions"><button type="button" onClick={() => void load()} data-testid="practice-another">{C.another}</button></p>
           ) : null}
+          {following?.kind === 'entry' ? <p><a href={`${listHref}/${following.entry}`} data-testid="practice-following">{C.following}</a></p> : null}
+          {following?.kind === 'none' && result.entry.status !== 'due' ? <p data-testid="practice-all-done">{C.allDone}</p> : null}
           {lessonHref ? <p><a href={lessonHref} data-testid="practice-lesson">{LESSON.forItem}</a></p> : null}
         </div>
       ) : null}

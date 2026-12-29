@@ -1,5 +1,5 @@
 'use client';
-// 复测与验证题的作答组件（specs/retest-delivery-kge05）：取一道题 → 作答 → 只显示判分结论与条目新状态。写法同错题再练的 PracticeItem：
+// 复测与验证题的作答组件（specs/retest-delivery-kge05）：取一道题 → 作答 → 显示判分结论、条目新状态与刚做的那道题（只读）。写法同错题再练的 PracticeItem：
 //   - 数据全部经 server action（服务端 → BFF）；组件不直连 BFF，不知道题目引用、任务原因、答案与错因；
 //   - 票据是 BFF 封装的不透明串（sbr1），只放在组件内存里；结果未知或被限流时用同一张票据、原样的首次作答快照再提交一次（BFF 不再计次）；
 //   - 结果只显示判分结论（验证器或 Rubric，规则 3）与条目新状态；待复核时只显示“等待复核”；不显示掌握、错因与任何评价；
@@ -8,10 +8,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { Answer } from '../lib/diagnosis.ts';
 import { LESSON, RETEST as C, RETEST_AFTER, RETEST_ERROR, RETEST_VERDICT } from '../shell/copy.ts';
-import { RichParagraphs, RichRuns } from '../shell/RichItem.tsx';
+import { RichRuns } from '../shell/RichItem.tsx';
 import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 import { ProcessStatus } from '../shell/ProcessStatus.tsx';
-import { TextAnswer, TextStem } from '../practice/TextAnswer.tsx';
+import { AnsweredItem, ItemStem } from '../practice/AnsweredItem.tsx';
+import { TextAnswer } from '../practice/TextAnswer.tsx';
 import { cooldownMs } from '../lib/retry-after.ts';
 import { useCooldown } from '../practice/use-cooldown.ts';
 import { keepsTicket, needsNewItem, resubmitsSnapshot, type UiError } from '../practice/view.ts';
@@ -29,6 +30,8 @@ export function RetestItem({ csrf, student, subject, entry, listHref, lessonHref
   const [phase, setPhase] = useState<Phase>('loading');
   const [ready, setReady] = useState<RetestReadyView | null>(null);
   const [result, setResult] = useState<RetestAnswerView | null>(null);
+  /** 判了分的那份作答：留在结果页上给学生对照（specs/practice-keep-item） */
+  const [answered, setAnswered] = useState<Answer | null>(null);
   const [error, setError] = useState<UiError | null>(null);
   const [busy, setBusy] = useState(false);
   // 作答被闸门拒或被限流后，提交按钮按 retry-after 冷却（specs/retry-after-cooldown）；冷却结束只恢复按钮，不自动重发
@@ -43,7 +46,7 @@ export function RetestItem({ csrf, student, subject, entry, listHref, lessonHref
   const load = useCallback(async () => {
     setPhase('loading');
     sent.current = null;
-    setError(null); setMessage(''); setResult(null); setReady(null); setText(''); setChoice([]);
+    setError(null); setMessage(''); setResult(null); setAnswered(null); setReady(null); setText(''); setChoice([]);
     clearCooldown();
     const r = await nextRetestAction(csrf, student, subject, entry);
     if (r.kind === 'ready') {
@@ -82,6 +85,7 @@ export function RetestItem({ csrf, student, subject, entry, listHref, lessonHref
       if (r.kind === 'result') {
         setError(null); setMessage('');
         setResult(r.result);
+        setAnswered(answer);
         setPhase('result');
         return;
       }
@@ -106,13 +110,7 @@ export function RetestItem({ csrf, student, subject, entry, listHref, lessonHref
       {phase === 'item' && ready && item ? (
         <form onSubmit={submit} noValidate data-format={item.format}>
           <h2 id={ids.heading} ref={heading} tabIndex={-1}>{C.itemHeading}</h2>
-          {item.rich ? (
-            <div data-testid="retest-stem" data-item-text="stem" className="item-rich"><RichParagraphs stem={item.rich.stem} /></div>
-          ) : item.format === 'text' ? (
-            <TextStem stem={item.stem} testId="retest-stem" />
-          ) : (
-            <p data-testid="retest-stem" data-item-text="stem">{item.stem}</p>
-          )}
+          <ItemStem item={item} testId="retest-stem" />
           {item.format === 'text' ? (
             // 道法简答（specs/zhixing-practice-subjective）：多行输入，显示已写字数与上限；结果未知或限流后原样重发时同样锁住
             <TextAnswer id={ids.answer} countId={ids.count} label={C.textLabel} countLabel={C.textCount} value={text}
@@ -154,6 +152,7 @@ export function RetestItem({ csrf, student, subject, entry, listHref, lessonHref
           <h2 id={ids.heading} ref={heading} tabIndex={-1}>{C.resultHeading}</h2>
           <p data-testid="retest-verdict">{result.pending_review || !result.verdict ? C.pendingReview : RETEST_VERDICT[result.verdict]}</p>
           <p data-testid="retest-after"><span>{RETEST_AFTER[result.entry.status]}</span></p>
+          {item && answered ? <AnsweredItem item={item} answer={answered} testId="retest-answered" copy={C} /> : null}
           {result.entry.status === 'due' ? (
             <p className="diagnosis-actions"><button type="button" onClick={() => void load()} data-testid="retest-another">{C.another}</button></p>
           ) : null}
