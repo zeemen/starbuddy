@@ -181,6 +181,36 @@ export function pickChat(raw: unknown): ChatView | null {
   return { status, runs: mathRuns(text), remaining, history };
 }
 
+/** 老师的一段话按句末标点拆开（公式不拆），拼回去与原文逐字相同；供学生点其中一句“这句没看懂”（specs/tutor-quote） */
+export function replySentences(runs: readonly RichInline[]): RichInline[][] {
+  const out: RichInline[][] = [[]];
+  for (const r of runs) {
+    if (r.type !== 'text') {
+      const last = out.at(-1)!.at(-1);
+      if (last?.type === 'text' && /[。？！；][」”）]*\s*$/.test(last.text)) out.push([]);  // 上一句在公式前就说完了
+      out.at(-1)!.push(r);
+      continue;
+    }
+    const parts = r.text.split(/(?<=[。？！；][」”）]*)(?![。？！；」”），、])/);
+    parts.forEach((text, i) => {
+      if (i > 0) out.push([]);
+      if (text !== '') out.at(-1)!.push({ type: 'text', text });
+    });
+  }
+  return out.filter((s) => s.length > 0);
+}
+
+/** 发出去的一条消息：引了老师的话就放在最前面（公式照原来的 $…$ 写），后面接学生自己写的，可以不写 */
+export function chatMessage(prefix: string, quote: readonly RichInline[] | null, typed: string): string {
+  if (quote === null) return typed.trim();
+  const said = quote.map((r) => (r.type === 'math' ? `$${r.latex}$` : r.type === 'text' ? r.text : '')).join('').trim();
+  return `${prefix}${said}\n${typed.trim()}`.trim();
+}
+
+/** 学生自己还能写几个字：整条消息不超过 MAX_CHAT_MESSAGE（引用与换行也算） */
+export const chatRoom = (prefix: string, quote: readonly RichInline[] | null): number =>
+  quote === null ? MAX_CHAT_MESSAGE : Math.max(0, MAX_CHAT_MESSAGE - [...chatMessage(prefix, quote, '')].length - 1);
+
 /** 作答结果：判分结论（契约枚举）与条目新状态；待复核（pending_review 或 needs_review）时不给结论 */
 export function pickAnswer(raw: unknown, entry: string): AnswerView | null {
   if (!isRecord(raw) || !oneOf(VERDICTS, raw['verdict']) || !isRecord(raw['entry'])) return null;

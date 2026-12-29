@@ -18,7 +18,7 @@ import {
 } from '../src/shell/copy.ts';
 import { isPracticeSubject, PRACTICE_SUBJECTS, practiceEnabled } from '../src/practice/features.ts';
 import {
-  AFTER_STATUSES, chatError, CHAT_STATUSES, ENTRY_STATUSES, pickChat, keepsTicket, LEVELS, needsNewItem, stopsItem, pickAnswer, pickNodeName, pickHint, pickNext, pickQueue, resubmitsSnapshot, shanghaiMinute, uiError, VERDICTS,
+  AFTER_STATUSES, chatError, chatMessage, chatRoom, CHAT_STATUSES, replySentences, ENTRY_STATUSES, pickChat, keepsTicket, LEVELS, needsNewItem, stopsItem, pickAnswer, pickNodeName, pickHint, pickNext, pickQueue, resubmitsSnapshot, shanghaiMinute, uiError, VERDICTS,
   type UiError,
 } from '../src/practice/view.ts';
 
@@ -245,6 +245,27 @@ test('对话回话：四种状态都要有文字、剩余条数与历史；缺�
     assert.equal(pickChat({ ...ok, ...bad }), null, JSON.stringify(bad).slice(0, 60));
   }
   assert.equal(pickChat(null), null);
+});
+
+test('引老师的一句话（specs/tutor-quote）：按句拆、公式不拆、拼回去逐字相同；消息以引用开头，自己写的可以不写；整条不超过上限；只引进输入框，不自动发', () => {
+  const t = (text: string) => ({ type: 'text' as const, text });
+  const m = { type: 'math' as const, latex: 'x^2' };
+  const runs = [t('开口方向由 '), m, t(' 前面的数决定。你写的「先看 3。」，再看哪个数？')];
+  const got = replySentences(runs);
+  assert.deepEqual(got, [[t('开口方向由 '), m, t(' 前面的数决定。')], [t('你写的「先看 3。」，再看哪个数？')]]);
+  assert.deepEqual(replySentences([t('只有一句')]), [[t('只有一句')]]);
+  assert.deepEqual(replySentences([t('先看这一项。'), m]), [[t('先看这一项。')], [m]]);
+  const q = PRACTICE_CHAT.quoted;
+  assert.equal(chatMessage(q, got[0]!, ''), '我没看懂你这句话：开口方向由 $x^2$ 前面的数决定。');
+  assert.equal(chatMessage(q, got[0]!, ' 前面没有数 '), '我没看懂你这句话：开口方向由 $x^2$ 前面的数决定。\n前面没有数');
+  assert.equal(chatMessage(q, null, ' 不会 '), '不会');
+  assert.equal(chatMessage(q, null, ' '), '');
+  assert.equal(chatRoom(q, null), 200);
+  for (const s of [got[0]!, [t('长'.repeat(120))]]) assert.equal([...chatMessage(q, s, '字'.repeat(chatRoom(q, s)))].length, 200);
+  const chat = code(read('src/practice/TutorChat.tsx'));
+  assert.match(chat, /quotable: r\.chat\.status === 'reply'/, '固定的话与转介话术不给引');
+  assert.match(chat, /type="button" disabled=\{locked \|\| asking \|\| disabled\} aria-describedby=\{`\$\{ids\.input\}-\$\{k\}`\} onClick=\{\(\) => pick\(s\)\}/);
+  assert.equal(chat.match(/chatPracticeAction\(/g)?.length, 1, '只有提交表单时才发');
 });
 
 test('对话的失败：不知道收下没有的锁住原样再发；宵禁、票据、条目沿用作答的编码；其余各自结束这段对话', () => {

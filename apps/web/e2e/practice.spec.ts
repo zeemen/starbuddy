@@ -307,6 +307,21 @@ test('讲题对话（specs/t5-tutoring 第三节）：看完提示才有；一�
   await expect(input).toHaveValue('');
   await expect(chat.locator('[data-value="chat-remaining"]')).toHaveText('9');
   await expect(chat.getByTestId('practice-chat-ai'), '说过话之后仍写着是 AI').toBeVisible();
+  // 引老师的一句话（specs/tutor-quote）：只进输入框，不自动发；可以取消；发出去的是学生自己的话，断线时一起锁住
+  const pick = page.getByTestId('practice-chat-pick');
+  const quoted = page.getByTestId('practice-chat-quote');
+  await expect(pick).toHaveText([PRACTICE_CHAT.pick]);
+  await pick.click();
+  await expect(quoted).toContainText(`${PRACTICE_CHAT.quoted}【合成回话】第 1 轮，先看 x² 这一项。`);
+  await expect(input).toBeFocused();
+  await expect(said, '没有自动发').toHaveCount(1);
+  await expect(send, '只引一句、不写别的也能发').toBeEnabled();
+  await onlyCopy(page);
+  await axe(page);
+  await page.getByTestId('practice-chat-unpick').click();
+  await expect(quoted).toHaveCount(0);
+  await expect(send).toBeDisabled();
+  await pick.click();
   // 桩前 4 次 503：锁住这句话，原样再发一次就收到
   await input.fill('（合成）SYN-DROP');
   await send.click();
@@ -314,10 +329,15 @@ test('讲题对话（specs/t5-tutoring 第三节）：看完提示才有；一�
   await expect(input).toBeDisabled();
   await expect(input).toHaveValue('（合成）SYN-DROP');
   await expect(send).toHaveText(PRACTICE_CHAT.resend);
+  await expect(quoted).toHaveCount(1);
+  await expect(pick).toBeDisabled();
   await onlyCopy(page);
   await axe(page);
   await send.click();
   await expect(said).toHaveCount(2);
+  await expect(said.nth(1)).toContainText(`${PRACTICE_CHAT.quoted}【合成回话】第 1 轮`);
+  await expect(quoted, '发出去之后清掉').toHaveCount(0);
+  await expect(pick, '只有最近一段能引').toHaveCount(1);
   await expect(said.nth(1)).toContainText('【合成回话】第 2 轮');
   await expect(input).toBeEnabled();
   await input.fill('（合成）SYN-BLOCK');

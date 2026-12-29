@@ -580,6 +580,10 @@ export const PRACTICE_CHAT = {
   resend: '原样再发一次',
   remaining: '还能说的句数',
   waiting: '阿鸦正在想',
+  // 引老师的一句话（specs/tutor-quote）。quoted 也是发出去的消息开头：这是学生说的话，不是老师的话术
+  pick: '这句没看懂',
+  quoted: '我没看懂你这句话：',
+  unpick: '不引这句了',
   limitBefore: '这道题先聊到这儿。把你现在的答案提交上去，再看结果。',
   limitAfter: '这道题先聊到这儿。换一道同类题，用刚才的方法走一遍。',
 } as const;
