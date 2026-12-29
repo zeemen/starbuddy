@@ -108,10 +108,13 @@ def register(app: FastAPI, authorized: Callable[[Request], bool], state: dict) -
     async def answer(request: Request) -> JSONResponse:
         async def fn():
             b = await _body(request)
-            _keys(b, {"student_ref", "subject", "ticket", "answer", "idempotency_key", "usage_id"})
+            _keys(b, {"student_ref", "subject", "ticket", "answer", "idempotency_key", "usage_id"}, {"self_report"})
             strings(b, "student_ref", "subject", "ticket", "idempotency_key", "usage_id")
+            if "self_report" in b:
+                strings(b, "self_report")
             await allowed(b["student_ref"])
             out, replayed = await answer_mod.answer(svc(), student=b["student_ref"], subject=b["subject"], ticket=b["ticket"],
-                                                    answer=b["answer"], key=b["idempotency_key"], usage_id=b["usage_id"])
+                                                    answer=b["answer"], key=b["idempotency_key"], usage_id=b["usage_id"],
+                                                    self_report=b.get("self_report"))
             return 200, out, {"idempotent-replayed": "true" if replayed else "false"}
         return await run("answer", request, fn)

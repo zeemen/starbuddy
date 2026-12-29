@@ -444,6 +444,39 @@ async def due_entry(api: Api, student: str, node: str = N1) -> dict:
     return es[0]
 
 
+# ---------- 自报把握度（specs/practice-unsure） ----------
+async def test_unsure_correct_stays_due_and_is_stored_as_self_report(api, ppools, student):
+    _, admin = ppools
+    await api.grade(student, "SYNP-0001", "41")
+    e = await due_entry(api, student)
+    n = (await api.next(student, e["entry_id"])).json()
+    key, usage = str(uuid.uuid4()), str(uuid.uuid4())
+    a = await api.answer(student, n["ticket"], "42", key=key, usage=usage, extra={"self_report": "unsure"})
+    assert a.status_code == 200, a.text
+    assert a.json() == {"verdict": "correct", "entry": {"entry_id": e["entry_id"], "status": "due", "round": 1, "next_round_at": None}}
+    rows = await admin.fetch("SELECT self_report FROM platform.attempt WHERE student_id = $1::uuid ORDER BY recorded_at", student)
+    assert [r["self_report"] for r in rows] == [None, "unsure"]
+    # 同一张票据、同一个键换了自报：按幂等冲突拒绝，不会另记一次
+    other = await api.answer(student, n["ticket"], "42", key=key, usage=usage, extra={"self_report": "confident"})
+    assert other.status_code == 409 and other.json()["code"] == "IDEMPOTENCY_CONFLICT"
+    # 再练一道、不说没把握：闭环
+    m = (await api.next(student, e["entry_id"])).json()
+    assert m["status"] == "ready" and m["item_ref"] != n["item_ref"]
+    assert (await api.answer(student, m["ticket"], "42")).json()["entry"]["status"] == "closed"
+
+
+@pytest.mark.parametrize("value", ["", "sure", 1, None, ["unsure"]])
+async def test_bad_self_report_rejected_before_grading(api, ppools, student, value):
+    _, admin = ppools
+    await api.grade(student, "SYNP-0001", "41")
+    e = await due_entry(api, student)
+    n = (await api.next(student, e["entry_id"])).json()
+    before = await counts(admin, student)
+    r = await api.answer(student, n["ticket"], "42", extra={"self_report": value})
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_REQUEST"
+    assert await counts(admin, student) == before
+
+
 # ---------- 错 → 选 → 对 → 闭环 ----------
 async def test_wrong_select_correct_closes(api, ppools, student):
     _, admin = ppools

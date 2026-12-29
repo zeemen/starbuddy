@@ -17,6 +17,7 @@
 //   E9 due：取题 501（BFF 503 PRACTICE_UNAVAILABLE）    E10 due：取题 200 unavailable（all_excluded）
 //   E11 due 填空：同一个键前 4 次作答 503（BFF 自己重试 3 次后回 UPSTREAM_UNAVAILABLE），第 5 次起判错 → waiting；
 //       同一个键换了作答 409 IDEMPOTENCY_CONFLICT（页面再提交必须原样发首次作答）
+//   10d due 单选、不进列表：自报的把握度（specs/practice-unsure），猜的或没把握做对仍 due；别的条目同样按这个口径
 //   E12（10c）due 单选、不进列表：一级提示、可以讲题对话；B 判对，其余判错
 // 学生 P2（宵禁 09:00–06:00）、P3（没有权益）各一个 due 单选条目：BFF 在调桩之前就回 402，所以桩的作答剧本只是兜底。
 // 道法简答进再练（specs/zhixing-practice-subjective PR 3，学生 P1，zhixing）：
@@ -97,6 +98,7 @@ const STATE: Record<string, Entry[]> = {
     entry('10a', 'MATH.SYN.P1.NA', 'due', { next: 'unavailable', nextReason: 'all_excluded' }),
     entry('10b', 'MATH.SYN.P1.NB', 'due', { format: 'fill', correct: ['42'], next: 'ready', answer: 'flaky' }),
     entry('10c', 'MATH.SYN.P1.NC', 'due', { format: 'single', correct: ['B'], next: 'ready', answer: 'grade', hints: HINTS.slice(0, 1), chat: true, unlisted: true }),
+    entry('10d', 'MATH.SYN.P1.ND', 'due', { format: 'single', correct: ['B'], next: 'ready', answer: 'grade', unlisted: true }),
   ],
   [P2]: [entry('201', 'MATH.SYN.P2.N1', 'due', { format: 'single', correct: ['B'], next: 'ready', answer: 'grade' })],
   [P3]: [entry('301', 'MATH.SYN.P3.N1', 'due', { format: 'single', correct: ['B'], next: 'ready', answer: 'grade' })],
@@ -241,14 +243,17 @@ function chat(b: Record<string, unknown>) {
   return { status: 200, body: { status: 'reply', text: `【合成回话】第 ${round} 轮，先看 $x^2$ 这一项。` } };
 }
 
-function answer(b: Record<string, unknown>) {
+function answer(body: Record<string, unknown>) {
+  // 自报的把握度可选（specs/practice-unsure）：同真实学习服务，猜的或没把握做对不闭环；幂等比较含它
+  const { self_report: report, ...b } = body;
+  if ('self_report' in body && !['confident', 'unsure', 'guessed'].includes(String(report))) return problem(400, 'INVALID_REQUEST');
   if (!exact(b, ['student_ref', 'subject', 'ticket', 'answer', 'idempotency_key', 'usage_id'])) return problem(400, 'INVALID_REQUEST');
   const bad = subjectCheck(b);
   if (bad) return bad;
   const key = b['idempotency_key'];
   if (typeof key !== 'string' || !UUID_V4.test(key) || typeof b['usage_id'] !== 'string' || !UUID.test(b['usage_id'])) return problem(400, 'INVALID_REQUEST');
   const student = b['student_ref'] as string;
-  const answerJson = JSON.stringify(b['answer']);
+  const answerJson = JSON.stringify([b['answer'], report ?? null]);
   const done = KEYS.get(key);
   if (done) {
     if (done.student !== student || done.answer !== answerJson) return problem(409, 'IDEMPOTENCY_CONFLICT');
@@ -285,7 +290,7 @@ function answer(b: Record<string, unknown>) {
   } else {
     const correct = JSON.stringify(given) === JSON.stringify([...(e.play.correct ?? [])].sort());
     if (correct) {
-      e.status = 'closed';
+      if (report !== 'unsure' && report !== 'guessed') e.status = 'closed';
     } else if (e.round >= e.max_rounds) {
       e.status = 'exhausted';
     } else {

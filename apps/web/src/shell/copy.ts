@@ -550,6 +550,10 @@ export const PRACTICE = {
   myAnswer: '我的回答',
   chosen: '我选的',
   following: '练下一条',
+  // 交题前自报的把握度（specs/practice-unsure）
+  selfReport: '这道题你有把握吗（可以不选）',
+  selfReportNote: '照实选就好，不影响判分。没把握或猜的，做对了错题也会留着再练',
+  keptUnsure: '你选了没把握或猜的，这一条先留着',
   allDone: '现在能练的都练完了',
   // 再练提示（specs/t5-tutoring 第二节）：提示原文来自内容包，这里只有按钮与状态
   hint: '要提示',
@@ -609,6 +613,8 @@ export const PRACTICE_VERDICT: Record<string, string> = {
   partial: '判分结果：部分正确',
   not_applicable: '这次作答已记录',
 };
+/** 自报的把握度（specs/practice-unsure） */
+export const PRACTICE_SELF_REPORT = { confident: '有把握', unsure: '没把握', guessed: '猜的' } as const;
 /** 作答之后条目的新状态 */
 export const PRACTICE_AFTER: Record<string, string> = {
   due: '这一条还可以再练',
@@ -641,7 +647,7 @@ export const PRACTICE_ERROR: Record<string, string> = {
 /** 错题再练的全部文案（并入 ALL_SHELL_COPY：禁语、禁用推断词表、比较营销词表的扫描在 tests/shell.test.ts） */
 export const ALL_PRACTICE_COPY: string[] = [
   ...Object.values(PRACTICE), ...Object.values(PRACTICE_SOURCE), ...Object.values(PRACTICE_LEVEL), ...Object.values(PRACTICE_STATUS),
-  ...Object.values(PRACTICE_VERDICT), ...Object.values(PRACTICE_AFTER), ...Object.values(PRACTICE_PENDING_REVIEW_WAIT), ...Object.values(PRACTICE_ERROR),
+  ...Object.values(PRACTICE_VERDICT), ...Object.values(PRACTICE_SELF_REPORT), ...Object.values(PRACTICE_AFTER), ...Object.values(PRACTICE_PENDING_REVIEW_WAIT), ...Object.values(PRACTICE_ERROR),
   ...Object.values(PRACTICE_CHAT), ...Object.values(PRACTICE_CHAT_ERROR),
 ];
 

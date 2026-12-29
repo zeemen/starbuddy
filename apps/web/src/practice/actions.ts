@@ -9,8 +9,8 @@ import { MAX_TEXT_ANSWER } from '../diagnosis/limits.ts';
 import { answerPractice, chatPractice, fetchPracticeQueue, hintPractice, nextPracticeItem } from '../lib/practice-api.ts';
 import { actionSession } from '../lib/session.ts';
 import { isPracticeSubject, practiceEnabled } from './features.ts';
-import { CHAT_HISTORY, chatError, followingEntry, MAX_CHAT_MESSAGE, MAX_HINT_LEVEL, pickAnswer, pickChat, pickHint, pickNext, pickQueue, uiError, UUID, type AnswerView, type ChatError, type ChatView,
-         type HintView, type NextView, type UiError } from './view.ts';
+import { CHAT_HISTORY, chatError, followingEntry, MAX_CHAT_MESSAGE, MAX_HINT_LEVEL, pickAnswer, pickChat, pickHint, pickNext, pickQueue, SELF_REPORTS, uiError, UUID, type AnswerView, type ChatError, type ChatView,
+         type HintView, type NextView, type SelfReport, type UiError } from './view.ts';
 
 export type NextOutcome = NextView | { kind: 'error'; error: UiError };
 /** retryAfterSec：只在作答被限流（rate_limited）时带，BFF 给的 retry-after 秒数，没有为 null（specs/retry-after-cooldown） */
@@ -97,13 +97,13 @@ export async function chatPracticeAction(csrf: string, student: string, subject:
   return chat ? { kind: 'chat', chat } : { kind: 'error', error: 'retry' };
 }
 
-export async function answerPracticeAction(csrf: string, student: string, subject: string, entry: string, ticket: string, answer: Answer)
-  : Promise<AnswerOutcome> {
+export async function answerPracticeAction(csrf: string, student: string, subject: string, entry: string, ticket: string, answer: Answer,
+                                           selfReport: SelfReport | null): Promise<AnswerOutcome> {
   const b = await begin(csrf, student, subject);
   if (!b || typeof entry !== 'string' || !UUID.test(entry)) return err('not_found');
   if (typeof ticket !== 'string' || !TICKET.test(ticket)) return err('ticket_used');
-  if (!isAnswer(answer)) return err('invalid_answer');
-  const r = await answerPractice(b.s, b.student, b.subject, ticket, answer);
+  if (!isAnswer(answer) || (selfReport !== null && !(SELF_REPORTS as readonly unknown[]).includes(selfReport))) return err('invalid_answer');
+  const r = await answerPractice(b.s, b.student, b.subject, ticket, answer, selfReport);
   if (!r.ok) {
     const e = uiError(r, 'answer');
     return e === 'rate_limited' ? { kind: 'error', error: e, retryAfterSec: r.retryAfterSec ?? null } : err(e);

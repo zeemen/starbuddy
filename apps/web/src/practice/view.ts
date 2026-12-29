@@ -22,6 +22,10 @@ export const VERDICTS = ['correct', 'incorrect', 'partial', 'needs_review', 'not
 export const WAITING_REASONS = ['round_delay', 'pending_review'] as const;
 export const FORMATS = ['single', 'multi', 'fill', 'text'] as const;
 
+/** 交题前自报的把握度（与 BFF、platform.attempt.self_report 同一组取值，specs/practice-unsure） */
+export const SELF_REPORTS = ['confident', 'unsure', 'guessed'] as const;
+export type SelfReport = (typeof SELF_REPORTS)[number];
+
 export const HINT_STATUSES = ['given', 'withheld', 'none'] as const;
 export const MAX_HINT_LEVEL = 3;
 

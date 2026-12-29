@@ -10,6 +10,8 @@
   写入前核对计量（LT-04）：usage_id + 幂等键 + 学生须对上 BFF 的题库自练计次（counted），否则 409 IDEMPOTENCY_KEY_SEALED。
   简答进再练的学科（配置 subjective_subjects）里的简答题（text）改按 AI 资源：只认 BFF 的 ai_active_time / grade 预留（预留中），
   作答 {text} 去掉首尾空白后非空、不超过题面 max_length（specs/zhixing-practice-subjective）。
+- self_report（可选，specs/practice-unsure）：学生交这道客观题时自己选的把握度 confident / unsure / guessed，原样写进作答记录；是学生自述，
+  不改判分。猜的做对不计入掌握也不闭环（既有规则），没把握做对不闭环、掌握照常。简答不收。
 - 判分请求的键就是 BFF 给的 idempotency_key（小写 UUIDv4），attempt_id 由它确定地派生；occurred_at 取票据签发时间（出题时间），
   同一请求重试时请求指纹不变。同一学生的键已经成功、或正在执行且租约未过期时，放过过期票据、不再看条目状态，直接交给 ingest 的
   幂等处理：同键同内容回原结果（响应头 idempotent-replayed: true），同键异内容 409；失败过或租约已过期的键照常验票、照常确认条目
@@ -44,6 +46,7 @@ GRADE_VERSION = "1.0.0"
 INGEST = {"channel": "keypad", "purpose": "practice"}
 ATTEMPT_NS = uuid.UUID("3e9a1c7d-2b4f-4d6a-8e1c-5f7a9b0c2d4e")
 MAX_FILL = 200
+SELF_REPORTS = ("confident", "unsure", "guessed")
 
 
 def v4_shaped(name: str) -> str:
@@ -77,7 +80,7 @@ def validate_answer(view: dict, answer: object) -> dict:
 
 
 def grade_envelope(*, student: str, subject: str, item_id: str, answer: dict, occurred_at: datetime, key: str, usage_id: str,
-                   rubric_version: str, content_version: dict, hint_level: int = 0) -> dict:
+                   rubric_version: str, content_version: dict, hint_level: int = 0, self_report: str | None = None) -> dict:
     request = {
         "context": {"request_id": str(uuid.uuid4()), "contract_version": GRADE_VERSION, "subject": subject, "student_ref": student,
                     "data_class": "L2", "usage_id": usage_id, "idempotency_key": key, "content_version": dict(content_version)},
@@ -85,6 +88,8 @@ def grade_envelope(*, student: str, subject: str, item_id: str, answer: dict, oc
                     "occurred_at": occurred_at.astimezone(timezone.utc).isoformat(), "response": answer, "hint_level_used": hint_level},
         "rubric_version": rubric_version,
     }
+    if self_report is not None:
+        request["attempt"]["self_report"] = self_report
     return {"request": request, "ingest": dict(INGEST)}
 
 
@@ -146,13 +151,15 @@ async def check_round_open(svc: PracticeService, t, student: str, subject: str, 
 
 
 async def answer(svc: PracticeService, *, student: str, subject: str, ticket: object, answer: object, key: object,
-                 usage_id: object) -> tuple[dict, bool]:
+                 usage_id: object, self_report: object = None) -> tuple[dict, bool]:
     """返回（摘要, 是否为重放）。"""
     svc.check_subject(student, subject)
     if not isinstance(key, str) or not UUID4_RE.fullmatch(key):
         raise err(400, "INVALID_REQUEST", "idempotency_key must be a lowercase UUIDv4")
     if not isinstance(usage_id, str) or not UUID_RE.fullmatch(usage_id):
         raise err(400, "INVALID_REQUEST", "usage_id must be a lowercase UUID")
+    if self_report is not None and self_report not in SELF_REPORTS:
+        raise err(400, "INVALID_REQUEST", "self_report must be confident, unsure or guessed")
     presenter = svc.require_presenter()
     now = svc.clock()
     # 同一学生的键已经成功或正在执行（租约未过期）：过期的票据也让它走到 ingest 的幂等处理（同键重试拿回原结果，不因票据过期变成 410）；
@@ -167,6 +174,8 @@ async def answer(svc: PracticeService, *, student: str, subject: str, ticket: ob
     if view is None or rubric is None:
         raise err(501, "PRESENTER_UNAVAILABLE", "no item view for the ticket item")
     answer = validate_answer(dict(view), answer)
+    if self_report is not None and view["format"] == "text":
+        raise err(422, "INVALID_ANSWER", "text item does not take self_report")
     unit = Q.Unit(t.node_id, t.cognitive_level)
     async with unit_lock(svc, lock_name(student, subject, unit)):
         # 拿到锁之后再读一次键（审查 S1）：等锁期间同键的另一请求可能已经提交或失败
@@ -181,7 +190,7 @@ async def answer(svc: PracticeService, *, student: str, subject: str, ticket: ob
             raise err(422, "CONTENT_NOT_REGISTERED", "item has no registered content version")
         body = grade_envelope(student=student, subject=subject, item_id=t.item_id, answer=answer,
                               occurred_at=datetime.fromtimestamp(t.issued_at, tz=timezone.utc), key=key, usage_id=usage_id,
-                              rubric_version=rubric, content_version=cv, hint_level=hinted)
+                              rubric_version=rubric, content_version=cv, hint_level=hinted, self_report=self_report)
         # 计量核对（LT-04）：BFF 按题库自练计次（meter_practice），只认 counted；简答进再练的学科里的简答题按 AI 资源，
         # BFF 预留 ai_active_time / grade，只认预留中（specs/zhixing-practice-subjective 第三节第 6 条）
         basis = svc.meter_basis(subject, view)

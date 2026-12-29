@@ -42,6 +42,7 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
     "原题做对也闭环": [(Q, "and a.item_id not in set(wrong_items)", "")],
     "提示后做对也闭环": [(Q, "and a.hint_level == 0", "and (a.hint_level or 0) <= 3")],
     "自报猜的也闭环": [(Q, 'and a.self_report != "guessed"', "")],
+    "自报没把握也闭环": [(Q, "and a.self_report != UNSURE and closes(", "and closes(")],
     "待复核的做对也闭环": [(Q, 'a.verdict == "correct" and not a.human_review_required', 'a.verdict == "correct"')],
     "再练做错另开条目": [(Q, "if ep is None or ep.closed_at is not None:", "if True:")],
     "闭环后的错题并入旧条目": [(Q, "if ep is None or ep.closed_at is not None:", "if ep is None:")],
@@ -108,6 +109,7 @@ PURE: dict[str, list[tuple[str, str, str]]] = {
 }
 
 DB: dict[str, list[tuple[str, str, str]]] = {
+    "自报的把握度不写进作答": [(AN, "hint_level=hinted, self_report=self_report)", "hint_level=hinted, self_report=None)")],
     "作答不确认条目仍开着这一轮": [(AN, "if cur is None or cur.status != \"due\" or cur.round != t.round or cur.anchor != t.anchor:",
                               "if cur is None:")],
     "不核对票据的学生": [(AN, "if t.student != student or t.subject != subject:", "if t.subject != subject:")],
@@ -160,9 +162,9 @@ DB: dict[str, list[tuple[str, str, str]]] = {
     "也认编排层令牌": [(APP, '    practice_api.register(app, session_ok, state)',
                     '    practice_api.register(app, lambda r: session_ok(r) or '
                     '_bearer_ok(r.headers.get("authorization"), settings.orchestrator_client_credential or "-"), state)')],
-    "请求可以给 purpose、channel": [(API, '_keys(b, {"student_ref", "subject", "ticket", "answer", "idempotency_key", "usage_id"})',
+    "请求可以给 purpose、channel": [(API, '_keys(b, {"student_ref", "subject", "ticket", "answer", "idempotency_key", "usage_id"}, {"self_report"})',
                                   '_keys(b, {"student_ref", "subject", "ticket", "answer", "idempotency_key", "usage_id"}, '
-                                  '{"purpose", "channel", "hint_level_used", "evidence_level"})')],
+                                  '{"self_report", "purpose", "channel", "hint_level_used", "evidence_level"})')],
     "合成题面不核对库名": [(APP, 'if not SYNTHETIC_DB.fullmatch(db or ""):\n            raise RuntimeError("再练合成题面',
                        'if False:\n            raise RuntimeError("再练合成题面')],
     "题面带出夹具字段": [(PR, "return _clean(view)", "return dict(it)")],
@@ -246,7 +248,7 @@ PRESENT: dict[str, list[tuple[str, str, str]]] = {
 H, RV, RST = "learning/practice/hint.py", "learning/retest/service.py", "learning/retest/store.py"
 HINT_TESTS = ["tests/test_practice_hint.py"]
 HINT: dict[str, list[tuple[str, str, str]]] = {
-    "作答照旧固定报 0": [(AN, "content_version=cv, hint_level=hinted)", "content_version=cv, hint_level=0)")],
+    "作答照旧固定报 0": [(AN, "content_version=cv, hint_level=hinted, ", "content_version=cv, hint_level=0, ")],
     "没给出原文的也算看过": [(ST, "coalesce(max(h.hint_level) FILTER (WHERE h.shown), 0)", "coalesce(max(h.hint_level), 0)")],
     "旧提示一直算": [(ST, "SELECT max(a.recorded_at) FROM platform.attempt a", "SELECT NULL::timestamptz FROM platform.attempt a")],
     "不分题目": [(ST, "WHERE {SINCE_LAST_ATTEMPT} AND h.item_id = $3", "WHERE {SINCE_LAST_ATTEMPT} AND $3::text IS NOT NULL")],

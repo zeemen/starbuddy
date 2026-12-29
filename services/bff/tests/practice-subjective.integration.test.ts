@@ -289,6 +289,10 @@ describe('道法简答进再练与复测（BFF：票据 text、作答校验、AI
     const choice = await answer('practice', s, body.ticket, { choice: ['A'] });
     assert.equal(choice.status, 422, choice.text);
     assert.equal(choice.body.code, 'INVALID_ANSWER');
+    const sure = await callAs(shell.base, 'POST', path('practice', s.id, '/answer', 'politics'), await sess(s.account),
+                              { ticket: body.ticket, answer: { text: '（合成）作答' }, self_report: 'unsure' });
+    assert.equal(sure.status, 422, sure.text);  // 简答不问把握度（specs/practice-unsure）：计量之前拒绝
+    assert.equal(sure.body.code, 'INVALID_ANSWER');
     const blank = await answer('practice', s, body.ticket, { text: ' \n ' });
     assert.equal(blank.status, 422, blank.text);
     assert.equal(ops('p.answer'), calls);

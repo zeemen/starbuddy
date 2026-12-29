@@ -11,7 +11,7 @@
 // 视觉回归（@visual，只由 make web-visual 运行）：列表与作答页各一张，基线在 __screenshots__/practice.spec.ts/（首次提交要有视觉负责人签字）。
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ALL_SHELL_COPY, PRACTICE, PRACTICE_CHAT, PRACTICE_CHAT_ERROR, PRACTICE_ERROR, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_SOURCE, PRACTICE_VERDICT, PROCESS_STATUS, REFERRAL_NOTICE } from '../src/shell/copy.ts';
+import { ALL_SHELL_COPY, PRACTICE, PRACTICE_CHAT, PRACTICE_CHAT_ERROR, PRACTICE_ERROR, PRACTICE_PENDING_REVIEW_WAIT, PRACTICE_SELF_REPORT, PRACTICE_SOURCE, PRACTICE_VERDICT, PROCESS_STATUS, REFERRAL_NOTICE } from '../src/shell/copy.ts';
 import { expectNoDomLeak } from './dom-leak.ts';
 import { checkHeaders, checkHtml } from './headers-check.ts';
 import { targets } from './crawl-pages.ts';
@@ -164,12 +164,40 @@ test('知识点名与手机卡片排列：已发布地图里的节点显示名�
   await axe(page);
 });
 
+test('交题前自报把握度（specs/practice-unsure）：可以不选；没把握做对 → 这一条留着、可以再练；再练一道不选 → 闭环；简答不问', async ({ page }) => {
+  await loginStudent(page, P1);
+  await page.goto(item(P1, E('10d')));
+  await expect(itemSection(page)).toHaveAttribute('data-phase', 'item');
+  const ask = page.getByTestId('practice-self-report');
+  await expect(ask.getByRole('radio')).toHaveCount(3);
+  await expect(ask.getByRole('radio', { checked: true })).toHaveCount(0);
+  await onlyCopy(page);
+  await axe(page);
+  await page.getByRole('radio', { name: /乙/ }).check();
+  await ask.getByRole('radio', { name: PRACTICE_SELF_REPORT.unsure }).check();
+  await page.getByTestId('practice-submit').click();
+  const result = page.getByTestId('practice-result');
+  await expect(result).toHaveAttribute('data-verdict', 'correct');
+  await expect(result).toHaveAttribute('data-entry-status', 'due');
+  await expect(page.getByTestId('practice-kept-unsure')).toHaveText(PRACTICE.keptUnsure);
+  await onlyCopy(page);
+  await axe(page);
+  await page.getByTestId('practice-another').click();
+  await expect(itemSection(page)).toHaveAttribute('data-phase', 'item');
+  await expect(ask.getByRole('radio', { checked: true }), '换题后不带上一题的选择').toHaveCount(0);
+  await page.getByRole('radio', { name: /乙/ }).check();
+  await page.getByTestId('practice-submit').click();
+  await expect(result).toHaveAttribute('data-entry-status', 'closed');
+  await expect(page.getByTestId('practice-kept-unsure')).toHaveCount(0);
+});
+
 test('再练做错：结果未知时作答控件禁用，用同一张票据原样再提交首次作答 → 判错，条目等下一轮（显示开放时间）', async ({ page }) => {
   await loginStudent(page, P1);
   await page.goto(item(P1, E('10b')));
   await expect(itemSection(page)).toHaveAttribute('data-phase', 'item');
   const input = page.getByLabel(/答案/);
   await input.fill('41');
+  await page.getByRole('radio', { name: PRACTICE_SELF_REPORT.guessed }).check();  // 和作答一起进首次提交的快照
   await page.getByTestId('practice-submit').click();
   // 桩前 4 次 503：BFF 自己重试后回 UPSTREAM_UNAVAILABLE（已计一次）；页面留着票据，按钮变成“再提交一次”
   await expect(itemSection(page)).toHaveAttribute('data-error', 'retry', { timeout: 20_000 });
@@ -178,6 +206,8 @@ test('再练做错：结果未知时作答控件禁用，用同一张票据原�
   // 作答控件禁用、保留原答案：改不了作答（同一张票据换了作答会被判“已用”）
   await expect(input).toBeDisabled();
   await expect(input).toHaveValue('41');
+  await expect(page.getByRole('radio', { name: PRACTICE_SELF_REPORT.guessed })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: PRACTICE_SELF_REPORT.guessed })).toBeChecked();
   await expect(page.getByTestId('practice-submit')).toBeEnabled();
   await axe(page);
   // 再提交原样发首次作答（桩对同一个键换了作答回 409 IDEMPOTENCY_CONFLICT，那样就到不了下面的判错）
@@ -479,6 +509,7 @@ test('道法简答（specs/zhixing-practice-subjective）：列表“等复核�
   const box = sec.getByLabel(PRACTICE.textLabel);
   await expect(box).toHaveAttribute('maxlength', '300');
   const count = sec.locator('[data-value="text-count"]');
+  await expect(sec.getByTestId('practice-self-report'), '简答不问把握度').toHaveCount(0);
   await expect(count).toHaveText('0 / 300');
   await sec.getByTestId('practice-submit').click();
   await expect(sec.getByTestId('practice-status')).toHaveText(PRACTICE.needAnswer);  // 空文本不提交

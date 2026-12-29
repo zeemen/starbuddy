@@ -4,6 +4,7 @@
 // 前端不判断授权、不计次、不判分：BFF 与数据库判断；返回值再由 src/practice/view.ts 按白名单挑字段。
 // 作答请求体只有 {ticket, answer}：幂等键在 BFF 封装的不透明票据里，usage_id、purpose、channel 都不由前端给。
 import { isPracticeSubject, practiceEnabled } from '../practice/features.ts';
+import type { SelfReport } from '../practice/view.ts';
 import { bffBaseUrl, bffHeaders, type BffSession } from './bff.ts';
 import { parseRetryAfter } from './retry-after.ts';
 import type { Answer } from './diagnosis.ts';
@@ -61,5 +62,5 @@ export const chatPractice = (s: BffSession, student: string, subject: string, ti
   call<unknown>(s, student, subject, 'POST', '/chat', { ticket, message, ...(history === null ? {} : { history }) });
 
 /** 提交作答（BFF 按题库自练计次一次；同一张票据重试不再计次） */
-export const answerPractice = (s: BffSession, student: string, subject: string, ticket: string, answer: Answer) =>
-  call<unknown>(s, student, subject, 'POST', '/answer', { ticket, answer });
+export const answerPractice = (s: BffSession, student: string, subject: string, ticket: string, answer: Answer, selfReport: SelfReport | null = null) =>
+  call<unknown>(s, student, subject, 'POST', '/answer', { ticket, answer, ...(selfReport === null ? {} : { self_report: selfReport }) });

@@ -93,12 +93,12 @@ test('开关关时 BFF 客户端不发任何请求（按 404 返回）；打开�
   }
 });
 
-test('BFF 客户端：只有 call 一处 fetch，先过开关；作答请求体只有 {ticket, answer}（幂等键、usage_id、purpose、channel 都不由前端给）', () => {
+test('BFF 客户端：只有 call 一处 fetch，先过开关；作答请求体只有 {ticket, answer} 与学生选了才带的把握度（幂等键、usage_id、purpose、channel 都不由前端给）', () => {
   const api = code(read('src/lib/practice-api.ts'));
   assert.equal(api.match(/fetch\(/g)?.length, 1);
   assert.match(api, /async function call<T>\([^)]*\)[^{]*\{\n\s+if \(!practiceEnabled\(\)\) return OFF;/);
   assert.match(api, /\$\{bffBaseUrl\(\)\}\/bff\/v0\/students\/\$\{student\}\/practice\/\$\{subject\}\$\{tail\}/);
-  assert.match(api, /'POST', '\/answer', \{ ticket, answer \}\)/);
+  assert.match(api, /'POST', '\/answer', \{ ticket, answer, \.\.\.\(selfReport === null \? \{\} : \{ self_report: selfReport \}\) \}\)/);
   assert.match(api, /'POST', '\/hint', \{ ticket, level \}\)/);
   assert.match(api, /'POST', '\/chat', \{ ticket, message, \.\.\.\(history === null \? \{\} : \{ history \}\) \}\)/);
   assert.ok(!/idempotency|usage_id|purpose|channel/.test(api));
@@ -377,7 +377,7 @@ test('页面与 action 先过开关（读会话之前）；只认学生本人；
 
 test('组件里没有中文文案；不渲染判断句、错因与票据；不写浏览器存储；题面与数值放在 data-item-text / data-value 里', () => {
   const tsx = src.filter((f) => f.path.startsWith('src/practice/') && f.path.endsWith('.tsx'));
-  assert.equal(tsx.length, 7);  // PracticeItem、PracticePages、考试页的 ScopePractice、判分后留着的题目 AnsweredItem、提示 HintLadder、对话 TutorChat 与简答输入框 TextAnswer（再练与复测共用）
+  assert.equal(tsx.length, 8);  // PracticeItem、PracticePages、把握度 SelfReport、考试页的 ScopePractice、判分后留着的题目 AnsweredItem、提示 HintLadder、对话 TutorChat 与简答输入框 TextAnswer（再练与复测共用）
   for (const f of [...tsx, ...src.filter((x) => x.path.startsWith('src/app/s/[studentId]/learn/[subject]/practice/'))]) {
     assert.deepEqual(code(f.text).match(/[一-鿿]+/g) ?? [], [], f.path);
     assert.ok(!/data-claim-id|error_category|subject_category|mastery|confidence|evidence/.test(code(f.text)), f.path);

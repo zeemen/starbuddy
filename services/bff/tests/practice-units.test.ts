@@ -71,6 +71,9 @@ test('作答请求体：只收票据与作答（幂等键在票据里，前端�
   const ok = { ticket: `sbp1.${'A'.repeat(64)}`, answer: { choice: ['A'] } };
   assert.deepEqual(parseAnswer(ok), ok);
   assert.deepEqual(parseAnswer({ ...ok, answer: { text: ' 3 ' } })?.answer, { text: ' 3 ' });
+  // 把握度可选（specs/practice-unsure）：只收三个值，给了 null、空串或别的一律不收
+  for (const v of ['confident', 'unsure', 'guessed']) assert.deepEqual(parseAnswer({ ...ok, self_report: v }), { ...ok, self_report: v });
+  for (const v of [null, undefined, '', 'sure', 1, ['unsure']]) assert.equal(parseAnswer({ ...ok, self_report: v }), null, String(v));
   assert.deepEqual(parseAnswer({ ...ok, answer: { choice: ['a', '1', 'B2'] } })?.answer, { choice: ['a', '1', 'B2'] });
   for (const [what, b] of [
     ['idempotency_key', { ...ok, idempotency_key: randomUUID() }],

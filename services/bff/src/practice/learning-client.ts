@@ -7,6 +7,11 @@ import { classify, type DiagOutcome } from '../diagnosis/learning-client.ts';
 
 export type PracticeOutcome<T> = DiagOutcome<T>;
 
+/** 学生自报的把握度（platform.attempt.self_report 的取值） */
+export const SELF_REPORTS = ['confident', 'unsure', 'guessed'] as const;
+export type SelfReport = (typeof SELF_REPORTS)[number];
+export const isSelfReport = (v: unknown): v is SelfReport => typeof v === 'string' && (SELF_REPORTS as readonly string[]).includes(v);
+
 export interface PracticeLearning {
   queue(studentRef: string, subject: string, timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
   next(studentRef: string, subject: string, entryId: string, timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
@@ -18,7 +23,7 @@ export interface PracticeLearning {
        body: { ticket: string; answer_key: string; message: string; history: readonly { role: string; text: string }[]; idempotency_key: string; usage_id: string },
        timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
   answer(studentRef: string, subject: string,
-         body: { ticket: string; answer: unknown; idempotency_key: string; usage_id: string }, timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
+         body: { ticket: string; answer: unknown; idempotency_key: string; usage_id: string; self_report?: SelfReport }, timeoutMs?: number): Promise<PracticeOutcome<unknown>>;
 }
 
 export interface HttpPracticeOptions {
@@ -62,6 +67,7 @@ export function httpPracticeLearning(opts: HttpPracticeOptions): PracticeLearnin
     chat: (student_ref, subject, b, t) => call('chat', { student_ref, subject, ticket: b.ticket, answer_key: b.answer_key, message: b.message,
                                                          history: b.history, idempotency_key: b.idempotency_key, usage_id: b.usage_id }, t),
     answer: (student_ref, subject, b, t) => call('answer', { student_ref, subject, ticket: b.ticket, answer: b.answer,
-                                                             idempotency_key: b.idempotency_key, usage_id: b.usage_id }, t),
+                                                             idempotency_key: b.idempotency_key, usage_id: b.usage_id,
+                                                             ...(b.self_report === undefined ? {} : { self_report: b.self_report }) }, t),
   };
 }
