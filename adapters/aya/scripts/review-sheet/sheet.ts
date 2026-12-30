@@ -94,7 +94,6 @@ export function warningsOf(it: PackItem, legacy: SheetQuestion): string[] {
     const longest = Math.max(...it.options.filter((o) => o.key !== it.answer[0]).map((o) => len(o.key)));
     if (right >= longest + 6 && right >= longest * 1.5) out.push("正确选项明显比别的长，容易被猜中");
   }
-  if (/【|（延迟复测）/.test(stem)) out.push("题干里有内部标签");
   if (it.hintPath.some(unrendered)) out.push("提示里有排不出来的公式");
   return out;
 }
@@ -104,7 +103,7 @@ const LEVELS = ["第 0 级", "第 1 级", "第 2 级", "第 3 级", "第 4 级",
 function changesHtml(it: PackItem, q: SheetQuestion, file: StemEditFile): string {
   const keys = optionKeyMap(it.id, (q.options ?? []).map((o) => o.key));
   const rows = file.edits.filter((e) => e.id === it.id).map((e) =>
-    `<li><b>${e.field === "stem" ? "题干" : `选项 ${keys.get(e.field)}`}</b>：<del>${teacherHtml(e.from)}</del> → ${e.to ? `<ins>${teacherHtml(e.to)}</ins>` : "（删去）"}<br><small>${REASON[e.reason]}</small></li>`);
+    `<li><b>${e.field === "stem" ? "题干" : e.field.startsWith("hint") ? `第 ${e.field.slice(4)} 级提示` : `选项 ${keys.get(e.field)}`}</b>：<del>${teacherHtml(e.from)}</del> → ${e.to ? `<ins>${teacherHtml(e.to)}</ins>` : "（删去）"}<br><small>${REASON[e.reason]}</small></li>`);
   if (file.strip_option_notes.includes(it.id)) {
     for (const o of [...(q.options ?? [])].sort((a, b) => (keys.get(a.key)! < keys.get(b.key)! ? -1 : 1))) {
       const note = /（[^（）]*）$/.exec(o.text)?.[0];

@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { PACK_FORMAT, type ContentPack, type PackItem, type SkillLinks } from "../src/content.ts";
 import { DEFAULT_SOURCE, packVersionFor } from "../src/pack/admission.ts";
 import { optionKeyMap, relabelHint } from "../src/pack/option-order.ts";
-import { applyEdits, convertRuns, convertStem, GIVEAWAY, stripNote, type StemEditFile } from "../src/pack/stem-convert.ts";
+import { applyEdits, checkHint, convertRuns, convertStem, GIVEAWAY, stripNote, stripTags, type StemEditFile } from "../src/pack/stem-convert.ts";
 import { finishPack, packCliOptions, runCli } from "./pack-cli.ts";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
@@ -53,7 +53,8 @@ const edits = editFile.edits;
 const strip = new Set(editFile.strip_option_notes);
 for (const e of edits) {
   const q = (topics.allQuestionById as Map<string, LegacyQuestion>).get(e.id);
-  if (!q || (e.field !== "stem" && !q.options?.some((o) => o.key === e.field))) throw new Error(`题面修改清单里的 ${e.id} ${e.field} 在旧题库里不存在`);
+  const hint = /^hint(\d)$/.exec(e.field)?.[1];
+  if (!q || (hint ? q.hintPath[Number(hint)] === undefined : e.field !== "stem" && !q.options?.some((o) => o.key === e.field))) throw new Error(`题面修改清单里的 ${e.id} ${e.field} 在旧题库里不存在`);
 }
 const editsOf = (id: string, field: string) => edits.filter((e) => e.id === id && e.field === field);
 const optionText = (id: string, key: string, text: string): string => {
@@ -65,7 +66,7 @@ const optionText = (id: string, key: string, text: string): string => {
 const pack: ContentPack = {
   format: PACK_FORMAT,
   pack_name: "aya-pack",
-  // 0.4.0 起带题面、选项重新标了字母（六段标识的 content_version 不变，见 specs/aya-item-stems/lessons.md）；套用准入决定时由 finishPack 加 .d<摘要>
+  // 0.5.0 起题干不带内部标签（specs/aya-item-cleanup）；0.4.0 起带题面、选项重新标了字母（六段标识的 content_version 不变，见 specs/aya-item-stems/lessons.md）；套用准入决定时由 finishPack 加 .d<摘要>
   pack_version: packVersionFor(commit, null),
   legacy_commit: commit,
   // 六段标识。textbook_version、grade 待人确认（specs/adapter-aya-sprint1/lessons.md）
@@ -89,14 +90,17 @@ const pack: ContentPack = {
         id: q.id,
         format: q.format,
         answer: q.options ? q.answer.map((k) => keys.get(k) ?? k).sort() : q.answer,
-        stem: convertStem(applyEdits(q.stem, editsOf(q.id, "stem")), `题目 ${q.id} 的题干`),
+        stem: convertStem(stripTags(applyEdits(q.stem, editsOf(q.id, "stem")), `题目 ${q.id} 的题干`), `题目 ${q.id} 的题干`),
         mainNodes: q.mainNodes,
         reviewStatus: q.reviewStatus,
         admission: "source_unverified",
         source: { ...DEFAULT_SOURCE },
         usage: q.usage,
         estMinutes: q.estMinutes,
-        hintPath: q.hintPath.map((h) => (q.options ? relabelHint(q.id, h, keys) : h)),
+        hintPath: q.hintPath.map((h, i) => {
+          const hint = checkHint(applyEdits(h, editsOf(q.id, `hint${i}`)), `题目 ${q.id} 的第 ${i} 级提示`);
+          return q.options ? relabelHint(q.id, hint, keys) : hint;
+        }),
       };
       if (q.options) {
         const options = q.options.map((o) => ({ ...o, old: o.key, key: keys.get(o.key)! })).sort((a, b) => (a.key < b.key ? -1 : 1));

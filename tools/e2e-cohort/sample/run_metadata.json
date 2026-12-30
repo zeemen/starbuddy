@@ -3,7 +3,7 @@
   "aya": {
    "adapter_version": "0.2.0",
    "capabilities_contract_version": "1.0.0",
-   "content_pack": "aya-pack@0.4.0-0ed2fe4"
+   "content_pack": "aya-pack@0.5.0-0ed2fe4"
   },
   "wenli": {
    "adapter_version": "0.1.0",
@@ -22,7 +22,7 @@
   "seed": 20260930,
   "students": 20
  },
- "commit": "ba5548a5f32e627f4060e27aaa1924f8cedb36f0",
+ "commit": "c712de71690e698d10a68702c97a9c37aac0d30e",
  "contracts": {
   "learning-internal": "1.2.0",
   "plugin-api": "1.0.0",

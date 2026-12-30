@@ -192,8 +192,8 @@ export function decisionsDigest(file: AdmissionDecisionFile): string {
   return `sha256:${createHash("sha256").update(canonicalDecisions(file), "utf8").digest("hex")}`;
 }
 
-/** 内容包版本：0.4.0-<legacy 提交前 7 位>；套用了准入决定时再加 .d<决定摘要前 8 位> */
-export const PACK_VERSION_BASE = "0.4.0";
+/** 内容包版本：0.5.0-<legacy 提交前 7 位>；套用了准入决定时再加 .d<决定摘要前 8 位> */
+export const PACK_VERSION_BASE = "0.5.0";
 export function packVersionFor(legacyCommit: string, digest: string | null): string {
   const base = `${PACK_VERSION_BASE}-${legacyCommit.slice(0, 7)}`;
   return digest === null ? base : `${base}.d${digest.slice("sha256:".length, "sha256:".length + 8)}`;

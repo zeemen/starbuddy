@@ -98,10 +98,26 @@ export function convertStem(stem: string, where: string): RichParagraph[] {
   return stem.split(/\n+/).map((l) => l.trim()).filter((l) => l !== "").map((l) => ({ type: "paragraph", runs: convertRuns(l, where) }));
 }
 
+/** 题干里给教研分类用的标签（“【复测】”“（延迟复测：请独立写出每一步依据）”“【切片① 读懂规则】”）。用途另存在 usage 里，学生不需要看到 */
+const STEM_TAG = /【(?:复测|迁移|训练|限时挑战|母题变式 · [^】]*|切片[①-⑨] [^】]*)】\s*|（(?:延迟复测|复测|训练|变式)(?:：[^（）]*)?）/g;
+/** 去掉标签；还剩认不出的标签就报错，不留到学生面前 */
+export function stripTags(stem: string, where: string): string {
+  const out = stem.replace(STEM_TAG, "");
+  if (/【|】|（[^（）]*(?:复测|切片)[^（）]*）/.test(out)) throw new Error(`${where} 里有认不出的内部标签：${out}`);
+  return out;
+}
+
+/** 提示里 `$` 不成对，或公式命令写在 `$` 外面：学生会看到源码 */
+export function checkHint(hint: string, where: string): string {
+  const parts = hint.split("$");
+  if (parts.length % 2 === 0 || parts.some((t, i) => i % 2 === 0 && /\\[A-Za-z]/.test(t))) throw new Error(`${where} 的公式没有放在 $ 之间，请在修改清单里改写：${hint}`);
+  return hint;
+}
+
 /** 题面修改清单里的一条（content/stem-edits.json）：把某处原文换掉；原文必须恰好出现一次 */
 export interface StemEdit {
   id: string;
-  /** stem 或旧题库的选项字母 */
+  /** stem、旧题库的选项字母，或 hint0–hint5（第几级提示） */
   field: string;
   from: string;
   to: string;
