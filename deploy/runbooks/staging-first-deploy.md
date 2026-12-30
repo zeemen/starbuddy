@@ -409,7 +409,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
    psql "$PRIMARY_DSN" -X -c "SELECT parent, last_month FROM platform.partition_horizon()"
    ```
 3. 登录角色（由人建，口令用 psql 的 `\password` 交互设置，不进命令历史）：每个登录角色**只继承一个**组角色——学习服务 `starbuddy_learning`、洞察服务
-   `starbuddy_insight`、知识服务 `starbuddy_kge_read`（首次部署不含知识服务，可以先不建，D3）、审核台两个（`starbuddy_kge`、`starbuddy_review`）、BFF `starbuddy_bff`、调度器 `starbuddy_scheduler`；
+   `starbuddy_insight`、知识服务 `starbuddy_kge_read`、审核台两个（`starbuddy_kge`、`starbuddy_review`）、BFF `starbuddy_bff`、调度器 `starbuddy_scheduler`；
    各服务连接串按 `deploy/config/README.md` 第 8 节写成 `postgresql://<登录角色>@<RDS 内网主机名>:5432/<库名>?sslmode=verify-full&sslrootcert=/run/rds-ca/ca.pem`，
    只存 OOS 加密参数（4.1）。
 4. **判断模板登记**（必停项：模板文案、可见范围上限与有效期上限由 SIE 负责人与产品定稿、教研核对、用户批准；高权限账号执行，复核人在场）：
@@ -464,7 +464,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 | 服务 | 启动前置 | 未满足时 |
 |---|---|---|
 | 学习服务（含三科适配器） | 0058 已执行且有执行权；连库 verify-full + `/run/rds-ca/ca.pem`；`LEARNING_MASTERY_CONFIG_AYA` 指向**签字**配置（未签字或合成配置只允许 test） | 拒绝启动；再练 / 复测 / 今日配置未签字时只是对应模块回 501 |
-| 知识服务 | **首次部署不部署（D3，见本表下方）**。部署时：页面快照卷（`knowledge-snapshot`）、只读角色与时区 | 快照为空时以启动日志为准；快照写入方式待人确认（LT-03 待人确认 7） |
+| 知识服务 | 3.3 已完成；连库 verify-full + `/run/rds-ca/ca.pem`；登录角色只继承 `starbuddy_kge_read`、时区正确；凭据 `starbuddy-knowledge` 已同步。不设页面快照（核对表 D8） | 拒绝启动 |
 | 洞察服务 | `INSIGHT_POLICY`、`INSIGHT_REPORT_CHECK`、`INSIGHT_SIE03` 不收合成占位；首份报告一致性词表未签字只允许 test；签字配置引用的判断模板已登记（3.3 第 4 步） | 拒绝启动；模板未登记时照常启动，但对应判断不生成 |
 | 调度器 | 签字时间表 `schedule.signed.yaml`；周报任务另需 `weekly.signed.json`、`weekly-check.signed.json`（`INSIGHT_WEEKLY_POLICY`、`INSIGHT_WEEKLY_CHECK`）；考试预测任务 `predict` 读 `sie03.signed.json`（`INSIGHT_SIE03`），其中 `exam.prediction_visibility` 至少含 `agent`（specs/sie-exam-predict-trigger）；考后对账任务 `reconcile` 读同一份配置，其中 `exam.card_audience` 要与对账可见范围有交集（specs/sie-exam-reconcile-trigger）；触发规则评估任务 `triggers` 读同一份配置的 `triggers` 段，只写建议、不下发（specs/sie-triggers-evaluate-job）；判断生成任务 `claims-sync` 读 `claims.signed.json`（`INSIGHT_POLICY`），按掌握行写判断（specs/t3b-formal-mode-gaps）；异议定时清理任务 `disputes` 读同一份 `sie03.signed.json` 的 `dispute` 段，按已有规则结案、不撤练习（specs/sie-dispute-sweep-job）；学习服务地址与令牌（`INSIGHT_LEARNING_URL` / `INSIGHT_LEARNING_TOKEN`）在合成时间表的 `weekly`、`disputes` 已声明（specs/profile-page-weekly-compile），签字时间表与调度器容器是否配上（令牌经密钥注入）待人确认，未配时周报不编译学情档案页、异议清理不撤练习 | 时间表未签字拒绝启动；周报配置未签字时周报不生成，一致性词表未签字时周报任务失败（退出码记 alert）；`predict` 不填就不生成预测、对账卡无从生成，预测模板未登记或可见范围与模板上限没有交集时任务退出码 2（记 alert）；`reconcile` 不填就不生成对账卡，对账模板未登记或卡片读者与可见范围没有交集时任务退出码 2（记 alert）；`triggers` 不填就不写建议，有学生被核对拒收时退出码 1（记 alert）；`claims-sync` 不填就没有判断，首份报告、周报与星图都没有内容，有学生被核对拒收时退出码 1（记 alert）；`disputes` 不填时异议一直停在“处理中” |
 | BFF | 同意书版本（真实登记）、白名单 OTP 条目与审计文件、`BFF_SHELL_ORIGIN` 为 https | 拒绝启动 |
@@ -475,17 +475,13 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 学习服务（含三科适配器）、洞察服务、调度器等签字后再部署，**不放松任何启动校验、不设合成配置**。签字前 BFF 调用学习 / 洞察服务的接口回 503 属预期
 （第 5 节 `signed_content`）。
 
-**首次部署不含知识服务（D3，2026-12-03 用户决定；WeKnora 分工未定，LT-03 lessons 待人确认 20）**：
-- 不部署知识服务的 Deployment（4.3 不拆 `20-knowledge.yaml`），不建 `starbuddy-knowledge` 凭据，不建登录角色 `starbuddy_kge_read`，不写页面快照（D8 暂不需要）。
-- **部署副本里删掉学习服务的 `LEARNING_KNOWLEDGE_URL`、`LEARNING_KNOWLEDGE_TOKEN` 两行**（4.3 第 1 步）。不删的话学习服务引用了不存在的 Secret，Pod 起不来；
-  删掉后学习服务照常启动，只是再练、复测的出题回 501（“知识服务未配置”）。staging 本来就不设题面来源，这两处出题已经回 501，第 6 节第 4 项也已记为预期不可用，
-  所以对外表现不变。诊断同理（staging 不设题面，照旧 501）。今日计划、星图、判分、家长端、审核台都不经知识服务。
-- `00-base.yaml` 照常 apply：知识服务的 Service（clusterIP `10.96.100.12`，没有后端，地址先留着）与 NetworkPolicy 没有影响；
-  PVC `knowledge-snapshot` 的存储类是 `WaitForFirstConsumer`，没有 Pod 使用就不建云盘，`get pvc` 显示 Pending 属预期。
-- 调度器的 `expire-affairs`（时政过期下架）以 kge 身份直连库，不经知识服务，不受影响。采集按 Pod 标签发现，没有知识服务 Pod 就没有它的采集目标，
-  `StarbuddyServiceDown` 不会因它告警。
-- 以后补部署知识服务：先定 D8（快照写入方式）与 WeKnora 分工，建凭据与登录角色，部署副本加回学习服务那两行，按 4.4 第 3 步的补部署命令部署，
-  再 `kubectl -n starbuddy-staging rollout restart deployment/learning`，最后把知识服务加回第 7 步的 readyz 核对。
+**首次部署包含知识服务（D3，2026-12-28 用户改定；specs/knowledge-service-staging）**：
+- 诊断、再练、复测的出题都要经它；没有它一律回 501。它不依赖签字，**排在学习服务前面部署**（4.4 第 1a 步）。
+- 学习服务的 `LEARNING_KNOWLEDGE_URL`、`LEARNING_KNOWLEDGE_TOKEN` 保持清单原样，不删；`starbuddy-knowledge` 没同步时学习服务的 Pod 也起不来。
+- **先不放页面快照（D8，2026-12-29 用户定）**：不设 `KNOWLEDGE_PAGE_SNAPSHOT`，也没有快照盘。只有 `page.get` 回 501，现在没有功能会读它。
+  不要自己加一个空目录：设了变量而目录是空的，知识服务拒绝启动。以后怎么放见规格第五节。
+- 不装 WeKnora（分工见 ADR 16；开关 `knowledge_weknora_backend` 保持关），找相似题走数据库。
+- 知识服务就绪不等于有题可出：还要发布知识地图、题目签准入、配好签字版再练与诊断配置（规格第四节第 3 条）。
 
 ### 4.1 应用凭据同步（OOS 加密参数 → ack-secret-manager；LT-03 决定记录第 15 条）
 - 在 OOS 控制台（cn-beijing）建加密参数，名字 `starbuddy-staging/<Secret 名>`（`kms.tf` 的 `app_secrets` 名单；取值只在控制台输入，不进仓库与命令历史）；
@@ -514,7 +510,7 @@ python3 deploy/migrate/migrate.py rehearse --dsn-env REPLICA_DSN --target-label 
 |---|---|
 | `starbuddy-learning` | `database-url`、`service-token`、`session-token`（PLT-24：BFF → 学习服务会话令牌，学习服务与 BFF 共用这一项）、`insight-client-token`、`practice-ticket-secret`、`lesson-ticket-secret`（讲评课票据密钥，≥ 32 字符、与其他令牌都不同；specs/stage-lesson-staging PR 2）（模型供应商开通后另加 `route-client-zhixing`、`route-client-wenli`；讲题对话的 Prompt 启用后再加 `route-client-aya`） |
 | `starbuddy-adapters` | `aya-token`、`zhixing-token`、`wenli-token` |
-| `starbuddy-knowledge` | `database-url`、`learning-token`（首次部署不建，D3） |
+| `starbuddy-knowledge` | `database-url`、`learning-token`（≥ 32 字符，不与其他令牌相同） |
 | `starbuddy-insight` | `database-url`、`bff-token` |
 | `starbuddy-review-console` | `kge-database-url`、`review-database-url` |
 | `starbuddy-bff` | `database-url`、`log-hmac-key`、`auth-secret`、`trust-secret` |
@@ -547,8 +543,7 @@ kubectl -n starbuddy-staging get configmap starbuddy-rds-ca
 1. 把 `deploy/k8s/staging.yaml`、`deploy/k8s/observability.yaml` 复制到跳板的 `<部署目录>`（仓库之外），按 IaC 输出、流水线摘要与 ARMS 控制台填写全部
    `<由人填写…>`：web Service 的交换机、证书 ID 与 `slb_acl_id`、镜像摘要、NetworkPolicy `metrics-from-collector` 的
    采集组件命名空间与 Pod 标签、AliyunLogConfig 的 `project`（`log_project`）。学习服务 Pod 的出网注解与模型接线行在 `model_provider` 解除前保持原样。
-   首次部署不含知识服务（D3）：删掉学习服务容器里 `LEARNING_KNOWLEDGE_URL`、`LEARNING_KNOWLEDGE_TOKEN` 两行（4.0 表下方）。
-2. 再把副本按资源拆成几份：`00-base.yaml`（Namespace、StorageClass、PVC、全部 Service、全部 NetworkPolicy）与 `10-learning.yaml`、`20-knowledge.yaml`（首次部署不拆、不部署，D3）、
+2. 再把副本按资源拆成几份：`00-base.yaml`（Namespace、StorageClass、PVC、全部 Service、全部 NetworkPolicy）与 `10-learning.yaml`、`20-knowledge.yaml`、
    `21-insight.yaml`、`30-scheduler.yaml`、`40-bff.yaml`、`50-web.yaml`、`51-review-console.yaml`（各一个 Deployment）。
 3. 核对：
    ```
@@ -570,6 +565,12 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
    psql "postgresql://<登录角色>@<RDS 内网主机名>:5432/<库名>?sslmode=verify-full&sslrootcert=<CA 路径>" -X -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()"
    ```
    `ssl = t`；同一角色用 `sslmode=disable` 必须失败。
+1a. **知识服务**（排在学习服务前面；不依赖签字；前提：3.3 已完成、4.0 知识服务前置满足）：
+   ```
+   kubectl apply -f <部署目录>/20-knowledge.yaml
+   kubectl -n starbuddy-staging wait --for=condition=Ready pod -l app=knowledge --timeout=300s
+   kubectl -n starbuddy-staging logs deployment/knowledge -c knowledge --since=10m
+   ```
 2. **学习服务**（含三科适配器；前提：3.3 已完成、4.0 学习服务前置满足）：
    ```
    kubectl apply -f <部署目录>/10-learning.yaml
@@ -579,18 +580,11 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
    kubectl -n starbuddy-staging logs deployment/learning -c adapter-aya --since=10m
    ```
    Pod 为 4/4；同样看 `adapter-zhixing`、`adapter-wenli` 的日志。
-3. **洞察服务**（知识服务首次部署不部署，D3）：
+3. **洞察服务**：
    ```
    kubectl apply -f <部署目录>/21-insight.yaml
    kubectl -n starbuddy-staging wait --for=condition=Ready pod -l app=insight --timeout=300s
    kubectl -n starbuddy-staging logs deployment/insight -c insight --since=10m
-   ```
-   以后补部署知识服务时（4.0 表下方的前提都满足后）：
-   ```
-   kubectl apply -f <部署目录>/20-knowledge.yaml
-   kubectl -n starbuddy-staging wait --for=condition=Ready pod -l app=knowledge --timeout=300s
-   kubectl -n starbuddy-staging logs deployment/knowledge -c knowledge --since=10m
-   kubectl -n starbuddy-staging rollout restart deployment/learning
    ```
 4. **调度器**（单实例、Recreate）：
    ```
@@ -849,10 +843,9 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
      ```
      python3 deploy/migrate/migrate.py down --dsn-env PRIMARY_DSN --target-label staging --to 0097 --confirm staging:down:<个数>:0097
      ```
-7. **服务间 readyz 一并核对**（从前端容器经 Service 的 clusterIP 访问，同时验证 `*_EXTRA_HOST` 的 Host 放行；每条应打印 200）。
-   首次部署不含知识服务（D3），循环里没有它；补部署后把 `http://10.96.100.12:8790/readyz` 加回循环：
+7. **服务间 readyz 一并核对**（从前端容器经 Service 的 clusterIP 访问，同时验证 `*_EXTRA_HOST` 的 Host 放行；每条应打印 200）：
    ```
-   for u in http://10.96.100.10:8788/readyz http://10.96.100.14:8791/readyz http://10.96.100.13:8792/readyz http://10.96.100.30:8787/readyz; do
+   for u in http://10.96.100.10:8788/readyz http://10.96.100.12:8790/readyz http://10.96.100.14:8791/readyz http://10.96.100.13:8792/readyz http://10.96.100.30:8787/readyz; do
      kubectl -n starbuddy-staging exec deployment/web -c web -- node -e "fetch(process.argv[1]).then(r=>{console.log(process.argv[1], r.status);process.exit(r.status===200?0:1)}).catch(()=>process.exit(1))" "$u"
    done
    ```
@@ -924,7 +917,7 @@ kubectl -n starbuddy-staging get svc,networkpolicy,pvc
 5. **星图**：只展示已在判断账本里“成立 / 假设”的陈述（规则 11）；掌握配置未签字时按第 5 节记录为预期不可用。BFF 的 `shell.json` 星图两张表为空时（3.3 第 4 步最后一条），星全部是中性底星、不显示星数说明，也记为预期。
 6. **家长端**：首份报告、周报、对账卡（需要 3.3 第 4 步登记的模板；没登记时没有判断，记为失败。两个节点模板用 `{node_name}`、对学生与家长可见（核对表 3-14，用户 12-04 定）：节点句显示节点名，不应出现节点编码；节点名与星图节点名同一来源（经审核台发布的地图里 active 的节点），判断的节点不在已发布地图里时这一句不出，全部不出时首份报告不生成——首次部署前由教研经审核台发布一份数学地图（核对表 4-21，用户 12-04 定），所以这里按正常项核对，节点句缺失记为失败；对账卡只给 agent 与家长，学生端看不到也属预期）、为什么 / 我不同意、授权与删除——删除请求提交后按设计生效（上线测试通过条件：100% 生效）；家长只看到按档案授权的孩子（规则 5）。
 7. **审核台**：教研账号能登录、看到复核队列；`starbuddy_review_queue_backlog` 与界面一致。
-8. **指标与日志**：ARMS 里六个后端（首次部署不含知识服务时为五个，D3）的采集目标都在、`starbuddy_ready` 为 1；`starbuddy_http_requests_total` 有数；SLS `app` 日志库能按 `service`、`route`、
+8. **指标与日志**：ARMS 里六个后端的采集目标都在、`starbuddy_ready` 为 1；`starbuddy_http_requests_total` 有数；SLS `app` 日志库能按 `service`、`route`、
    `request_id` 查到，抽查若干行没有手机号、令牌、作答原文；适配器与前端日志不进 SLS（按设计）。
 9. **告警测试**：ARMS 控制台导入 `deploy/observability/alerts.yaml` 与 `deploy/observability/dashboards/*.json`，由人配置接收人与通知渠道；先用控制台的通知测试，
    再临时加一条只在控制台存在的测试规则（表达式恒为 1、持续 0 分钟），确认值守收到后删除。之后核对 `StarbuddyServiceDown`、`StarbuddyNotReady` 等规则状态为正常。

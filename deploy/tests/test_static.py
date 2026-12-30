@@ -340,6 +340,18 @@ def test_k8s_rds_tls_ca_mounted_for_db_clients(k8s_docs):
             assert vols["rds-ca"] == {"name": "rds-ca", "configMap": {"name": "starbuddy-rds-ca"}}, name
 
 
+def test_knowledge_without_page_snapshot(k8s_docs, compose_staging):
+    """首次部署先不放页面快照（核对表 D8）：设了快照变量而目录是空的，知识服务拒绝启动，所以变量与挂载都不能出现。
+    以后放页面时连同真实内容一起加，并改 D8 与这条测试（specs/knowledge-service-staging 第五节）"""
+    pod = _deployments(k8s_docs)["knowledge"]["spec"]["template"]["spec"]
+    (c,) = pod["containers"]
+    assert not [e["name"] for e in c["env"] if "SNAPSHOT" in e["name"]]
+    assert {v["name"] for v in pod["volumes"]} == {m["name"] for m in c["volumeMounts"]} == {"rds-ca", "tmp"}
+    svc = compose_staging["services"]["knowledge"]
+    assert not [k for k in svc["environment"] if "SNAPSHOT" in k]
+    assert not [v for v in svc.get("volumes", []) if "snapshot" in str(v)]
+
+
 def test_k8s_storage_and_internal_lb(k8s_docs):
     """ACK 云盘存储类（ESSD、加密、保留）；唯一的负载均衡是前端的私网负载均衡（白名单访问控制、HTTPS）；没有 Ingress、NodePort"""
     sc = [d for d in k8s_docs if d["kind"] == "StorageClass"]
