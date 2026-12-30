@@ -23,6 +23,7 @@ const TESTS = [
   "tests/teach.test.ts",
   "tests/methods-v1.test.ts",
   "tests/pack.test.ts",
+  "tests/item-stems.test.ts",
   "tests/pack-format3.test.ts",
   "tests/hint-scan.test.ts",
   "tests/present.test.ts",
@@ -35,6 +36,7 @@ const TESTS = [
   "tests/chat-check.test.ts",
   "tests/verify-eval.test.ts",
 ];
+const SC = "src/pack/stem-convert.ts";
 const P = "src/methods/plan.ts";
 const V = "src/methods/variation.ts";
 const R = "src/methods/report.ts";
@@ -323,6 +325,9 @@ const MUTATIONS: Record<string, Edit[]> = {
   "build:lessons 引语对不上不拦": [[LR, "  if (mismatch.length > 0) {\n    const list = mismatch", "  if (false) {\n    const list = mismatch"]],
   "build:lessons 报告不列无从核对": [[LR, "    quote_unverifiable: quotes.filter((q) => q.outcome === \"quote_unverifiable\").map(({ lesson, part }) => ({ lesson, part })),", "    quote_unverifiable: [],"]],
   "check:lessons 引语对不上仍算通过": [[LC, "        if (row.quotes.mismatch.length) row.status = \"quote_mismatch\";", ""]],
+  "题干里认不出的内部标签也放行": [[SC, "  if (/【|】|（[^（）]*(?:复测|切片)[^（）]*）/.test(out)) throw new Error(`${where} 里有认不出的内部标签：${out}`);\n", ""]],
+  "（延迟复测）标签留在题干里": [[SC, "(?:延迟复测|复测|训练|变式)", "(?:复测|训练|变式)"]],
+  "提示里公式写在 $ 外面也放行": [[SC, "parts.length % 2 === 0 || parts.some((t, i) => i % 2 === 0 && /\\\\[A-Za-z]/.test(t))", "parts.length % 2 === 0"]],
   "打开讲评课记成 1 级提示": [[T, "    hintLevelUsed: 0,\n    ...(item ? { item } : {}),\n  };\n}", "    hintLevelUsed: 1,\n    ...(item ? { item } : {}),\n  };\n}"]],
 };
 
@@ -344,7 +349,7 @@ function copyTree(): { root: string; dst: string } {
   for (const d of ["src", "tests"]) cpSync(join(HERE, d), join(dst, d), { recursive: true });
   for (const f of ["tsconfig.json", "package.json"]) cpSync(join(HERE, f), join(dst, f));
   for (const d of ["content", "conformance", "scripts", "node_modules"]) symlinkSync(join(HERE, d), join(dst, d));
-  for (const d of ["packages", "docs", "evals", "deploy", "adapters/zhixing"]) symlinkSync(join(REPO, d), join(root, "repo", d));  // deploy：合成内容包；zhixing：路由客户端对照
+  for (const d of ["packages", "docs", "evals", "deploy", "apps", "adapters/zhixing"]) symlinkSync(join(REPO, d), join(root, "repo", d));  // deploy：合成内容包；apps：核题表用的排版；zhixing：路由客户端对照
   // 内容登记脚本已迁到 tools/content-register/（W13 T11）：复制进副本（不软链），它引用的内容包加载代码才是副本里改过的那份
   const reg = join(root, "repo/tools/content-register");
   mkdirSync(reg, { recursive: true });
