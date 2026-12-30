@@ -1,0 +1,755 @@
+{
+ "format": "aya-hint-drafts/1",
+ "note": "提示的改写建议（specs/aya-item-cleanup 第二节）。没有进内容包；老师在核题表里选“采用”的，再写进 stem-edits.json。",
+ "drafts": [
+  {
+   "id": "Q-ALG-U02-D-001",
+   "level": 3,
+   "from": "总价 $=$ 两支笔 $+$ 一本本子 $=2x+(x+3)$。",
+   "to": "把两支笔的钱和一本本子的钱加起来，写成含 $x$ 的式子。本子的价格是一个整体，先加上括号。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-APP-U03-D-001",
+   "level": 3,
+   "from": "算得约 $146.3$，取 $146$。",
+   "to": "算出 $133\\times1.10$ 的结果，再按题目要求取成整数。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-APP-U04-D-001",
+   "level": 3,
+   "from": "所以每人事前概率都是 $\\dfrac{1}{4}$。",
+   "to": "每个人抽到任何一张签的机会一样多，而中奖的签只有一张。把这个机会写成分数。",
+   "reason": "answer_visible"
+  },
+  {
+   "id": "Q-APP-U05-D-001",
+   "level": 3,
+   "from": "$20000\\times0.03=600$。",
+   "to": "把两个数代入 $Np$ 计算。注意乘 $0.03$ 以后小数点的位置。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-APP-U06-D-001",
+   "level": 3,
+   "from": "$0.002\\times20000=40$。",
+   "to": "把两个数代入 $pL$ 计算，注意小数点的位置，单位是元。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-AXS-U01-D-003",
+   "level": 1,
+   "from": "先画一个正方形，标出四个顶点。",
+   "to": "先画一个正方形，在每个顶点和每条边的中点上做记号。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-AXS-U03-D-001",
+   "level": 1,
+   "from": "圈出 $PA=4$ 厘米，以及「$P$ 在 $AB$ 的垂直平分线上」。",
+   "to": "圈出两个条件：$PA$ 的长度已知，「$P$ 在 $AB$ 的垂直平分线上」。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-AXS-U03-D-003",
+   "level": 1,
+   "from": "圈出 $PC\\perp OA$、$PD\\perp OB$、$PC=5$ 厘米。",
+   "to": "圈出条件：$PC\\perp OA$、$PD\\perp OB$，$PC$ 的长度已知。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-AXS-U03-D-005",
+   "level": 1,
+   "from": "圈出 $PC\\perp OA$、$PD\\perp OB$、$PC=9$ 厘米。",
+   "to": "圈出条件：$PC\\perp OA$、$PD\\perp OB$，$PC$ 的长度已知。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-AXS-U03-R-001",
+   "level": 1,
+   "from": "圈出 $PC=12$ 厘米。",
+   "to": "圈出两条垂线段，其中 $PC$ 的长度已知。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-AXS-U03-T-001",
+   "level": 1,
+   "from": "圈出 $PA=9$ 厘米。",
+   "to": "圈出已知的 $PA$ 和要求的 $PB$。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-CGT-U01-D-003",
+   "level": 1,
+   "from": "圈出全等式 $\\triangle ABC\\cong\\triangle DEF$ 中 $A$、$B$ 分别对应的字母。",
+   "to": "圈出题目给的全等式，看 $A$、$B$ 在第一个三角形里分别排第几个。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-CGT-U01-T-001",
+   "level": 2,
+   "from": "回忆：$C$ 对应 $F$，所以顶点 $C$ 处的角对应顶点 $F$ 处的角。",
+   "to": "回忆：全等式里排在同一位置的顶点互相对应，对应顶点处的角就是对应角。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-CGT-U01-T-001",
+   "level": 3,
+   "from": "顶点 $F$ 处的角记作 $\\angle F$。",
+   "to": "看 $C$ 在 $\\triangle ABC$ 里排第几个，再到另一个三角形里找排在同一位置的顶点。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-CGT-U03-T-001",
+   "level": 3,
+   "from": "核对：这正是 HL 判定的条件。",
+   "to": "核对条件：一组斜边、一组直角边。这个判定的名称，就是这两个词的英文首字母。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-CIR-U02-D-001",
+   "level": 2,
+   "from": "所以 $M$ 是 $AB$ 中点，$AM=\\dfrac12\\times10=5$。",
+   "to": "所以 $M$ 是 $AB$ 的中点，$AM$ 是弦长的一半，$AM=10\\div2=5$。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-CIR-U05-D-003",
+   "level": 3,
+   "from": "$\\angle AOP=90^\\circ-30^\\circ=60^\\circ$。注意 $OA=OB$ 都是半径。",
+   "to": "$B$ 在 $PO$ 上，所以 $\\angle AOB$ 就是 $\\angle AOP$。$OA=OB$ 都是半径，$\\triangle AOB$ 是等腰三角形，底角怎么求？",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-CRD-U03-D-003",
+   "level": 1,
+   "from": "圈出坐标 $4$ 和 $-5$。",
+   "to": "圈出两个坐标，分别标上正号或负号。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-CRD-U03-D-003",
+   "level": 2,
+   "from": "回忆象限符号规律：$(+,-)$ 对应第四象限。",
+   "to": "回忆象限符号规律：第一象限 $(+,+)$，再按逆时针依次是 $(-,+)$、$(-,-)$、$(+,-)$。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-CRD-U03-R-001",
+   "level": 2,
+   "from": "回忆：纵坐标为0的点在x轴上，横坐标为0的点在y轴上。",
+   "to": "回忆：横着的坐标轴上的点，既没有上移也没有下移，纵坐标是多少？竖着的坐标轴呢？",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-DCE-U01-D-004",
+   "level": 3,
+   "from": "被调查的是 $50$ 名学生。",
+   "to": "回到题目，找出「随机调查了其中」后面的人数。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-EQU-U10-L-002",
+   "level": 1,
+   "from": "第二年的增长是在**第一年结果**的基础上，不是在 100 的基础上。",
+   "to": "第二年的增长是在第一年结果的基础上，不是在最开始的产量上。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-EQU-U10-L-002",
+   "level": 2,
+   "from": "设增长率 $r$：第一年后 $100(1+r)$，第二年后再乘 $(1+r)$。",
+   "to": "设增长率为 $r$，原来的产量记作 $a$：第一年后是 $a(1+r)$，第二年后再乘 $(1+r)$。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-EQU-U10-L-002",
+   "level": 3,
+   "from": "方程：$100(1+r)^2=121$，这是平方型，直接开平方。",
+   "to": "代入原来和两年后的产量列方程，两边同除以原来的产量，左边剩下 $(1+r)^2$，直接开平方。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-FIG-U06-D-002",
+   "level": 3,
+   "from": "主视图、左视图都是 $1\\times2$，说明竖直方向有 $2$ 层。",
+   "to": "底面只占一个位置，再从主视图和左视图里看竖直方向有几层。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-FRAC-U01-D-002",
+   "level": 3,
+   "from": "先令分子 $x-3=0$，求出 $x$；再代入分母检验是否为0。",
+   "to": "先令分子等于0，求出 $x$；再代入分母检验是否为0。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-FUN-U10-D-001",
+   "level": 3,
+   "from": "$5=a(0-2)^2-3$，先算 $(0-2)^2$。",
+   "to": "代入以后只剩 $a$ 是未知的。先算括号里的差，再平方，最后才乘 $a$。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-FUN-U13-R-001",
+   "level": 3,
+   "from": "配方：$S=-(x-5)^2+25$。",
+   "to": "把 $S=x(10-x)$ 展开，再配方，看顶点处 $S$ 等于多少。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-INEQ-U02-R-001",
+   "level": 3,
+   "from": "先完成第一步：两边同除以 $-2$，得 $x<-3$。",
+   "to": "先完成第一步：两边同除以 $-2$，同时改变不等号的方向。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-INEQ-U03-D-003",
+   "level": 3,
+   "from": "先完成第一步：列出 $2$ 到 $6$ 之间的整数 $3,4,5,6$（暂不含 $2$）。",
+   "to": "先完成第一步：写出从 $2$ 到 $6$ 的所有整数，再检查两端的数能不能取。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-INV-U02-D-001",
+   "level": 3,
+   "from": "$k=6$，注意是乘积不是比值。",
+   "to": "算出横坐标与纵坐标的乘积，就是 $k$。注意是相乘，不是相除。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-INV-U02-R-001",
+   "level": 3,
+   "from": "$k=50$。",
+   "to": "算出横坐标与纵坐标的乘积，就是 $k$。注意是相乘，不是相除。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-INV-U02-T-001",
+   "level": 3,
+   "from": "$k=14$。",
+   "to": "算出横坐标与纵坐标的乘积，就是 $k$。注意是相乘，不是相除。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-INV-U05-D-001",
+   "level": 3,
+   "from": "$xy=3\\times4=12$（正好等于 $|k|$）。",
+   "to": "把 $P$ 的两个坐标相乘，结果正好等于 $|k|$。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-LIN-U02-R-001",
+   "level": 3,
+   "from": "$k=5$，$b=4$。",
+   "to": "$x$ 前面的数是 $k$，后面单独的常数是 $b$，连同符号一起写。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PLN-U06-D-001",
+   "level": 1,
+   "from": "圈出已知角68°。",
+   "to": "圈出已知角，再标出要求的对顶角。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PLN-U06-D-004",
+   "level": 1,
+   "from": "圈出条件：垂线段PH长4厘米。",
+   "to": "圈出条件：垂线段PH的长度已知。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PLN-U06-R-002",
+   "level": 1,
+   "from": "圈出条件：垂线段PH长4厘米。",
+   "to": "圈出条件：垂线段PH的长度已知。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-POW-U04-D-001",
+   "level": 2,
+   "from": "回忆：任何不等于 $0$ 的数的零次幂都等于 $1$。",
+   "to": "回忆：同底数幂相除，底数不变，指数相减。想一想 $5^2\\div5^2$ 用这条法则写出来是什么。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-POW-U04-D-001",
+   "level": 3,
+   "from": "$5^0=1$，$(-3)^0=1$。",
+   "to": "$5^2\\div5^2=5^{2-2}=5^0$，它也是一个数除以它自己。底数换成 $-3$ 也一样。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PRB-U02-D-004",
+   "level": 3,
+   "from": "$P(\\text{红})=\\dfrac{3}{5}$，所以 $1-\\dfrac{3}{5}=\\dfrac{2}{5}$。",
+   "to": "先写出摸到红球的概率，再用 $1$ 减去它。",
+   "reason": "answer_visible"
+  },
+  {
+   "id": "Q-PRC-U02-D-003",
+   "level": 0,
+   "from": "标出红球、蓝球各自的数量。",
+   "to": "标出两种颜色的球各有多少个。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PRC-U02-D-003",
+   "level": 3,
+   "from": "蓝球数量更多。",
+   "to": "哪种颜色的球多，摸到它的可能性就大。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PRC-U02-R-001",
+   "level": 0,
+   "from": "标出红球、蓝球各自的数量。",
+   "to": "标出两种颜色的球各有多少个。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PRC-U02-R-001",
+   "level": 3,
+   "from": "蓝球数量更多。",
+   "to": "哪种颜色的球多，摸到它的可能性就大。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PRF-U01-T-001",
+   "level": 0,
+   "from": "再读一遍题目：先想「直线」和「线段」有什么区别。",
+   "to": "再读一遍题目：先想「直线」有没有端点，能不能量出长度。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PRF-U01-T-001",
+   "level": 1,
+   "from": "圈出关键区别：直线没有长度，线段有确定长度。",
+   "to": "圈出「直线」这个词：它向两端无限延伸，没有长度。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PRF-U01-T-001",
+   "level": 3,
+   "from": "两点之间可以画出无数条曲线和折线，但连接两点的那一条是线段。",
+   "to": "把直线在这两点之间的那一部分截下来，它有两个端点，这种图形叫什么？",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PRF-U02-T-001",
+   "level": 3,
+   "from": "改写后：如果一个三角形是等边三角形，那么它的三个内角都相等。",
+   "to": "先写「如果一个三角形是等边三角形」，再把原句里的性质接在「那么它的」后面。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PYT-U03-D-001",
+   "level": 3,
+   "from": "由勾股定理，梯长 $=\\sqrt{6^2+8^2}=\\sqrt{100}$。",
+   "to": "由勾股定理，梯长的平方等于两条直角边的平方和。先算平方和，再开平方。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PYT-U03-D-002",
+   "level": 3,
+   "from": "梯长 $=\\sqrt{7^2+9^2}=\\sqrt{130}$。",
+   "to": "由勾股定理，梯长的平方等于两条直角边的平方和。先算平方和，再开平方，开不尽就保留根号。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PYT-U03-D-003",
+   "level": 3,
+   "from": "梯长 $=\\sqrt{9^2+11^2}=\\sqrt{202}$。",
+   "to": "由勾股定理，梯长的平方等于两条直角边的平方和。先算平方和，再开平方，开不尽就保留根号。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PYT-U03-R-001",
+   "level": 3,
+   "from": "梯长 $=\\sqrt{13^2+15^2}=\\sqrt{394}$。",
+   "to": "由勾股定理，梯长的平方等于两条直角边的平方和。先算平方和，再开平方，开不尽就保留根号。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-PYT-U03-T-001",
+   "level": 3,
+   "from": "梯长 $=\\sqrt{10^2+12^2}=\\sqrt{244}$。",
+   "to": "由勾股定理，梯长的平方等于两条直角边的平方和。先算平方和，再开平方，开不尽就保留根号。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-RAD-U01-D-003",
+   "level": 3,
+   "from": "这里 $u=x-1$，先写成 $|x-1|$。",
+   "to": "这里 $u$ 是根号里被平方的整个式子，把它写进绝对值符号里。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-RAD-U03-D-001",
+   "level": 2,
+   "from": "关键检查：$2\\sqrt8=4\\sqrt2$，$\\sqrt{18}=3\\sqrt2$，都化成了 $\\sqrt2$ 的形式。",
+   "to": "关键检查：$\\sqrt8$ 和 $\\sqrt{18}$ 化简以后，根号里是不是同一个数？",
+   "reason": "answer_visible"
+  },
+  {
+   "id": "Q-RAT-U03-D-001",
+   "level": 1,
+   "from": "圈出 $-7$，思考它的符号。",
+   "to": "圈出题目给的数，看它的符号。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-RAT-U03-D-001",
+   "level": 3,
+   "from": "把 $-7$ 的符号改变，得到 $7$。",
+   "to": "只改变这个数的符号，其余不变，就是它的相反数。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-RAT-U06-T-001",
+   "level": 3,
+   "from": "把 $-\\dfrac{2}{1}$ 的分子分母互换，得 $-\\dfrac{1}{2}$。",
+   "to": "把 $-2$ 看成分母是 $1$ 的分数，分子、分母互换，符号不变。",
+   "reason": "answer_visible"
+  },
+  {
+   "id": "Q-RAT-U07-D-002",
+   "level": 3,
+   "from": "先算 $2\\times5=10$，$6\\div3=2$。",
+   "to": "先分别算出乘法和除法的结果，把原式改写成只有加减的式子。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-REAL-U01-D-002",
+   "level": 2,
+   "from": "先写出 $25$ 的平方根 $\\pm5$。",
+   "to": "先想哪两个数的平方等于 $25$，再想算术平方根取哪一个。",
+   "reason": "answer_visible"
+  },
+  {
+   "id": "Q-REAL-U02-D-002",
+   "level": 2,
+   "from": "那么 $(-3)^3$ 等于多少？",
+   "to": "再想：要让立方变成负数，$3$ 的符号要怎么变？",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-REAL-U02-D-002",
+   "level": 3,
+   "from": "$(-3)^3=-27$。",
+   "to": "把你想到的数立方，看是不是等于 $-27$。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-REAL-U02-R-001",
+   "level": 3,
+   "from": "$(-9)^3=-729$。",
+   "to": "把你想到的数立方，看是不是等于 $-729$。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-REAL-U02-T-001",
+   "level": 1,
+   "from": "试试 $6^3$ 等于多少。",
+   "to": "先试一个：$5^3$ 等于多少？比 $216$ 小还是大？",
+   "reason": "answer_visible"
+  },
+  {
+   "id": "Q-REAL-U02-T-001",
+   "level": 2,
+   "from": "$6\\times6\\times6=216$。",
+   "to": "$5^3=125$，比 $216$ 小，再试大一点的整数。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-REAL-U02-T-001",
+   "level": 3,
+   "from": "代入检验：$6^3=216$ 成立。",
+   "to": "代入检验：把你找到的整数立方，看是不是正好等于 $216$。",
+   "reason": "answer_visible"
+  },
+  {
+   "id": "Q-REAL-U03-D-003",
+   "level": 3,
+   "from": "$9<11<16$，所以 $3<\\sqrt{11}<4$。",
+   "to": "找到这两个平方以后，它们的底数就是要找的两个相邻整数，取较小的那个。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SIM-U01-D-001",
+   "level": 3,
+   "from": "$4.8\\times250000=1200000$ 厘米——但题目要求用千米作答。",
+   "to": "先用图上距离乘 $250000$ 算出厘米数。题目要求用千米作答，别忘了换算。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SLE-U04-D-002",
+   "level": 1,
+   "from": "标出条件：$x+y+z=6$，以及第一个方程 $x+y=3$。",
+   "to": "标出两个条件：$x+y+z$ 的值已经求出，$x+y$ 的值在第一个方程里。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-DP-C1",
+   "level": 0,
+   "from": "限时挑战不提供分级提示——考后可与 AI 教练复盘。",
+   "to": "先独立做一遍。卡住了再往下看提示。",
+   "reason": "context"
+  },
+  {
+   "id": "Q-SPR-DP-C1",
+   "level": 3,
+   "from": "$S_{max}=-27+54=27$。",
+   "to": "把 $t=3$ 代回 $S=-3t^2+18t$，算出最大面积。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-DP-S4",
+   "level": 3,
+   "from": "$t=-\\frac{8}{2\\times(-2)}=2$，在 $0<t<4$ 内吗？",
+   "to": "求出顶点的横坐标 $t$，看它在不在 $0<t<4$ 内，再代回去算 $S$。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-DP-V1",
+   "level": 0,
+   "from": "独立完成：照母题的四步走一遍。",
+   "to": "独立思考：要求面积的最大值，可以分成哪几步？",
+   "reason": "context"
+  },
+  {
+   "id": "Q-SPR-DP-V1",
+   "level": 3,
+   "from": "第三步：$S=\\frac{1}{2}\\times2\\times(-t^2+2t)=-t^2+2t$。",
+   "to": "第三步：面积等于底乘高的一半。底是 $AB$，高是 $P$ 的纵坐标，写成 $t$ 的式子。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-GP-C1",
+   "level": 0,
+   "from": "限时挑战不提供分级提示——考后可与 AI 教练复盘。",
+   "to": "先独立做一遍。卡住了再往下看提示。",
+   "reason": "context"
+  },
+  {
+   "id": "Q-SPR-GP-S3",
+   "level": 3,
+   "from": "开平方：$CD=\\pm6$。",
+   "to": "开平方会得到一正一负两个数。$CD$ 是线段的长，取哪一个？",
+   "reason": "answer_visible"
+  },
+  {
+   "id": "Q-SPR-GP-V1",
+   "level": 0,
+   "from": "独立完成：结构和母题完全一样。",
+   "to": "独立思考：图里有哪几个相似的直角三角形？",
+   "reason": "context"
+  },
+  {
+   "id": "Q-SPR-IL-C1",
+   "level": 0,
+   "from": "限时挑战不提供分级提示——考后可与 AI 教练复盘。",
+   "to": "先独立做一遍。卡住了再往下看提示。",
+   "reason": "context"
+  },
+  {
+   "id": "Q-SPR-IL-C1",
+   "level": 3,
+   "from": "$20-4-9=7$。",
+   "to": "把原来的常数 $20$ 和配方时减去的两个数合在一起。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-IL-S2",
+   "level": 3,
+   "from": "$(x+3)^2+4$。",
+   "to": "把常数合并，写成 $(x+3)^2$ 加一个数的形式。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-IL-S4",
+   "level": 2,
+   "from": "$m^2-2m$ 配成 $(m-1)^2-1$；$n^2+4n$ 配成 $(n+2)^2-4$。",
+   "to": "先配 $m^2-2m$，再配 $n^2+4n$：各取一次项系数的一半，配方时多出来的数要减掉。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-IL-S4",
+   "level": 3,
+   "from": "合并常数：$-1-4+7=2$。",
+   "to": "把配方时减去的两个数和原来的常数 $7$ 合并。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-IL-V1",
+   "level": 3,
+   "from": "$(x-4)^2-13$。",
+   "to": "把常数合并，写成 $(x-4)^2$ 减一个数的形式。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-ND-C1",
+   "level": 0,
+   "from": "限时挑战不提供分级提示——考后可与 AI 教练复盘。",
+   "to": "先独立做一遍。卡住了再往下看提示。",
+   "reason": "context"
+  },
+  {
+   "id": "Q-SPR-ND-C1",
+   "level": 2,
+   "from": "等和积 $\\to c=-b$；等根 $\\to b^2-4c=0$。",
+   "to": "等和积的条件给出 $c=-b$；两根相等，说明判别式等于 $0$。把两个条件写成 $b$、$c$ 的等式。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-ND-S3",
+   "level": 0,
+   "from": "独立思考：直接用刚才提取的不变量。",
+   "to": "独立思考：两根之和、两根之积，分别怎么用 $b$、$c$ 表示？",
+   "reason": "context"
+  },
+  {
+   "id": "Q-SPR-ND-V1",
+   "level": 1,
+   "from": "这里 $b=-5$，$c=m$。",
+   "to": "对照标准形式，写出这里的 $b$ 和 $c$，注意 $b$ 的符号。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-ND-V1",
+   "level": 3,
+   "from": "$-5+m=0$。",
+   "to": "把 $b$、$c$ 代入这个等式，求出 $m$。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-QF-C1",
+   "level": 0,
+   "from": "限时挑战不提供分级提示——考后可与 AI 教练复盘。",
+   "to": "先独立做一遍。卡住了再往下看提示。",
+   "reason": "context"
+  },
+  {
+   "id": "Q-SPR-QF-C1",
+   "level": 3,
+   "from": "最大值 $\\frac{9}{4}$。",
+   "to": "把顶点的横坐标代回 $MN$ 的式子，算出最大值。",
+   "reason": "answer_visible"
+  },
+  {
+   "id": "Q-SPR-QF-V1",
+   "level": 0,
+   "from": "独立完成：照母题三步走。",
+   "to": "独立思考：要求 $MN$ 的最大值，可以分成哪几步？",
+   "reason": "context"
+  },
+  {
+   "id": "Q-SPR-QF-V1",
+   "level": 1,
+   "from": "第一步联立：$x^2-4=2x-1$，解出交点横坐标。",
+   "to": "第一步联立：让两个函数的式子相等，解出两个交点的横坐标。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-SPR-QF-V1",
+   "level": 3,
+   "from": "第二步：$MN=(2t-1)-(t^2-4)$（直线在上，可代 $t=0$ 验证）。",
+   "to": "第二步：设 $M$ 的横坐标为 $t$，$MN$ 等于直线上的纵坐标减去抛物线上的纵坐标。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-STA-U02-R-001",
+   "level": 2,
+   "from": "排序后：$1,3,5,7,9,11$，共 $6$ 个。",
+   "to": "从小到大排好，再数一数一共有几个数，是奇数个还是偶数个。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-STA-U04-D-001",
+   "level": 2,
+   "from": "离均差：$2-3=-1$，$4-3=1$；平方后为 $1$ 和 $1$。",
+   "to": "每个数减去平均数，得到两个离均差，再分别平方。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-STA-U04-D-001",
+   "level": 3,
+   "from": "$s^2=\\dfrac{1+1}{2}$。",
+   "to": "把两个平方加起来，除以数据的个数。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-STA-U04-D-002",
+   "level": 2,
+   "from": "$\\bar x=\\dfrac{1+2+3+4+5}{5}=3$。",
+   "to": "先把五个数加起来，再除以个数，得到平均数。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-STA-U04-D-004",
+   "level": 2,
+   "from": "$s=\\sqrt{16}=4$。",
+   "to": "所以 $s$ 是 $16$ 的算术平方根。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-STA-U04-P-001",
+   "level": 3,
+   "from": "所以两者相减为 $0$。",
+   "to": "上一步的两项正好相等，相减得到什么？",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-TRF-U01-D-003",
+   "level": 1,
+   "from": "圈出条件：AB=5厘米，所求A'B'。",
+   "to": "圈出条件：AB的长度已知，要求的是A'B'。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-TRF-U01-D-004",
+   "level": 1,
+   "from": "圈出条件：AB=8厘米，所求A'B'。",
+   "to": "圈出条件：AB的长度已知，要求的是A'B'。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-TRF-U01-R-001",
+   "level": 1,
+   "from": "圈出条件：AB=11厘米。",
+   "to": "圈出条件：AB的长度已知。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-TRF-U02-D-002",
+   "level": 3,
+   "from": "分别检验这4条直线两侧是否都能重合。",
+   "to": "沿每条直线对折，逐条检验两侧能不能重合，再数一数有几条。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-TRF-U02-D-005",
+   "level": 1,
+   "from": "圈出条件：P在AB垂直平分线上，PA=7厘米。",
+   "to": "圈出条件：P在AB的垂直平分线上，PA的长度已知。",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-TRF-U03-D-003",
+   "level": 3,
+   "from": "垂直意味着∠AOA'=90°。",
+   "to": "题目说两条射线垂直。垂直成的是什么角，是多少度？",
+   "reason": "answer_withheld"
+  },
+  {
+   "id": "Q-TRF-U03-D-005",
+   "level": 1,
+   "from": "圈出条件：旋转角为60°。",
+   "to": "圈出条件：旋转角已知，要求的是∠AOA'。",
+   "reason": "answer_withheld"
+  }
+ ]
+}

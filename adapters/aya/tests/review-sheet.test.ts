@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { optionKeyMap } from "../src/pack/option-order.ts";
 import type { StemEditFile } from "../src/pack/stem-convert.ts";
-import { teachHint } from "../src/methods/teach.ts";
-import { buildSheet, isEdited, warningsOf, type SheetDraft, type SheetLegacy, type SheetQuestion } from "../scripts/review-sheet/sheet.ts";
+import { hintLevelFor, teachHint } from "../src/methods/teach.ts";
+import { scanHints } from "../src/pack/hint-scan.ts";
+import { buildSheet, checkHintDraft, isEdited, warningsOf, type HintDraft, type SheetDraft, type SheetLegacy, type SheetQuestion } from "../scripts/review-sheet/sheet.ts";
 import { realPack } from "./helpers.ts";
 
 const { pack, itemById } = realPack;
@@ -108,4 +109,39 @@ test("草稿里的题不在内容包，或归到草稿外的知识点：不生�
   for (const items of [{ "Q-NONE": { node: draft.nodes[0]!.id, level: "apply" } }, { [ids[0]!]: { node: "K-NONE-0001", level: "apply" } }]) {
     assert.throws(() => buildSheet(pack, file, legacy, [{ chapter: "one", nodes: draft.nodes, items }]), /对不上题目或知识点/);
   }
+});
+
+const hints = (JSON.parse(readFileSync(new URL("../content/hint-drafts.json", import.meta.url), "utf8")) as { drafts: HintDraft[] }).drafts;
+
+test("提示建议：平台扣下的每一级都有；每条都过检查；页面上改前改后和选择都在，没有建议的题不出现", () => {
+  const held = pack.items.flatMap((i) => [0, 1, 2, 3].filter((l) => l < i.hintPath.length && teachHint(realPack, { skill_node: `aya:${i.mainNodes[0]}`, item_ref: `aya:${i.id}`, allowed_hint_level: l }).withheld).map((l) => `${i.id}/${l}`));
+  assert.deepEqual(hints.filter((d) => d.reason === "answer_withheld").map((d) => `${d.id}/${d.level}`).sort(), held.sort());
+  const page = buildSheet(pack, file, legacy, [], hints);
+  const levelsOf = (id: string) => hints.filter((d) => d.id === id).map((d) => d.level);
+  for (const id of ids) {
+    const part = page.slice(page.indexOf(`<article id="${id}"`), page.indexOf("</article>", page.indexOf(`<article id="${id}"`)));
+    assert.deepEqual([...part.matchAll(/<select name="h-(\d)">/g)].map((m) => Number(m[1])), levelsOf(id), id);
+    assert.equal(part.includes('data-hints="1"'), levelsOf(id).length > 0, id);
+  }
+  assert.ok(page.includes(`另有 ${hints.length} 级提示写了改写建议`));
+});
+
+test("提示建议：全部采用后，不再有被平台扣下的提示，也没有禁语", () => {
+  const to = new Map(hints.map((d) => [`${d.id}/${d.level}`, d.to]));
+  const items = pack.items.map((i) => ({ ...i, hintPath: i.hintPath.map((h, l) => to.get(`${i.id}/${l}`) ?? h) }));
+  assert.deepEqual(items.filter((i) => i.hintPath.some((_, l) => l <= 3 && hintLevelFor(i, l) === -1)).map((i) => i.id), []);
+  assert.deepEqual(scanHints({ ...pack, items }, "strict").hits, []);
+});
+
+test("提示建议：对不上原文、仍写出答案、公式排不出、重复：不生成", () => {
+  const d = hints.find((x) => x.id === "Q-FUN-U13-R-001")!, it = itemById.get(d.id)!;
+  const bad = (to: string) => () => checkHintDraft(it, { ...d, to });
+  assert.throws(bad("最大是 $25$。"), /仍有答案/);
+  assert.throws(bad("配方得 \\dfrac{1}{2}"), /没有放在/);
+  assert.throws(() => checkHintDraft(it, { ...d, from: "别的" }), /对不上内容包/);
+  assert.throws(() => checkHintDraft(undefined, d), /对不上内容包/);
+  // 平台的原文比对认不出分数写法，这里按排出来的样子再比一遍
+  const f = hints.find((x) => x.id === "Q-APP-U04-D-001")!;
+  assert.throws(() => checkHintDraft(itemById.get(f.id), { ...f, to: "就是 $\\dfrac{1}{4}$，别约错。" }), /仍有答案/);
+  assert.throws(() => buildSheet(pack, file, legacy, [], [d, d]), /写了两遍/);
 });
