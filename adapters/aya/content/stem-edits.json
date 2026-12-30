@@ -220,11 +220,53 @@
    "reason": "format"
   },
   {
+   "id": "Q-PLN-U02-D-001",
+   "field": "hint3",
+   "from": "AM=\\dfrac12 AB",
+   "to": "$AM=\\dfrac12 AB$",
+   "reason": "format"
+  },
+  {
+   "id": "Q-PLN-U02-D-001",
+   "field": "hint4",
+   "from": "AM=\\dfrac12\\times12=6",
+   "to": "$AM=\\dfrac12\\times12=6$",
+   "reason": "format"
+  },
+  {
    "id": "Q-PLN-U04-D-001",
    "field": "C",
    "from": "因为把直角当作$60^\\circ$来算，",
    "to": "因为",
    "reason": "option_gives_away"
+  },
+  {
+   "id": "Q-PLN-U04-D-001",
+   "field": "hint1",
+   "from": "\\dfrac12 直角",
+   "to": "$\\dfrac12$ 直角",
+   "reason": "format"
+  },
+  {
+   "id": "Q-PLN-U04-D-001",
+   "field": "hint2",
+   "from": "\\dfrac12直角",
+   "to": "$\\dfrac12$ 直角",
+   "reason": "format"
+  },
+  {
+   "id": "Q-PLN-U04-D-001",
+   "field": "hint3",
+   "from": "\\dfrac12直角",
+   "to": "$\\dfrac12$ 直角",
+   "reason": "format"
+  },
+  {
+   "id": "Q-PLN-U04-D-001",
+   "field": "hint5",
+   "from": "\\dfrac13平角",
+   "to": "$\\dfrac13$ 平角",
+   "reason": "format"
   },
   {
    "id": "Q-PRB-U02-T-002",

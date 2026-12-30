@@ -48,11 +48,11 @@ def test_synthetic_pack_drops_real_admission():
     real = json.loads(json.dumps(BASE))
     real["items"][0].update(admission="admitted", source={"source_ref": "SYN-SRC-1", "source_type": "adapted", "license_status": "cleared"},
                             admission_review={"review_level": "Q2", "review_ids": ["x"]})
-    real.update(pack_version="0.4.0-0ed2fe4.d1234abcd", admission_decisions={"format": "aya-admission-decisions/1", "export_ref": "EXP-1",
+    real.update(pack_version="0.5.0-0ed2fe4.d1234abcd", admission_decisions={"format": "aya-admission-decisions/1", "export_ref": "EXP-1",
                                                                           "exported_at": "x", "digest": "sha256:" + "1" * 64, "decisions": 1})
     pack = W.synthetic_pack(real, FIXTURE)
     assert pack == W.synthetic_pack(BASE, FIXTURE)
-    assert pack["pack_version"] == "0.4.0-0ed2fe4" and pack["admission_decisions"]["export_ref"] == W.PLACEHOLDER_EXPORT
+    assert pack["pack_version"] == "0.5.0-0ed2fe4" and pack["admission_decisions"]["export_ref"] == W.PLACEHOLDER_EXPORT
     assert pack["items"][0]["admission"] == "source_unverified" and "admission_review" not in pack["items"][0]
 
 

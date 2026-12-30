@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runsPlain } from "../src/rich-text.ts";
 import { NAMED_LETTER_ITEMS, optionKeyMap, relabelHint } from "../src/pack/option-order.ts";
-import { applyEdits, convertRuns, convertStem, GIVEAWAY, stripNote, type StemEditFile } from "../src/pack/stem-convert.ts";
+import { applyEdits, checkHint, convertRuns, convertStem, GIVEAWAY, stripNote, stripTags, type StemEditFile } from "../src/pack/stem-convert.ts";
 import { ANSWER_IS_A_GIVEN } from "../src/pack/stem-reviewed.ts";
 import { realPack } from "./helpers.ts";
 
@@ -57,6 +57,26 @@ test("修改清单：原文必须恰好出现一次；末尾括号说明只去�
   for (const id of [...file.strip_option_notes, ...file.edits.map((x) => x.id), ...NAMED_LETTER_ITEMS, ...ANSWER_IS_A_GIVEN]) assert.ok(realPack.itemById.has(id), id);
 });
 
+test("内部标签：题干里的去掉，正文的括号不动；认不出的标签报错，不生成内容包", () => {
+  const cases: [string, string][] = [
+    ["【复测】求 $k$。", "求 $k$。"],
+    ["（延迟复测）化简：", "化简："],
+    ["求 $x$ 的取值范围（延迟复测：请独立写出依据的性质并检验）。\n\n请填写", "求 $x$ 的取值范围。\n\n请填写"],
+    ["阅读材料：甲。\n\n【切片① 读懂规则】依据是：", "阅读材料：甲。\n\n依据是："],
+    ["【母题变式 · 改条件】抛物线（$a>0$）", "抛物线（$a>0$）"],
+    ["下列做法（多选）", "下列做法（多选）"],
+  ];
+  for (const [src, want] of cases) assert.equal(stripTags(src, "t"), want, src);
+  assert.throws(() => stripTags("【切片】求 $k$", "题 X"), /题 X.*认不出/);
+  assert.throws(() => stripTags("求 $k$（限时复测）", "题 X"), /题 X.*认不出/);
+});
+
+test("提示：公式命令写在 $ 外面或 $ 不成对就报错", () => {
+  assert.equal(checkHint("$\\dfrac12$ 直角", "t"), "$\\dfrac12$ 直角");
+  assert.throws(() => checkHint("\\dfrac12 直角", "题 X"), /题 X.*修改清单/);
+  assert.throws(() => checkHint("一个 $ 不成对", "题 X"), /修改清单/);
+});
+
 test("选项重新标字母：一一对应、只取决于题号；提示里的字母跟着换，点名和方案名不动", () => {
   const m = optionKeyMap("Q-X-1", ["A", "B", "C", "D"]);
   assert.deepEqual([...m.keys()].sort(), ["A", "B", "C", "D"]);
@@ -98,10 +118,12 @@ test("真实内容包：提示里写明“选 X、结论 X、只有 X”的，X 
   assert.ok(checked >= 80, String(checked));
 });
 
-test("真实内容包：选项没有自己写明错在哪里；题面不提看不到的图，也不靠上一题", () => {
+test("真实内容包：选项没有自己写明错在哪里；题面不提看不到的图，也不靠上一题，没有内部标签；提示的公式都排得出", () => {
   for (const it of items) {
     for (const runs of Object.values(it.option_content ?? {})) assert.ok(!GIVEAWAY.test(runsPlain(runs)), `${it.id}：${runsPlain(runs)}`);
     const stem = it.stem!.map((p) => runsPlain(p.runs)).join(" ");
     assert.ok(!/如图|下图|上图|右图|左图|图所示|接上题|承接上题/.test(stem), `${it.id}：${stem}`);
+    assert.equal(stripTags(stem, it.id), stem, `${it.id} 的题干还带着内部标签`);
+    it.hintPath.forEach((h, i) => checkHint(h, `${it.id} 第 ${i} 级提示`));
   }
 });

@@ -93,7 +93,7 @@ npm run register:sql > aya-register.sql  # 生成登记 SQL；目标库由执行
   以及决定文件里有这道题时的 `admission_review`（`review_level` 学科审核等级、`review_ids` 审核记录编号）。
 - **整包字段**：`admission_decisions`（决定文件的格式、导出批次、导出时刻、SHA-256 摘要、条数；没有时为 null）、
   `hint_scan`（C9 记录）。整包的 `source_verified` 已去掉。
-- **版本号**：`pack_version` 为 `0.4.0-<legacy 提交前 7 位>`；套用了准入决定时加 `.d<摘要前 8 位>`，
+- **版本号**：`pack_version` 为 `0.5.0-<legacy 提交前 7 位>`；套用了准入决定时加 `.d<摘要前 8 位>`，
   所以准入变化会体现在 `source_version` 的 items 段。六段标识的 `content_version` 不变（题目与答案没变）。
 - **决定文件**（`aya-admission-decisions/1`，由平台导出、人执行）：
   ```json
