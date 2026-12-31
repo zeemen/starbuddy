@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import { latexToText, mathRuns } from "../../../../apps/web/src/lib/rich-item.ts";
 import type { ContentPack, PackItem } from "../../src/content.ts";
 import { optionKeyMap, relabelHint } from "../../src/pack/option-order.ts";
-import type { StemEdit, StemEditFile } from "../../src/pack/stem-convert.ts";
-import { ANSWER_GUARD_MAX_LEVEL, hintLevelFor } from "../../src/methods/teach.ts";
+import { checkHint, type StemEdit, type StemEditFile } from "../../src/pack/stem-convert.ts";
+import { ANSWER_GUARD_MAX_LEVEL, hintLevelFor, hintRevealsAnswer } from "../../src/methods/teach.ts";
 import { runsPlain, type RichInline } from "../../src/rich-text.ts";
 
 export interface SheetQuestion {
@@ -31,6 +31,15 @@ export interface SheetDraft {
   chapter: string;
   nodes: { id: string; name: string; levels: string[]; includes: string[]; excludes: string[]; examples: string[]; prerequisites: string[] }[];
   items: Record<string, { node: string; level: string }>;
+}
+/** 一级提示的改写建议（content/hint-drafts.json，specs/aya-item-cleanup）。没有进内容包，老师采用了再写进 stem-edits.json */
+export interface HintDraft {
+  id: string;
+  level: number;
+  from: string;
+  to: string;
+  /** 平台扣下了这一级 / 平台没认出来、学生看得到答案 / 换掉没有内容的一句 */
+  reason: "answer_withheld" | "answer_visible" | "context";
 }
 export interface SheetLegacy {
   chapters: SheetChapter[];
@@ -74,6 +83,17 @@ const flat = (runs: readonly RichInline[]): string => runs.map((r) => (r.type ==
 const flatRaw = (s: string): string => flat(mathRuns(s) as RichInline[]);
 const flatAnswer = (a: string): string => (latexToText(a) ?? a).replace(/[\s$]/g, "");
 
+/** 建议稿自己先过关：对得上现在的提示、公式排得出、没有写出答案（平台的判断之外，再按学生看到的样子比一遍） */
+export function checkHintDraft(it: PackItem | undefined, d: HintDraft): void {
+  const where = `提示建议 ${d.id} 第 ${d.level} 级`;
+  if (!it || it.format !== "fill" || d.level > ANSWER_GUARD_MAX_LEVEL || it.hintPath[d.level] !== d.from || d.from === d.to) throw new Error(`${where} 对不上内容包`);
+  if (d.reason === "answer_withheld" && !withheld(it, d.level)) throw new Error(`${where} 现在并没有被扣下`);
+  if (unrendered(checkHint(d.to, where))) throw new Error(`${where} 里有排不出来的公式`);
+  const bare = (s: string) => s.replace(/[()（）]/g, "");
+  const stem = bare(it.stem!.map((p) => flat(p.runs)).join(""));
+  if (hintRevealsAnswer(d.to, it.answer) || it.answer.map((a) => bare(flatAnswer(a))).some((a) => a.length >= 2 && !stem.includes(a) && bare(flatRaw(d.to)).includes(a))) throw new Error(`${where} 里仍有答案`);
+}
+
 /** 机器能先看出来、请老师特别留意的地方 */
 export function warningsOf(it: PackItem, legacy: SheetQuestion): string[] {
   const out: string[] = [];
@@ -116,9 +136,21 @@ function changesHtml(it: PackItem, q: SheetQuestion, file: StemEditFile): string
     `<details><summary>看改写前的整个题干</summary><p>${teacherHtml(q.stem)}</p></details></div>`;
 }
 
+const DRAFT_REASON: Record<HintDraft["reason"], string> = {
+  answer_withheld: "现在这一级写出了答案里的字，平台不给学生看，学生少一级提示",
+  answer_visible: "现在这一级已经说出或算出了答案，学生提交前就能看到",
+  context: "现在这一句没有给出能用的提示",
+};
+function draftsHtml(list: readonly HintDraft[]): string {
+  if (list.length === 0) return "";
+  return `<div class="changes"><h4>提示建议改写，请您定</h4><ul>${list.map((d) => `<li><b>第 ${d.level} 级</b>：<del>${rawHtml(d.from)}</del><br>建议改成：<ins>${rawHtml(d.to)}</ins><br><small>${DRAFT_REASON[d.reason]}</small><br>` +
+    `<label>这一级 <select name="h-${d.level}"><option value="">还没看</option><option value="use">采用</option><option value="skip">不用，保持原样</option></select></label></li>`).join("")}</ul>` +
+    `<small>想换别的说法，写在下面的“意见”里。</small></div>`;
+}
+
 export const isEdited = (id: string, file: StemEditFile): boolean => file.strip_option_notes.includes(id) || file.edits.some((e) => e.id === id);
 
-function itemHtml(it: PackItem, chapter: string, legacy: SheetLegacy, nodeName: ReadonlyMap<string, string>, file: StemEditFile, draft: SheetDraft | undefined): string {
+function itemHtml(it: PackItem, chapter: string, legacy: SheetLegacy, nodeName: ReadonlyMap<string, string>, file: StemEditFile, draft: SheetDraft | undefined, hints: readonly HintDraft[]): string {
   const q = legacy.questions.get(it.id);
   if (!q) throw new Error(`旧题库里没有题目 ${it.id}`);
   const keys = optionKeyMap(it.id, (q.options ?? []).map((o) => o.key));
@@ -139,13 +171,13 @@ function itemHtml(it: PackItem, chapter: string, legacy: SheetLegacy, nodeName: 
     ? `<p class="tag"><label>考的知识点 <select name="t-node">${draft!.nodes.map((n) => option(n.id, n.name, n.id === tag.node)).join("")}</select></label> ` +
       `<label>要求 <select name="t-level">${Object.entries(LEVEL_NAME).map(([v, t]) => option(v, t, v === tag.level)).join("")}</select></label></p>`
     : `<p class="nodes">考的知识点：${it.mainNodes.map((n) => teacherHtml(nodeName.get(n) ?? n)).join("、")}</p>`;
-  return `<article id="${it.id}" data-chapter="${chapter}" data-nodes="${tag ? tag.node : it.mainNodes.join(" ")}" data-edited="${edited ? 1 : 0}" data-warn="${warnings.length ? 1 : 0}">
+  return `<article id="${it.id}" data-chapter="${chapter}" data-nodes="${tag ? tag.node : it.mainNodes.join(" ")}" data-edited="${edited ? 1 : 0}" data-warn="${warnings.length ? 1 : 0}" data-hints="${hints.length ? 1 : 0}">
 <header><h3>${it.id}</h3><span>${FORMAT_NAME[it.format]} · ${USAGE_NAME[it.usage]} · 约 ${it.estMinutes} 分钟</span></header>
 ${about}
 ${warnings.length ? `<ul class="warn">${warnings.map((w) => `<li>${w}</li>`).join("")}</ul>` : ""}
 <div class="stem">${it.stem!.map((p) => `<p>${runsHtml(p.runs)}</p>`).join("")}</div>
 ${options}<p class="answer"><b>标准答案：</b>${answer}</p>${wrong}
-${changesHtml(it, q, file)}
+${changesHtml(it, q, file)}${draftsHtml(hints)}
 ${q.figureSvg ? `<details class="fig"><summary>看原来的图（学生看不到）</summary>${q.figureSvg}</details>` : ""}
 <details><summary>解析和提示</summary><p><b>解析（学生看不到）：</b>${teacherHtml(q.options ? relabelHint(it.id, q.analysis, keys) : q.analysis)}</p>
 <ol class="hints">${it.hintPath.map((h, i) => `<li><small>${LEVELS[i] ?? `第 ${i} 级`}${i >= VISIBLE_LEVELS ? "，学生现在看不到" : withheld(it, i) ? "，里面有答案，平台不给学生看" : ""}</small>${rawHtml(h)}</li>`).join("")}</ol></details>
@@ -168,8 +200,15 @@ ${area("inc", "包含：学生要会什么（一行一条）", n.includes)}${are
 <label class="note">意见<textarea rows="1" name="pn" placeholder="例如：名称要改成什么"></textarea></label></fieldset></section>`;
 }
 
-export function buildSheet(pack: ContentPack, file: StemEditFile, legacy: SheetLegacy, drafts: readonly SheetDraft[] = []): string {
+export function buildSheet(pack: ContentPack, file: StemEditFile, legacy: SheetLegacy, drafts: readonly SheetDraft[] = [], hints: readonly HintDraft[] = []): string {
   const byId = new Map(pack.items.map((i) => [i.id, i]));
+  const hintsOf = new Map<string, HintDraft[]>();
+  for (const d of hints) {
+    checkHintDraft(byId.get(d.id), d);
+    const list = hintsOf.get(d.id) ?? [];
+    if (list.some((x) => x.level === d.level)) throw new Error(`提示建议 ${d.id} 第 ${d.level} 级写了两遍`);
+    hintsOf.set(d.id, [...list, d]);
+  }
   const draftOf = new Map(drafts.map((d) => [d.chapter, d]));
   const tagged = new Map(drafts.flatMap((d) => Object.keys(d.items).map((id) => [id, d] as const)));
   for (const [id, d] of tagged) if (!byId.has(id) || !d.nodes.some((n) => n.id === d.items[id]!.node)) throw new Error(`知识点草稿里的 ${id} 对不上题目或知识点`);
@@ -195,11 +234,11 @@ ${usable.length < nodes.length ? `<p><small>另有 ${nodes.length - usable.lengt
     const order = new Map(c.nodes.map((n, i) => [n.id, i]));
     const rank = (it: PackItem) => (isEdited(it.id, file) ? 0 : 1e6) + (order.get(it.mainNodes[0]!) ?? 1e5);
     const list = c.questionIds.map((id) => byId.get(id)!).sort((a, b) => rank(a) - rank(b));
-    return `<section class="chapter" data-chapter="${c.id}"><h2>${esc(c.name)} <small>${esc(c.label)}</small></h2>${list.map((i) => itemHtml(i, c.id, legacy, nodeName, file, tagged.get(i.id))).join("")}</section>`;
+    return `<section class="chapter" data-chapter="${c.id}"><h2>${esc(c.name)} <small>${esc(c.label)}</small></h2>${list.map((i) => itemHtml(i, c.id, legacy, nodeName, file, tagged.get(i.id), hintsOf.get(i.id) ?? [])).join("")}</section>`;
   }).join("");
   const chapters = semesters.map((s) => `<optgroup label="${esc(s)}">${legacy.chapters.filter((c) => c.semester === s).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</optgroup>`).join("");
   const fill: Record<string, string> = {
-    VERSION: esc(pack.pack_version), TOTAL: String(pack.items.length), EDITED: String(pack.items.filter((i) => isEdited(i.id, file)).length),
+    VERSION: esc(pack.pack_version), TOTAL: String(pack.items.length), HINTS: String(hints.length), EDITED: String(pack.items.filter((i) => isEdited(i.id, file)).length),
     POINTS: drafts.map((d) => `<h3>${esc(legacy.chapters.find((c) => c.id === d.chapter)!.name)}</h3>${d.nodes.map((n) => pointHtml(n, d)).join("")}`).join(""),
     PICKER: picker, CHAPTERS: chapters, ITEMS: items,
   };

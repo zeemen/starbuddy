@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { loadPack } from "../src/content.ts";
 import type { StemEditFile } from "../src/pack/stem-convert.ts";
-import { buildSheet, esc, type SheetChapter, type SheetDraft, type SheetQuestion } from "./review-sheet/sheet.ts";
+import { buildSheet, esc, type SheetChapter, type HintDraft, type SheetDraft, type SheetQuestion } from "./review-sheet/sheet.ts";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const die = (msg: string): never => { console.error(`build-review-sheet: ${msg}`); process.exit(1); };
@@ -61,6 +61,7 @@ const questions = new Map<string, SheetQuestion>([...allQuestionById.values()].m
 const file = JSON.parse(readFileSync(resolve(HERE, "../content/stem-edits.json"), "utf8")) as StemEditFile;
 // 只有起草过知识点说明的章才能发布地图；目前只有二次函数
 const drafts = [JSON.parse(readFileSync(resolve(HERE, "../../../tools/kge-import/drafts/aya-fun.json"), "utf8")) as SheetDraft];
-const html = buildSheet(pack, file, { chapters, questions, traps: new Map(ERROR_TRAPS.map((t) => [t.code, t.desc])) }, drafts);
+const hints = (JSON.parse(readFileSync(resolve(HERE, "../content/hint-drafts.json"), "utf8")) as { drafts: HintDraft[] }).drafts;
+const html = buildSheet(pack, file, { chapters, questions, traps: new Map(ERROR_TRAPS.map((t) => [t.code, t.desc])) }, drafts, hints);
 writeFileSync(out, html);
 console.log(`build-review-sheet: ${pack.items.length} 道题、${chapters.length} 章，${(html.length / 1e6).toFixed(1)} MB → ${out}`);

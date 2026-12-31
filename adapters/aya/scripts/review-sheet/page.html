@@ -62,7 +62,7 @@ button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;
 <li>提示讲得对，第 0–3 级没有直接说出答案。学生现在最多看到第 3 级；里面有答案的那一级，平台会自动不给看，改好了学生才能看到。</li>
 <li>考的确实是标着的知识点。二次函数的题可以直接改选；选了“可以用”就表示知识点和要求也对。</li>
 </ol>
-<p><b>蓝底的是我们改过的地方</b>，共 {{EDITED}} 道，排在每章最前面。<b>黄底的是电脑找出来的疑点</b>，可能是误报，请您判断。公式的写法（如“(1)/(2)”）就是学生现在看到的样子。</p>
+<p><b>蓝底的是我们改过的地方</b>，共 {{EDITED}} 道，排在每章最前面。另有 {{HINTS}} 级提示写了改写建议，还没有用上，每一级请选“采用”或“不用”。<b>黄底的是电脑找出来的疑点</b>，可能是误报，请您判断。公式的写法（如“(1)/(2)”）就是学生现在看到的样子。</p>
 <p>勾选和意见自动存在这台电脑的这个浏览器里。看完一段就点“导出结果”，把文件发回给我们。换电脑接着看，先点“载入上次的文件”。</p>
 <p><small>这张表里有标准答案，请不要转发给学生或放到网上。题目来源和正式签字在审核台里做，不在这张表里。</small></p>
 <p><label>您的称呼 <input type="text" id="who" maxlength="20" autocomplete="off"></label></p>
@@ -81,7 +81,7 @@ button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;
 <div id="bar"><div>
 <label>章节 <select id="f-chapter"><option value="">全部</option>{{CHAPTERS}}</select></label>
 <label>看哪些 <select id="f-show">
-<option value="all">全部题</option><option value="picked">第一批知识点的题</option><option value="edited">改写过的</option><option value="warn">有疑点的</option><option value="todo">还没核的</option><option value="bad">要改或不用的</option>
+<option value="all">全部题</option><option value="picked">第一批知识点的题</option><option value="edited">改写过的</option><option value="warn">有疑点的</option><option value="hints">有提示建议的</option><option value="todo">还没核的</option><option value="bad">要改或不用的</option>
 </select></label>
 <span id="progress" role="status"></span>
 <button type="button" class="main" id="export">导出结果</button><button type="button" id="import">载入上次的文件</button><input type="file" id="file" accept=".json" hidden>
@@ -100,6 +100,7 @@ button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;
   const AREAS = { inc: 'includes', exc: 'excludes', exa: 'examples' }, BOXES = { lv: 'levels', pre: 'prerequisites' };
   const nameOf = (id) => cardOf.get(id).querySelector('h3').firstChild.textContent.trim();
   const tagOf = (a) => { const n = a.querySelector('[name=t-node]'); return n && { node: n.value, level: a.querySelector('[name=t-level]').value }; };
+  const hintsIn = (a) => [...a.querySelectorAll('select[name^=h-]')];
   // 知识点说明与题目归类：页面上的值就是要存、要导出的值
   const readPoint = (c) => {
     const out = { v: c.querySelector('input[type=radio]:checked')?.value ?? '', n: c.querySelector('[name=pn]').value };
@@ -109,7 +110,7 @@ button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;
   };
   const DEFAULT_POINTS = Object.fromEntries(cards.map((c) => [pid(c), readPoint(c)]));
   const DEFAULT_TAGS = Object.fromEntries(arts.filter(tagOf).map((a) => [a.id, tagOf(a)]));
-  const blank = () => ({ who: '', nodes: [], items: {}, points: structuredClone(DEFAULT_POINTS), tags: structuredClone(DEFAULT_TAGS) });
+  const blank = () => ({ who: '', nodes: [], items: {}, hints: {}, points: structuredClone(DEFAULT_POINTS), tags: structuredClone(DEFAULT_TAGS) });
   let state = blank(), dirty = false;
 
   // 存档和载入的文件都先按这里核一遍，认不出的一律丢掉
@@ -119,6 +120,12 @@ button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;
       if (!byId.has(id) || !m) continue;
       const v = VERDICTS.includes(m.v) ? m.v : '', n = typeof m.n === 'string' ? m.n.slice(0, 2000) : '';
       if (v || n) items[id] = { v, n };
+    }
+    const hints = {};
+    for (const [id, m] of Object.entries((s && s.hints) || {})) {
+      if (!byId.has(id) || !m) continue;
+      const got = hintsIn(byId.get(id)).map((x) => [x.name.slice(2), m[x.name.slice(2)]]).filter(([, v]) => v === 'use' || v === 'skip');
+      if (got.length) hints[id] = Object.fromEntries(got);
     }
     const { points, tags } = blank(), texts = (x) => x.filter((t) => typeof t === 'string' && t).slice(0, 32).map((t) => t.slice(0, 200));
     for (const [id, p] of Object.entries((s && s.points) || {})) {
@@ -133,7 +140,7 @@ button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;
       const a = byId.get(id), has = (n, v) => [...a.querySelector(`[name=${n}]`).options].some((o) => o.value === v);
       if (has('t-node', t.node) && has('t-level', t.level)) tags[id] = { node: t.node, level: t.level };
     }
-    return { who: typeof s?.who === 'string' ? s.who.slice(0, 20) : '', nodes: Array.isArray(s?.nodes) ? [...new Set(s.nodes)].filter((n) => nodeIds.has(n)) : [], items, points, tags };
+    return { who: typeof s?.who === 'string' ? s.who.slice(0, 20) : '', nodes: Array.isArray(s?.nodes) ? [...new Set(s.nodes)].filter((n) => nodeIds.has(n)) : [], items, hints, points, tags };
   };
   const save = () => {
     dirty = true;
@@ -149,6 +156,7 @@ button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;
     if (m.v) a.dataset.v = m.v; else delete a.dataset.v;
     for (const r of a.querySelectorAll('input[type=radio]')) r.checked = r.value === m.v;
     const t = a.querySelector('textarea'); if (t.value !== m.n) t.value = m.n;
+    for (const x of hintsIn(a)) x.value = state.hints[a.id]?.[x.name.slice(2)] ?? '';
     const tag = state.tags[a.id];
     if (tag) { a.querySelector('[name=t-node]').value = tag.node; a.querySelector('[name=t-level]').value = tag.level; a.dataset.nodes = tag.node; }
   };
@@ -181,7 +189,7 @@ button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;
     for (const a of arts) {
       const v = a.dataset.v;
       const on = (!ch || a.dataset.chapter === ch) && (show === 'all' || (show === 'picked' && isPicked(a, set)) || (show === 'edited' && a.dataset.edited === '1')
-        || (show === 'warn' && a.dataset.warn === '1') || (show === 'todo' && !v) || (show === 'bad' && (v === 'fix' || v === 'drop')));
+        || (show === 'warn' && a.dataset.warn === '1') || (show === 'hints' && a.dataset.hints === '1') || (show === 'todo' && !v) || (show === 'bad' && (v === 'fix' || v === 'drop')));
       a.hidden = !on; if (on) n++;
     }
     for (const s of document.querySelectorAll('.chapter')) s.hidden = !s.querySelector('article:not([hidden])');
@@ -203,6 +211,11 @@ button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;
   $('items').addEventListener('input', (e) => {
     const a = e.target.closest('article'); if (!a) return;
     if (e.target.name === 't-node' || e.target.name === 't-level') { state.tags[a.id] = tagOf(a); save(); paint(a); tally(); }
+    else if (e.target.name.startsWith('h-')) {
+      const got = Object.fromEntries(hintsIn(a).filter((x) => x.value).map((x) => [x.name.slice(2), x.value]));
+      if (Object.keys(got).length) state.hints[a.id] = got; else delete state.hints[a.id];
+      save();
+    }
     else if (e.target.type === 'radio') mark(a, { v: e.target.value });
     else if (e.target.tagName === 'TEXTAREA') mark(a, { n: e.target.value });
   });
@@ -259,7 +272,7 @@ button.main{background:var(--main);color:#fff}button.clear{border:0;padding:4px;
     let s; try { s = JSON.parse(await f.text()); } catch { s = null; }
     if (s?.format !== FORMAT && s?.format !== OLD) { alert('这不是核题表导出的文件。'); return; }
     if (s.pack_version !== version) { alert('这个文件是另一版题目导出的，不能载入到这张表。请联系我们。'); return; }
-    if ((Object.keys(state.items).length || state.nodes.length || cards.some((c) => c.dataset.v)) && !confirm('载入后，这台电脑上现在的勾选和意见会被文件里的换掉。继续吗？')) return;
+    if ((Object.keys(state.items).length || Object.keys(state.hints).length || state.nodes.length || cards.some((c) => c.dataset.v)) && !confirm('载入后，这台电脑上现在的勾选和意见会被文件里的换掉。继续吗？')) return;
     state = clean(s); save(); paintAll(); $('save').textContent = '已载入';
   });
   addEventListener('beforeunload', (e) => { if (dirty && $('save').className === 'bad') e.preventDefault(); });
